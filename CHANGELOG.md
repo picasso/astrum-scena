@@ -7,6 +7,8 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.12] - 2026-11-29
+
 ### Added
 
 - The optional theme token `--color-tag` colours the plain tags of the photo page; without it they keep the faded link colour.
