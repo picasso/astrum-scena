@@ -174,7 +174,8 @@
 
 	@supports (animation-timeline: scroll()) {
 		@media (prefers-reduced-motion: no-preference) {
-			.scroll-fade-logo {
+			.scroll-fade-logo,
+			.site-header__logo--swap > .site-header__icon > svg {
 				animation: scroll-fade-out linear both;
 				animation-timeline: scroll(root);
 				animation-range: 0 240px;
@@ -189,7 +190,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.scroll-fade-logo {
+		.scroll-fade-logo,
+		.site-header__logo--swap > .site-header__icon > svg {
 			animation: none !important;
 			transition: none !important;
 			transform: none !important;

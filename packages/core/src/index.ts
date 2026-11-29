@@ -230,8 +230,10 @@ export default function astrumScena(): AstroIntegration {
 					// into MDX. Sätteri is Astro's default processor, so its own feature is enabled
 					// instead of moving the whole corpus to unified for one parser
 					// (`markdown.remarkPlugins` is deprecated as well). Each directive's mdast plugin
-					// validates its node strictly and replaces it with static HTML. MDX inherits these
-					// plugins, so the core-imports check rejects ESM imports of core internals in MDX.
+					// validates its node strictly and replaces it with static markup. MDX runs these
+					// plugins too (@astrojs/mdx takes them from this processor), so the directives work
+					// in `.mdx` (their icons become elements there, since MDX escapes raw HTML) and the
+					// core-imports check rejects ESM imports of core internals in MDX.
 					markdown: {
 						processor: satteri({
 							features: { directive: true },

@@ -1,5 +1,6 @@
 import { localizedTextIn } from '../../config/localized-text.ts'
 import type { AlbumData, Locale, LocalizedText, PhotoData, Place } from '../content/schemas.ts'
+import { splitHeading } from '../split-heading.ts'
 import { cleanText, firstSentence } from '../text.ts'
 
 // presentation receives plain strings for one locale, never a record of locales; a text without the
@@ -87,14 +88,19 @@ export function resolvePhotoDisplayName(
 }
 
 export type LocalizedAlbumText = {
+	// without the manual accent marker `|`, for every place but the hero
 	title: string
+	// as written, marker included, for the hero that splits it
+	heading: string
 	description: string
 	excerpt?: string
 }
 
 export function projectAlbumText(album: AlbumData, locale: Locale): LocalizedAlbumText {
+	const heading = pickLocale(album.title, locale)
 	return {
-		title: pickLocale(album.title, locale),
+		title: splitHeading(heading).clean,
+		heading,
 		description: pickLocale(album.description, locale),
 		excerpt: pickOptional(album.excerpt, locale),
 	}

@@ -5,12 +5,15 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildSiteConfig } from '../../config/fixtures/site-config.ts'
+import { localeEntry } from '../../config/locale-schema.ts'
 import type { SiteConfig } from '../../config/site-schema.ts'
 import type { AlbumData, PhotoData } from '../../lib/content/schemas.ts'
 import type { ImageCatalog } from '../../lib/images/catalog.ts'
 import { parseManifest } from '../../lib/images/manifest.ts'
 import { buildPictureModel } from '../../lib/images/media.ts'
+import { descriptionParagraphs, mosaicLayout } from '../../lib/portfolio/album-intro.ts'
 import type { AlbumEntry, PhotoEntry } from '../../lib/portfolio/publication.ts'
+import { resolveAlbumPhotos } from '../../lib/portfolio/publication.ts'
 import { SURFACE_SIZES } from '../../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 import AlbumCards from './album-cards.astro'
@@ -341,5 +344,34 @@ describe('AlbumIntro', () => {
 		const wider = await tileOf()
 		expect(byDefault).toBeDefined()
 		expect(Number(wider)).toBeGreaterThan(Number(byDefault))
+	})
+
+	const renderIntro = (description: string) =>
+		container.renderToString(AlbumIntro, {
+			props: { catalog, album, photosById, description, locale: 'en' },
+		})
+	const layoutFor = (description: string) =>
+		mosaicLayout(
+			resolveAlbumPhotos(album, photosById).length,
+			descriptionParagraphs(description),
+			localeEntry(config.site.content.catalog, 'en').charWidthPx,
+		)
+
+	it('narrows the text to the width the mosaic layout gives', async () => {
+		const description = [120, 200, 300, 400, 500, 700]
+			.map((length) => 'x'.repeat(length))
+			.find((text) => layoutFor(text)?.textMaxWidth !== undefined)
+		expect(description).toBeDefined()
+		const html = await renderIntro(description!)
+		expect(html).toContain(`--album-intro-text-max:${layoutFor(description!)!.textMaxWidth}px`)
+		expect(html).toContain('album-intro__mosaic')
+	})
+
+	it('shows a text too short for a mosaic alone', async () => {
+		expect(layoutFor('x'.repeat(20))).toBeUndefined()
+		const html = await renderIntro('x'.repeat(20))
+		expect(html).toContain('album-intro--text-only')
+		expect(html).not.toContain('album-intro__mosaic')
+		expect(html).not.toContain('--album-intro-text-max')
 	})
 })

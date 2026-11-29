@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { parse as parseYaml } from 'yaml'
@@ -167,7 +167,7 @@ export function documentByKind(kind: DemoDocument['kind'], slug: string, lang: L
 	}
 }
 
-// `name="text"` or `name={literal}` with balanced braces
+// `name="text"`, `name={literal}` with balanced braces, or a bare `name`, which is `true`
 function jsxAttributes(text: string): Record<string, unknown> {
 	const props: Record<string, unknown> = {}
 	let index = 0
@@ -177,6 +177,12 @@ function jsxAttributes(text: string): Record<string, unknown> {
 	while (index < text.length) {
 		if (/\s/.test(text[index]!)) {
 			index += 1
+			continue
+		}
+		const bare = /^(\w+)(?=\s|$)/.exec(text.slice(index))
+		if (bare) {
+			props[bare[1]!] = true
+			index += bare[0].length
 			continue
 		}
 		const name = /^(\w+)=/.exec(text.slice(index))
@@ -227,6 +233,26 @@ export function pageBlocks(slug: string, lang: Lang): Map<string, BlockUse> {
 		blocks.set(testId, { component: match[2]!, props: jsxAttributes(match[3]!) })
 	}
 	return blocks
+}
+
+// the props of every Gallery of an article in one locale, as authored in its MDX source
+export function articleGalleries(slug: string, lang: Lang): Record<string, unknown>[] {
+	const { translationKey } = documentEntry('articles', slug, lang).data
+	const file = path.join(DEMO_ROOT, 'src/content/articles', `${translationKey}.${lang}.mdx`)
+	if (!existsSync(file)) return []
+	return [...readFileSync(file, 'utf8').matchAll(/<Gallery\b([\s\S]*?)\/>/g)].map((match) =>
+		jsxAttributes(match[1]!),
+	)
+}
+
+// the `:::links`, `:::note` and `:::callout` directives of an article in one locale, in source order
+export function articleDirectives(slug: string, lang: Lang): string[] {
+	const { translationKey } = documentEntry('articles', slug, lang).data
+	const file = path.join(DEMO_ROOT, 'src/content/articles', `${translationKey}.${lang}.mdx`)
+	if (!existsSync(file)) return []
+	return [...readFileSync(file, 'utf8').matchAll(/^:::(links|note|callout)\b/gm)].map(
+		(match) => match[1]!,
+	)
 }
 
 // the photo ids a Gallery draws from, by its top-priority source as the core resolves it

@@ -50,8 +50,15 @@
 		filter: saturate(var(--mosaic-saturate));
 	}
 
-	/* Denser than the page text (owner calibration). */
+	/* A text too short for the mosaic stands alone. */
+	.album-intro--text-only .album-intro__row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* Denser than the page text (owner calibration). A short text wraps within
+	 * `--album-intro-text-max`, set by mosaicLayout, to match the mosaic height. */
 	.album-intro__text {
+		max-width: var(--album-intro-text-max, none);
 		font-size: 1rem;
 		line-height: 1.5;
 		color: var(--color-foreground);
@@ -72,6 +79,10 @@
 
 		.album-intro__mosaic {
 			display: none;
+		}
+
+		.album-intro__text {
+			max-width: none;
 		}
 	}
 }

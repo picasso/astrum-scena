@@ -428,11 +428,14 @@ export function assertBuildRejectsUnknownPoint(site: string, build: () => BuildR
 }
 
 // the demo without the courses module: its section and menu item leave the config, written from the
-// lock's effective config and resolved again, and its moreDocs targets leave the documents; the
-// course content stays when `keepContent` is set. Everything is restored whatever `action` does
+// lock's effective config and resolved again, its moreDocs targets leave the documents and its keys
+// leave the site dictionaries; the course content stays when `keepContent` is set. Everything is
+// restored whatever `action` does
 const COURSES_CONTENT = join('src', 'content', 'courses')
 const DOCUMENT_DIRS = [join('src', 'content', 'pages'), join('src', 'content', 'articles')]
+const DICTIONARY_DIR = join('src', 'i18n')
 const COURSE_TARGET = /\n[ \t]*- kind: course\n[ \t]*slug: [a-z0-9-]+/g
+const COURSE_KEY = /^courses\.[\w.]+:.*\n/gm
 
 export function withoutCoursesModule<T>(
 	site: string,
@@ -448,8 +451,16 @@ export function withoutCoursesModule<T>(
 					.map((file) => join(dir, file))
 			: [],
 	)
+	const dictionaries = existsSync(join(site, DICTIONARY_DIR))
+		? readdirSync(join(site, DICTIONARY_DIR))
+				.filter((file) => /\.ya?ml$/.test(file))
+				.map((file) => join(DICTIONARY_DIR, file))
+		: []
 	const saved = new Map(
-		[...rootFiles, ...documents].map((file) => [file, readFileSync(join(site, file), 'utf8')]),
+		[...rootFiles, ...documents, ...dictionaries].map((file) => [
+			file,
+			readFileSync(join(site, file), 'utf8'),
+		]),
 	)
 	const content = join(site, COURSES_CONTENT)
 	const aside = `${site}-courses-aside`
@@ -467,6 +478,8 @@ export function withoutCoursesModule<T>(
 		})
 		for (const file of documents)
 			writeFileSync(join(site, file), saved.get(file)!.replace(COURSE_TARGET, ''))
+		for (const file of dictionaries)
+			writeFileSync(join(site, file), saved.get(file)!.replace(COURSE_KEY, ''))
 		if (!keepContent) renameSync(content, aside)
 		return action()
 	} finally {
@@ -549,7 +562,6 @@ export function assertNoCourses(dist: string, locales: readonly string[]): void 
 // config and resolved again) and in the YAML content; the documents and the dictionary of the other
 // locales leave the site. Everything is restored whatever `action` does
 const CONTENT_DIR = join('src', 'content')
-const DICTIONARY_DIR = join('src', 'i18n')
 
 const isLocalized = (value: object, locales: readonly string[]): boolean => {
 	const keys = Object.keys(value)

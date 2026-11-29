@@ -19,6 +19,7 @@ import { resolvePhotoAlt } from '../portfolio/locale.ts'
 import { indexById, type PhotoEntry } from '../portfolio/publication.ts'
 import { SURFACE_SIZES } from '../portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../portfolio/surface.ts'
+import { plainTitle } from '../split-heading.ts'
 import type { CardModel, DocumentCardSurface } from './select.ts'
 
 // the card image is the banner cover (reference-locale `coverId`, ADR-0013): which photo represents
@@ -115,7 +116,7 @@ function resolveDocumentCard<E extends DocumentEntry>(
 		options.includeExcerpt === false ? undefined : deriveExcerpt(entry.data.excerpt, entry.body)
 	return {
 		href: options.href(document.slug),
-		title: entry.data.title,
+		title: plainTitle(entry.data.title),
 		...(excerpt ? { excerpt } : {}),
 		...(media ? { media, photoId } : {}),
 		...(media && focal ? { focal } : {}),

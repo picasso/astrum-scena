@@ -1,3 +1,4 @@
+import { GALLERY_MIN_TILE_PX } from '../blocks/gallery/geometry.ts'
 import type { ResolvedAlbumLayout } from './album-layout.ts'
 import { type PortfolioSurface, SURFACE_MEDIA } from './surface.ts'
 
@@ -9,7 +10,8 @@ function cappedWidth(surface: PortfolioSurface): number {
 
 // HTML `sizes` follows component geometry; `SURFACE_MEDIA` independently caps selected files.
 // Preview surfaces use at most 800 px, footer thumbnails 400 px. Banner, primary photo and
-// PhotoSwipe use the full ladder. documentListItem at gallery width is the ADR-0008 2× exception.
+// PhotoSwipe use the full ladder, and so does a Gallery cell, which can span the whole breakout.
+// documentListItem at gallery width is the ADR-0008 2× exception.
 // galleryCell, wrapAround and contactsAside calculate sizes from their live layout below.
 export const SURFACE_SIZES: Record<
 	Exclude<PortfolioSurface, 'photoswipeSlide' | 'galleryCell' | 'wrapAround' | 'contactsAside'>,
@@ -109,21 +111,64 @@ export function contactsAsideSizes(widthPercent: number, cropScale = 1): string 
 	)
 }
 
-// a Gallery block cell: the literal depends on columns and layout, not only on the role, hence a
-// function rather than a SURFACE_SIZES entry. The estimate is capped at the largest grid
-// derivative, since promising more than the manifest holds gains nothing
-const GALLERY_MAX_DERIVATIVE_PX = cappedWidth('galleryCell')
-const FULL_WIDTH_CONTAINER_PX = 1440
+// a Gallery block cell, from the same prose geometry as Wrap Around. The block spans the prose column
+// plus `outside` on each side, capped by the free viewport margin, so its width W is `100vw - 32px` up
+// to the viewport where the breakout is complete and the fixed `prose * (1 + 2 * outside)` above it
+// (below a 480px prose the breakout is zero, which the fluid branch already covers). The grid shows
+// min(columns, W / 240) columns. A justified row is sized so the gallery's average frame takes W /
+// columns, so a cell scales that share by its frame's aspect against the average, never more than W;
+// a generous blanket estimate would hand small cells the watermarked derivatives. The prose width is
+// the site's `layout.prose`, its outer width with the page padding
+export type GallerySizesOptions = {
+	outsidePercent?: number
+	// the cell's frame and the mean over the gallery's pool, width / height
+	aspect?: number
+	averageAspect?: number
+	proseOuterWidth?: number
+}
 
-export function gallerySizes(columns: number, layout: 'rect' | 'square' | 'justified'): string {
-	// a justified cell width depends on aspect (a panorama can be far wider than
-	// container/columns), so without runtime row geometry the derivative cap is the only safe
-	// estimate
-	const cell =
-		layout === 'justified'
-			? GALLERY_MAX_DERIVATIVE_PX
-			: Math.min(GALLERY_MAX_DERIVATIVE_PX, Math.round(FULL_WIDTH_CONTAINER_PX / columns))
-	return `(max-width: 700px) 90vw, ${cell}px`
+export function gallerySizes(
+	columns: number,
+	layout: 'rect' | 'square' | 'justified',
+	{
+		outsidePercent = 0,
+		aspect = 1,
+		averageAspect = aspect,
+		proseOuterWidth = PROSE_OUTER_WIDTH_PX,
+	}: GallerySizesOptions = {},
+): string {
+	const share = (count: number) =>
+		layout === 'justified' && count > 1
+			? Math.min(1, aspect / averageAspect / count)
+			: 1 / count
+	const fluid = (count: number) => {
+		const ratio = roundLayoutValue(share(count))
+		return ratio === 1
+			? `calc(100vw - ${PROSE_INLINE_PADDING_PX}px)`
+			: `calc((100vw - ${PROSE_INLINE_PADDING_PX}px) * ${ratio})`
+	}
+	const prose = proseOuterWidth - PROSE_INLINE_PADDING_PX
+	const fullWidth = prose * (1 + (2 * outsidePercent) / 100)
+	const fluidUntil = Math.round(fullWidth) + PROSE_INLINE_PADDING_PX
+	const fit = (width: number) =>
+		Math.min(columns, Math.max(1, Math.floor(width / GALLERY_MIN_TILE_PX)))
+	const widest = fit(fullWidth)
+
+	const ranges: { until: number; size: string }[] = []
+	for (let count = 1; count <= widest; count += 1) {
+		const until =
+			count < widest
+				? GALLERY_MIN_TILE_PX * (count + 1) + PROSE_INLINE_PADDING_PX - 1
+				: fluidUntil
+		const size = fluid(count)
+		const previous = ranges.at(-1)
+		if (previous?.size === size) previous.until = until
+		else ranges.push({ until, size })
+	}
+	return [
+		...ranges.map((range) => `(max-width: ${range.until}px) ${range.size}`),
+		`${Math.round(fullWidth * share(widest))}px`,
+	].join(', ')
 }
 
 export function moreDocumentsSizes(

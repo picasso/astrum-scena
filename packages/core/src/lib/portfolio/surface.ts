@@ -22,7 +22,7 @@ export const SURFACE_MEDIA: Record<PortfolioSurface, { maxWidth?: number }> = {
 	documentListItem: { maxWidth: 800 },
 	bannerHero: {},
 	albumGrid: { maxWidth: 800 },
-	galleryCell: { maxWidth: 800 },
+	galleryCell: {},
 	wrapAround: { maxWidth: 800 },
 	photoPrimary: {},
 	relatedPhoto: { maxWidth: 800 },

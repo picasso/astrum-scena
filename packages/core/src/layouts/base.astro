@@ -14,6 +14,7 @@ import { type ContentWidth, defaultLocale, site } from '../config/site.ts'
 import { type Lang, localizedHref } from '../i18n/ui'
 import type { BannerModel } from '../lib/banner/select.ts'
 import type { FooterPromoContext } from '../lib/portfolio/footer-promo.ts'
+import { plainTitle } from '../lib/split-heading.ts'
 import HtmlShell, { type AlternateLink } from './html-shell.astro'
 
 type Props = {
@@ -110,7 +111,7 @@ const bannerLogoHeight = `clamp(${TOP_LOGO_MIN}px, calc(${topLogoSlopeVw.toFixed
 {/* inner pages only; the home page uses the fullscreen layout */}
 <HtmlShell
 	lang={lang}
-	title={title}
+	title={title && plainTitle(title)}
 	description={description}
 	excerpt={excerpt}
 	body={body}

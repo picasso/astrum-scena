@@ -48,6 +48,7 @@
 		"lint:md": "markdownlint-cli2 \"**/*.md\" \"!**/node_modules/**\" \"!**/dist/**\" \"!**/.astro/**\" \"!.claude/**\" \"!.agents/**\" \"!_bmad/**\" \"!_bmad-output/**\" \"!playwright-report/**\" \"!test-results/**\" \"!.cache/**\"",
 		"check:identity": "node --experimental-strip-types --env-file-if-exists=.env scripts/check-identity.ts",
 		"check:local-paths": "node --experimental-strip-types scripts/check-local-paths.ts",
+		"check:masters-budget": "node --experimental-strip-types scripts/check-masters-budget.ts",
 		"check:publication-tree": "node --experimental-strip-types --env-file-if-exists=.env scripts/publication-tree.ts",
 		"prepare": "husky"
 	},

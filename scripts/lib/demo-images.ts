@@ -13,6 +13,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 
 import { listMediaFiles, mediaDirectory } from '../../packages/core/src/cli/image-files.ts'
+import type { ImageConfig } from '../../packages/core/src/config/images-schema.ts'
 import {
 	computeConfigDigest,
 	loadImageConfig,
@@ -20,8 +21,15 @@ import {
 import {
 	buildPhotoLadder,
 	type BuiltFile,
+	type BuiltPhotoLadder,
 } from '../../packages/core/src/lib/images/build/engine.ts'
-import { createWatermarkResolver } from '../../packages/core/src/lib/images/build/watermark-source.ts'
+import { sha256Bytes } from '../../packages/core/src/lib/images/build/hashing.ts'
+import { planLadderWidths } from '../../packages/core/src/lib/images/build/ladder.ts'
+import { loadOriented } from '../../packages/core/src/lib/images/build/transform.ts'
+import {
+	createWatermarkResolver,
+	type WatermarkResolver,
+} from '../../packages/core/src/lib/images/build/watermark-source.ts'
 import {
 	parseManifestV3,
 	type PhotoManifestEntry,
@@ -36,213 +44,135 @@ import {
 	RELEASE_DESCRIPTOR_RELATIVE_PATH,
 	serializeReleaseDescriptor,
 } from '../../packages/core/src/lib/images/release.ts'
+import {
+	DEMO_MASTERS_PARAMS,
+	type DemoMaster,
+	demoMasterFile,
+	loadDemoMasters,
+} from './demo-masters.ts'
 
-// procedural masters of the demo photos, cut by the core's derivative engine. Masters are computed
-// in memory and never stored. Their pixels come from integer arithmetic, products and square roots
-// only (no trigonometry or powers, no text, whose fonts depend on the machine), so they are the same
-// everywhere; the encoded master and its AVIF and WebP derivatives are deterministic for one sharp
-// version and platform
+// the committed masters of the demo photos, cut by the core's derivative engine. A frame is the
+// master or its crop; rungs up to its width come from one `buildPhotoLadder` run on it, and each rung
+// wider than the frame (up to the long-side cap) from a run on one Lanczos enlargement of the frame to
+// exactly that width, so a master smaller than the ladder still gets the core's full ladder. The
+// enlargements live only in memory; for one sharp version and platform the files are deterministic
 
-export type Rgb = readonly [number, number, number]
-
-// `gradient` is a sky over a ground with a soft sun, `geometry` overlapping flat shapes
-export type MasterPattern = 'gradient' | 'geometry'
-
-export type DemoMaster = {
+export type MasterLadderInput = {
 	id: string
+	// the master file, or its crop as a lossless PNG
+	frame: Buffer
+	frameWidth: number
+	frameHeight: number
+	maxUpscale: number
+	config: ImageConfig
+	resolveWatermark: WatermarkResolver
+}
+
+const byWidthThenFormat = (
+	left: PhotoManifestEntry['derivatives'][number],
+	right: PhotoManifestEntry['derivatives'][number],
+): number => left.width - right.width || left.format.localeCompare(right.format)
+
+// the frame width the core's long-side cap allows: the top rung of the full ladder
+export const cappedWidth = (
+	config: Pick<ImageConfig, 'ladder'>,
+	width: number,
+	height: number,
+): number => Math.floor((config.ladder.native.maxLongSide * width) / Math.max(width, height))
+
+// the top rung of the frame's full ladder, failing when the frame would need more than `maxUpscale`
+function topRung(
+	id: string,
+	config: Pick<ImageConfig, 'ladder'>,
+	width: number,
+	height: number,
+	maxUpscale: number,
+): number {
+	const top = cappedWidth(config, width, height)
+	const factor = top / width
+	if (factor > maxUpscale)
+		throw new Error(
+			`${id}: the ${top}px rung needs an upscale of ×${factor.toFixed(3)} from ${width}px, above maxUpscale ×${maxUpscale}`,
+		)
+	return top
+}
+
+export async function buildMasterLadder(input: MasterLadderInput): Promise<BuiltPhotoLadder> {
+	const { id, frame, frameWidth, frameHeight, config, resolveWatermark } = input
+	const top = topRung(id, config, frameWidth, frameHeight, input.maxUpscale)
+	const original = await buildPhotoLadder({
+		photoId: id,
+		masterBytes: frame,
+		config,
+		resolveWatermark,
+	})
+	if (top <= frameWidth) return original
+	const upscale = (width: number) =>
+		sharp(frame)
+			.rotate()
+			.resize({ width, kernel: 'lanczos3' })
+			.png()
+			.toBuffer({ resolveWithObject: true })
+	const topHeight = (await upscale(top)).info.height
+	const plan = planLadderWidths(config, top, topHeight)
+	const derivatives = original.entry.derivatives.filter((derivative) =>
+		plan.widths.includes(derivative.width),
+	)
+	const keys = new Set(derivatives.map((derivative) => derivative.objectKey))
+	const files = original.files.filter((file) => keys.has(file.objectKey))
+	for (const width of plan.widths.filter((rung) => rung > frameWidth)) {
+		const enlarged = await upscale(width)
+		// a ladder of this one rung: the engine renders it from the enlargement at its own width
+		const rung = await buildPhotoLadder({
+			photoId: id,
+			masterBytes: enlarged.data,
+			config: { ...config, ladder: { ...config.ladder, widths: [width] } },
+			resolveWatermark,
+		})
+		const widths = [...new Set(rung.entry.derivatives.map((derivative) => derivative.width))]
+		if (widths.length !== 1 || widths[0] !== width)
+			throw new Error(`${id}: the enlargement to ${width}px cut rungs ${widths.join(', ')}`)
+		derivatives.push(...rung.entry.derivatives)
+		files.push(...rung.files)
+	}
+	return {
+		entry: {
+			...original.entry,
+			sourceWidth: top,
+			sourceHeight: topHeight,
+			derivatives: derivatives.sort(byWidthThenFormat),
+		},
+		files,
+		warnings: plan.warnings,
+	}
+}
+
+// `masterSha256` is the hash of the committed master file, whether or not the frame is its crop
+export type PreparedMaster = {
+	master: DemoMaster
+	masterSha256: string
+	frame: Buffer
 	width: number
 	height: number
-	pattern: MasterPattern
-	palette: readonly [Rgb, Rgb, Rgb, Rgb]
 }
 
-export const DEMO_MASTERS: readonly DemoMaster[] = [
-	{
-		id: 'amber-dunes',
-		width: 2400,
-		height: 1600,
-		pattern: 'gradient',
-		palette: [
-			[244, 196, 128],
-			[226, 120, 72],
-			[150, 86, 54],
-			[64, 38, 30],
-		],
-	},
-	{
-		id: 'quiet-tower',
-		width: 1600,
-		height: 2400,
-		pattern: 'geometry',
-		palette: [
-			[214, 226, 232],
-			[46, 92, 128],
-			[232, 178, 64],
-			[30, 40, 52],
-		],
-	},
-	{
-		id: 'still-square',
-		width: 2000,
-		height: 2000,
-		pattern: 'geometry',
-		palette: [
-			[238, 230, 214],
-			[196, 74, 58],
-			[62, 118, 96],
-			[40, 36, 44],
-		],
-	},
-	{
-		id: 'long-horizon',
-		width: 2400,
-		height: 800,
-		pattern: 'gradient',
-		palette: [
-			[150, 186, 224],
-			[236, 212, 196],
-			[88, 110, 132],
-			[36, 48, 62],
-		],
-	},
-	{
-		id: 'wide-tide',
-		width: 2400,
-		height: 1350,
-		pattern: 'gradient',
-		palette: [
-			[34, 58, 98],
-			[222, 142, 120],
-			[30, 92, 110],
-			[12, 30, 44],
-		],
-	},
-	{
-		id: 'graphite-lines',
-		width: 2100,
-		height: 1400,
-		pattern: 'geometry',
-		palette: [
-			[226, 226, 226],
-			[40, 40, 40],
-			[128, 128, 128],
-			[12, 12, 12],
-		],
-	},
-]
-
-const CHANNELS = 3
-
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
-
-const square = (value: number): number => value * value
-
-// a soft edge of about two pixels, so shapes are antialiased
-const smoothstep = (edge0: number, edge1: number, value: number): number => {
-	const t = clamp01((value - edge0) / (edge1 - edge0))
-	return t * t * (3 - 2 * t)
-}
-
-const mix = (from: Rgb, to: Rgb, amount: number): Rgb => [
-	from[0] + (to[0] - from[0]) * amount,
-	from[1] + (to[1] - from[1]) * amount,
-	from[2] + (to[2] - from[2]) * amount,
-]
-
-// a fixed integer hash of the pixel position: a faint grain that keeps smooth gradients from banding
-const grain = (x: number, y: number): number => {
-	let hash = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1)
-	hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d)
-	return ((hash >>> 24) & 7) - 3.5
-}
-
-type PixelShader = (x: number, y: number) => Rgb
-
-const SUNLIGHT: Rgb = [255, 246, 228]
-
-function gradientShader(master: DemoMaster): PixelShader {
-	const [sky, glow, land, deep] = master.palette
-	const { width, height } = master
-	const horizon = height * 0.62
-	const sunX = width * 0.68
-	const sunY = height * 0.5
-	const sunRadius = Math.min(width, height) * 0.09
-	const sun = mix(glow, SUNLIGHT, 0.45)
-	const edge = 2
-	return (x, y) => {
-		if (y >= horizon) return mix(land, deep, (y - horizon) / (height - horizon))
-		const depth = y / horizon
-		const base = mix(sky, glow, depth * depth)
-		const distance = Math.sqrt(square(x - sunX) + square(y - sunY))
-		const halo = square(clamp01(1 - distance / (sunRadius * 4))) * 0.35
-		const disc = 1 - smoothstep(sunRadius - edge, sunRadius + edge, distance)
-		return mix(base, sun, Math.max(disc, halo) * smoothstep(horizon, horizon - edge, y))
-	}
-}
-
-function geometryShader(master: DemoMaster): PixelShader {
-	const [paper, primary, secondary, ink] = master.palette
-	const { width, height } = master
-	const unit = Math.min(width, height)
-	const circleX = width * 0.38
-	const circleY = height * 0.42
-	const circleRadius = unit * 0.28
-	// a band along the direction (0.8, 0.6), a 3-4-5 rotation that needs no trigonometry
-	const bandOffset = width * 0.5 * 0.6 - height * 0.55 * 0.8
-	const bandHalf = unit * 0.07
-	const rectLeft = width * 0.56
-	const rectTop = height * 0.18
-	const rectRight = width * 0.86
-	const rectBottom = height * 0.74
-	const edge = 2
-	return (x, y) => {
-		let color: Rgb = mix(paper, primary, (y / height) * 0.12)
-		const rect =
-			smoothstep(rectLeft - edge, rectLeft + edge, x) *
-			smoothstep(rectRight + edge, rectRight - edge, x) *
-			smoothstep(rectTop - edge, rectTop + edge, y) *
-			smoothstep(rectBottom + edge, rectBottom - edge, y)
-		color = mix(color, secondary, rect)
-		const distance = Math.sqrt(square(x - circleX) + square(y - circleY))
-		color = mix(
-			color,
-			primary,
-			1 - smoothstep(circleRadius - edge, circleRadius + edge, distance),
+// every master is read and checked before any ladder is cut, so a bad parameter writes nothing
+export async function prepareMaster(siteRoot: string, master: DemoMaster): Promise<PreparedMaster> {
+	const bytes = readFileSync(demoMasterFile(siteRoot, master.id))
+	const size = await loadOriented(bytes)
+	if (size.width !== master.width || size.height !== master.height)
+		throw new Error(
+			`${master.id}: the master is ${size.width}×${size.height}, ${DEMO_MASTERS_PARAMS} says ${master.width}×${master.height}`,
 		)
-		const band = Math.abs(x * 0.6 - y * 0.8 - bandOffset)
-		return mix(color, ink, (1 - smoothstep(bandHalf - edge, bandHalf + edge, band)) * 0.85)
-	}
-}
-
-const SHADERS: Record<MasterPattern, (master: DemoMaster) => PixelShader> = {
-	gradient: gradientShader,
-	geometry: geometryShader,
-}
-
-export function renderMasterPixels(master: DemoMaster): Buffer {
-	const shade = SHADERS[master.pattern](master)
-	const pixels = Buffer.alloc(master.width * master.height * CHANNELS)
-	for (let y = 0; y < master.height; y += 1) {
-		for (let x = 0; x < master.width; x += 1) {
-			const color = shade(x + 0.5, y + 0.5)
-			const noise = grain(x, y)
-			const offset = (y * master.width + x) * CHANNELS
-			for (let channel = 0; channel < CHANNELS; channel += 1)
-				pixels[offset + channel] = Math.round(
-					Math.min(255, Math.max(0, color[channel]! + noise)),
-				)
-		}
-	}
-	return pixels
-}
-
-// the master is a lossless PNG, the input the engine takes from a real archive
-export function renderMaster(master: DemoMaster): Promise<Buffer> {
-	return sharp(renderMasterPixels(master), {
-		raw: { width: master.width, height: master.height, channels: CHANNELS },
-	})
-		.png()
-		.toBuffer()
+	const { crop } = master
+	const masterSha256 = sha256Bytes(bytes)
+	if (!crop) return { master, masterSha256, frame: bytes, width: size.width, height: size.height }
+	if (crop.left + crop.width > size.width || crop.top + crop.height > size.height)
+		throw new Error(
+			`${master.id}: the crop ${crop.width}×${crop.height}+${crop.left}+${crop.top} leaves the ${size.width}×${size.height} master`,
+		)
+	const frame = await sharp(bytes).rotate().extract(crop).png().toBuffer()
+	return { master, masterSha256, frame, width: crop.width, height: crop.height }
 }
 
 export type DemoImages = {
@@ -253,28 +183,33 @@ export type DemoImages = {
 	warnings: string[]
 }
 
-// reads only the site's image config and its watermark; writes nothing
-export async function buildDemoImages(
-	siteRoot: string,
-	masters: readonly DemoMaster[] = DEMO_MASTERS,
-): Promise<DemoImages> {
+// reads only the site's masters, their parameters, the image config and the watermark; writes nothing
+export async function buildDemoImages(siteRoot: string): Promise<DemoImages> {
 	const config = loadImageConfig(siteRoot)
 	if (config.publicPath === undefined)
 		throw new Error(
 			'site.yaml: images.publicOrigin is set; the demo serves its images from publicPath',
 		)
 	const resolveWatermark = createWatermarkResolver({ config, siteRoot })
+	const { maxUpscale, masters } = loadDemoMasters(siteRoot)
+	const prepared: PreparedMaster[] = []
+	for (const master of masters) prepared.push(await prepareMaster(siteRoot, master))
+	for (const { master, width, height } of prepared)
+		topRung(master.id, config, width, height, maxUpscale)
 	const photos: Record<string, PhotoManifestEntry> = {}
 	const files: BuiltFile[] = []
 	const warnings: string[] = []
-	for (const master of masters) {
-		const ladder = await buildPhotoLadder({
-			photoId: master.id,
-			masterBytes: await renderMaster(master),
+	for (const { master, masterSha256, frame, width, height } of prepared) {
+		const ladder = await buildMasterLadder({
+			id: master.id,
+			frame,
+			frameWidth: width,
+			frameHeight: height,
+			maxUpscale,
 			config,
 			resolveWatermark,
 		})
-		photos[master.id] = ladder.entry
+		photos[master.id] = { ...ladder.entry, masterSha256 }
 		files.push(...ladder.files)
 		warnings.push(...ladder.warnings.map((warning) => `${master.id}: ${warning}`))
 	}

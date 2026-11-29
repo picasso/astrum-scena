@@ -15,6 +15,7 @@ const ALL_CHECKS = [
 	'lint:md',
 	'check:identity',
 	'check:local-paths',
+	'check:masters-budget',
 	'lint',
 	'check:code-comments',
 	'check:taxonomy-readers',

@@ -1,7 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { type Theme, THEME_STORAGE_KEY } from '../packages/core/src/lib/theme.ts'
-import { albums, blocksPage, firstDocument, photoById, viewerCaption } from './content.ts'
+import {
+	albums,
+	articleGalleries,
+	blocksPage,
+	firstDocument,
+	photoById,
+	viewerCaption,
+} from './content.ts'
 import { href, referenceLocale, viewportWidth } from './helpers.ts'
 import { caption, viewerShowsImageOf } from './viewer.ts'
 
@@ -17,12 +24,18 @@ const THEMES: Theme[] = ['dark', 'light']
 const [album] = albums
 // the core links the privacy page by this slug (site footer, contacts form)
 const privacy = firstDocument('page', (document) => document.slug === 'privacy')
+// a random gallery picks its photos per load, so the pinned article has static galleries only
+const article = firstDocument('article', (document) =>
+	articleGalleries(document.slug, referenceLocale).every(
+		(props) => props.randomCount === undefined,
+	),
+)
 
 // pages whose look is pinned in both themes, full page; every album, since each demo album shows
 // another grid layout
 const THEMED_PAGES = [
 	...albums.map((entry) => ({ name: `album-${entry.id}`, path: entry.href(referenceLocale) })),
-	{ name: 'article', path: firstDocument('article').href(referenceLocale) },
+	{ name: 'article', path: article.href(referenceLocale) },
 	{ name: 'privacy', path: privacy.href(referenceLocale) },
 ]
 

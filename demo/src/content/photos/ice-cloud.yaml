@@ -1,0 +1,21 @@
+title:
+    en: Ice and Cloud
+    ru: Лёд и облако
+caption:
+    en: Swirls of ice catch the colours of dawn.
+    ru: Завитки льда ловят краски рассвета.
+alt:
+    en: A frozen shallow lake with swirling ice patterns and thin channels of water reflecting a pink and gold dawn sky, low mist over distant hills.
+    ru: Замёрзшее мелкое озеро с завитками льда и тонкими протоками воды, отражающими розово-золотое рассветное небо, над дальними холмами низкий туман.
+status: published
+publishedAt: 2026-10-26
+placeId: tarn-country
+capturedAt: 2025-01
+colorMode: color
+tags:
+    - geometry
+dimensions:
+    moments:
+        - mystic-sunrise
+    projects:
+        - shape-studies

@@ -85,7 +85,31 @@ describe('renderDerivative', () => {
 })
 
 describe('computeDominantColor', () => {
-	// sharp picks the dominant colour from a 16-level-per-channel histogram, hence the tolerance
+	const hexChannels = (hex: string) =>
+		[1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
+	// a master of horizontal bands, each a colour and its share of the height
+	const banded = (bands: [number, number, number, number][]) => {
+		const height = 100
+		let top = 0
+		const composites = bands.map(([r, g, b, share]) => {
+			const rows = Math.round(share * height)
+			const band = {
+				input: {
+					create: { width: 100, height: rows, channels: 3 as const, background: { r, g, b } },
+				},
+				top,
+				left: 0,
+			}
+			top += rows
+			return band
+		})
+		return sharp({ create: { width: 100, height, channels: 3, background: '#000' } })
+			.composite(composites)
+			.png()
+			.toBuffer()
+	}
+
+	// the sample is downscaled, hence the tolerance
 	it.each([
 		[30, 110, 180],
 		[200, 40, 90],
@@ -99,10 +123,44 @@ describe('computeDominantColor', () => {
 			.toBuffer()
 		const hex = await computeDominantColor(master)
 		expect(hex).toMatch(/^#[0-9a-f]{6}$/)
-		const channels = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
-		channels.forEach((value, index) =>
+		hexChannels(hex).forEach((value, index) =>
 			expect(Math.abs(value - [r, g, b][index]!)).toBeLessThanOrEqual(8),
 		)
+	})
+
+	it('reads the colour of a dark frame, not its shadows', async () => {
+		const hex = await computeDominantColor(
+			await banded([
+				[20, 20, 12, 0.7],
+				[120, 110, 40, 0.3],
+			]),
+		)
+		const [r, g, b] = hexChannels(hex)
+		expect(Math.abs(r! - 120)).toBeLessThanOrEqual(8)
+		expect(Math.abs(g! - 110)).toBeLessThanOrEqual(8)
+		expect(Math.abs(b! - 40)).toBeLessThanOrEqual(8)
+	})
+
+	it('gives a black-and-white frame the mean of its mid-tones', async () => {
+		const hex = await computeDominantColor(
+			await banded([
+				[0, 0, 0, 0.4],
+				[100, 100, 100, 0.3],
+				[200, 200, 200, 0.3],
+			]),
+		)
+		hexChannels(hex).forEach((value) => expect(Math.abs(value - 150)).toBeLessThanOrEqual(8))
+	})
+
+	it('ignores a hue below its minimum share', async () => {
+		const hex = await computeDominantColor(
+			await banded([
+				[128, 128, 128, 0.98],
+				[220, 30, 30, 0.02],
+			]),
+		)
+		const [r, g, b] = hexChannels(hex)
+		expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!)).toBeLessThanOrEqual(8)
 	})
 })
 
@@ -118,6 +176,10 @@ describe('buildPhotoLadder', () => {
 			resolveWatermark,
 		})
 	}, 120_000)
+
+	it('records the dominant colour of the master in the entry', async () => {
+		expect(built.entry.dominantColor).toBe(await computeDominantColor(master))
+	})
 
 	it('builds a manifest entry that the manifest and the active release accept', () => {
 		const manifest = parseManifestV3({

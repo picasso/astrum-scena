@@ -598,7 +598,8 @@ surface, each derived from the source the core itself reads:
   (`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values.
   Beside the list, each dimension of `content.taxonomy.dimensions` requires the token
   `--color-dimension-<id>`, the color of its chips, with no fallback to the tags' color; a
-  `--color-dimension-*` token of a dimension the site does not declare is unknown;
+  `--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags
+  take the optional `--color-tag`, else the faded link color;
 - `i18n.json` — the keys of the core dictionaries, the ones a site dictionary may override;
 - `replacement-points.json` — the names of the replacement points a site may fill in
   `src/overrides/`; removing or renaming one is breaking, and their props are types in `exports.json`;

@@ -60,7 +60,7 @@ describe('core dictionaries', () => {
 
 describe('the demo dictionaries', () => {
 	it('are complete for every locale of its content.locales', () => {
-		const dictionaries = loadDictionaries(siteRoot, site.content.locales)
+		const dictionaries = loadDictionaries(siteRoot, site.content.locales, [coursesModule])
 		for (const locale of site.content.locales)
 			for (const key of UI_KEYS)
 				expect(dictionaries[locale]?.[key], `${locale}: ${key}`).toBeTruthy()

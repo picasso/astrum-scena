@@ -1,6 +1,7 @@
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
@@ -22,6 +23,7 @@ import { PRETTIER_PACKAGE } from '../prettier.ts'
 
 // the content gate and the translation-marker commands on copies of the demo
 
+const PRETTIER_PRESET = fileURLToPath(new URL('../../../../presets/prettier.mjs', import.meta.url))
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-content-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
@@ -32,6 +34,11 @@ function makeSite(): string {
 		recursive: true,
 		filter: (source) => !/(?:^|[\\/])(?:node_modules|dist|\.astro|\.cache)$/.test(source),
 	})
+	// the demo formats by the repository's config; a copy outside the repo takes the same preset
+	writeFileSync(
+		path.join(site, 'prettier.config.mjs'),
+		`export { astrumScenaPrettier as default } from '${pathToFileURL(PRETTIER_PRESET).href}'\n`,
+	)
 	return site
 }
 
@@ -90,14 +97,14 @@ describe('check content', () => {
 
 	it('fails on a broken reference with its code and the path of the entry', async () => {
 		const site = makeSite()
-		edit(path.join(site, 'src/content/photos/amber-dunes.yaml'), (source) =>
+		edit(path.join(site, 'src/content/photos/boulder-beach-dusk.yaml'), (source) =>
 			source.replace(/^placeId: .*$/m, 'placeId: nowhere'),
 		)
 		const result = await runAstrumScena(site, ['check', 'content'])
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('check content FAIL: Content integrity failed:')
 		expect(result.stderr).toContain(
-			'[unknown-reference] photos.amber-dunes.placeId: Unknown place "nowhere"',
+			'[unknown-reference] photos.boulder-beach-dusk.placeId: Unknown place "nowhere"',
 		)
 	})
 
@@ -117,7 +124,7 @@ describe('check content', () => {
 		const allowed = (await loadDimensionConfig(site, dimension!)).map((value) => value.id)
 		const foreign = (await loadDimensionConfig(site, other!))[0]!.id
 		expect(allowed).not.toContain(foreign)
-		edit(path.join(site, 'src/content/photos/amber-dunes.yaml'), (source) =>
+		edit(path.join(site, 'src/content/photos/boulder-beach-dusk.yaml'), (source) =>
 			source.replace(
 				/^dimensions:\n[\s\S]*$/m,
 				`dimensions:\n    ${dimension}:\n        - ${foreign}\n`,
@@ -126,7 +133,7 @@ describe('check content', () => {
 		const result = await runAstrumScena(site, ['check', 'content'])
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain(
-			`[unknown-reference] photos.amber-dunes.dimensions.${dimension}: Unknown ${dimension} "${foreign}"; known: [${allowed.join(', ')}]`,
+			`[unknown-reference] photos.boulder-beach-dusk.dimensions.${dimension}: Unknown ${dimension} "${foreign}"; known: [${allowed.join(', ')}]`,
 		)
 	})
 
@@ -157,15 +164,15 @@ describe('check content', () => {
 				source.replace(/^category: .*$/m, `category: ${category}`),
 			)
 		setCategory('coastal-light', 'studies')
-		setCategory('geometry-studies', 'journeys')
+		setCategory('quiet-forms', 'journeys')
 		const passed = await runAstrumScena(site, ['check', 'content'])
 		expect(passed.status, passed.stderr).toBe(0)
 
-		setCategory('geometry-studies', 'series')
+		setCategory('quiet-forms', 'series')
 		const failed = await runAstrumScena(site, ['check', 'content'])
 		expect(failed.status).toBe(1)
 		expect(failed.stderr).toContain(
-			'src/content/albums/geometry-studies.yaml: category: "series" is not one of content.taxonomy.categories [journeys, studies]',
+			'src/content/albums/quiet-forms.yaml: category: "series" is not one of content.taxonomy.categories [journeys, studies]',
 		)
 	})
 

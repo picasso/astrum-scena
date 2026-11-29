@@ -6,14 +6,16 @@ import {
 	parseGalleryProps,
 } from '../packages/core/src/lib/blocks/gallery/schema.ts'
 import {
+	articleGalleries,
 	blocksPage,
+	documents,
 	galleryPool,
 	pageBlocks,
 	photoById,
 	photoIdOfImage,
 	viewerCaption,
 } from './content.ts'
-import { coreCss, documentOverflow, referenceLocale } from './helpers.ts'
+import { coreCss, documentOverflow, locales, referenceLocale } from './helpers.ts'
 import { caption, viewerShowsImageOf } from './viewer.ts'
 
 // the Gallery and Wrap Around blocks on the demo's `blocks` page, in the production build of the
@@ -258,3 +260,91 @@ test('uses theme gaps for ordinary blocks, grids and justified geometry after re
 			.toBe(true)
 	}
 })
+
+// the Gallery of each article shows its pool in order, one cell per photo, in every locale
+const articles = documents.filter((document) => document.kind === 'article')
+
+test('the demo articles carry galleries', () => {
+	for (const lang of locales)
+		expect(
+			articles.filter((article) => articleGalleries(article.slug, lang).length > 0),
+		).toHaveLength(articles.length)
+})
+
+for (const article of articles)
+	for (const lang of locales)
+		test(`renders the galleries of ${article.slug} (${lang}) with the photos of their sources`, async ({
+			page,
+		}) => {
+			const galleries = articleGalleries(article.slug, lang).map((props) =>
+				parseGalleryProps(props),
+			)
+			await page.goto(article.href(lang))
+			const rendered = page.locator('article [data-gallery]')
+			await expect(rendered).toHaveCount(galleries.length)
+			for (const [index, props] of galleries.entries()) {
+				const triggers = rendered.nth(index).locator('.gallery__item a.album-photo')
+				const pool = galleryPool(props)
+				// a random gallery shows randomCount photos of its pool, in no fixed order, and only the
+				// first on a phone when it is mobile-first
+				const phoneFirst =
+					props.mobileFirstOnly && (await proseWidth(page)) <= GALLERY_MOBILE_MAX_PX
+				let shown = pool.length
+				if (props.randomCount)
+					shown = phoneFirst ? 1 : Math.min(props.randomCount, pool.length)
+				await expect(triggers).toHaveCount(shown)
+				const ids = (
+					await triggers.evaluateAll((links) =>
+						links.map(
+							(link) =>
+								new URL(link.getAttribute('data-pswp-src')!, location.href).href,
+						),
+					)
+				).map(photoIdOfImage)
+				if (props.randomCount) {
+					expect(ids.filter((id) => !pool.includes(id))).toEqual([])
+					expect(new Set(ids).size).toBe(ids.length)
+				} else expect(ids).toEqual(pool)
+			}
+		})
+
+// a one-column Gallery spans its whole block, `outside` included, so the browser must pick a file at
+// least as wide as the cell renders, up to the widest rung of the ladder
+for (const article of articles)
+	test(`picks a file as wide as the one-column galleries of ${article.slug}`, async ({
+		page,
+	}) => {
+		const galleries = articleGalleries(article.slug, referenceLocale).map((props) =>
+			parseGalleryProps(props),
+		)
+		test.skip(
+			galleries.every((props) => props.columns !== 1),
+			'no one-column gallery',
+		)
+		await page.goto(article.href(referenceLocale))
+		const rendered = page.locator('article [data-gallery]')
+		for (const [index, props] of galleries.entries()) {
+			if (props.columns !== 1) continue
+			const image = rendered.nth(index).locator('.gallery__item img').first()
+			await image.scrollIntoViewIfNeeded()
+			await expect(image).toHaveJSProperty('complete', true)
+			const {
+				rendered: width,
+				chosen,
+				widest,
+			} = await image.evaluate((node) => {
+				const img = node as HTMLImageElement
+				const sets = [img, ...(img.parentElement?.querySelectorAll('source') ?? [])]
+				const widths = sets
+					.flatMap((element) => (element.getAttribute('srcset') ?? '').split(','))
+					.filter((candidate) => candidate.trim() !== '')
+					.map((candidate) => Number(/(\d+)w\s*$/.exec(candidate.trim())?.[1]))
+				return {
+					rendered: img.getBoundingClientRect().width * devicePixelRatio,
+					chosen: Number(/\/(\d+)w-/.exec(img.currentSrc)?.[1]),
+					widest: Math.max(...widths),
+				}
+			})
+			expect(chosen).toBeGreaterThanOrEqual(Math.min(Math.floor(width), widest))
+		}
+	})

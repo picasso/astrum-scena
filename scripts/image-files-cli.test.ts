@@ -11,43 +11,53 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import sharp from 'sharp'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { stringify as stringifyYaml } from 'yaml'
 
 import { runAstrumScena } from '../packages/core/src/cli/test-fixtures.ts'
 import { writeSiteConfig } from '../packages/core/src/config/fixtures/site-files.ts'
 import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
-import { buildDemoImages, type DemoMaster, writeDemoImages } from './lib/demo-images.ts'
+import { buildDemoImages, writeDemoImages } from './lib/demo-images.ts'
+import { DEMO_MASTERS_DIR, DEMO_MASTERS_PARAMS, demoMasterFile } from './lib/demo-masters.ts'
 
 const DEMO = fileURLToPath(new URL('../demo', import.meta.url))
 const WATERMARK = 'src/assets/images/watermarks/astrum-scena-mark.png'
 
-// two small masters keep the ladder short: 200, 400, 800 and a watermarked native width
-const MASTERS: DemoMaster[] = [
-	{
-		id: 'small-sky',
-		width: 1000,
-		height: 600,
-		pattern: 'gradient',
-		palette: [
-			[150, 186, 224],
-			[236, 212, 196],
-			[88, 110, 132],
-			[36, 48, 62],
-		],
-	},
-	{
-		id: 'small-shapes',
-		width: 300,
-		height: 300,
-		pattern: 'geometry',
-		palette: [
-			[238, 230, 214],
-			[196, 74, 58],
-			[62, 118, 96],
-			[40, 36, 44],
-		],
-	},
+// two short panoramas keep the ladder cheap to encode and need no enlargement: their long side is above
+// the cap, so they get the whole ladder at a few hundred pixels of height
+const MASTERS = [
+	{ id: 'small-sky', width: 2100, height: 300, background: '#96bae0' },
+	{ id: 'small-shapes', width: 2000, height: 250, background: '#c44a3a' },
 ]
+
+async function writeMasters(dir: string): Promise<void> {
+	mkdirSync(path.join(dir, DEMO_MASTERS_DIR), { recursive: true })
+	for (const master of MASTERS)
+		await sharp({
+			create: {
+				width: master.width,
+				height: master.height,
+				channels: 3,
+				background: master.background,
+			},
+		})
+			.jpeg()
+			.toFile(demoMasterFile(dir, master.id))
+	writeFileSync(
+		path.join(dir, DEMO_MASTERS_PARAMS),
+		stringifyYaml({
+			maxUpscale: 1,
+			masters: MASTERS.map(({ id, width, height }) => ({
+				id,
+				width,
+				height,
+				takenAt: '2026-01-01T12:00:00',
+				gps: { latitude: 0, longitude: 0 },
+			})),
+		}),
+	)
+}
 
 // encoding the ladder is the slow part, so it runs once and every test starts from a copy
 const ENCODE_TIMEOUT = 30_000
@@ -58,7 +68,7 @@ let root: string
 let site: string
 const media = (...parts: string[]) => path.join(site, 'public', 'media', ...parts)
 
-const generate = async () => writeDemoImages(site, await buildDemoImages(site, MASTERS))
+const generate = async () => writeDemoImages(site, await buildDemoImages(site))
 const useGenerated = () => cpSync(path.join(generatedRoot, 'demo'), site, { recursive: true })
 
 const createSite = (dir: string) => {
@@ -86,7 +96,8 @@ beforeAll(async () => {
 	generatedRoot = mkdtempSync(path.join(tmpdir(), 'image-files-generated-'))
 	const generatedSite = path.join(generatedRoot, 'demo')
 	createSite(generatedSite)
-	generated = await writeDemoImages(generatedSite, await buildDemoImages(generatedSite, MASTERS))
+	await writeMasters(generatedSite)
+	generated = await writeDemoImages(generatedSite, await buildDemoImages(generatedSite))
 }, ENCODE_TIMEOUT)
 
 afterAll(() => {

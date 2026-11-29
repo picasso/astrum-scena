@@ -25,21 +25,25 @@ describe('SURFACE_SIZES', () => {
 			contactsAside: 222,
 			footerThumb: 160,
 			wrapAround: 292,
-			galleryCell: 360,
 		} as const
 		for (const [surface, width] of Object.entries(slots)) {
 			const cap = SURFACE_MEDIA[surface as keyof typeof slots].maxWidth
 			expect(cap, `${surface}: ${width}px slot at 2x`).toBeGreaterThanOrEqual(width * 2)
 		}
-		// full-bleed, primary and lightbox have no cap; the ladder's 2000px long-side ceiling
-		// makes a 2x guarantee impossible at the widest viewports.
-		for (const surface of ['bannerHero', 'photoPrimary', 'photoswipeSlide'] as const) {
+		// full-bleed, primary, lightbox and a Gallery cell (which can span the whole breakout) have no
+		// cap; the ladder's 2000px long-side ceiling makes a 2x guarantee impossible at the widest
+		// viewports.
+		for (const surface of [
+			'bannerHero',
+			'photoPrimary',
+			'photoswipeSlide',
+			'galleryCell',
+		] as const) {
 			expect(SURFACE_MEDIA[surface].maxWidth).toBeUndefined()
 		}
-		// document list on a gallery-width page and justified gallery cells are documented
-		// exceptions: their slot can exceed the 800px preview cap at 2x.
+		// the document list on a gallery-width page is the documented exception: its slot can
+		// exceed the 800px preview cap at 2x.
 		expect(SURFACE_MEDIA.documentListItem.maxWidth).toBe(800)
-		expect(gallerySizes(3, 'justified')).toContain('800px')
 	})
 	it('provides a non-empty sizes literal for every presentation surface', () => {
 		for (const [surface, value] of Object.entries(SURFACE_SIZES)) {
@@ -94,6 +98,54 @@ describe('wrapAroundSizes', () => {
 				'(max-width: 939.2px) calc(50vw + 48.8px), 518px',
 		)
 		expect(wrapAroundSizes(45, 20)).toBe(wrapAroundSizes(45))
+	})
+})
+
+describe('gallerySizes', () => {
+	it('fits the columns of 240px tiles into the 648px prose column', () => {
+		expect(gallerySizes(3, 'rect')).toBe(
+			'(max-width: 511px) calc(100vw - 32px), ' +
+				'(max-width: 680px) calc((100vw - 32px) * 0.5), 324px',
+		)
+		expect(gallerySizes(5, 'square')).toBe(gallerySizes(3, 'rect'))
+	})
+
+	it('widens the block by outside on both sides, fluid until the breakout is complete', () => {
+		expect(gallerySizes(3, 'rect', { outsidePercent: 30 })).toBe(
+			'(max-width: 511px) calc(100vw - 32px), ' +
+				'(max-width: 751px) calc((100vw - 32px) * 0.5), ' +
+				'(max-width: 1069px) calc((100vw - 32px) * 0.33), 346px',
+		)
+		expect(gallerySizes(1, 'rect', { outsidePercent: 40 })).toBe(
+			'(max-width: 1198px) calc(100vw - 32px), 1166px',
+		)
+	})
+
+	it("follows the site's prose width", () => {
+		expect(gallerySizes(1, 'rect', { proseOuterWidth: 960 })).toBe(
+			'(max-width: 960px) calc(100vw - 32px), 928px',
+		)
+	})
+
+	it('scales a justified cell by its frame against the mean frame, never past the block', () => {
+		const portraits = { aspect: 2 / 3, averageAspect: 2 / 3 }
+		expect(gallerySizes(2, 'justified', portraits)).toBe(gallerySizes(2, 'rect'))
+		expect(gallerySizes(2, 'justified', { aspect: 3, averageAspect: 1.5 })).toBe(
+			'(max-width: 680px) calc(100vw - 32px), 648px',
+		)
+		expect(gallerySizes(2, 'justified', { aspect: 9, averageAspect: 1.5 })).toBe(
+			gallerySizes(2, 'justified', { aspect: 3, averageAspect: 1.5 }),
+		)
+		expect(gallerySizes(2, 'justified', { aspect: 2 / 3, averageAspect: 1.5 })).toBe(
+			'(max-width: 511px) calc(100vw - 32px), ' +
+				'(max-width: 680px) calc((100vw - 32px) * 0.22), 144px',
+		)
+	})
+
+	it('gives a single column the whole block whatever the layout', () => {
+		expect(gallerySizes(1, 'justified', { aspect: 2 / 3, averageAspect: 1.5 })).toBe(
+			'(max-width: 680px) calc(100vw - 32px), 648px',
+		)
 	})
 })
 

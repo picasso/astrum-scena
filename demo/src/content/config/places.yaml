@@ -11,3 +11,30 @@ places:
           ru: Янтарная бухта
       kind: shore
       parentId: coastland
+    - id: skerry-sound
+      name:
+          en: Skerry Sound
+          ru: Шхерный пролив
+      kind: shore
+      parentId: coastland
+    - id: highland
+      name:
+          en: Highland
+          ru: Нагорье
+      kind: land
+    - id: tarn-country
+      name:
+          en: Tarn Country
+          ru: Край горных озёр
+      kind: shore
+      parentId: highland
+    - id: mistwood
+      name:
+          en: Mistwood
+          ru: Туманный лес
+      kind: land
+    - id: dry-plateau
+      name:
+          en: Dry Plateau
+          ru: Сухое плато
+      kind: land

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { type Locale, LOCALE_FILE_PATTERN } from '../../../config/locale-schema.ts'
 import { DIRECTIVES } from '../directives.ts'
+import { iconNode } from '../icon-node.ts'
 import { noteIconHtml } from './icons.ts'
 import { type NoteModel, NoteValidationError, parseNoteAttributes } from './schema.ts'
 import { type MdastLike, validateNoteChildren } from './validate-children.ts'
@@ -27,6 +28,7 @@ type NoteDirectiveNode = {
 // type-checks the full plugin shape when passing it to `mdastPlugins`
 type NoteVisitorContext = {
 	fileURL?: URL
+	sourceFormat?: string
 	replaceNode(node: object, newNode: object): void
 }
 
@@ -51,6 +53,7 @@ function buildReplacement(
 	model: NoteModel,
 	titleText: string | null,
 	children: MdastLike[],
+	sourceFormat: string | undefined,
 ): object {
 	const content = {
 		type: 'blockquote',
@@ -63,7 +66,7 @@ function buildReplacement(
 			type: 'paragraph',
 			data: { hName: 'p', hProperties: { className: ['note__title'] } },
 			children: [
-				{ type: 'html', value: noteIconHtml(model.icon) },
+				iconNode(noteIconHtml(model.icon), sourceFormat),
 				{ type: 'text', value: titleText },
 			],
 		})
@@ -117,6 +120,6 @@ export const noteMdastPlugin = (defaultTitle: NoteDefaultTitle) => ({
 			}
 		}
 
-		ctx.replaceNode(node, buildReplacement(model, titleText, children))
+		ctx.replaceNode(node, buildReplacement(model, titleText, children, ctx.sourceFormat))
 	},
 })

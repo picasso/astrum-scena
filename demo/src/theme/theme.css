@@ -300,10 +300,13 @@
 
 		--color-image-border-alt: #6b7280;
 
-		/* Chips of the `events` and `projects` dimensions (site.yaml content.taxonomy.dimensions) on the
-		 * photo page. */
-		--color-dimension-events: #7fc4ff;
-		--color-dimension-projects: #8fd694;
+		/* Chips of the `events`, `projects` and `moments` dimensions (site.yaml
+		 * content.taxonomy.dimensions) on the photo page. */
+		--color-dimension-events: #6fb6ff;
+		--color-dimension-projects: #a8dc7c;
+		--color-dimension-moments: #ff6b5c; /* scarlet, lightened to read on the gray page */
+		/* plain tags on the photo page: a yellowish gray, quieter than the dimension chips */
+		--color-tag: #b8b090;
 	}
 
 	/* --- LIGHT ------------------------------------------------------------------------------------ */
@@ -318,8 +321,10 @@
 		--color-accent: #ecae80;
 		--color-alt: #ef7674;
 		--color-link: #e59254; /* color.adjust(#ecae80, -10% L) */
-		--color-dimension-events: #2f7fc4;
-		--color-dimension-projects: #3f8f4a;
+		--color-dimension-events: #1f74c9;
+		--color-dimension-projects: #4f8a1c;
+		--color-dimension-moments: #d0271b;
+		--color-tag: color-mix(in srgb, var(--color-link) 70%, transparent);
 		--color-link-hover: #ef7674;
 		--color-menulink: #696969;
 		--color-menulink-hover: #ef7674;

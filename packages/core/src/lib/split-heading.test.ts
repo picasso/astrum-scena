@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SPLIT_POINTS, splitHeading } from './split-heading'
+import { plainTitle, SPLIT_POINTS, splitHeading } from './split-heading'
 
 describe('SPLIT_POINTS', () => {
 	it('matches the legacy PHP table', () => {
@@ -118,5 +118,13 @@ describe('splitHeading — ≥ 12 words: break_index = floor(n/2) - 1', () => {
 			head: 'a b c d e f',
 			tail: ' g h i j k l m',
 		})
+	})
+})
+
+describe('plainTitle', () => {
+	it('drops the accent marker and keeps an unmarked title as is', () => {
+		expect(plainTitle('Ama|zing')).toBe('Amazing')
+		expect(plainTitle('Simplicity |Is Not Simple')).toBe('Simplicity Is Not Simple')
+		expect(plainTitle('Quiet Light')).toBe('Quiet Light')
 	})
 })

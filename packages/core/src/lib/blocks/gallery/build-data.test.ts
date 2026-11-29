@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { gallerySizes } from '../../portfolio/sizes.ts'
 import { resolveGallery } from './build-data.ts'
 import { parseGalleryProps } from './schema.ts'
 import { galleryContext } from './test-fixtures.ts'
@@ -20,7 +21,36 @@ describe('resolveGallery — static', () => {
 		expect(vm.dynamic).toBe(false)
 		expect(ids(vm.active)).toEqual(['p-land', 'p-square'])
 		expect(vm.candidates).toEqual([])
-		expect(vm.active[0]!.model.width).toBe(800)
+		// a Gallery cell takes the full ladder: the block can span the whole breakout
+		expect(vm.active[0]!.model.width).toBe(1500)
+	})
+
+	it('sizes a justified cell by the aspect of its own frame', () => {
+		const vm = resolveGallery(
+			parseGalleryProps({ imageSetId: 'set-main', layout: 'justified', columns: 2 }),
+			galleryContext(),
+		)
+		const { photos } = galleryContext().catalog.manifest
+		const aspectOf = (id: string) => {
+			const { width, height } = photos[id]!.derivatives[0]!
+			return width / height
+		}
+		const pool = ['p-land', 'p-square', 'p-tall', 'p-land2']
+		const averageAspect = pool.reduce((sum, id) => sum + aspectOf(id), 0) / pool.length
+		const sizes = new Map(vm.active.map((item) => [item.imageId, item.model.sizes]))
+		for (const id of ['p-land', 'p-tall'])
+			expect(sizes.get(id)).toBe(
+				gallerySizes(2, 'justified', { aspect: aspectOf(id), averageAspect }),
+			)
+		expect(sizes.get('p-tall')).not.toBe(sizes.get('p-land'))
+	})
+
+	it("bounds a cell by the site's prose width", () => {
+		const vm = resolveGallery(
+			parseGalleryProps({ albumId: 'al-a', columns: 1 }),
+			galleryContext({ proseOuterWidth: 960 }),
+		)
+		expect(vm.active[0]!.model.sizes).toBe(gallerySizes(1, 'rect', { proseOuterWidth: 960 }))
 	})
 
 	it('applies image-set order + priority to the full static pool', () => {

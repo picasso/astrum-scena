@@ -1,0 +1,8 @@
+# the values of the `moments` dimension (site.yaml content.taxonomy.dimensions), shown as chips on
+# the photo page
+schemaVersion: 1
+moments:
+    - id: mystic-sunrise
+      label:
+          en: Mystic Sunrise
+          ru: Мистический рассвет

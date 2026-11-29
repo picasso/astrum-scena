@@ -17,7 +17,7 @@ import type { ImageAction } from '../image-action.ts'
 import { resolveManagedImage } from '../managed-image.ts'
 import { resolvePhotoActionHref } from '../photo-route.ts'
 import { resolveSafeLink } from '../safe-link.ts'
-import { isRectCandidate } from './geometry.ts'
+import { averageAspectRatio, isRectCandidate } from './geometry.ts'
 import type { ImageSetOrder, ImageSetsConfig } from './image-sets.ts'
 import { type GalleryOrderItem, orderGalleryItems } from './order.ts'
 import type { GalleryImageOverrides, GalleryProps } from './schema.ts'
@@ -108,6 +108,8 @@ export type GalleryBuildContext = {
 	places: readonly Place[]
 	locale: Locale
 	imageSets: ImageSetsConfig
+	// the site's `layout.prose`, which bounds the block; the core default when absent
+	proseOuterWidth?: number
 }
 
 // also used by the footer promo, so a gallery pool in the document body counts as already shown
@@ -203,7 +205,10 @@ function resolveCandidate(
 	ctx: GalleryBuildContext,
 	publishedPhotos: readonly PhotoEntry[],
 	override: GalleryImageOverrides | undefined,
+	averageAspect: number,
 ): GalleryCandidate {
+	const sample = ctx.catalog.manifest.photos[imageId]?.derivatives[0]
+	const aspect = sample ? sample.width / sample.height : averageAspect
 	// catalog alt/caption come from the managed-image resolver (ADR-0009); overrides layer on top
 	const managed = resolveManagedImage({
 		catalog: ctx.catalog,
@@ -212,7 +217,12 @@ function resolveCandidate(
 		imageId,
 		surface: 'galleryCell',
 		locale: ctx.locale,
-		sizes: gallerySizes(props.columns, props.layout),
+		sizes: gallerySizes(props.columns, props.layout, {
+			outsidePercent: props.outside,
+			aspect,
+			averageAspect,
+			proseOuterWidth: ctx.proseOuterWidth,
+		}),
 	})
 
 	const catalogAlt = managed.alt
@@ -297,8 +307,15 @@ export function resolveGallery(props: GalleryProps, ctx: GalleryBuildContext): G
 			: new Map<string, GalleryImageOverrides>()
 
 	const publishedPhotos = getPublishedPhotos(ctx.photos)
+	// a justified row is sized by the pool's mean frame, which a random sample only approximates
+	const averageAspect = averageAspectRatio(
+		poolIds.flatMap((id) => {
+			const sample = ctx.catalog.manifest.photos[id]?.derivatives[0]
+			return sample ? [sample] : []
+		}),
+	)
 	const candidates = poolIds.map((id) =>
-		resolveCandidate(id, props, ctx, publishedPhotos, overridesById.get(id)),
+		resolveCandidate(id, props, ctx, publishedPhotos, overridesById.get(id), averageAspect),
 	)
 
 	// the dynamic pool stays unordered in `<template>` because the browser coordinator samples and

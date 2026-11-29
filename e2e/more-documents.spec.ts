@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import type { MoreDocsKind, MoreDocumentsConfig } from '../packages/core/src/config/site-schema.ts'
+import { plainTitle } from '../packages/core/src/lib/split-heading.ts'
 import {
 	blocksPage,
 	courseData,
@@ -35,7 +36,13 @@ function siblings(document: DemoDocument): DemoDocument[] {
 	return typeof config.limit === 'number' ? rest.slice(0, config.limit) : rest
 }
 
-const course = firstDocument('course', (document) => !document.unlisted)
+// a course whose list holds a course without a cover, so the placeholder shows
+const course = firstDocument(
+	'course',
+	(document) =>
+		!document.unlisted &&
+		siblings(document).some((entry) => courseData(entry.slug, lang).coverId === undefined),
+)
 const article = firstDocument('article', (document) => !document.unlisted)
 
 test('renders the medium course list with its thumbnail geometry and placeholder', async ({
@@ -133,11 +140,11 @@ test('keeps the medium heading and rows inside the medium container, not the pro
 	}
 })
 
-// from the container query width the configured column count wins over how many minimum tracks
-// would fit; below it the grid picks its own count so cards are not squeezed
-test('renders the article grid with the configured columns and ratio', async ({ page }) => {
+// the demo lays the article list out as masonry: CSS columns capped by the configured count, each
+// cover in its own proportions
+test('renders the article masonry with the configured columns, gap and ratio', async ({ page }) => {
 	const config = moreDocs.article
-	expect(config.layout).toBe('grid')
+	expect(config).toMatchObject({ layout: 'masonry', ratio: 'original' })
 	const expected = siblings(article)
 	expect(expected.length).toBeGreaterThan(0)
 	await page.goto(article.href(lang))
@@ -146,9 +153,29 @@ test('renders the article grid with the configured columns and ratio', async ({ 
 	await expect(
 		block.getByRole('heading', { level: 2, name: t(lang)('moreDocuments.article.heading') }),
 	).toBeVisible()
+	const masonry = block.locator('.card-masonry')
+	await expect(masonry).toHaveCSS('column-count', String(config.columns))
+	await expect(masonry).toHaveCSS('column-gap', `${config.gap}px`)
+	await expect(masonry.locator('.card')).toHaveCount(expected.length)
+	const frames = masonry.locator('.card__media-frame')
+	for (const frame of await frames.all())
+		await expect(frame).toHaveClass(/card__media-frame--original/)
+	expect(await documentOverflow(page)).toBeLessThanOrEqual(1)
+})
+
+// from the container query width the configured column count wins over how many minimum tracks
+// would fit; below it the grid picks its own count so cards are not squeezed
+test('renders a grid with the configured columns and ratio', async ({ page }) => {
+	const config = moreDocs.page
+	expect(config.layout).toBe('grid')
+	await page.goto(blocksPage.href(lang))
+
+	const block = page.locator('nav.more-documents')
 	const grid = block.locator('.card-grid')
 	await expect(grid).toHaveCSS('--card-grid-columns', String(config.columns))
-	await expect(grid.locator('.card')).toHaveCount(expected.length)
+	const targets = pageData(blocksPage.slug, lang).moreDocs
+	if (!targets || targets === 'off') throw new Error('the blocks page lists no documents')
+	await expect(grid.locator('.card')).toHaveCount(targets.docs.length)
 	const frame = grid.locator('.card__media-frame').first()
 	await expect(frame).toHaveClass(new RegExp(`card__media-frame--${config.ratio}`))
 	await expect(frame).toHaveCSS(
@@ -197,7 +224,8 @@ test('title-slide cards show a title overlay without an excerpt', async ({ page 
 		await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),
 	).toEqual(expected.map((target) => target.href))
 	await expect(cards.locator('.card__overlay h3')).toHaveText(
-		expected.map((target) => target.title),
+		// a card shows a title without its accent marker
+		expected.map((target) => plainTitle(target.title)),
 	)
 
 	// on a fine pointer the overlay rests below the frame (clipped) and slides in only on hover;

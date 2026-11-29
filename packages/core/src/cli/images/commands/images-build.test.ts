@@ -29,7 +29,7 @@ afterAll(async () => {
 })
 
 const RELEASE = 'synthetic-01'
-const PHOTO = 'amber-dunes'
+const PHOTO = 'boulder-beach-dusk'
 
 let fixture: ImageSite
 let digest: string
@@ -214,7 +214,7 @@ describe('images build', () => {
 			'build',
 			...rootsOptions(fixture),
 			'--photos',
-			'quiet-tower',
+			'ice-cloud',
 		])
 		expect(unresolved.status).toBe(1)
 		expect(unresolved.stderr).toContain('[not-resolvable]')
@@ -222,7 +222,7 @@ describe('images build', () => {
 
 	it('warns when the GPS of a master proposes another place than the photo has', async () => {
 		const site = makeImageSite(scratch, 'gps')
-		// amber-dunes has placeId amber-bay; the point lies in the zone of another place
+		// boulder-beach-dusk has placeId amber-bay; the point lies in the zone of another place
 		await addMaster(site, { photoId: PHOTO, gps: { latitude: 10.5, longitude: 20.5 } })
 		writeFileSync(
 			path.join(site.site, PLACE_GPS_BOUNDS_PATH),

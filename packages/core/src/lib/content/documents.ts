@@ -1,5 +1,6 @@
 import type { ArticlesOrder } from '../../config/site-schema.ts'
 import type { CourseData, CourseStatus } from '../../modules/courses/schema.ts'
+import { plainTitle } from '../split-heading.ts'
 import type { ArticleData, Locale, PageData } from './schemas.ts'
 
 // publication contract of localized documents, free of astro:content so it is unit-testable and the
@@ -168,8 +169,8 @@ export function orderDocuments<E extends DocumentEntry>(
 ): PublishedDocument<E>[] {
 	if (order === 'newest') return orderByPublishedAt(documents, referenceLocale)
 	return [...documents].sort((left, right) => {
-		const byTitle = documentIn(left, locale).data.title.localeCompare(
-			documentIn(right, locale).data.title,
+		const byTitle = plainTitle(documentIn(left, locale).data.title).localeCompare(
+			plainTitle(documentIn(right, locale).data.title),
 			locale,
 		)
 		return byTitle !== 0 ? byTitle : left.slug.localeCompare(right.slug)

@@ -1,0 +1,19 @@
+category: journeys
+title:
+    en: Panoramas
+    ru: Панорамы
+description:
+    en: >-
+        Every wide frame of the demo in one place: a bay of islands, farmland in fog, a braided river and
+        a snowbound valley. Each of them also lives in its own album.
+    ru: >-
+        Все широкие кадры демо в одном месте: залив с островами, поля в тумане, ветвистая река и заснеженная
+        долина. Каждый из них живёт и в своём альбоме.
+layout: justified
+status: published
+coverId: winter-valley-panorama
+photoIds:
+    - island-bay-panorama
+    - farmstead-fog-panorama
+    - river-valley-panorama
+    - winter-valley-panorama

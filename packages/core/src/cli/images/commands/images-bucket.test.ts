@@ -47,7 +47,7 @@ afterAll(async () => {
 })
 
 const RELEASE = 'bucket-01'
-const PHOTO = 'amber-dunes'
+const PHOTO = 'boulder-beach-dusk'
 const ORIGIN = 'https://img.example.com'
 const R2_ENV = Object.fromEntries(R2_ENV_VARS.map((name) => [name, `dummy-${name.toLowerCase()}`]))
 
@@ -301,11 +301,11 @@ describe('images prune', () => {
 		const activated = await run(['images', 'activate', '--release', RELEASE])
 		expect(activated.status, activated.stderr).toBe(0)
 		const bytes = Buffer.from('candidate-bytes')
-		const candidate = syntheticManifest({ 'wide-tide': bytes })
+		const candidate = syntheticManifest({ 'tide-pool-ripples': bytes })
 		const candidateDir = releaseDirPath(fixture.site, 'candidate-02')
 		mkdirSync(candidateDir, { recursive: true })
 		writeFileSync(releaseManifestPath(candidateDir), serializeManifest(candidate))
-		const candidateKey = candidate.photos['wide-tide']!.derivatives[0]!.objectKey
+		const candidateKey = candidate.photos['tide-pool-ripples']!.derivatives[0]!.objectKey
 		bucket.seed(candidateKey, bytes, sha256(bytes))
 		const report = await run(['images', 'prune', '--release', 'candidate-02'])
 		expect(report.status, report.stderr).toBe(0)

@@ -24,7 +24,7 @@ import { makeImageSite } from './test-fixtures.ts'
 // the real one
 
 const RELEASE_ID = 'candidate'
-const PHOTO = 'amber-dunes'
+const PHOTO = 'boulder-beach-dusk'
 const okCheck = async (): Promise<CheckResult> => ({ ok: true, errors: [], derivativeCount: 0 })
 
 const scratch = await mkdtemp(path.join(tmpdir(), 'astrum-scena-activate-'))

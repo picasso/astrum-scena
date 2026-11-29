@@ -1,0 +1,21 @@
+title:
+    en: Dune Ridge
+    ru: Гребень дюны
+caption:
+    en: Raking light splits a dune into black and white.
+    ru: Скользящий свет делит дюну на чёрное и белое.
+alt:
+    en: Black-and-white image of a sand dune crest crossing the frame diagonally, one side in deep shadow and the lit side covered with wind ripples, a dark sky with small clouds.
+    ru: 'Чёрно-белый снимок гребня песчаной дюны, пересекающего кадр по диагонали: одна сторона в глубокой тени, освещённая покрыта ветровой рябью, тёмное небо с небольшими облаками.'
+status: published
+publishedAt: 2026-11-02
+placeId: dry-plateau
+capturedAt: 2024-04
+colorMode: black-and-white
+tags:
+    - geometry
+dimensions:
+    events:
+        - dune-walk
+    projects:
+        - shape-studies

@@ -561,9 +561,13 @@ describe('modules in the integration', () => {
 	// the lock's effective config, which is a valid site config written out in full
 	const readSite = (root: string) =>
 		(parse(readFileSync(path.join(root, SITE_LOCK_PATH), 'utf8')) as { site: Tree }).site
-	const BLOCKS = ['blocks.en.mdx', 'blocks.ru.mdx'].map((file) =>
-		path.join('src', 'content', 'pages', file),
-	)
+	// the demo documents whose moreDocs name a course
+	const BLOCKS = [
+		'pages/blocks.en.mdx',
+		'pages/blocks.ru.mdx',
+		'articles/reading-the-light.en.mdx',
+		'articles/reading-the-light.ru.mdx',
+	].map((file) => path.join('src', 'content', file))
 	const COURSE_TARGET = /\n {8}- kind: course\n {10}slug: [a-z-]+/g
 
 	const withoutCourses = (
@@ -575,6 +579,11 @@ describe('modules in the integration', () => {
 		if (!options.menu)
 			site.menu.items = site.menu.items.filter((item) => item.segment !== 'courses')
 		writeSiteFiles(root, site)
+		// the demo dictionaries title the courses index, a key of the module
+		for (const locale of ['en', 'ru']) {
+			const file = path.join(root, 'src', 'i18n', `${locale}.yaml`)
+			writeFileSync(file, readFileSync(file, 'utf8').replace(/^courses\.title: .*\n/m, ''))
+		}
 		if (!options.content)
 			rmSync(path.join(root, 'src', 'content', 'courses'), { recursive: true })
 		if (!options.targets)

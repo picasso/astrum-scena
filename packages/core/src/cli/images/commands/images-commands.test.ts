@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -20,7 +20,7 @@ afterAll(async () => {
 	rmSync(scratch, { recursive: true, force: true })
 })
 
-const PHOTO = 'amber-dunes'
+const PHOTO = 'boulder-beach-dusk'
 const RELEASE = 'report-01'
 
 let fixture: ImageSite
@@ -103,25 +103,26 @@ describe('images ladder-report', () => {
 })
 
 describe('images colormode', () => {
+	// the photos of the demo but two, which get synthetic colored masters
+	const keepOnly = (site: ImageSite, photos: readonly string[]) => {
+		const directory = path.join(site.site, 'src/content/photos')
+		for (const file of readdirSync(directory))
+			if (!photos.includes(path.basename(file, '.yaml'))) rmSync(path.join(directory, file))
+	}
+
 	it('writes the detected colorMode into a photo without one and keeps an authored one', async () => {
 		const site = makeImageSite(scratch, 'colormode')
-		const photos = [
-			'amber-dunes',
-			'graphite-lines',
-			'long-horizon',
-			'quiet-tower',
-			'still-square',
-			'wide-tide',
-		]
+		const [color, authored] = ['boulder-beach-dusk', 'dune-ridge']
+		keepOnly(site, [color!, authored!])
 		// distinct sizes, so no two masters share a sha256
-		for (const [index, photoId] of photos.entries())
+		for (const [index, photoId] of [color!, authored!].entries())
 			await addMaster(site, { photoId, width: 400 + index })
 		const file = (photoId: string) =>
 			path.join(site.site, 'src/content/photos', `${photoId}.yaml`)
-		const authored = readFileSync(file('graphite-lines'), 'utf8')
+		const authoredSource = readFileSync(file(authored!), 'utf8')
 		writeFileSync(
-			file('amber-dunes'),
-			readFileSync(file('amber-dunes'), 'utf8').replace('colorMode: color\n', ''),
+			file(color!),
+			readFileSync(file(color!), 'utf8').replace('colorMode: color\n', ''),
 		)
 		const result = await runAstrumScena(site.site, [
 			'images',
@@ -129,28 +130,27 @@ describe('images colormode', () => {
 			...rootsOptions(site),
 		])
 		expect(result.status, result.stderr).toBe(0)
-		expect(result.stdout).toContain('added:     amber-dunes (color)')
-		expect(readFileSync(file('amber-dunes'), 'utf8')).toContain('colorMode: color\n')
-		// graphite-lines is authored black-and-white, while its synthetic master is colored
-		expect(readFileSync(file('graphite-lines'), 'utf8')).toBe(authored)
-		expect(result.stdout).toContain('graphite-lines: kept black-and-white, detected color')
+		expect(result.stdout).toContain(`added:     ${color} (color)`)
+		expect(readFileSync(file(color!), 'utf8')).toContain('colorMode: color\n')
+		// the authored photo is black-and-white, while its synthetic master is colored
+		expect(readFileSync(file(authored!), 'utf8')).toBe(authoredSource)
+		expect(result.stdout).toContain(`${authored}: kept black-and-white, detected color`)
 	}, 60_000)
 
 	it('writes nothing when a later photo fails, leaving the earlier files unchanged', async () => {
 		const site = makeImageSite(scratch, 'colormode-invalid')
-		const photos = ['amber-dunes', 'wide-tide']
+		const photos = ['boulder-beach-dusk', 'tide-pool-ripples']
+		keepOnly(site, photos)
 		for (const [index, photoId] of photos.entries())
 			await addMaster(site, { photoId, width: 400 + index })
 		const file = (photoId: string) =>
 			path.join(site.site, 'src/content/photos', `${photoId}.yaml`)
-		const earlier = readFileSync(file('amber-dunes'), 'utf8').replace('colorMode: color\n', '')
-		writeFileSync(file('amber-dunes'), earlier)
+		const earlier = readFileSync(file(photos[0]!), 'utf8').replace('colorMode: color\n', '')
+		writeFileSync(file(photos[0]!), earlier)
 		writeFileSync(
-			file('wide-tide'),
-			readFileSync(file('wide-tide'), 'utf8').replace('colorMode: color', 'colorMode: sepia'),
+			file(photos[1]!),
+			readFileSync(file(photos[1]!), 'utf8').replace('colorMode: color', 'colorMode: sepia'),
 		)
-		for (const photoId of ['graphite-lines', 'long-horizon', 'quiet-tower', 'still-square'])
-			rmSync(file(photoId))
 		const result = await runAstrumScena(site.site, [
 			'images',
 			'colormode',
@@ -158,7 +158,7 @@ describe('images colormode', () => {
 		])
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('invalid colorMode "sepia"')
-		expect(readFileSync(file('amber-dunes'), 'utf8')).toBe(earlier)
+		expect(readFileSync(file(photos[0]!), 'utf8')).toBe(earlier)
 	}, 60_000)
 
 	it('detects black-and-white from a gray master', async () => {

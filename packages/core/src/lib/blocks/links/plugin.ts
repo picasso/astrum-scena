@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { type Locale, LOCALE_FILE_PATTERN } from '../../../config/locale-schema.ts'
 import { DIRECTIVES } from '../directives.ts'
+import { iconNode } from '../icon-node.ts'
 import { resolveSafeLink } from '../safe-link.ts'
 import { linksIconHtml } from './icons.ts'
 import { type LinksModel, LinksValidationError, parseLinksAttributes } from './schema.ts'
@@ -28,6 +29,7 @@ type LinksDirectiveNode = {
 // type-checks the full plugin shape when passing it to `mdastPlugins`
 type LinksVisitorContext = {
 	fileURL?: URL
+	sourceFormat?: string
 	replaceNode(node: object, newNode: object): void
 }
 
@@ -41,7 +43,7 @@ type MutableNode = {
 	ordered?: boolean
 	spread?: boolean
 	children?: MutableNode[]
-	data?: { hName?: string; hProperties?: Record<string, unknown> }
+	data?: { hName?: string; hProperties?: Record<string, unknown>; hChildren?: unknown[] }
 }
 
 // copies only what the list render needs; `spread` must survive or mdast-util-to-hast wraps `<li>`
@@ -76,7 +78,11 @@ function detectLocale(ctx: LinksVisitorContext): LinksLocale | null {
 }
 
 // any scheme outside the `resolveSafeLink` allowlist fails the build; internal links keep the tab
-function annotateLink(link: MutableNode, model: LinksModel): void {
+function annotateLink(
+	link: MutableNode,
+	model: LinksModel,
+	sourceFormat: string | undefined,
+): void {
 	const resolved = resolveSafeLink(link.url ?? '', { newTab: true })
 	if (!resolved) {
 		throw new LinksValidationError(
@@ -90,16 +96,20 @@ function annotateLink(link: MutableNode, model: LinksModel): void {
 	}
 	if (model.icon === 'each') {
 		// the leading ↗ replaces the bullet as the item marker
-		link.children = [{ type: 'html', value: linksIconHtml('each') }, ...(link.children ?? [])]
+		link.children = [iconNode(linksIconHtml('each'), sourceFormat), ...(link.children ?? [])]
 	}
 }
 
 // one semantic list whatever the input form (list, lines or a single run); `spread: false` keeps
 // mdast-util-to-hast from wrapping item content in an extra `<p>`
-function buildList(links: readonly MdastLike[], model: LinksModel): MutableNode {
+function buildList(
+	links: readonly MdastLike[],
+	model: LinksModel,
+	sourceFormat: string | undefined,
+): MutableNode {
 	const items: MutableNode[] = links.map((original) => {
 		const link = cloneNode(original)
-		annotateLink(link, model)
+		annotateLink(link, model, sourceFormat)
 		return {
 			type: 'listItem',
 			spread: false,
@@ -115,7 +125,12 @@ function buildList(links: readonly MdastLike[], model: LinksModel): MutableNode 
 	}
 }
 
-function buildReplacement(model: LinksModel, titleText: string | null, list: MutableNode): object {
+function buildReplacement(
+	model: LinksModel,
+	titleText: string | null,
+	list: MutableNode,
+	sourceFormat: string | undefined,
+): object {
 	const className = [
 		'links',
 		`links--${model.size}`,
@@ -129,7 +144,7 @@ function buildReplacement(model: LinksModel, titleText: string | null, list: Mut
 	if (titleText !== null) {
 		const titleChildren: object[] = []
 		if (model.icon === 'heading') {
-			titleChildren.push({ type: 'html', value: linksIconHtml('heading') })
+			titleChildren.push(iconNode(linksIconHtml('heading'), sourceFormat))
 		}
 		titleChildren.push({ type: 'text', value: titleText })
 		parts.push({
@@ -188,7 +203,7 @@ export const linksMdastPlugin = (defaultTitle: LinksDefaultTitle) => ({
 
 		let list: MutableNode
 		try {
-			list = buildList(links, model)
+			list = buildList(links, model, ctx.sourceFormat)
 		} catch (error) {
 			if (error instanceof LinksValidationError) {
 				throw new Error(`${locationPrefix(ctx, node)} links: ${error.message}`)
@@ -196,6 +211,6 @@ export const linksMdastPlugin = (defaultTitle: LinksDefaultTitle) => ({
 			throw error
 		}
 
-		ctx.replaceNode(node, buildReplacement(model, titleText, list))
+		ctx.replaceNode(node, buildReplacement(model, titleText, list, ctx.sourceFormat))
 	},
 })

@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { CORE_DICTIONARIES } from '../../../i18n/dictionaries.ts'
 import { noteMdastPlugin } from './plugin.ts'
 
-// uses the production satteri processor; `.md` and `.mdx` share this mdast pipeline, so full Astro
-// `.mdx` compilation is deliberately not exercised here
+// uses the production satteri processor on `.md`; `.mdx` runs the same mdast plugins, and its icon
+// nodes are covered by ../directives-mdx.test.ts
 
 const CLAIM = 'prod-d602206b:64cf2f9d'
 

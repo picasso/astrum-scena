@@ -10,7 +10,8 @@ import {
 	textFor,
 } from './helpers.ts'
 
-// the demo replaces the `logo` point (demo/src/overrides/logo.astro) with a mark and the site title.
+// the demo replaces the `logo` point (demo/src/overrides/logo.astro) with a drawn mark of the star and
+// the lettering, no text: the link's label names the site.
 // The core keeps the link around it, so the link must still take keyboard focus, lead home through
 // ClientRouter, swap with the section icon once the bar is pinned and show in the banner on a phone
 
@@ -20,11 +21,12 @@ const home = href(lang, '')
 // a long demo page with a banner: it pins the bar at every desktop width
 const ARTICLE = firstDocument('article')
 
-// the mark of the replacement: the site title as text, no fragment of the SVG logo files
+// the mark of the replacement: its own inline drawing, named by the link, no fragment of the SVG logo
+// files
 async function expectSiteMark(link: Locator) {
 	await expect(link).toHaveAttribute('href', home)
 	await expect(link).toHaveAccessibleName(title)
-	await expect(link.getByText(title, { exact: true })).toHaveCount(1)
+	await expect(link.locator('.demo-mark svg')).toHaveCount(1)
 	await expect(link.locator('use')).toHaveCount(0)
 }
 
@@ -82,7 +84,7 @@ test.describe('the logo replacement in the header', () => {
 		await expect(header).toHaveAttribute('data-stuck')
 		await expect(brand).toHaveCSS('opacity', '1')
 		await expect(icon).toHaveCSS('opacity', '0')
-		await expect(brand.getByText(title, { exact: true })).toBeVisible()
+		await expect(brand.locator('.demo-mark svg')).toBeVisible()
 	})
 })
 
@@ -98,7 +100,7 @@ test.describe('the logo replacement in the banner', () => {
 		const link = page.locator('a.banner-logo')
 		await expect(link).toBeVisible()
 		await expectSiteMark(link)
-		await expect(link.getByText(title, { exact: true })).toBeVisible()
+		await expect(link.locator('.demo-mark svg')).toBeVisible()
 		await markWindow(page)
 		await link.click()
 		await expectSameWindowAtHome(page)

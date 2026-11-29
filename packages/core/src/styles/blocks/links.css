@@ -13,9 +13,9 @@
 	--links-width-compact: 60%;
 }
 
-/* Collapses with the neighbor's margin, so it still gives ≥28px after a note with a small bottom margin. */
+/* The prose rhythm: 28px on both sides, collapsing with a neighbor's margin. */
 .links {
-	margin: 28px 0 8px;
+	margin: 28px 0;
 }
 
 /* size applies to the list only; the title keeps the prose size. */

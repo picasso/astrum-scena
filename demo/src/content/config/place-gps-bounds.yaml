@@ -1,0 +1,18 @@
+# synthetic zones of the demo places: the image commands propose a photo's place from the GPS of its
+# master, and the demo's masters carry points inside them
+schemaVersion: 1
+bounds:
+    - placeId: coastland
+      box: { south: 57.0, west: 10.0, north: 58.0, east: 12.0 }
+    - placeId: amber-bay
+      box: { south: 57.1, west: 10.2, north: 57.3, east: 10.6 }
+    - placeId: skerry-sound
+      box: { south: 57.6, west: 11.2, north: 57.9, east: 11.8 }
+    - placeId: highland
+      box: { south: 46.0, west: 8.0, north: 47.0, east: 10.0 }
+    - placeId: tarn-country
+      box: { south: 46.5, west: 9.2, north: 46.8, east: 9.7 }
+    - placeId: mistwood
+      box: { south: 49.0, west: 13.0, north: 49.6, east: 14.0 }
+    - placeId: dry-plateau
+      box: { south: 36.0, west: -111.0, north: 36.5, east: -110.5 }

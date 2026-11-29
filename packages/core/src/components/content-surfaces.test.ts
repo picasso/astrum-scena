@@ -10,6 +10,7 @@ import { articleHref } from '../lib/content/routes.ts'
 import type { AlbumData } from '../lib/content/schemas.ts'
 import { footerPromoContext } from '../lib/portfolio/footer-promo-build.ts'
 import type { AlbumEntry } from '../lib/portfolio/publication.ts'
+import { plainTitle } from '../lib/split-heading.ts'
 import MoreDocuments from './content/more-documents.astro'
 import AlbumList from './portfolio/album-list.astro'
 import SiteFooter from './site-footer.astro'
@@ -56,7 +57,10 @@ describe('AlbumList', () => {
 		expect([...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(
 			albums.map((album) => `/ru/portfolio/${album.id}/`),
 		)
-		for (const album of albums) expect(html).toContain(album.data.title.ru)
+		// the list shows a title without its accent marker
+		for (const album of albums) expect(html).toContain(plainTitle(album.data.title.ru!))
+		expect(albums.some((album) => album.data.title.ru!.includes('|'))).toBe(true)
+		expect(html).not.toContain('|')
 		expect(html).toContain('aria-label="Альбомы"')
 	})
 

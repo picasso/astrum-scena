@@ -1,11 +1,28 @@
 # named image pools of the Gallery block: the dynamic Gallery of the `blocks` page draws from every
-# demo photo
+# demo photo, its justified one from the black-and-white album and two panoramas; the articles show
+# the other two
 schemaVersion: 1
 every-photo:
+    albumIds:
+        - coastal-light
+        - highland-haze
+        - quiet-forms
+        - forest-fog
+        - monochrome
+mono-and-wide:
+    albumIds:
+        - monochrome
     photoIds:
-        - wide-tide
-        - amber-dunes
-        - long-horizon
-        - still-square
-        - quiet-tower
-        - graphite-lines
+        - island-bay-panorama
+        - river-valley-panorama
+light-studies:
+    photoIds:
+        - still-lake-stones
+        - ghost-trunks-fog
+        - aspen-light
+        - river-bend-peaks
+low-water:
+    photoIds:
+        - tide-pool-ripples
+        - boulder-beach-dusk
+        - rock-pool-sunset

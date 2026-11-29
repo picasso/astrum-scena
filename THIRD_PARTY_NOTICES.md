@@ -26,9 +26,9 @@ the Ubuntu Font Licence 1.0, whose text is `demo/public/fonts/ubuntu/UFL.txt`:
 - `demo/public/fonts/ubuntu/ubuntu-v9-latin-italic.woff2`
 - `demo/public/fonts/ubuntu/ubuntu-v9-latin-regular.woff2`
 
-The other assets of the demo are its own: the photos are synthetic plates computed by
-`scripts/lib/demo-images.ts` (CC0 1.0, as the image rights in `demo/site.yaml` declare), and the
-Astrum Scena mark is original (MIT).
+The other assets of the demo are its own: the photos are generated images (CC0 1.0, as the image
+rights in `demo/site.yaml` declare) whose masters are in `demo/masters/`, and the Astrum Scena mark is
+original (MIT).
 
 ## BMAD Method
 
