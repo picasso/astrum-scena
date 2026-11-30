@@ -31,6 +31,20 @@
 			"kind": "value"
 		}
 	},
+	"@picasso-ai/astrum-scena/contact": {
+		"ContactEnv": {
+			"declaration": "Partial<Record<ContactEnvName, string>>",
+			"kind": "type"
+		},
+		"guardApiHost": {
+			"declaration": "(request: Request, next: () => Promise<Response>) => Promise<Response>",
+			"kind": "value"
+		},
+		"handleContact": {
+			"declaration": "(request: Request, env: ContactEnv) => Promise<Response>",
+			"kind": "value"
+		}
+	},
 	"@picasso-ai/astrum-scena/eslint": {
 		"CoreManifest": {
 			"declaration": "{ name: string; exports: Record<string, unknown>; }",

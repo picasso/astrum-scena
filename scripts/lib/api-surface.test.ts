@@ -72,6 +72,7 @@ describe('extraction from the core sources', () => {
 		expect(Object.keys(exports).sort()).toEqual([
 			'@picasso-ai/astrum-scena',
 			'@picasso-ai/astrum-scena/collections',
+			'@picasso-ai/astrum-scena/contact',
 			'@picasso-ai/astrum-scena/eslint',
 			'@picasso-ai/astrum-scena/markdownlint.json',
 			'@picasso-ai/astrum-scena/prettier',

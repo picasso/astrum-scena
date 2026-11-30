@@ -1039,6 +1039,76 @@ export function assertSiteFormatters(site: string, runTool: ToolRunner): void {
 		throw new Error(`the site's formatters in the packed demo:\n  ${problems.join('\n  ')}`)
 }
 
+export const CONTACT_WRAPPERS = [
+	'functions/api/contact.ts',
+	'functions/api/_middleware.ts',
+] as const
+export const CONTACT_PROBE = 'contact-probe.ts'
+export const CONTACT_PROBE_TSCONFIG = 'tsconfig.contact-probe.json'
+// an unused `@ts-expect-error` fails tsc, so an entry point typed `any` fails the step as a missing one
+// does
+const CONTACT_PROBE_CODE = `import { handleContact } from '${CORE}/contact'
+
+// @ts-expect-error the handler takes the site's environment
+export const probe = (request: Request) => handleContact(request)
+`
+// the Workers runtime as the wrappers see it: no Node or Astro types, so every type comes from the
+// tarball's declarations
+const CONTACT_PROBE_CONFIG = `${JSON.stringify(
+	{
+		compilerOptions: {
+			target: 'ES2022',
+			lib: ['ES2022', 'WebWorker'],
+			module: 'ESNext',
+			moduleResolution: 'bundler',
+			types: [],
+			strict: true,
+			noEmit: true,
+		},
+		files: [...CONTACT_WRAPPERS, CONTACT_PROBE],
+	},
+	null,
+	'\t',
+)}\n`
+
+// the bundle of a Pages Function: the Workers runtime has no Node modules, so one in the graph of
+// `./contact` fails to resolve
+export const CONTACT_BUNDLE_ARGS = [
+	'--bundle',
+	'--platform=neutral',
+	'--format=esm',
+	'--conditions=workerd,worker,browser',
+	'--main-fields=module,main',
+] as const
+
+// the site's Pages Function wrappers type-check against `./contact` of the installed tarball and
+// bundle for the Workers runtime
+export function assertContactExport(site: string, runTool: ToolRunner): void {
+	const result = withProbe(site, CONTACT_PROBE_TSCONFIG, CONTACT_PROBE_CONFIG, () =>
+		withProbe(site, CONTACT_PROBE, CONTACT_PROBE_CODE, () =>
+			runTool(site, 'tsc', ['--noEmit', '-p', CONTACT_PROBE_TSCONFIG]),
+		),
+	)
+	if (result.status !== 0)
+		throw new Error(
+			`the contact wrappers do not type-check against ${CORE}/contact:\n${result.output.slice(-2000)}`,
+		)
+	const outdir = mkdtempSync(join(tmpdir(), 'astrum-scena-contact-bundle-'))
+	try {
+		const bundle = runTool(site, 'esbuild', [
+			...CONTACT_WRAPPERS,
+			...CONTACT_BUNDLE_ARGS,
+			`--outdir=${outdir}`,
+		])
+		if (bundle.status !== 0)
+			throw new Error(
+				`the contact wrappers do not bundle for the Workers runtime:\n${bundle.output.slice(-2000)}`,
+			)
+	} finally {
+		rmSync(outdir, { recursive: true, force: true })
+	}
+}
+
 const runSiteTool: ToolRunner = (site, tool, args) => {
 	const result = spawnSync(join(site, 'node_modules', '.bin', tool), args, {
 		cwd: site,
@@ -1094,6 +1164,7 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	assertInstall(site, runSiteBin)
 	assertSiteEslint(site, runSiteEslint)
 	assertSiteFormatters(site, runSiteTool)
+	assertContactExport(site, runSiteTool)
 	assertSiteGates(site, runSiteScript)
 	assertCoreVersionGate(site, runSiteBin)
 	assertImageCommands(site, runSiteBin)

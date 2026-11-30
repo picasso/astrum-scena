@@ -23,6 +23,10 @@
 			"types": "./dist/collections.d.ts",
 			"default": "./dist/collections.js"
 		},
+		"./contact": {
+			"types": "./dist/contact.d.ts",
+			"default": "./dist/contact.js"
+		},
 		"./eslint": {
 			"types": "./dist/eslint.d.ts",
 			"default": "./dist/eslint.js"

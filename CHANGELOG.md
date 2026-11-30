@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- The entry point `@picasso-ai/astrum-scena/contact` exports the contact form's handler `handleContact(request, env)`, the host guard `guardApiHost(request, next)` and the type `ContactEnv` of the form's public Cloudflare variables, so a site's Pages Functions `functions/api/contact.ts` and `functions/api/_middleware.ts` wrap them without a deep import; its graph reaches neither the integration nor Node modules. The core's README shows both wrappers, which the demo carries, and the packed demo build type-checks them with `tsc` against the tarball's declarations.
+
 ## [1.6.13] - 2026-11-30
 
 ### Fixed

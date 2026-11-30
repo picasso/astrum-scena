@@ -30,6 +30,7 @@ import {
 	assertBuildRejectsDisabledModuleContent,
 	assertBuildRejectsSlugCollision,
 	assertBuildRejectsUnknownPoint,
+	assertContactExport,
 	assertContentCommands,
 	assertCoreFilesSurviveFormatter,
 	assertCoreOnlyClass,
@@ -48,6 +49,10 @@ import {
 	BAD_THEME_TOKEN,
 	type BinRunner,
 	BUILT_PROBE,
+	CONTACT_BUNDLE_ARGS,
+	CONTACT_PROBE,
+	CONTACT_PROBE_TSCONFIG,
+	CONTACT_WRAPPERS,
 	CORE_ONLY_CLASS,
 	CORE_VERSION_PROBE,
 	coreWrittenFiles,
@@ -1254,6 +1259,97 @@ describe('assertSiteFormatters', () => {
 		} finally {
 			rmSync(site, { recursive: true, force: true })
 		}
+	})
+})
+
+describe('assertContactExport', () => {
+	type Result = { status: number; output: string }
+	const OK: Result = { status: 0, output: '' }
+
+	it('runs tsc over the wrappers and a probe of a wrong call, then bundles the wrappers', () => {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-contact-'))
+		try {
+			const calls: string[] = []
+			let outdir = ''
+			assertContactExport(site, (cwd, tool, args) => {
+				calls.push(`${tool} ${args.join(' ')}`)
+				if (tool === 'esbuild') {
+					outdir = args.find((arg) => arg.startsWith('--outdir='))!.slice(9)
+					expect(existsSync(outdir)).toBe(true)
+					return OK
+				}
+				const config = JSON.parse(
+					readFileSync(join(cwd, CONTACT_PROBE_TSCONFIG), 'utf8'),
+				) as { compilerOptions: { types: string[]; lib: string[] }; files: string[] }
+				expect(config.compilerOptions.types).toEqual([])
+				expect(config.compilerOptions.lib).toEqual(['ES2022', 'WebWorker'])
+				expect(config.files).toEqual([...CONTACT_WRAPPERS, CONTACT_PROBE])
+				const probe = readFileSync(join(cwd, CONTACT_PROBE), 'utf8')
+				expect(probe).toContain("from '@picasso-ai/astrum-scena/contact'")
+				expect(probe).toContain('@ts-expect-error')
+				return OK
+			})
+			expect(calls).toEqual([
+				`tsc --noEmit -p ${CONTACT_PROBE_TSCONFIG}`,
+				`esbuild ${[...CONTACT_WRAPPERS, ...CONTACT_BUNDLE_ARGS, `--outdir=${outdir}`].join(' ')}`,
+			])
+			expect(CONTACT_BUNDLE_ARGS).toEqual([
+				'--bundle',
+				'--platform=neutral',
+				'--format=esm',
+				'--conditions=workerd,worker,browser',
+				'--main-fields=module,main',
+			])
+			expect(existsSync(outdir)).toBe(false)
+			expect(existsSync(join(site, CONTACT_PROBE))).toBe(false)
+			expect(existsSync(join(site, CONTACT_PROBE_TSCONFIG))).toBe(false)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
+	it('fails when tsc rejects the wrappers or the probe', () => {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-contact-'))
+		try {
+			const tools: string[] = []
+			expect(() =>
+				assertContactExport(site, (_cwd, tool) => {
+					tools.push(tool)
+					return {
+						status: 2,
+						output: "contact-probe.ts(3,1): error TS2578: Unused '@ts-expect-error' directive.",
+					}
+				}),
+			).toThrow(
+				'the contact wrappers do not type-check against @picasso-ai/astrum-scena/contact',
+			)
+			expect(tools).toEqual(['tsc'])
+			expect(existsSync(join(site, CONTACT_PROBE))).toBe(false)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
+	it('fails when esbuild cannot bundle the wrappers, removing its output', () => {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-contact-'))
+		try {
+			let outdir = ''
+			expect(() =>
+				assertContactExport(site, (_cwd, tool, args) => {
+					if (tool !== 'esbuild') return OK
+					outdir = args.find((arg) => arg.startsWith('--outdir='))!.slice(9)
+					return { status: 1, output: 'ERROR: Could not resolve "node:fs"' }
+				}),
+			).toThrow('the contact wrappers do not bundle for the Workers runtime')
+			expect(existsSync(outdir)).toBe(false)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
+	it('checks the wrappers the demo ships', () => {
+		for (const file of CONTACT_WRAPPERS)
+			expect(existsSync(join(import.meta.dirname, '..', 'demo', file)), file).toBe(true)
 	})
 })
 
