@@ -5,6 +5,7 @@ import {
 	cspDirectives,
 	headersFile,
 	IMMUTABLE_CACHE_CONTROL,
+	inlineModuleScriptCount,
 	inlineScriptHashes,
 	inlineScripts,
 	longHeaderLines,
@@ -38,6 +39,17 @@ describe('inlineScripts', () => {
 			'<html><head><script>head()</script></head>' +
 			'<body><template><script>later()</script></template></body></html>'
 		expect(inlineScripts(html)).toEqual(['head()', 'later()'])
+	})
+})
+
+describe('inlineModuleScriptCount', () => {
+	it('counts inline module scripts only', () => {
+		const html =
+			'<script>a()</script><script type="text/javascript">b()</script>' +
+			'<script type="module" src="/_astro/x.js"></script>' +
+			'<script type=" Module ">c()</script><template><script type="module">d()</script></template>'
+		expect(inlineModuleScriptCount(html)).toBe(2)
+		expect(inlineModuleScriptCount('<script>a()</script>')).toBe(0)
 	})
 })
 

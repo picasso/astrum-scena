@@ -41,6 +41,7 @@ import {
 	assertImageCommands,
 	assertInstall,
 	assertNoCourses,
+	assertNoInlineModuleScripts,
 	assertOneLocaleBuild,
 	assertSiteEslint,
 	assertSiteFormatters,
@@ -108,6 +109,29 @@ const withDist = (files: Record<string, string>, check: (dist: string) => void) 
 
 const emptyPages = (pages: string[]): Record<string, string> =>
 	Object.fromEntries(pages.map((page) => [page, '']))
+
+describe('assertNoInlineModuleScripts', () => {
+	it('names every page with an inline module script in one error', () => {
+		withDist(
+			{
+				'en/index.html':
+					'<script type="module" src="/_astro/a.js"></script><script>b()</script>',
+			},
+			(dist) => expect(() => assertNoInlineModuleScripts(dist)).not.toThrow(),
+		)
+		withDist(
+			{
+				'index.html': '<script>a()</script>',
+				'ru/contacts/index.html': '<script type="module">b()</script>',
+				'en/contacts/index.html': '<script type="module">c()</script>',
+			},
+			(dist) =>
+				expect(() => assertNoInlineModuleScripts(dist)).toThrow(
+					`inline <script type="module"> on:\n  ${join('en', 'contacts', 'index.html')}\n  ${join('ru', 'contacts', 'index.html')}`,
+				),
+		)
+	})
+})
 
 describe('assertDemoPages', () => {
 	it('passes when every expected page is built', () => {

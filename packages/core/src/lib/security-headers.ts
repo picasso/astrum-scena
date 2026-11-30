@@ -95,6 +95,16 @@ export function inlineScripts(html: string): string[] {
 		.map(textOf)
 }
 
+// the ClientRouter of Astro appends a `data:` module script after a navigation when the last module
+// script of the new page is inline, and `script-src` refuses `data:`; so no page may carry one
+export function inlineModuleScriptCount(html: string): number {
+	return [...scriptElements(parse(html))].filter(
+		(node) =>
+			attribute(node, 'src') === undefined &&
+			attribute(node, 'type')?.trim().toLowerCase() === 'module',
+	).length
+}
+
 export function scriptHash(source: string): string {
 	return `sha256-${createHash('sha256').update(source, 'utf8').digest('base64')}`
 }

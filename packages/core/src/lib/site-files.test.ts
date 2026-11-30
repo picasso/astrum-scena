@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { headersFile, scriptHash } from './security-headers.ts'
-import { robotsTxt, siteFiles, withRootRedirect } from './site-files.ts'
+import { keepScriptsExternal, robotsTxt, siteFiles, withRootRedirect } from './site-files.ts'
 
 const origin = 'https://site.test'
 const sources = { imagesOrigin: 'https://media.test', turnstileOrigin: 'https://challenge.test' }
@@ -35,6 +35,17 @@ describe('withRootRedirect', () => {
 
 	it('refuses a file that already redirects the root', () => {
 		expect(() => withRootRedirect('# root\n/ /en/ 301\n', 'ru')).toThrow('rule for "/"')
+	})
+})
+
+describe('keepScriptsExternal', () => {
+	it('keeps scripts out of the page and leaves other assets to the default limit', () => {
+		expect(
+			keepScriptsExternal('_astro/site-header.astro_astro_type_script_index_0_lang.js'),
+		).toBe(false)
+		expect(keepScriptsExternal('_astro/worker.mjs')).toBe(false)
+		expect(keepScriptsExternal('_astro/icon.svg')).toBeUndefined()
+		expect(keepScriptsExternal('_astro/data.json')).toBeUndefined()
 	})
 })
 

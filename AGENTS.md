@@ -82,7 +82,10 @@ spine and `EH-*` are items from the streamline catalog.
 - `pnpm demo:packed` builds the demo as CI does: from the `pnpm pack` tarball of the core, installed
   in a temp directory outside the workspace, `astro build` with cwd at the site root.
 - `pnpm test:e2e` builds the packed demo into `.cache/demo-packed/` and runs the Playwright specs of
-  `e2e/` against its `astro preview`; `--no-build` reuses that build, other arguments go to
+  `e2e/` against its `astro preview`; the `pages` project (contact form, security headers) runs on
+  `wrangler pages dev` of the same build, which runs `functions/` and applies `_headers`, with the
+  form's Turnstile and Telegram upstreams on a local mock (`e2e/contact-upstream.ts`) and the widget
+  script stubbed in the browser. `--no-build` reuses that build, other arguments go to
   Playwright. Expected values come from the demo's config, content and the core dictionaries, never
   literals. `pnpm test:e2e:docker` runs the same in the pinned Playwright image that CI's `e2e` job
   uses. E2e is not part of `pnpm check`.

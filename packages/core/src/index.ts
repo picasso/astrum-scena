@@ -38,7 +38,7 @@ import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
 import { externalImageOrigin, loadImagePublicConfig } from './lib/images/public-config.ts'
 import { buildRedirectRouteSets } from './lib/redirects/contract.ts'
-import { siteFiles } from './lib/site-files.ts'
+import { keepScriptsExternal, siteFiles } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
 import { variantCssPlugin } from './lib/variant-css.ts'
 import { moduleCollisions, slugCollisions } from './modules/collisions.ts'
@@ -278,7 +278,8 @@ export default function astrumScena(): AstroIntegration {
 						// astro builds with target `esnext`, so lightningcss minifies without targets and
 						// folds `animation-timeline` into the `animation` shorthand, where it is reset-only
 						// and Chrome drops the whole declaration. esbuild keeps the longhands separate.
-						build: { cssMinify: 'esbuild' },
+						// scripts stay files: see keepScriptsExternal
+						build: { cssMinify: 'esbuild', assetsInlineLimit: keepScriptsExternal },
 						...(process.env.IMAGES_LOCAL_MANIFEST
 							? { server: { strictPort: true } }
 							: {}),
