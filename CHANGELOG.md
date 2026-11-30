@@ -7,9 +7,11 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.13] - 2026-11-30
+
 ### Fixed
 
-- `prettier --write .` of a site on the core's Prettier preset no longer breaks the gates `config-lock`, `images-public-config` and `skills`: the preset formats `site.lock.yaml`, `pnpm-lock.yaml` and the installed skills and Claude Code agents of the core only with a `@format` pragma, and prints `src/generated/images-public.json` with the `json-stringify` parser, as its writer does; a skill of the site is still formatted, and the files the core writes keep their bytes. The repository drops the `.prettierignore` lines that hid this, the demo gets a `.gitignore` for its build directories, and the packed demo build runs the writers, `prettier --check .`, `prettier --write .` and `astrum-scena check` in turn, failing on any file of the core the formatter changed.
+- `prettier --write .` of a site on the core's Prettier preset no longer breaks the gates `config-lock`, `images-public-config` and `skills`: the preset formats `site.lock.yaml`, `pnpm-lock.yaml` and the core's installed skills and Claude Code agents only with a `@format` pragma, and prints `src/generated/images-public.json` with the `json-stringify` parser as its writer does, so the files the core writes keep their bytes while a skill of the site is still formatted. The packed demo build proves it: after the writers it runs `prettier --check .`, `prettier --write .` and `astrum-scena check`, failing on any core file the formatter changed, and checks that the site's Prettier ignores the built `dist/`.
 
 ## [1.6.12] - 2026-11-29
 
