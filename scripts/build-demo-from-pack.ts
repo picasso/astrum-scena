@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
 	cpSync,
 	existsSync,
@@ -19,12 +20,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
+import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
+import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { writeSiteFiles } from '../packages/core/src/config/fixtures/site-files.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
+import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import type { SiteConfig } from '../packages/core/src/config/site-schema.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
+import { FACTCHECK_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck.ts'
+import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck-review.ts'
+import { IMAGES_PUBLIC_RELATIVE_PATH } from '../packages/core/src/lib/images/public-config.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
 // outside any workspace (ADR-0016). `astro build --root <site>` runs with cwd at the work dir, an
@@ -811,6 +818,92 @@ export function assertFactcheckCommands(site: string, runBin: BinRunner): void {
 	}
 }
 
+export const CORE_WRITER_RUNS = [
+	['config', 'resolve'],
+	['images', 'public-init'],
+	['content', 'factcheck', 'review'],
+] as const
+
+// the files the core's commands write into the site, by their path from its root: each of the fixed
+// ones must be there
+export const CORE_FIXED_FILES = [
+	SITE_LOCK_PATH,
+	IMAGES_PUBLIC_RELATIVE_PATH,
+	FACTCHECK_RELATIVE_PATH,
+	FACTCHECK_REVIEW_RELATIVE_PATH,
+	AGENTS_FILE,
+]
+
+// the core's files with pnpm's lockfile, which the preset also leaves as it is
+export const coreWrittenFiles = (site: string): string[] => [
+	...CORE_FIXED_FILES,
+	'pnpm-lock.yaml',
+	...[...SKILL_ROOTS, ...Object.values(AGENT_ROOTS)].flatMap((root) => filesUnder(site, root)),
+]
+
+const fileHash = (file: string): string =>
+	existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'missing'
+
+// the site's Prettier on the core's preset passes on what the core's commands wrote, `--write` leaves
+// their bytes as they are, and every gate still passes on them. The copied public image config is
+// removed first, so the step proves its writer
+export function assertCoreFilesSurviveFormatter(
+	site: string,
+	runBin: BinRunner,
+	runTool: ToolRunner,
+): void {
+	rmSync(join(site, IMAGES_PUBLIC_RELATIVE_PATH), { force: true })
+	for (const args of CORE_WRITER_RUNS) {
+		const result = runBin(site, args, {})
+		if (result.status !== 0)
+			throw new Error(
+				`${BIN} ${args.join(' ')} exited with ${result.status} in the packed demo:\n${result.output.slice(-2000)}`,
+			)
+	}
+	const missing = CORE_FIXED_FILES.filter((file) => !existsSync(join(site, file)))
+	if (missing.length > 0)
+		throw new Error(`the core wrote no ${missing.join(', ')} in the packed demo`)
+	const checked = runTool(site, 'prettier', ['--check', '.'])
+	if (checked.status !== 0)
+		throw new Error(
+			`the site's Prettier --check failed on the packed demo:\n${checked.output.slice(-2000)}`,
+		)
+	const files = coreWrittenFiles(site)
+	const before = files.map((file) => fileHash(join(site, file)))
+	const written = runTool(site, 'prettier', ['--write', '.'])
+	if (written.status !== 0)
+		throw new Error(
+			`the site's Prettier --write failed on the packed demo:\n${written.output.slice(-2000)}`,
+		)
+	const changed = files.filter((file, index) => fileHash(join(site, file)) !== before[index])
+	if (changed.length > 0)
+		throw new Error(
+			`the site's Prettier --write changed files the core wrote:\n  ${changed.join('\n  ')}`,
+		)
+	const gates = runBin(site, ['check'], {})
+	if (gates.status !== 0)
+		throw new Error(
+			`${BIN} check failed after the site's Prettier --write:\n${gates.output.slice(-2000)}`,
+		)
+}
+
+export const BUILT_PROBE = join('dist', 'index.html')
+
+// the site's .gitignore keeps the build output out of its Prettier
+export function assertBuildIgnoredByFormatter(site: string, runTool: ToolRunner): void {
+	const result = runTool(site, 'prettier', ['--file-info', BUILT_PROBE])
+	let ignored: unknown
+	try {
+		ignored = (JSON.parse(result.output) as { ignored?: unknown }).ignored
+	} catch {
+		ignored = undefined
+	}
+	if (result.status !== 0 || ignored !== true)
+		throw new Error(
+			`the site's Prettier does not ignore ${BUILT_PROBE}:\n${result.output.slice(-1000)}`,
+		)
+}
+
 // the dev dependencies a site adds for the core's presets: ESLint and the optional peers of its style,
 // Prettier and markdownlint, at the versions this repository lints with
 export const SITE_LINT_PACKAGES = [
@@ -1006,8 +1099,10 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	assertImageCommands(site, runSiteBin)
 	assertContentCommands(site, runSiteBin)
 	assertFactcheckCommands(site, runSiteBin)
+	assertCoreFilesSurviveFormatter(site, runSiteBin, runSiteTool)
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
 	assertBuiltFromTarball(site)
+	assertBuildIgnoredByFormatter(site, runSiteTool)
 	const badThemeOut = join(work, 'bad-theme-dist')
 	try {
 		assertBuildRejectsBadTheme(site, () => buildInto(site, work, badThemeOut))

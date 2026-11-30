@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Fixed
+
+- `prettier --write .` of a site on the core's Prettier preset no longer breaks the gates `config-lock`, `images-public-config` and `skills`: the preset formats `site.lock.yaml`, `pnpm-lock.yaml` and the installed skills and Claude Code agents of the core only with a `@format` pragma, and prints `src/generated/images-public.json` with the `json-stringify` parser, as its writer does; a skill of the site is still formatted, and the files the core writes keep their bytes. The repository drops the `.prettierignore` lines that hid this, the demo gets a `.gitignore` for its build directories, and the packed demo build runs the writers, `prettier --check .`, `prettier --write .` and `astrum-scena check` in turn, failing on any file of the core the formatter changed.
+
 ## [1.6.12] - 2026-11-29
 
 ### Added
