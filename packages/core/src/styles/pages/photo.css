@@ -118,17 +118,18 @@
 		border: 2px solid;
 		border-radius: 3px;
 		padding: 5px 10px;
-		color: var(--color-link);
+		/* the faded link color by default; a theme sets --color-tag to give tags a color of their own.
+		 * The fade lives in the color, not in opacity, so a dimension's chip keeps its full color. */
+		color: var(--color-tag, color-mix(in srgb, var(--color-link) 40%, transparent));
 		font-size: 15px;
 		font-weight: var(--font-weight-medium);
 		letter-spacing: 1px;
 		line-height: 19px;
 		text-transform: uppercase;
-		opacity: 0.4;
 	}
 
 	[data-theme='light'] .photo__tag {
-		opacity: 0.7;
+		color: var(--color-tag, color-mix(in srgb, var(--color-link) 70%, transparent));
 	}
 
 	/* A dimension's chip takes the shape of a tag; its color comes inline from the site's

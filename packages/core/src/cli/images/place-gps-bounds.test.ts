@@ -82,6 +82,8 @@ describe('parsePlaceGpsBounds', () => {
 describe('loadPlaceGpsBounds', () => {
 	it('is undefined without the file and checks place ids through the places loader', async () => {
 		const { site } = makeImageSite(scratch, 'load')
+		// the demo ships its zones
+		rmSync(path.join(site, PLACE_GPS_BOUNDS_PATH))
 		expect(await loadPlaceGpsBounds(site)).toBeUndefined()
 		writeFileSync(path.join(site, PLACE_GPS_BOUNDS_PATH), BOUNDS)
 		expect(await loadPlaceGpsBounds(site)).toHaveLength(1)
@@ -104,6 +106,7 @@ it('reserves the name of every other file of src/content/config for dimensions',
 describe('check place-gps-bounds', () => {
 	it('passes without the file and with valid zones', async () => {
 		const { site } = makeImageSite(scratch, 'gate-ok')
+		rmSync(path.join(site, PLACE_GPS_BOUNDS_PATH))
 		const absent = await runAstrumScena(site, ['check', 'place-gps-bounds'])
 		expect(absent.status, absent.stderr).toBe(0)
 		expect(absent.stdout).toContain('nothing to check')
@@ -128,8 +131,8 @@ describe('check place-gps-bounds', () => {
 		writeFileSync(
 			places,
 			readFileSync(places, 'utf8')
-				.replace(`kind: ${root}`, 'kind: realm')
-				.replace(`kind: ${leaf}`, 'kind: spot'),
+				.replaceAll(`kind: ${root}`, 'kind: realm')
+				.replaceAll(`kind: ${leaf}`, 'kind: spot'),
 		)
 		writeFileSync(path.join(site, PLACE_GPS_BOUNDS_PATH), BOUNDS)
 		const result = await runAstrumScena(site, ['check', 'place-gps-bounds'])

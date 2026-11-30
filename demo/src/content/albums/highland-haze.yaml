@@ -1,0 +1,22 @@
+category: journeys
+title:
+    en: Highland Haze
+    ru: Дымка высокогорья
+description:
+    en: >-
+        Fog in the valleys, mirror lakes under dark peaks, golden larches around an alpine pool and red
+        buttes rising from the desert floor. The highlands seen at the hours when the air itself becomes
+        part of the picture.
+    ru: >-
+        Туман в долинах, зеркальные озёра под тёмными вершинами, золотые лиственницы у горного озерца и
+        красные останцы над пустыней. Высокогорье в часы, когда сам воздух становится частью снимка.
+layout: masonry
+status: published
+coverId: meadow-mist-lines
+photoIds:
+    - farmstead-fog-panorama
+    - meadow-mist-lines
+    - mirror-peaks
+    - larch-tarn
+    - red-rock-plateau
+    - pine-valley-mist

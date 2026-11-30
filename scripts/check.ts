@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 export const CHECK_GROUPS = [
 	['typecheck', 'check:site', 'test'],
 	['format:check', 'lint:md'],
-	['check:identity', 'check:local-paths'],
+	['check:identity', 'check:local-paths', 'check:masters-budget'],
 	[
 		'lint',
 		'check:code-comments',

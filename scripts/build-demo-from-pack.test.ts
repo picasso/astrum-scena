@@ -393,7 +393,7 @@ describe('assertBuildRejectsUnknownPoint', () => {
 
 describe('loadFeaturedSlideCount', () => {
 	it('counts the slides of the demo home page', () => {
-		expect(loadFeaturedSlideCount('demo')).toBe(3)
+		expect(loadFeaturedSlideCount('demo')).toBe(4)
 	})
 })
 
@@ -604,6 +604,16 @@ describe('the demo without the courses module', () => {
 							'utf8',
 						),
 					).not.toContain('kind: course')
+					expect(
+						readFileSync(
+							join(site, 'src', 'content', 'articles', 'reading-the-light.en.mdx'),
+							'utf8',
+						),
+					).not.toContain('kind: course')
+					for (const locale of ['en', 'ru'])
+						expect(
+							readFileSync(join(site, 'src', 'i18n', `${locale}.yaml`), 'utf8'),
+						).not.toMatch(/^courses\./m)
 				})
 				expect(snapshot(site)).toBe(before)
 			}

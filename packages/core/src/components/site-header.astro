@@ -148,9 +148,8 @@ const menuLocaleSwitch = localeNeutral
 					aria-label={siteTitle}
 					class:list={[
 						'site-header__logo',
-						'scroll-fade-logo',
-						'inline-flex',
-						'items-center',
+						// swap lays icon and logo out in one grid cell and fades only the icon (site-header.css)
+						slotMode !== 'swap' && ['scroll-fade-logo', 'inline-flex', 'items-center'],
 						`site-header__logo--${slotMode}`,
 					]}
 					style={logoAvailable ? `--logo-scale:${logoScale}` : undefined}

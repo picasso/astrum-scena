@@ -174,7 +174,9 @@ test.describe('desktop top-menu legacy density', () => {
 // it is reset-only, so Chrome dropped the whole declaration; dev has no minification and hid it. The
 // article has a banner, so its top section can parallax
 test.describe('scroll-driven animations survive the production build', () => {
-	const LOGO = '.scroll-fade-logo'
+	// the logo link fades, or in the swap of section icon and logo only the icon, so the logo that
+	// replaces it stays opaque
+	const LOGO = '.scroll-fade-logo, .site-header__logo--swap > .site-header__icon > svg'
 	const PARALLAX_BG = '.top-section--parallax .top-section__bg'
 	const { parallax } = demoConfig.topSection
 

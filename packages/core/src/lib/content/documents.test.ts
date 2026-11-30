@@ -253,6 +253,24 @@ describe('published document ordering and lookup', () => {
 		).toEqual(['beta', 'alpha'])
 	})
 
+	it('orders by title without the accent marker', () => {
+		const documents = collectPublishedDocuments(
+			[
+				article('marked', 'en', { title: 'Al|pha' }),
+				article('marked', 'ru', { title: 'Аль|фа', publishedAt: '2021-03-01' }),
+				article('plain', 'en', { title: 'Alb' }),
+				article('plain', 'ru', { title: 'Альб', publishedAt: '2017-07-16' }),
+			],
+			CONTENT,
+		)
+		expect(
+			orderDocuments(documents, 'title', 'en', REFERENCE).map((item) => item.slug),
+		).toEqual(['plain', 'marked'])
+		expect(
+			orderDocuments(documents, 'title', 'ru', REFERENCE).map((item) => item.slug),
+		).toEqual(['plain', 'marked'])
+	})
+
 	it('resolves a published slug and stays closed for drafts and forged slugs', () => {
 		const documents = collectPublishedDocuments(
 			[...articlePair('glass-and-light'), ...articlePair('camera-bag', { status: 'draft' })],

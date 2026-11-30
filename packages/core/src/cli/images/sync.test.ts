@@ -26,7 +26,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
 const CONFIG = { rights: { webStatement: 'https://rights.example.com/license' } } as ImageConfig
 const PUBLIC_ORIGIN = 'https://img.example.com'
-const PHOTOS = ['amber-dunes', 'graphite-lines', 'long-horizon', 'wide-tide']
+const PHOTOS = ['boulder-beach-dusk', 'dune-ridge', 'island-bay-panorama', 'tide-pool-ripples']
 const okCheck = async (): Promise<CheckResult> => ({ ok: true, errors: [], derivativeCount: 4 })
 
 let siteCount = 0

@@ -27,7 +27,7 @@
 /* Zero specificity: a component that reuses the note look (the contact form) overrides its box
  * whichever order the page chunks load in. */
 :where(.note) {
-	margin: 0 0 8px;
+	margin: 0 0 28px;
 	padding: 16px 20px;
 	border-left: 4px solid var(--note-border);
 	border-radius: var(--note-radius);

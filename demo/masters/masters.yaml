@@ -1,0 +1,171 @@
+# the parameters of the demo masters, read by `pnpm demo:images` and by
+# `scripts/write-demo-masters.ts`: the size of each committed master (checked against the file), an
+# optional crop to the exact aspect of its format, and the synthetic capture time and GPS point the
+# writer puts into its EXIF. A ladder rung wider than the frame is a Lanczos enlargement of the
+# frame, never by more than `maxUpscale`
+maxUpscale: 1.6
+masters:
+    - id: tide-pool-ripples
+      width: 1536
+      height: 1024
+      takenAt: '2025-08-11T07:18:00'
+      gps: { latitude: 57.2134, longitude: 10.4127 }
+    - id: boulder-beach-dusk
+      width: 1536
+      height: 1024
+      takenAt: '2025-08-12T21:04:00'
+      gps: { latitude: 57.1462, longitude: 10.2873 }
+    - id: rock-pool-sunset
+      width: 1672
+      height: 941
+      crop: { left: 4, top: 2, width: 1664, height: 936 }
+      takenAt: '2025-08-14T20:51:00'
+      gps: { latitude: 57.5211, longitude: 10.8836 }
+    - id: misty-stone-shore
+      width: 1024
+      height: 1536
+      takenAt: '2025-09-03T06:12:00'
+      gps: { latitude: 57.7315, longitude: 11.3348 }
+    - id: island-bay-panorama
+      width: 2172
+      height: 724
+      takenAt: '2025-09-04T08:30:00'
+      gps: { latitude: 57.8042, longitude: 11.6127 }
+    - id: islet-lone-tree
+      width: 1254
+      height: 1254
+      takenAt: '2025-09-04T19:40:00'
+      gps: { latitude: 57.6683, longitude: 11.4591 }
+    - id: farmstead-fog-panorama
+      width: 2172
+      height: 724
+      takenAt: '2025-05-18T06:05:00'
+      gps: { latitude: 46.2318, longitude: 8.4471 }
+    - id: meadow-mist-lines
+      width: 1536
+      height: 1024
+      takenAt: '2025-05-19T06:40:00'
+      gps: { latitude: 46.3127, longitude: 8.6614 }
+    - id: mirror-peaks
+      width: 1672
+      height: 941
+      crop: { left: 4, top: 2, width: 1664, height: 936 }
+      takenAt: '2024-10-02T19:25:00'
+      gps: { latitude: 46.6624, longitude: 9.4415 }
+    - id: larch-tarn
+      width: 1024
+      height: 1536
+      takenAt: '2024-10-04T11:15:00'
+      gps: { latitude: 46.5817, longitude: 9.3092 }
+    - id: red-rock-plateau
+      width: 1536
+      height: 1024
+      takenAt: '2024-04-09T06:48:00'
+      gps: { latitude: 36.2413, longitude: -110.7318 }
+    - id: pine-valley-mist
+      width: 1536
+      height: 1024
+      takenAt: '2025-05-20T06:20:00'
+      gps: { latitude: 46.8115, longitude: 9.8424 }
+    - id: reeds-gold-water
+      width: 1254
+      height: 1254
+      takenAt: '2024-10-06T17:30:00'
+      gps: { latitude: 46.7032, longitude: 9.5521 }
+    - id: ice-cloud
+      width: 1254
+      height: 1254
+      takenAt: '2025-01-22T07:55:00'
+      gps: { latitude: 46.5523, longitude: 9.6108 }
+    - id: rose-ice-stream
+      width: 1024
+      height: 1536
+      takenAt: '2025-01-23T07:40:00'
+      gps: { latitude: 46.4471, longitude: 9.1268 }
+    - id: snag-pond
+      width: 1254
+      height: 1254
+      takenAt: '2024-10-19T18:10:00'
+      gps: { latitude: 49.2815, longitude: 13.4426 }
+    - id: still-lake-stones
+      width: 1536
+      height: 1024
+      takenAt: '2025-06-02T05:20:00'
+      gps: { latitude: 46.6249, longitude: 9.2873 }
+    - id: violet-tarn
+      width: 1536
+      height: 1024
+      takenAt: '2025-06-03T21:45:00'
+      gps: { latitude: 46.7418, longitude: 9.6634 }
+    - id: ghost-trunks-fog
+      width: 1536
+      height: 1024
+      takenAt: '2024-09-21T06:50:00'
+      gps: { latitude: 49.1342, longitude: 13.2219 }
+    - id: twin-oaks-fog
+      width: 1536
+      height: 1024
+      takenAt: '2024-09-22T06:35:00'
+      gps: { latitude: 49.4517, longitude: 13.8132 }
+    - id: moss-forest-path
+      width: 1024
+      height: 1536
+      takenAt: '2024-09-23T10:20:00'
+      gps: { latitude: 49.3328, longitude: 13.5517 }
+    - id: forest-stream
+      width: 1024
+      height: 1536
+      takenAt: '2024-10-20T16:45:00'
+      gps: { latitude: 49.2264, longitude: 13.6743 }
+    - id: river-valley-panorama
+      width: 2172
+      height: 724
+      takenAt: '2024-10-08T07:10:00'
+      gps: { latitude: 46.1548, longitude: 9.5527 }
+    - id: frozen-falls-dawn
+      width: 1672
+      height: 941
+      crop: { left: 4, top: 2, width: 1664, height: 936 }
+      takenAt: '2025-01-29T07:35:00'
+      gps: { latitude: 49.5216, longitude: 13.9134 }
+    - id: cloud-pinnacles
+      width: 1536
+      height: 1024
+      takenAt: '2024-11-05T08:15:00'
+      gps: { latitude: 46.9126, longitude: 8.2241 }
+    - id: aspen-light
+      width: 1536
+      height: 1024
+      takenAt: '2024-10-21T15:30:00'
+      gps: { latitude: 49.0815, longitude: 13.1427 }
+    - id: snow-oak
+      width: 1024
+      height: 1536
+      takenAt: '2025-01-30T10:05:00'
+      gps: { latitude: 49.3871, longitude: 13.7215 }
+    - id: dune-ridge
+      width: 1536
+      height: 1024
+      takenAt: '2024-04-10T17:55:00'
+      gps: { latitude: 36.4127, longitude: -110.6231 }
+    - id: river-bend-peaks
+      width: 1536
+      height: 1024
+      takenAt: '2024-11-06T16:20:00'
+      gps: { latitude: 46.6012, longitude: 8.9318 }
+    - id: pine-cone-litter
+      width: 1254
+      height: 1254
+      takenAt: '2024-10-22T12:10:00'
+      gps: { latitude: 49.2547, longitude: 13.3912 }
+    - id: winter-valley-panorama
+      width: 2172
+      height: 724
+      takenAt: '2025-02-12T13:40:00'
+      gps: { latitude: 46.3842, longitude: 8.1527 }
+    - id: rapids-misty-valley
+      width: 1672
+      height: 941
+      crop: { left: 4, top: 2, width: 1664, height: 936 }
+      takenAt: '2024-10-15T11:20:00'
+      gps: { latitude: 49.4716, longitude: 13.2683 }

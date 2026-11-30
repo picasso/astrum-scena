@@ -7,6 +7,28 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.12] - 2026-11-29
+
+### Added
+
+- The optional theme token `--color-tag` colours the plain tags of the photo page; without it they keep the faded link colour.
+
+### Fixed
+
+- The `:::links`, `:::note` and `:::callout` directives render their icons in `.mdx` documents: their mdast plugins inserted each icon as a raw `html` node, which MDX escapes, so the page showed the SVG markup as text; in MDX the icon is now an element tree (`data.hName`/`hProperties`/`hChildren`), while the HTML of a `.md` document stays byte for byte the same.
+- The accent marker `|` of a heading no longer leaks out of its hero: album titles drop it in the album list, cards, cover alt, photo page and tab, the base layout strips it from every `<title>`, `og:title` and structured data (dictionary titles included), and documents sort by the title without it.
+- A Gallery block no longer serves blurry wide cells or watermarked small ones: its `sizes` follow the site's prose column widened by `outside`, the columns of 240px tiles that really fit, and for a justified cell its frame's aspect against the gallery's mean, while the cell takes the full derivative ladder instead of the 800px preview cap.
+- The section-icon swap of the header keeps the logo in the icon's place and fully opaque: the link no longer carries the flex and scroll-fade utilities that set the two side by side and faded the logo, and the scroll fade applies to the icon alone.
+- A `:::links` block keeps the prose rhythm of 28px on both sides, and a `:::note` 28px below, so a note right after links no longer sticks to them.
+
+### Changed
+
+- The demo's six procedural plates are replaced by 32 generated photos (CC0) in six albums, one per grid layout, a black-and-white album and a `panoramas` album that reuses the 3:1 frames of the others, every format in colour and in black and white; their JPEG masters, prompts and parameters are in `demo/masters/`, with synthetic capture times and GPS points inside the demo places (`place-gps-bounds.yaml`). `pnpm demo:images` cuts each master into the core's ladder, a rung wider than the master from one Lanczos enlargement of it, and `pnpm check:masters-budget` (part of `pnpm check`) keeps the masters within 50 MB. Both articles become `.mdx` with a Gallery, the demo gets a new watermark, and the visual baselines are re-rendered.
+- The demo shows the edge cases of its content: album titles and descriptions from one word to ten lines, five articles in every Gallery and Wrap Around variant with `moreDocs` on, off and hand-picked, course covers and excerpts, a contacts image and index banners, accent markers in titles and dictionary keys, seasonal and subject tags and a third dimension `moments`, and a header logo drawn from the watermark.
+- The dominant colour of a photo is the hue the eye reads as its own: near-black and near-white pixels are dropped and the rest vote by hue, weighted by saturation and mid-lightness, while a near-neutral frame gets the mean of its mid-tones; the most frequent histogram cell had made dark frames grey-black. A site gets the new colours the next time it builds its images.
+- The description mosaic of an album page keeps its tiles at 56px or more: when they tower over the text, the text narrows to the mosaic's height down to 320px, and a text under three lines at that width shows without a mosaic.
+- The dimension chips of the photo page show their colour at full strength: the fade of plain tags moved from `opacity` into their colour.
+
 ## [1.6.11] - 2026-11-26
 
 ### Added

@@ -246,6 +246,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: 6.2 разделена владельцем на части; эталоны снимаются с демо из части C, поэтому D — после C.
   partial_by: spec-6-2-d2-visual-baselines.md -- визуальные эталоны с демо из tarball в Linux-образе Playwright: главная (тёмная), альбом, статья и `privacy` в обеих темах, открытый viewer, ширины 375/1440/1920; CI-job `e2e` их только сравнивает; тень баннера — BK18; reduced-motion смены иконки/логотипа — `e2e/header-swap.spec.ts`. Осталось: harness-часть D (Gallery и MoreDocuments на страницах демо), пересъёмка эталонов после фото 6.12.
   partial_by: spec-6-2-d3-harness-surfaces-on-demo.md -- Gallery, WrapAround, MoreDocuments и touch-viewer на странице демо `blocks` и второй статье, эталон `blocks-galleries` на 375/1440/1920; маршрут `e2e-harness`, фикстура и флаги `PORTFOLIO_E2E`/`MORE_DOCS_E2E`/`IMAGES_E2E_*` удалены из ядра. Осталось: пересъёмка эталонов после фото 6.12.
+  closed_by: spec-6-12-generated-demo-photos.md -- процедурные плашки заменены 30 сгенерированными кадрами (мастера `demo/masters/`, лестница с Lanczos-увеличением недостающих ступеней в `scripts/lib/demo-images.ts`), визуальные эталоны пересняты в образе Playwright
 - source_spec: none
   summary: Story 6.2, часть E — загрузка мест общая для контента и GPS bounds; GPS-потребитель не читает ненужные категории и теги; второй читатель `places.yaml` устранён (AD-9).
   evidence: 6.2 разделена владельцем на части; E меняет только загрузчики мест в перенесённом коде и от C, D, F не зависит.
@@ -320,7 +321,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-c1-demo-locales-and-text-content.md`
   summary: Story 6.2, часть C2 — изображения демо: минимальная функция нарезки в ядре (`sharp` → лестница AVIF/WebP и запись манифеста; 6.7 оборачивает её в CLI), процедурные плашки-заглушки (6.12 заменит), деривативы в `demo/public/`, отдельное поле `publicPath` в `images-public.json` взаимоисключающее с `publicOrigin` (тот остаётся только HTTPS), альбомы, фото и `featured/home.yaml` демо, проверка сборки из tarball на страницах альбома и фото; до первых бинарников — `check:local-paths` проверяет текст внутри них.
   evidence: решение владельца при планировании C (2026-10-27): C разделена на C1–C3; генератора деривативов в ядре нет (пайплайн — 6.7), а `publicOrigin` по схеме и `assertHttpsOrigin` только HTTPS — выбраны функция нарезки в ядре и поле `publicPath`.
-  closed_by: spec-6-2-c2a-core-derivatives-and-public-path.md, spec-6-2-c2b-demo-images.md
+  closed_by: spec-6-2-c2a-core-derivatives-and-public-path.md, spec-6-2-c2b-demo-images.md; spec-6-12-generated-demo-photos.md -- процедурные плашки заменены 30 сгенерированными кадрами (мастера `demo/masters/`, лестница с Lanczos-увеличением недостающих ступеней в `scripts/lib/demo-images.ts`), визуальные эталоны пересняты в образе Playwright
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-c1-demo-locales-and-text-content.md`
   summary: Story 6.2, часть C3 — долг эпика 5: решить контракт `mediaSource` у документов (правило `schemas.ts:442-447` «article/page target requires an explicit mediaSource.photoSlug» после ADR-0013) и перепроверить гипотезы о мёртвом коде (записи `deferred-work.md` о `editHtmlAnchorHref`, `containsRussian`, `stripPresentation`, `checkFullCandidate`, `masterExcluded`, скриптах переводов).
   evidence: решение владельца при планировании C (2026-10-27): долг эпика 5 не зависит от наполнения демо и изображений.
@@ -328,7 +329,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-c2a-core-derivatives-and-public-path.md`
   summary: Story 6.2, часть C2b — изображения демо: до первых бинарников `check:local-paths` проверяет текст внутри них; скрипт генерирует процедурные плашки функцией нарезки ядра в `demo/public/media/` и пишет активный `images-release.json` и `images-public.json` с `publicPath`; синтетические фото, альбомы обеих категорий и `featured/home.yaml`; проверка в `pnpm check`, что у каждой записи манифеста есть файл с тем же sha256; сборка из tarball проверяет страницы альбома и фото и `<picture>`/`srcset`; деривативы с `rightsEmbedded: false` (права в XMP — 6.7).
   evidence: решение владельца при планировании C2 (2026-10-27): C2 разделена на C2a (ядро: `publicPath` и функция нарезки) и C2b (демо); ExifTool — в 6.7 вместе с CLI.
-  closed_by: spec-6-2-c2b-demo-images.md
+  closed_by: spec-6-2-c2b-demo-images.md; spec-6-12-generated-demo-photos.md -- процедурные плашки заменены 30 сгенерированными кадрами (мастера `demo/masters/`, лестница с Lanczos-увеличением недостающих ступеней в `scripts/lib/demo-images.ts`), визуальные эталоны пересняты в образе Playwright
 - source_spec: none
   summary: Story 6.5 — `footer.quote` и `contacts.intro` — содержимое сайта, а не ядра: с частичными словарями сайта их текст переезжает в словарь сайта (у ядра — нейтральное значение по умолчанию или ключ без него); `moreDocuments.course.*` («More Tours» / «Другие туры») расходится с `courses.title` («Courses») — сверить подписи курсов.
   evidence: 2026-10-28 в словарях ядра `packages/core/src/i18n/{en,ru}.json` найдены личная цитата автора (`footer.quote`) и обращение от первого лица (`contacts.intro`) — вывод демо выдавал голос владельца вопреки AD-22; тексты заменены нейтральными синтетическими, гейт идентичности их не ловил (фразы нет в списке владельца).
@@ -356,7 +357,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: none
   summary: Story 6.2, часть D2 — визуальные эталоны ядра с демо в обеих темах (EH-47, S3) на Linux-раннере части D1; из долга эпика 5 — inset-тень баннера `.top-section__bg` (починка меняет все эталоны баннеров — только с подтверждением владельца) и браузерный reduced-motion тест смены иконки/логотипа в приклеенной шапке.
   evidence: решение владельца 2026-10-30: D разделена на D1 (Playwright и функциональные e2e на демо) и D2; эталоны строятся на инфраструктуре D1 и переснимаются после фото 6.12.
-  closed_by: spec-6-2-d2-visual-baselines.md
+  closed_by: spec-6-2-d2-visual-baselines.md; spec-6-12-generated-demo-photos.md -- процедурные плашки заменены 30 сгенерированными кадрами (мастера `demo/masters/`, лестница с Lanczos-увеличением недостающих ступеней в `scripts/lib/demo-images.ts`), визуальные эталоны пересняты в образе Playwright
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-d1-demo-functional-e2e.md`
   summary: Story 6.2, часть D (harness) — Gallery и MoreDocuments приходят в контент демо, спеки `gallery-harness`, `more-docs-harness`, `portfolio-touch` исходника переписываются на страницы демо поверх Playwright из D1; маршрут `e2e-harness`, `lib/portfolio/e2e-fixture.ts` и флаги `PORTFOLIO_E2E`/`MORE_DOCS_E2E`/`IMAGES_E2E_*` (`index.ts`, `catalog.ts`, `variant-css.ts`) удаляются из ядра.
   evidence: решение владельца 2026-10-30 по спеку D1 (вопрос 1, вариант «а»): harness — наследие исходного сайта, в сборке демо из tarball не участвует; перенос раздул бы D1.
@@ -494,3 +495,17 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Критерий 6.11 №4 — вывод на реальном конфиге исходного сайта не меняется — проверен только тестами умолчаний: исходный сайт ещё на старой раскладке без `site.yaml`, пробной сборки в 6.11a и 6.11b не было.
   evidence: решение владельца 2026-11-26 при закрытии 6.11: проверка на реальном сайте — при его переводе на ядро.
   deferred_to: Story 9.3 — пробная сборка сайта на ядре: таксономия из умолчаний, без `dimensions`, вывод страниц и хеш изображений прежние.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: Контекст эпика 6 (`epic-6-context.md`) расходится с решениями истории 6.12 о фото демо.
+  evidence: Строки о фото демо требуют ручной генерации владельцем, запрещают узнаваемые места, ждут даты из EXIF и понижения максимального размера, а 6.12 генерирует кадры агентом с утверждением владельца, допускает сходство с известными местами, оставляет дату в yaml и использует ограниченный апскейл; файл — контекст агентов, поэтому отложено.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: `sizes` ячеек Gallery `rect`/`square` и Wrap Around не учитывает обрезку `object-fit: cover`, а `wrapAroundSizes` зашивает prose 680 px.
+  evidence: панорама 3:1 в квадратной ячейке 300 px показывает треть кадра и требует ~900 px исходника на 1×, `sizes` обещает 300; при `layout.prose` ≠ 680 Wrap Around считает от 648.
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: на контейнере 640–830 px мозаика описания альбома (до 480 px) оставляет тексту меньше 320 px.
+  evidence: `album-intro.css` прячет мозаику только до 639 px, а `mosaicLayout` считает по шапке 1024 px; проверить замером ширины `.album-intro__text` при 700 px.
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: мозаика описания альбома остаётся выше текста, когда и при сужении до 320 px минимальные плитки не помещаются.
+  evidence: шесть фото и текст в четыре строки при 320 px дают мозаику 118 px рядом с текстом 96 px; правило владельца убирает мозаику только у текста короче трёх строк.

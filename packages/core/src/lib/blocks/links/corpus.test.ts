@@ -20,7 +20,7 @@ import { linksMdastPlugin } from './plugin.ts'
 const ARTICLES = path.join(siteRoot, 'src/content/articles')
 const site = loadSiteConfig(siteRoot)
 const dictionaries = loadDictionaries(siteRoot, site.content.locales, enabledModules(site))
-const KEYS = site.content.locales.map((locale) => `reading-the-light.${locale}.md`)
+const KEYS = site.content.locales.map((locale) => `reading-the-light.${locale}.mdx`)
 
 function source(key: string): string {
 	return readFileSync(path.join(ARTICLES, key), 'utf8')

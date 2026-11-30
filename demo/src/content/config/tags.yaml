@@ -5,8 +5,33 @@ tags:
           en: Dusk
           ru: Сумерки
       kind: mood
+    - id: mist
+      label:
+          en: Mist
+          ru: Туман
+      kind: mood
     - id: geometry
       label:
           en: Geometry
           ru: Геометрия
       kind: form
+    - id: reflection
+      label:
+          en: Reflection
+          ru: Отражение
+      kind: form
+    - id: autumn
+      label:
+          en: Autumn
+          ru: Осень
+      kind: season
+    - id: snow
+      label:
+          en: Snow
+          ru: Снег
+      kind: season
+    - id: water
+      label:
+          en: Water
+          ru: Вода
+      kind: subject

@@ -1,0 +1,283 @@
+# Prompts the demo photos were generated from (Codex image generation, approved by the owner frame by
+# frame). Every prompt gets the shared style appended. Scripts and CI never call a generation API.
+style: >-
+    Photorealistic landscape photograph taken with a full-frame camera, natural light, fine detail,
+    realistic textures and believable colours. No people, no animals, no text, no signs, no logos,
+    no watermark, no recognisable landmark.
+photos:
+    - id: tide-pool-ripples
+      album: coastal-light
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          Low tide on a wide flat sandy beach, the foreground covered in rippled sand patterns, a smooth
+          oval tide pool in the middle reflecting the sky, dramatic dark blue clouds with sun rays
+          breaking through on the right, horizon low in the frame.
+    - id: boulder-beach-dusk
+      album: coastal-light
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          Two large round boulders sitting on wet sand at the edge of the sea at dusk, glowing pink and
+          orange clouds across the whole sky reflected in the wet sand, a long empty coastline fading into
+          the distance, low camera position close to the boulders.
+    - id: rock-pool-sunset
+      album: coastal-light
+      aspect: '16:9'
+      colorMode: color
+      prompt: >-
+          Rocky seashore at sunset, a foreground of algae-covered rocks and small still rock pools
+          reflecting golden light, a calm sea and a dramatic sky with dark clouds and a bright band of
+          orange light above the horizon, wide-angle view.
+    - id: misty-stone-shore
+      album: coastal-light
+      aspect: '2:3'
+      colorMode: color
+      prompt: >-
+          A stony lake shore in thick morning fog at sunrise, pale rounded rocks in the foreground leading
+          up to a small rocky point with a few thin pine trees fading into the mist, the fog glowing soft
+          peach and pale blue from the low sun, quiet and minimal mood, vertical composition.
+    - id: island-bay-panorama
+      album: coastal-light
+      aspect: '3:1'
+      colorMode: color
+      prompt: >-
+          Wide panorama from a high viewpoint over a calm bay scattered with dozens of small forest-
+          covered islands, soft blue morning haze, pale sky with thin clouds, gentle light on the water
+          between the islands.
+    - id: islet-lone-tree
+      album: coastal-light
+      aspect: '1:1'
+      colorMode: color
+      prompt: >-
+          A single small sturdy pine tree standing upright on top of a tiny rocky islet in a still lake,
+          its trunk only slightly bent by the wind and firmly rooted in the rock cracks, the tree and the
+          rocks mirrored in the water, lichen-covered boulders in the foreground, clear blue evening sky
+          with a few soft clouds, square composition.
+    - id: farmstead-fog-panorama
+      album: highland-haze
+      aspect: '3:1'
+      colorMode: color
+      prompt: >-
+          Panorama of rolling farmland hills at sunrise with layers of fog in the valleys, a small generic
+          stone farmhouse with a few tall slender trees on a distant hilltop, warm golden and peach light,
+          soft haze over the far hills.
+    - id: meadow-mist-lines
+      album: highland-haze
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          Green rolling meadows with long diagonal bands of morning mist flowing between the slopes, rays
+          of light cutting through the mist, a dark forested ridge in the background under a moody
+          overcast sky.
+    - id: mirror-peaks
+      album: highland-haze
+      aspect: '16:9'
+      colorMode: color
+      prompt: >-
+          Two dark mountain peaks at blue hour mirrored perfectly in a still lake, a thin layer of mist
+          lying on the water along the far shore, a forest silhouette between the lake and the mountains,
+          a few pink clouds in a deep blue sky.
+    - id: larch-tarn
+      album: highland-haze
+      aspect: '2:3'
+      colorMode: color
+      prompt: >-
+          A small clear blue alpine pool surrounded by golden autumn larch trees and pale boulders, orange
+          grass along the shore, a rocky mountain ridge with a little snow behind, bright blue sky with
+          scattered clouds, vertical composition.
+    - id: red-rock-plateau
+      album: highland-haze
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          A monument-valley-style desert at sunrise: massive towering red sandstone buttes and mesas with
+          sheer vertical cliffs rising hundreds of metres straight up from a flat sandy desert floor, the
+          nearest butte large and solid in the frame, warm low light raking across the cliffs, sparse
+          desert shrubs in the foreground, soft orange and blue sky. Resemblance to famous American
+          Southwest buttes is fine.
+    - id: pine-valley-mist
+      album: highland-haze
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          A misty pine forest valley at dawn, 35mm lens, soft side light.
+    - id: cloud-pinnacles
+      album: monochrome
+      aspect: '3:2'
+      colorMode: black-and-white
+      prompt: >-
+          Black-and-white photograph of jagged rock pinnacles covered with small pine trees rising out of
+          a sea of clouds, layered misty mountain ridges behind, soft side light, rich tonal range from
+          deep shadows to bright cloud tops.
+    - id: reeds-gold-water
+      album: quiet-forms
+      aspect: '1:1'
+      colorMode: color
+      prompt: >-
+          A few thin dry reed stems and their seed heads rising from dark calm water close to the camera,
+          crisp and backlit, the water behind them reflecting golden and amber light from sunlit autumn
+          trees on the opposite shore as soft abstract vertical streaks, minimal graphic composition,
+          square format.
+    - id: ice-cloud
+      album: quiet-forms
+      aspect: '1:1'
+      colorMode: color
+      prompt: >-
+          A frozen shallow lake at sunrise with swirling patterns of clear ice and thin water channels in
+          the foreground, the ice and the open water reflecting the pink, orange and gold colours of the
+          dawn sky, low mist over the surface and a single glowing cloud above distant hills, square
+          composition, graphic and abstract.
+    - id: rose-ice-stream
+      album: quiet-forms
+      aspect: '2:3'
+      colorMode: color
+      prompt: >-
+          A partly frozen stream winding through dry winter grass toward a forested mountain at sunrise,
+          the cracked ice reflecting pink and violet light from the sky, vertical composition with the
+          stream leading into the frame.
+    - id: snag-pond
+      album: quiet-forms
+      aspect: '1:1'
+      colorMode: color
+      prompt: >-
+          A small dark pond surrounded by tall golden autumn grass, several old dead trees standing in and
+          around the water, each with a natural crown of bare, twisted branches and twigs (no cut or
+          truncated trunks), dramatic evening sky with blue and orange clouds reflected in the pond,
+          square composition.
+      edit: >-
+          Remove the tall dead tree on the right side and its reflection, filling the area with the grass,
+          pond and sky that would be behind it; keep everything else unchanged.
+    - id: still-lake-stones
+      album: quiet-forms
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          A calm misty lake at dawn, the fog lit pink, lilac and gold by the rising sun, a low line of
+          trees on a distant island fading in the coloured fog, a few small dark stones and thin reeds
+          breaking the glassy surface in the foreground, everything mirrored in the water, minimal
+          composition with lots of empty space.
+    - id: violet-tarn
+      album: quiet-forms
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          A small moorland lake at twilight with irregular grassy banks and a few rocks, the water
+          reflecting a violet and pink sky, a distant snow-capped mountain on the horizon, soft and calm
+          mood.
+    - id: ghost-trunks-fog
+      album: forest-fog
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          Dead trees standing in a still lake at sunrise, their trunks weathered and irregular, with
+          broken side branches, crooked forks and some bark peeling, all mirrored in the water; behind
+          them a low forested shoreline dissolving into rising fog, the sun a soft glowing disc in the fog
+          above the treeline, warm gold and cool blue tones.
+    - id: twin-oaks-fog
+      album: forest-fog
+      aspect: '3:2'
+      colorMode: color
+      prompt: >-
+          Two solitary trees of different species and size standing in a ploughed field at sunrise: a
+          broad, old, asymmetric oak with a gnarled trunk and an open, uneven crown with gaps where the
+          sky shows through, and a smaller, younger tree with a lighter, irregular crown some distance
+          from it; layers of fog over the rolling hills behind, warm gold light, natural and believable.
+      edit: >-
+          Replace the small thin tree on the right with a second old, mature tree of a different species,
+          its trunk thick and its crown broad and irregular, standing further away in the field so it
+          looks smaller only because of the distance; keep the left oak, the field, the fog and the sky
+          unchanged.
+    - id: moss-forest-path
+      album: forest-fog
+      aspect: '2:3'
+      colorMode: color
+      prompt: >-
+          A narrow dirt path leading into an old temperate forest in early autumn, large moss-covered
+          trunks and boulders, varied natural colours: brown leaf litter on the path, rust-coloured and
+          yellowing ferns, grey and dark bark, ochre fungi, mosses in muted olive and yellow-green tones
+          (not saturated), soft diffused light through the canopy, vertical composition with the path
+          drawing the eye into the depth.
+    - id: forest-stream
+      album: forest-fog
+      aspect: '2:3'
+      colorMode: color
+      prompt: >-
+          A shallow stream flowing over smooth rocks through an autumn pine forest at golden hour, long
+          exposure softening the water, warm light on the tree trunks, vertical composition.
+    - id: river-valley-panorama
+      album: forest-fog
+      aspect: '3:1'
+      colorMode: color
+      prompt: >-
+          Panorama of a wide braided river valley at sunrise, golden marsh grass and silver channels of
+          water in the foreground, mist drifting along the river, dark mountain slopes on both sides under
+          a soft overcast sky.
+    - id: frozen-falls-dawn
+      album: forest-fog
+      aspect: '16:9'
+      colorMode: color
+      prompt: >-
+          A wide waterfall in winter at dawn, snow and ice on the dark rocks, a partly frozen river in the
+          foreground reflecting pink clouds, the falling water softened by a long exposure, cold blue
+          shadows and warm pink light in the sky.
+    - id: aspen-light
+      album: monochrome
+      aspect: '3:2'
+      colorMode: black-and-white
+      prompt: >-
+          A dense grove of slender white-barked aspen trunks against a deep shadowed hillside, one small
+          young aspen in the foreground lit by soft light so its leaves glow bright white against the
+          darkness, the ground covered with low shrubs, strong contrast between luminous bark and black
+          shadow.
+    - id: snow-oak
+      album: monochrome
+      aspect: '2:3'
+      colorMode: black-and-white
+      prompt: >-
+          A single large old oak tree in a winter valley after fresh snowfall, every branch outlined with
+          snow, the dark trunk standing out sharply, smaller snow-laden trees around its base, a granite
+          cliff barely visible through falling snow and fog behind, soft high-key tones, vertical
+          composition.
+    - id: dune-ridge
+      album: monochrome
+      aspect: '3:2'
+      colorMode: black-and-white
+      prompt: >-
+          A sweeping sand dune crest crossing the frame diagonally in low raking sunlight, one side in
+          deep black shadow, the lit side covered with sharp parallel wind ripples, a dark sky with a few
+          small bright clouds above, bold graphic composition.
+    - id: river-bend-peaks
+      album: monochrome
+      aspect: '3:2'
+      colorMode: black-and-white
+      prompt: >-
+          An elevated view of a wide river making a large S-shaped bend through dark forested bottomland
+          toward a jagged snow-covered mountain range, storm clouds breaking above the peaks with light
+          falling on the snow and the water, deep blacks and bright highlights, grand and dramatic.
+    - id: pine-cone-litter
+      album: monochrome
+      aspect: '1:1'
+      colorMode: black-and-white
+      prompt: >-
+          A close-up of a single large pine cone lying among dry curled leaves, strips of bark and twigs
+          on the forest floor, soft even light revealing every scale and texture, rich tonal range from
+          deep shadow to bright highlights, square composition.
+    - id: winter-valley-panorama
+      album: monochrome
+      aspect: '3:1'
+      colorMode: black-and-white
+      prompt: >-
+          Black-and-white panorama of a deep glacial valley after a winter storm, a sheer granite cliff
+          wall on the left dusted with fresh snow, snow-covered domes and peaks receding in the distance,
+          a valley floor of dense snow-laden conifers, the storm clouds breaking into small bright clouds
+          in a dark sky, crisp air and a full tonal range from black forest to white snow.
+    - id: rapids-misty-valley
+      album: monochrome
+      aspect: '16:9'
+      colorMode: black-and-white
+      prompt: >-
+          Black-and-white photograph of a wide river rushing over boulders in a mountain valley on a
+          misty autumn day, long exposure turning the rapids into silky curving streaks, a rocky bank in
+          the foreground, pale autumn trees glowing against dark conifers on the far bank, fog drifting
+          along the steep forested slopes and low dramatic clouds, low wide-angle viewpoint.

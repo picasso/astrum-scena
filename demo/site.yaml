@@ -31,6 +31,8 @@ content:
         tagKinds:
             - mood
             - form
+            - season
+            - subject
         dimensions:
             events:
                 label:
@@ -42,6 +44,11 @@ content:
                 label:
                     en: Projects
                     ru: Проекты
+            moments:
+                label:
+                    en: Moments
+                    ru: Моменты
+                icon: sunrise
 privacy:
     controller:
         name:
@@ -78,7 +85,8 @@ menu:
           icon: mail
 # the courses module: its index, course pages and menu segment
 modules:
-    courses: {}
+    courses:
+        banner: river-valley-panorama
 social:
     - id: contacts
       href: /{lang}/contacts/
@@ -91,8 +99,8 @@ seo:
     description:
         en: A synthetic photography site that exercises the Astrum Scena core.
         ru: Синтетический фотосайт для проверки ядра Astrum Scena.
-# the image pipeline: `pnpm demo:images` cuts the procedural masters into public/media/ and writes
-# src/generated/images-*.json; rerun it after any change here
+# the image pipeline: `pnpm demo:images` cuts the generated masters of masters/ into public/media/ and
+# writes src/generated/images-*.json; rerun it after any change here
 images:
     rights:
         copyright: © The Astrum Scena authors. CC0 1.0.
@@ -104,7 +112,7 @@ images:
         assets:
             - id: astrum-scena-mark
               file: src/assets/images/watermarks/astrum-scena-mark.png
-              sha256: 3c20009eba427f50b87157de6f5916243e9332095a425bee3ce346cd3ed08642
+              sha256: 07ec96ea9d685295674615692d978db8a3f46680d2333be93e845c4795c193c2
         profile:
             id: watermark
             assetId: astrum-scena-mark
@@ -114,3 +122,32 @@ images:
             position: bottom-right
             inset: 24
             opacity: 0.8
+banners:
+    surfaces:
+        portfolioIndex: farmstead-fog-panorama
+        articlesIndex: meadow-mist-lines
+        contacts: pine-valley-mist
+album:
+    justified:
+        targetRowHeight: 220
+    square:
+        columns: 3
+    rect:
+        columns: 3
+moreDocs:
+    article:
+        source: siblings
+        layout: masonry
+        width: medium
+        heading: 'on'
+        media: 'on'
+        excerpt: 'on'
+        card: details
+        ratio: original
+        columns: 3
+        gap: 16
+        order: newest
+        limit: all
+contacts:
+    aside:
+        image: snow-oak

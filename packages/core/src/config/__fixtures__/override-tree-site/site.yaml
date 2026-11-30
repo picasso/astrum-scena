@@ -83,7 +83,7 @@ images:
         assets:
             - id: astrum-scena-mark
               file: src/assets/images/watermarks/astrum-scena-mark.png
-              sha256: 3c20009eba427f50b87157de6f5916243e9332095a425bee3ce346cd3ed08642
+              sha256: 07ec96ea9d685295674615692d978db8a3f46680d2333be93e845c4795c193c2
         profile:
             id: watermark
             assetId: astrum-scena-mark

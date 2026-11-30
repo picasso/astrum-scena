@@ -2,8 +2,11 @@
 translationKey: darkroom-basics
 locale: en
 slug: darkroom-basics
-title: Darkroom Basics
-excerpt: A synthetic archived course about developing film and printing by hand.
+title: 'Dark|room Basics'
+excerpt: >-
+    A synthetic archived course about developing film and printing by hand. Over three evenings under a
+    red safelight we mixed chemistry, watched a print appear in the tray and learned why a good
+    negative matters more than any enlarger.
 status: published
 courseStatus: archive
 publishedAt: 2026-06-10

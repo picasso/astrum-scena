@@ -58,13 +58,77 @@ function hex2(value: number): string {
 		.padStart(2, '0')
 }
 
-// sampled before the watermark so the placeholder reflects the photo, not the mark
+const DOMINANT_SAMPLE_PX = 96
+const DOMINANT_HUE_BINS = 24
+const DOMINANT_MIN_LIGHTNESS = 0.12
+const DOMINANT_MAX_LIGHTNESS = 0.92
+const DOMINANT_MIN_SATURATION = 0.12
+// a hue must hold this share of the sample's weight to win; below it the photo is near-neutral
+const DOMINANT_MIN_HUE_SHARE = 0.04
+
+function toHsl(r: number, g: number, b: number): [number, number, number] {
+	const red = r / 255
+	const green = g / 255
+	const blue = b / 255
+	const max = Math.max(red, green, blue)
+	const min = Math.min(red, green, blue)
+	const lightness = (max + min) / 2
+	if (max === min) return [0, 0, lightness]
+	const delta = max - min
+	const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min)
+	const sector =
+		max === red
+			? (green - blue) / delta + (green < blue ? 6 : 0)
+			: max === green
+				? (blue - red) / delta + 2
+				: (red - green) / delta + 4
+	return [sector * 60, saturation, lightness]
+}
+
+// the colour the eye reads as the photo's own, sampled before the watermark so the placeholder and the
+// strip reflect the photo, not the mark. The most frequent histogram cell would be the shadows of a
+// dark frame, so near-black and near-white pixels are dropped and the remaining ones vote by hue,
+// weighted by saturation and by closeness to mid-lightness; the winning hue's weighted mean is the
+// colour. A near-neutral photo (black and white) gets the mean of its mid-tones instead
 export async function computeDominantColor(masterBytes: Buffer): Promise<string> {
-	const { dominant } = await sharp(masterBytes, { failOn: 'none' })
+	const { data } = await sharp(masterBytes, { failOn: 'none' })
 		.rotate()
 		.toColourspace('srgb')
-		.stats()
-	return `#${hex2(dominant.r)}${hex2(dominant.g)}${hex2(dominant.b)}`
+		.resize(DOMINANT_SAMPLE_PX, DOMINANT_SAMPLE_PX, { fit: 'inside' })
+		.removeAlpha()
+		.raw()
+		.toBuffer({ resolveWithObject: true })
+	const bins = Array.from({ length: DOMINANT_HUE_BINS }, () => ({ weight: 0, r: 0, g: 0, b: 0 }))
+	const mid = { count: 0, r: 0, g: 0, b: 0 }
+	const all = { count: 0, r: 0, g: 0, b: 0 }
+	for (let index = 0; index < data.length; index += 3) {
+		const r = data[index] ?? 0
+		const g = data[index + 1] ?? 0
+		const b = data[index + 2] ?? 0
+		all.count += 1
+		all.r += r
+		all.g += g
+		all.b += b
+		const [hue, saturation, lightness] = toHsl(r, g, b)
+		if (lightness < DOMINANT_MIN_LIGHTNESS || lightness > DOMINANT_MAX_LIGHTNESS) continue
+		mid.count += 1
+		mid.r += r
+		mid.g += g
+		mid.b += b
+		if (saturation < DOMINANT_MIN_SATURATION) continue
+		const weight = saturation * (1 - Math.abs(lightness - 0.5) * 1.2)
+		const bin = bins[Math.floor(hue / (360 / DOMINANT_HUE_BINS)) % DOMINANT_HUE_BINS]
+		if (!bin) continue
+		bin.weight += weight
+		bin.r += r * weight
+		bin.g += g * weight
+		bin.b += b * weight
+	}
+	const best = bins.reduce((winner, bin) => (bin.weight > winner.weight ? bin : winner))
+	if (best.weight > DOMINANT_MIN_HUE_SHARE * all.count)
+		return `#${hex2(best.r / best.weight)}${hex2(best.g / best.weight)}${hex2(best.b / best.weight)}`
+	const neutral = mid.count > 0 ? mid : all
+	return `#${hex2(neutral.r / neutral.count)}${hex2(neutral.g / neutral.count)}${hex2(neutral.b / neutral.count)}`
 }
 
 // every width resizes from the full master, not a smaller rung, so quality does not degrade step by

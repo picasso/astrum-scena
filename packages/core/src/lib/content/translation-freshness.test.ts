@@ -87,11 +87,12 @@ describe('resolveTranslationFreshness', () => {
 // the main correctness risk is a false `needs review` from raw-file vs Astro loader body differences:
 // the `/status/` resolver reads the reference body from Content Collections, while the marker writer
 // reads the raw file. Astro's Markdown and MDX entry types derive `entry.body` through the public
-// `parseFrontmatter`, so compare it with the repository parser for every document of the demo site.
+// `parseFrontmatter`, so compare it with the repository parser for every document of the demo site
+// (the courses carry the plain Markdown of the corpus).
 // `getCollection` is avoided because it makes Vitest depend on a pre-existing `.astro/data-store.json`
 
 const CONTENT_ROOT = path.join(siteRoot, 'src/content')
-const COLLECTIONS = ['articles', 'pages'] as const
+const COLLECTIONS = ['articles', 'pages', 'courses'] as const
 
 type BodyDigests = { astro: string; repository: string }
 

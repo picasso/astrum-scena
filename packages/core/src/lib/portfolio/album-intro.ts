@@ -15,7 +15,9 @@ export function descriptionParagraphs(description: string | undefined): string[]
 // because the text column width depends on the screen: it prevents a gross mismatch, not an exact
 // match
 export const MOSAIC_TILE_MAX_PX = 88
-export const MOSAIC_TILE_MIN_PX = 24
+// below 56px the photos stop reading as photos (owner decision): a short text gets a narrower text
+// column instead of smaller tiles
+export const MOSAIC_TILE_MIN_PX = 56
 
 // desktop header geometry: `.gallery-aside` is 1024px wide at 1440, 2rem column gap, 16px / 1.5
 // text, 1em paragraph gap; the mean Ubuntu 16px glyph width per locale (`charWidthPx` of the site's
@@ -30,7 +32,20 @@ const MOSAIC_MAX_WIDTH_PX = HEADER_WIDTH_PX / 2 - COLUMN_GAP_PX
 // keeps the mosaic from stretching into a strip; only many photos beside short text ever hit it
 const MOSAIC_MAX_ASPECT = 2.5
 
-export type MosaicLayout = { columns: number; tile: number; gap: number; radius: number }
+// the narrowest text column beside the mosaic, so a short text never turns into a ribbon of words
+export const TEXT_MIN_WIDTH_PX = 320
+// a text shorter than this many lines at the narrowest column gets no mosaic: even one row of minimum
+// tiles would tower over it
+export const MOSAIC_MIN_TEXT_LINES = 3
+
+export type MosaicLayout = {
+	columns: number
+	tile: number
+	gap: number
+	radius: number
+	// set when the mosaic is taller than the full-width text: the text wraps within it to match
+	textMaxWidth?: number
+}
 
 export function mosaicGap(tile: number): number {
 	return Math.max(3, Math.round(tile * 0.115))
@@ -63,15 +78,15 @@ export function estimateTextHeight(
 	return lines * LINE_HEIGHT_PX + Math.max(0, paragraphs.length - 1) * PARAGRAPH_GAP_PX
 }
 
-export function mosaicLayout(
-	count: number,
-	paragraphs: readonly string[],
-	charWidthPx: number,
-): MosaicLayout {
-	const photos = Math.max(1, count)
-	type Candidate = MosaicLayout & { fits: boolean; overshoot: number; rows: number }
-	let best: Candidate | undefined
+const fullTextWidth = (mosaicWidth: number) => HEADER_WIDTH_PX - COLUMN_GAP_PX - mosaicWidth
 
+type Candidate = MosaicLayout & { fits: boolean; overshoot: number; rows: number; height: number }
+
+function pickLayout(
+	photos: number,
+	textHeightBeside: (mosaicWidth: number) => number,
+): Candidate | undefined {
+	let best: Candidate | undefined
 	const better = (a: Candidate, b: Candidate | undefined): boolean => {
 		if (!b) return true
 		if (a.fits !== b.fits) return a.fits
@@ -83,18 +98,13 @@ export function mosaicLayout(
 		if (squareness !== 0) return squareness < 0
 		return a.columns * a.rows - photos < b.columns * b.rows - photos
 	}
-
 	for (let columns = 1; columns <= photos; columns += 1) {
 		for (let tile = MOSAIC_TILE_MAX_PX; tile >= MOSAIC_TILE_MIN_PX; tile -= 1) {
 			const size = mosaicSize(photos, columns, tile)
 			if (size.width > MOSAIC_MAX_WIDTH_PX) continue
 			// the aspect barely depends on tile size, so a too-wide column count is skipped whole
 			if (size.width > size.height * MOSAIC_MAX_ASPECT) break
-			const textHeight = estimateTextHeight(
-				paragraphs,
-				HEADER_WIDTH_PX - COLUMN_GAP_PX - size.width,
-				charWidthPx,
-			)
+			const textHeight = textHeightBeside(size.width)
 			const fits = size.height <= textHeight
 			if (fits || tile === MOSAIC_TILE_MIN_PX) {
 				const candidate: Candidate = {
@@ -103,6 +113,7 @@ export function mosaicLayout(
 					gap: mosaicGap(tile),
 					radius: mosaicRadius(tile),
 					rows: size.rows,
+					height: size.height,
 					fits,
 					overshoot: size.height - textHeight,
 				}
@@ -111,8 +122,51 @@ export function mosaicLayout(
 			}
 		}
 	}
+	return best
+}
 
+// the widest text column, down to TEXT_MIN_WIDTH_PX, whose estimated text is as tall as the mosaic
+function textWidthFor(
+	height: number,
+	widest: number,
+	paragraphs: readonly string[],
+	charWidthPx: number,
+): number {
+	for (let width = widest; width > TEXT_MIN_WIDTH_PX; width -= 8)
+		if (estimateTextHeight(paragraphs, width, charWidthPx) >= height) return width
+	return TEXT_MIN_WIDTH_PX
+}
+
+// undefined: the text is too short for a mosaic, and the header shows the text alone
+export function mosaicLayout(
+	count: number,
+	paragraphs: readonly string[],
+	charWidthPx: number,
+): MosaicLayout | undefined {
+	const narrowest = estimateTextHeight(paragraphs, TEXT_MIN_WIDTH_PX, charWidthPx)
+	if (narrowest < MOSAIC_MIN_TEXT_LINES * LINE_HEIGHT_PX) return undefined
+	const photos = Math.max(1, count)
+	// first the text at full width; when no mosaic fits beside it, the text may narrow down to
+	// TEXT_MIN_WIDTH_PX, so the tiles are picked against its tallest possible height
+	let best = pickLayout(photos, (width) =>
+		estimateTextHeight(paragraphs, fullTextWidth(width), charWidthPx),
+	)
+	let narrowed = false
+	if (best && !best.fits) {
+		best = pickLayout(photos, () => narrowest)
+		narrowed = true
+	}
 	// a single column of minimum tiles always fits width and aspect, so a candidate always exists
 	if (!best) throw new Error('mosaicLayout: no candidate layout')
-	return { columns: best.columns, tile: best.tile, gap: best.gap, radius: best.radius }
+	const layout: MosaicLayout = {
+		columns: best.columns,
+		tile: best.tile,
+		gap: best.gap,
+		radius: best.radius,
+	}
+	if (narrowed) {
+		const widest = fullTextWidth(mosaicSize(photos, best.columns, best.tile).width)
+		layout.textMaxWidth = textWidthFor(best.height, widest, paragraphs, charWidthPx)
+	}
+	return layout
 }

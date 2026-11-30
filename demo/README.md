@@ -8,14 +8,36 @@ It holds only the site files the core reads: `site.yaml` (with its `seo` and `im
 only the site's own data, every behaviour left to the core's defaults) and `site.lock.yaml`, the
 effective config resolved from it, the taxonomy and image sets
 in `src/content/config/`, the generated image files, the theme, the Astrum Scena mark in
-`src/assets/brand/` and a copy of the Ubuntu font in `public/fonts` (Ubuntu Font Licence,
+`src/assets/brand/`, the header logo override in `src/overrides/logo.astro` (the mark of the
+watermark with the name drawn as curves) and a copy of the Ubuntu font in `public/fonts` (Ubuntu Font Licence,
 `public/fonts/ubuntu/UFL.txt`). The core's unit tests run against this site.
 
 The site has two locales, `en` (the reference) and `ru`, and every text exists in both. The
 synthetic documents are the privacy policy (`src/content/pages/privacy.*.mdx`, with the
-`<PrivacyController />` component), one article in `src/content/articles/`, the courses of the
-courses module, which `modules.courses` of `site.yaml` enables, in `src/content/courses/` (an open,
-an archived and a draft one) and the rights text in `src/content/legal/`.
+`<PrivacyController />` component), the `blocks` page that shows every content block, five articles
+in `src/content/articles/`, the courses of the courses module, which `modules.courses` of `site.yaml`
+enables, in `src/content/courses/` (an open, an archived and a draft one) and the rights text in
+`src/content/legal/`. The site dictionaries in `src/i18n/` override a few core texts.
+
+## Edge cases
+
+The demo is where a change of the core is seen first, so its content covers the cases a real site
+meets rather than one tidy example of each:
+
+- album titles from one word to a long one and descriptions from none to ten lines, which exercise
+  the mosaic beside the description (full size, narrowed text, no mosaic);
+- articles with and without a cover and an excerpt, a very long title, and Gallery and Wrap Around
+  blocks in every layout, column count, `outside`, frame, gap and caption variant; `moreDocs` of the
+  articles is set in `site.yaml`, switched off in one article and hand-picked (a page and a course)
+  in another;
+- accent markers `|` in album, article and course titles and in dictionary titles (`courses.title`,
+  `nav.contacts`), which show only in hero headings;
+- banners on the portfolio, articles, contacts and courses indexes, a contacts image and a course
+  cover;
+- tags of three kinds (including `season` and `subject`) and three dimensions, `events` with an
+  icon, `projects` without one and `moments`, each with its colour `--color-dimension-<id>` in
+  `src/theme/theme.css`, while `--color-tag` colours the plain tags; three photos have no tags at
+  all.
 
 ## Config
 
@@ -34,17 +56,22 @@ a fresh resolve.
 
 ## Photos
 
-Six synthetic photos in `src/content/photos/` (landscape, portrait, square, panorama, wide and one
-black-and-white) fill two albums in `src/content/albums/`: a `series` album with the justified
-layout and a `places` album with masonry. The places and tags they use are in
-`src/content/config/`, and `src/content/featured/home.yaml` puts two album slides on the home page.
+Thirty-two generated photos in `src/content/photos/` fill six albums in `src/content/albums/`: one
+per grid layout of the core, a black-and-white album and `panoramas`, which reuses the 3:1 frames of
+the others, so one photo shows in several albums. They are landscape, portrait, square, panorama and
+wide frames, in colour and in black and white. The places, their GPS zones (`place-gps-bounds.yaml`), the
+tags and the image sets they use are in `src/content/config/`, and `src/content/featured/home.yaml`
+puts four wide slides on the home page.
 
-The pictures are procedural plates, not photographs: `scripts/lib/demo-images.ts` computes each
-master in memory and the core's derivative engine cuts it into the core's default AVIF and WebP
-ladder, with the watermark of the `images` section of `site.yaml` above `watermark.aboveWidth` and
-without rights metadata. The derivatives live in `public/media/` and the site serves them itself
-(the default `publicPath`, `/media`), so the build needs no image host. After a change to the
-masters, the photo set or the `images` section, regenerate from the repository root:
+The pictures are generated images released under CC0 1.0, not photographs: their masters, prompts
+and format matrix are in [`masters/`](masters/README.md). `scripts/lib/demo-images.ts` crops each
+master as `masters/masters.yaml` says and the core's derivative engine cuts it into the core's
+default AVIF and WebP ladder; a rung wider than the master is cut from one Lanczos enlargement of it,
+made in memory. The watermark of the `images` section of `site.yaml` marks the files above
+`watermark.aboveWidth`, and no file carries rights metadata. The derivatives live in `public/media/`
+and the site serves them itself (the default `publicPath`, `/media`), so the build needs no image
+host. After a change to the masters, the photo set or the `images` section, regenerate from the
+repository root:
 
 ```sh
 pnpm demo:images

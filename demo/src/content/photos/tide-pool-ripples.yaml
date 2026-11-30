@@ -1,0 +1,24 @@
+title:
+    en: Tide Pool
+    ru: Приливная лужа
+description:
+    en: A wide beach at low water, where one still pool holds the whole stormy sky.
+    ru: 'Широкий пляж в отлив: одна неподвижная лужа вмещает всё грозовое небо.'
+caption:
+    en: Low water leaves a mirror on the rippled sand.
+    ru: Отлив оставляет зеркало на ребристом песке.
+alt:
+    en: An oval tide pool on rippled sand reflects dark storm clouds and sun rays breaking through on the right.
+    ru: Овальная лужа на ребристом песке отражает тёмные грозовые тучи и солнечные лучи, пробивающиеся справа.
+status: published
+publishedAt: 2026-10-20
+placeId: amber-bay
+capturedAt: 2025-08
+colorMode: color
+tags:
+    - reflection
+dimensions:
+    events:
+        - tide-fair
+    projects:
+        - shoreline-series

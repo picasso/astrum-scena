@@ -1,14 +1,31 @@
 category: journeys
 title:
-    en: Coastal Light
-    ru: Свет побережья
+    en: Coastal Light — Tide Pools and Boulders That Never Existed
+    ru: Свет побережья — приливные лужи и валуны, которых никогда не было
 description:
-    en: Synthetic skies over the sea and the dunes of an imaginary coast, from wide to panoramic.
-    ru: Синтетическое небо над морем и дюнами вымышленного побережья, от широкого кадра до панорамы.
-layout: masonry
+    en: >-
+        A walk along an imaginary northern coast over one long day. It starts at low tide, when the sand
+        is ribbed with ripples and every shallow pool holds a piece of the sky. By dusk two round boulders
+        sit at the edge of the water and the wet sand turns pink and orange. The rocks of the shore keep
+        small pools of golden light after sunset, and in the morning fog a stony point with thin pines
+        slowly appears out of the mist. From a high hill the bay opens up with dozens of small forested
+        islands, and on one of them a single pine holds on to the rock. The frames are generated images;
+        the ideas for the colour albums come from real landscape photographs that are not published here.
+    ru: >-
+        Прогулка вдоль вымышленного северного побережья за один долгий день. Она начинается в отлив, когда
+        песок покрыт рябью, а в каждой мелкой луже лежит кусочек неба. К закату два круглых валуна стоят у
+        кромки воды, и мокрый песок становится розовым и оранжевым. Камни берега и после заката держат
+        маленькие лужи золотого света, а утром из тумана медленно проступает каменистый мыс с тонкими
+        соснами. С высокого холма открывается залив с десятками маленьких лесистых островов, и на одном из
+        них одинокая сосна держится за скалу. Кадры сгенерированы; идеи цветных альбомов взяты из настоящих
+        пейзажных фотографий, которые здесь не публикуются.
+layout: justified
 status: published
-coverId: wide-tide
+coverId: rock-pool-sunset
 photoIds:
-    - wide-tide
-    - amber-dunes
-    - long-horizon
+    - tide-pool-ripples
+    - boulder-beach-dusk
+    - rock-pool-sunset
+    - misty-stone-shore
+    - island-bay-panorama
+    - islet-lone-tree

@@ -1,0 +1,23 @@
+category: studies
+title:
+    en: Black Is Not White
+    ru: Чёрное — не белое
+description:
+    en: >-
+        Black-and-white landscapes, from a pine cone to a mountain range; some of these frames take their
+        ideas from photographs by Ansel Adams.
+    ru: >-
+        Чёрно-белые пейзажи — от сосновой шишки до горного хребта; для некоторых кадров использованы идеи
+        фотографий Ансела Адамса.
+layout: masonry
+status: published
+coverId: cloud-pinnacles
+photoIds:
+    - snow-oak
+    - rapids-misty-valley
+    - pine-cone-litter
+    - cloud-pinnacles
+    - winter-valley-panorama
+    - aspen-light
+    - dune-ridge
+    - river-bend-peaks

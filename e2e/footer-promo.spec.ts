@@ -1,8 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { localePathPrefix } from '../packages/core/src/config/locale-schema.ts'
+import { parseGalleryProps } from '../packages/core/src/lib/blocks/gallery/schema.ts'
 import { RIGHTS_PATH } from '../packages/core/src/lib/content/routes.ts'
-import { albums, firstDocument, photoIdOfImage } from './content.ts'
+import { albums, articleGalleries, firstDocument, galleryPool, photoIdOfImage } from './content.ts'
 import { demoConfig, escapeRegExp, href, locales, otherLocale, referenceLocale } from './helpers.ts'
 
 // the promo shows only what the page has not shown yet; the invariant is checked without knowing the
@@ -13,6 +14,16 @@ test.skip(demoConfig.footer.recentWorks === 'off', 'footer promo is switched off
 const LOCALE_PREFIX = localePathPrefix(locales)
 
 const [firstAlbum] = albums
+const PHOTO_COUNT = new Set(albums.flatMap((album) => album.photos.map((photo) => photo.id))).size
+
+// a random gallery over every photo leaves the promo nothing to show, and the section stays out; the
+// spec takes an article whose galleries leave photos for it
+const promoArticle = firstDocument('article', (document) => {
+	const pools = articleGalleries(document.slug, referenceLocale).flatMap((props) =>
+		galleryPool(parseGalleryProps(props)),
+	)
+	return new Set(pools).size < PHOTO_COUNT
+})
 const SECOND_LOCALE = otherLocale(referenceLocale) ?? referenceLocale
 
 // one route per kind of image surface: albums, a photo with related photos, indexes with covers, an
@@ -22,7 +33,7 @@ const ROUTES = [
 	firstAlbum!.photos[0]!.href(referenceLocale),
 	href(referenceLocale, 'portfolio'),
 	href(referenceLocale, 'articles'),
-	firstDocument('article').href(referenceLocale),
+	promoArticle.href(referenceLocale),
 	href(referenceLocale, 'contacts'),
 	href(referenceLocale, 'courses'),
 	firstDocument('course').href(SECOND_LOCALE),
@@ -96,7 +107,7 @@ test.describe('footer promo', () => {
 	})
 
 	test('stays inside the footer and names the section', async ({ page }) => {
-		await page.goto(firstDocument('article').href(referenceLocale))
+		await page.goto(promoArticle.href(referenceLocale))
 		const section = page.locator('section.footer-recent')
 		await expect(section).toHaveAttribute('aria-label', /\S/)
 		await section.scrollIntoViewIfNeeded()

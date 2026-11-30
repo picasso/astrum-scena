@@ -8,15 +8,15 @@ slides:
           linkKind: album
       copySource: target
       mediaSource: target
-    - id: geometry-studies-tower
+    - id: highland-haze-peaks
       align: right
       target:
           collection: albums
-          slug: geometry-studies
+          slug: highland-haze
           linkKind: album
       copySource: media
       mediaSource:
-          photoSlug: quiet-tower
+          photoSlug: mirror-peaks
     - id: reading-the-light-cover
       align: left
       target:
@@ -25,3 +25,12 @@ slides:
           linkKind: page
       copySource: target
       mediaSource: target
+    - id: monochrome-rapids
+      align: right
+      target:
+          collection: albums
+          slug: monochrome
+          linkKind: album
+      copySource: media
+      mediaSource:
+          photoSlug: rapids-misty-valley

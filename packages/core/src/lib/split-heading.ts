@@ -68,3 +68,8 @@ export function splitHeading(title: string): SplitHeading {
 
 	return { clean: word, head: word, tail: '' }
 }
+
+// a title for every place but the hero: the manual accent marker removed
+export function plainTitle(title: string): string {
+	return splitHeading(title).clean
+}

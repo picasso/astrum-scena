@@ -205,6 +205,27 @@ describe('SiteHeader desktop top-menu', () => {
 		expect(html).toContain('data-current-section')
 	})
 
+	// the swap stacks icon and logo in one grid cell: a flex utility on the link would set them side by
+	// side, and the scroll fade belongs to the icon only, so the logo that replaces it stays opaque
+	it('lays the swap out without the flex and fade classes of the other slot modes', async () => {
+		const logoLink = (html: string) => {
+			const match = html.match(/<a[^>]*class="site-header__logo[^"]*"[^>]*>/)
+			if (!match) throw new Error('header logo link not found')
+			return match[0]
+		}
+		const menu = config.site.menu
+		config.site.menu = { ...menu, sectionIcon: 'on', sectionIconSwap: 'on', sticky: 'on' }
+		const swap = logoLink(await renderHeader('/en/portfolio/'))
+		expect(swap).toContain('site-header__logo--swap')
+		expect(swap).not.toContain('inline-flex')
+		expect(swap).not.toContain('scroll-fade-logo')
+		config.site.menu = { ...menu, sectionIcon: 'on', sectionIconSwap: 'off', sticky: 'on' }
+		const icon = logoLink(await renderHeader('/en/portfolio/'))
+		expect(icon).toContain('site-header__logo--icon')
+		expect(icon).toContain('scroll-fade-logo')
+		config.site.menu = menu
+	})
+
 	it('applies the configured animation modifier to the desktop nav only', async () => {
 		config.site.menu = { ...config.site.menu, animate: 'word-slide-in' }
 		const html = await renderHeader('/en/portfolio/')
@@ -508,6 +529,15 @@ describe('Base content width', () => {
 			const html = await renderBase({ width }, { default: '<p>content</p>' })
 			expect(html).toContain(`content content--${width}`)
 		}
+	})
+
+	// a title from a document or the dictionary may carry the accent marker of the hero heading; the
+	// tab, og:title and the structured data never show it
+	it('drops the accent marker from every title of the shell', async () => {
+		const html = await renderBase({ title: 'Co|urses' }, { default: '<p>content</p>' })
+		expect(html).toContain('<title>')
+		expect(html).toContain('Courses')
+		expect(html).not.toContain('Co|urses')
 	})
 
 	it('passes the opt-in robots meta through to the shell', async () => {

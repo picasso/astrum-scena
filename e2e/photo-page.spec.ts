@@ -58,6 +58,10 @@ test.describe('dimension chips on the photo page', () => {
 				const tags = page.locator('ul.photo__tags > li:not(.photo__tag--dimension)')
 				const tagColor =
 					photo.data.tags.length > 0 ? await computedColor(tags.first()) : undefined
+				// a plain tag takes the theme's --color-tag; the fade lives in that colour, not in an
+				// opacity that would dim the chips too
+				if (tagColor !== undefined)
+					expect(tagColor).toBe(await colorOf(page, 'var(--color-tag)'))
 				for (const [index, chip] of expected.entries()) {
 					const element = chips.nth(index)
 					await expect(element).toHaveAttribute('data-dimension', chip.dimension)
@@ -66,6 +70,7 @@ test.describe('dimension chips on the photo page', () => {
 					expect(color).toBe(
 						await colorOf(page, `var(--color-dimension-${chip.dimension})`),
 					)
+					await expect(element).toHaveCSS('opacity', '1')
 					if (tagColor !== undefined) expect(color).not.toBe(tagColor)
 					const icon = element.locator('.photo__tag-icon')
 					if (chip.icon === undefined) {

@@ -73,7 +73,27 @@ describe('projectPhotoText / projectAlbumText', () => {
 			coverId: 'p1',
 			photoIds: ['p1'],
 		}
-		expect(projectAlbumText(album, 'ru')).toEqual({ title: 'Album RU', description: 'AD RU' })
+		expect(projectAlbumText(album, 'ru')).toEqual({
+			title: 'Album RU',
+			heading: 'Album RU',
+			description: 'AD RU',
+			excerpt: undefined,
+		})
+	})
+
+	it('keeps the accent marker in the heading only', () => {
+		const album: AlbumData = {
+			category: 'series',
+			title: { en: 'Mis|ty', ru: 'Туман|ное' },
+			description: { en: '', ru: '' },
+			status: 'published',
+			coverId: 'p1',
+			photoIds: ['p1'],
+		}
+		expect(projectAlbumText(album, 'ru')).toMatchObject({
+			title: 'Туманное',
+			heading: 'Туман|ное',
+		})
 	})
 
 	it('projects an authored album excerpt in the locale', () => {
