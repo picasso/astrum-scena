@@ -30,6 +30,12 @@ export function withRootRedirect(redirects: string, locale: Locale): string {
 	return [...lines.slice(0, at), rootRedirectRule(locale), ...lines.slice(at)].join('\n')
 }
 
+// the integration's Vite `build.assetsInlineLimit`: Astro inlines a small processed script into
+// the page, which leaves an inline module script there (see inlineModuleScriptCount); as a file it is
+// allowed by 'self'. Other assets keep Vite's default limit
+export const keepScriptsExternal = (file: string): false | undefined =>
+	/\.m?js$/.test(file) ? false : undefined
+
 // the script hashes come from every built page, so a script on a single page is allowed too
 async function builtScriptHashes(dir: URL): Promise<string[]> {
 	const root = fileURLToPath(dir)

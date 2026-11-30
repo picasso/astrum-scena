@@ -1,3 +1,5 @@
+import './zod-jitless.ts'
+
 import { z } from 'astro/zod'
 
 // a locale is its code; which codes a site builds is site.yaml `content.locales`, and what the core

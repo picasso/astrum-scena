@@ -32,6 +32,7 @@ import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/esli
 import { FACTCHECK_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck.ts'
 import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck-review.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../packages/core/src/lib/images/public-config.ts'
+import { inlineModuleScriptCount } from '../packages/core/src/lib/security-headers.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
 // outside any workspace (ADR-0016). `astro build --root <site>` runs with cwd at the work dir, an
@@ -48,6 +49,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const PACKED_DEMO_DIR = process.env.E2E_DEMO_DIR ?? join(ROOT, '.cache', 'demo-packed')
 export const packedSite = (out: string): string => join(out, 'site')
 export const siteAstroBin = (site: string): string => join(site, 'node_modules', '.bin', 'astro')
+export const siteWranglerBin = (site: string): string =>
+	join(site, 'node_modules', '.bin', 'wrangler')
 export const siteCoreBin = (site: string): string => join(site, 'node_modules', '.bin', BIN)
 const CORE = '@picasso-ai/astrum-scena'
 const NOT_COPIED = new Set(['node_modules', 'dist', '.astro'])
@@ -552,6 +555,20 @@ export function assertBuildRejectsSlugCollision(site: string, build: () => Build
 }
 
 // a site without the module has no course page and no course URL in its sitemap
+// the core's own output keeps every module script a file: after a ClientRouter navigation Astro
+// appends a `data:` module script when the new page's last module script is inline, which the CSP's
+// `script-src` refuses
+export function assertNoInlineModuleScripts(dist: string): void {
+	const pages = readdirSync(dist, { recursive: true, encoding: 'utf8' })
+		.filter((file) => file.endsWith('.html'))
+		.filter((file) => inlineModuleScriptCount(readFileSync(join(dist, file), 'utf8')) > 0)
+		.sort()
+	if (pages.length > 0)
+		throw new Error(
+			`the packed demo has inline <script type="module"> on:\n  ${pages.join('\n  ')}`,
+		)
+}
+
 export function assertNoCourses(dist: string, locales: readonly string[]): void {
 	const problems = locales
 		.map((locale) => join(locale, 'courses'))
@@ -1173,6 +1190,7 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	assertCoreFilesSurviveFormatter(site, runSiteBin, runSiteTool)
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
 	assertBuiltFromTarball(site)
+	assertNoInlineModuleScripts(join(site, 'dist'))
 	assertBuildIgnoredByFormatter(site, runSiteTool)
 	const badThemeOut = join(work, 'bad-theme-dist')
 	try {

@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Fixed
+
+- The contact form and ClientRouter navigations no longer raise CSP violations under the site's `_headers`. zod's jitless mode is now set before any schema of the form's client graph is built, so no schema probes `Function` (blocked as `eval`). Processed scripts are always built as files instead of being inlined, so ClientRouter no longer appends its `data:` module script after the inline script of the sticky header. Scripts with an `.mjs` name stay files too. The packed demo build in CI now fails, naming every page, if the core's own output still has an inline `<script type="module">`. Site builds are not checked.
+
 ## [1.6.14] - 2026-11-30
 
 ### Added

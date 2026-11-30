@@ -1,3 +1,5 @@
+import '../../config/zod-jitless.ts'
+
 import { z } from 'astro/zod'
 
 import { localeCodeSchema } from '../../config/locale-schema.ts'
@@ -25,10 +27,6 @@ export function byteLength(value: string): number {
 
 // must return a boolean: refine treats any truthy value as valid, so an error string would pass
 const withinBytes = (limit: number) => (value: string) => byteLength(value) <= limit
-
-// an object schema otherwise probes `Function` when it is built to pick a compiled parser; the site's
-// CSP has no 'unsafe-eval', so in the browser the probe raises a CSP violation on every form load
-z.config({ jitless: true })
 
 // every string field is trimmed before its checks
 export const contactSubmissionSchema = z
