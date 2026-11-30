@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { siteAstroBin } from './build-demo-from-pack.ts'
+import { PAGES_BINDINGS, UPSTREAM_ORIGIN } from '../e2e/pages.ts'
+import { siteAstroBin, siteWranglerBin } from './build-demo-from-pack.ts'
 import { missingBuild, parseE2EArgs } from './run-e2e.ts'
 
 describe('parseE2EArgs', () => {
@@ -37,17 +38,24 @@ describe('missingBuild', () => {
 			rmSync(site, { recursive: true, force: true })
 		}
 	}
-	const BIN = 'node_modules/.bin/astro'
+	const ASTRO = 'node_modules/.bin/astro'
+	const WRANGLER = 'node_modules/.bin/wrangler'
 
 	it('accepts an installed site with its dist', () => {
-		withSite([BIN, 'dist/index.html'], (site) => expect(missingBuild(site)).toBeUndefined())
+		withSite([ASTRO, WRANGLER, 'dist/index.html'], (site) =>
+			expect(missingBuild(site)).toBeUndefined(),
+		)
 	})
 
 	it('names the missing piece and how to build it', () => {
-		withSite(['dist/index.html'], (site) =>
+		withSite([WRANGLER, 'dist/index.html'], (site) =>
 			expect(missingBuild(site)).toContain(`${siteAstroBin(site)} is missing`),
 		)
-		withSite([BIN], (site) => {
+		// the pages project serves the build through the site's own wrangler
+		withSite([ASTRO, 'dist/index.html'], (site) =>
+			expect(missingBuild(site)).toContain(`${siteWranglerBin(site)} is missing`),
+		)
+		withSite([ASTRO, WRANGLER], (site) => {
 			const message = missingBuild(site)
 			expect(message).toContain(`${join(site, 'dist')} is missing`)
 			expect(message).toContain('without --no-build')
@@ -88,7 +96,11 @@ describe('run-e2e.ts', () => {
 	it('exits non-zero when Playwright fails', () => {
 		const demo = mkdtempSync(join(tmpdir(), 'e2e-demo-'))
 		try {
-			for (const file of ['site/node_modules/.bin/astro', 'site/dist/index.html']) {
+			for (const file of [
+				'site/node_modules/.bin/astro',
+				'site/node_modules/.bin/wrangler',
+				'site/dist/index.html',
+			]) {
 				mkdirSync(dirname(join(demo, file)), { recursive: true })
 				writeFileSync(join(demo, file), '')
 			}
@@ -138,8 +150,36 @@ describe('playwright.config.ts', () => {
 			expect(project.use?.isMobile).toBe(true)
 			expect(project.testMatch).toBe('**/viewer-touch.spec.ts')
 		}
-		for (const project of projects.filter((entry) => !entry.use?.hasTouch))
-			expect(project.testIgnore).toBe('**/viewer-touch.spec.ts')
+		for (const project of projects.filter(
+			(entry) => !entry.use?.hasTouch && entry.name !== 'pages',
+		))
+			expect(project.testIgnore).toContain('**/viewer-touch.spec.ts')
+	})
+
+	// the Functions and `_headers` run only under wrangler, so their specs run only on its project
+	it('runs the contact and headers specs only on the pages project', async () => {
+		const config = await loadConfig('')
+		const pagesSpecs = ['**/contact.spec.ts', '**/security-headers.spec.ts']
+		const projects = config.projects ?? []
+		const pages = projects.find((project) => project.name === 'pages')
+		expect(pages?.testMatch).toEqual(pagesSpecs)
+		expect(pages?.use?.baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+		for (const project of projects.filter((entry) => entry !== pages && !entry.use?.hasTouch))
+			expect(project.testIgnore).toEqual(expect.arrayContaining(pagesSpecs))
+		expect(pages?.testIgnore).toBeUndefined()
+	})
+
+	// without the mock switch the function would send the fake secrets to Cloudflare and Telegram
+	it('keeps the function on the loopback mock', async () => {
+		const servers = [(await loadConfig('')).webServer ?? []].flat()
+		const wrangler = servers.find((server) => server.command.includes('pages dev dist'))
+		expect(wrangler?.command).toContain('--binding "CONTACT_E2E_MOCK_UPSTREAMS=1"')
+		expect(new URL(UPSTREAM_ORIGIN).hostname).toBe('127.0.0.1')
+		for (const name of ['TURNSTILE_VERIFY_URL', 'TELEGRAM_API_BASE']) {
+			const value = PAGES_BINDINGS[name]
+			expect(value?.startsWith(`${UPSTREAM_ORIGIN}/`), name).toBe(true)
+			expect(wrangler?.command).toContain(`--binding "${name}=${value}"`)
+		}
 	})
 })
 
