@@ -7,6 +7,8 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.15] - 2026-11-30
+
 ### Added
 
 - `pnpm test:e2e` also serves the packed demo with `wrangler pages dev`, which runs its Pages Functions and applies its `_headers`, with the form's Turnstile and Telegram upstreams on a local mock. A new `pages` project checks the contact form end to end (validation, honeypot, Turnstile failure, delivery failure, exactly one message) and the security headers, and asserts that the home page, the viewer, the contacts page (loaded directly and through ClientRouter) and a form submit raise no CSP violation.
