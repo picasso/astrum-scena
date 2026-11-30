@@ -509,3 +509,9 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
   summary: мозаика описания альбома остаётся выше текста, когда и при сужении до 320 px минимальные плитки не помещаются.
   evidence: шесть фото и текст в четыре строки при 320 px дают мозаику 118 px рядом с текстом 96 px; правило владельца убирает мозаику только у текста короче трёх строк.
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
+  summary: пресет Prettier ядра, подключённый строкой (`.prettierrc.json` или ключ `prettier` в `package.json`), не применяется вовсе, хотя `install` принимает такую ссылку как расширяющую пресет.
+  evidence: `presets/prettier.mjs` экспортирует только `astrumScenaPrettier` без default, а Prettier берёт shared config по строке из default-экспорта; `configs.ts` считает конфиг своим, если текст содержит спецификатор.
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
+  summary: сайт, который расширяет пресет и задаёт `useTabs: false` или `endOfLine: 'crlf'`, получает переписанные `prettier --write .` дескриптор релиза и CSS токенов раскладки, после чего падают гейты `images-policy` и `layout-tokens`.
+  evidence: эти файлы писатели выдают в форме пресета, но пресет их не закрепляет; находка ревью Codex 6.13 (B6), существовала до истории.

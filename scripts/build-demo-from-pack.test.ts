@@ -25,11 +25,13 @@ import { REPLACEMENT_POINTS } from '../packages/core/src/overrides/points.ts'
 import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
+	assertBuildIgnoredByFormatter,
 	assertBuildRejectsBadTheme,
 	assertBuildRejectsDisabledModuleContent,
 	assertBuildRejectsSlugCollision,
 	assertBuildRejectsUnknownPoint,
 	assertContentCommands,
+	assertCoreFilesSurviveFormatter,
 	assertCoreOnlyClass,
 	assertCoreVersionGate,
 	assertDemoImages,
@@ -45,8 +47,10 @@ import {
 	BAD_THEME_ERROR,
 	BAD_THEME_TOKEN,
 	type BinRunner,
+	BUILT_PROBE,
 	CORE_ONLY_CLASS,
 	CORE_VERSION_PROBE,
+	coreWrittenFiles,
 	type DemoAlbum,
 	DISABLED_MODULE_CONTENT_ERROR,
 	ESLINT_PROBE,
@@ -1250,6 +1254,139 @@ describe('assertSiteFormatters', () => {
 		} finally {
 			rmSync(site, { recursive: true, force: true })
 		}
+	})
+})
+
+describe('assertCoreFilesSurviveFormatter', () => {
+	type Result = { status: number; output: string }
+	const OK: Result = { status: 0, output: 'OK' }
+	const IMAGES_PUBLIC = 'src/generated/images-public.json'
+	const FIXED = [
+		'site.lock.yaml',
+		IMAGES_PUBLIC,
+		'data/factcheck/ledger.yaml',
+		'data/factcheck/review.md',
+		'AGENTS.md',
+	]
+
+	const put = (site: string, file: string, text = 'core\n') => {
+		mkdirSync(dirname(join(site, file)), { recursive: true })
+		writeFileSync(join(site, file), text)
+	}
+
+	function withSite(action: (site: string) => void): void {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-core-files-'))
+		try {
+			for (const file of [...FIXED, 'pnpm-lock.yaml', '.claude/skills/factcheck/SKILL.md'])
+				put(site, file)
+			action(site)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+
+	// the writers as the core runs them: images public-init writes the public image config again
+	const writers =
+		(calls: string[] = [], failOn?: string): BinRunner =>
+		(cwd, args) => {
+			const command = args.join(' ')
+			calls.push(`bin ${command}`)
+			if (command === failOn) return { status: 1, output: 'boom' }
+			if (command === 'images public-init') put(cwd, IMAGES_PUBLIC)
+			return OK
+		}
+
+	it('lists the fixed files, the lockfile and the files under the skill and agent roots', () => {
+		withSite((site) => {
+			expect(coreWrittenFiles(site)).toEqual([
+				...FIXED,
+				'pnpm-lock.yaml',
+				join('.claude/skills', 'factcheck/SKILL.md'),
+			])
+		})
+	})
+
+	it('runs the writers, checks, writes and runs the gates in order', () => {
+		withSite((site) => {
+			const calls: string[] = []
+			assertCoreFilesSurviveFormatter(site, writers(calls), (_cwd, tool, args) => {
+				calls.push(`${tool} ${args.join(' ')}`)
+				return OK
+			})
+			expect(calls).toEqual([
+				'bin config resolve',
+				'bin images public-init',
+				'bin content factcheck review',
+				'prettier --check .',
+				'prettier --write .',
+				'bin check',
+			])
+		})
+	})
+
+	it('removes the copied public image config, so a writer that skips it fails', () => {
+		withSite((site) => {
+			expect(() =>
+				assertCoreFilesSurviveFormatter(
+					site,
+					() => OK,
+					() => OK,
+				),
+			).toThrow(`the core wrote no ${IMAGES_PUBLIC} in the packed demo`)
+		})
+	})
+
+	it('fails on a missing core file', () => {
+		withSite((site) => {
+			rmSync(join(site, 'AGENTS.md'))
+			expect(() => assertCoreFilesSurviveFormatter(site, writers(), () => OK)).toThrow(
+				'the core wrote no AGENTS.md in the packed demo',
+			)
+		})
+	})
+
+	it('fails on a writer, a check, a changed core file and a gate', () => {
+		withSite((site) => {
+			expect(() =>
+				assertCoreFilesSurviveFormatter(site, writers([], 'config resolve'), () => OK),
+			).toThrow('config resolve exited with 1')
+			expect(() =>
+				assertCoreFilesSurviveFormatter(site, writers(), (_cwd, _tool, args) =>
+					args[0] === '--check' ? { status: 1, output: 'boom' } : OK,
+				),
+			).toThrow('Prettier --check failed on the packed demo:\nboom')
+			expect(() =>
+				assertCoreFilesSurviveFormatter(site, writers(), (cwd, _tool, args) => {
+					if (args[0] === '--write')
+						writeFileSync(join(cwd, 'pnpm-lock.yaml'), "'core'\n")
+					return OK
+				}),
+			).toThrow('changed files the core wrote:\n  pnpm-lock.yaml')
+			expect(() =>
+				assertCoreFilesSurviveFormatter(site, writers([], 'check'), () => OK),
+			).toThrow("check failed after the site's Prettier --write")
+		})
+	})
+})
+
+describe('assertBuildIgnoredByFormatter', () => {
+	it("asks the site's Prettier about a built file and passes when it is ignored", () => {
+		const calls: string[] = []
+		assertBuildIgnoredByFormatter('/site', (cwd, tool, args) => {
+			calls.push(`${cwd} ${tool} ${args.join(' ')}`)
+			return { status: 0, output: '{ "ignored": true, "inferredParser": null }\n' }
+		})
+		expect(calls).toEqual([`/site prettier --file-info ${BUILT_PROBE}`])
+	})
+
+	it('fails when the built file is not ignored or the answer is not JSON', () => {
+		for (const result of [
+			{ status: 0, output: '{ "ignored": false, "inferredParser": "html" }' },
+			{ status: 2, output: 'no such option' },
+		])
+			expect(() => assertBuildIgnoredByFormatter('/site', () => result)).toThrow(
+				`the site's Prettier does not ignore ${BUILT_PROBE}`,
+			)
 	})
 })
 

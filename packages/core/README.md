@@ -538,7 +538,13 @@ The presets are entry points of the package, so the site's lockfile pins them wi
   `prefer-const`. The style needs `typescript-eslint` and `eslint-plugin-simple-import-sort`, optional
   peers of the core it imports only when called; without them it fails asking for them;
 - `@picasso-ai/astrum-scena/prettier`: `astrumScenaPrettier`, with `prettier-plugin-astro`, an
-  optional peer, when the site has it;
+  optional peer, when the site has it. The preset leaves the files the core's commands write and its
+  gates compare byte for byte as they are, so `prettier --write .` keeps the gates passing: it formats
+  `site.lock.yaml`, `pnpm-lock.yaml` and the core's skills and Claude Code agents under
+  `.agents/skills/`, `.claude/skills/` and `.claude/agents/` only with a `@format` pragma they never
+  carry (a skill of the site is formatted), and prints `src/generated/images-public.json` as
+  `JSON.stringify` does, as its writer does. A site config that does not extend the preset gets none
+  of this;
 - `@picasso-ai/astrum-scena/tsconfig.json`: Astro's strict config with the React JSX settings;
 - `@picasso-ai/astrum-scena/markdownlint.json`: the markdownlint rules.
 

@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // the Prettier preset of the core: a site's `prettier.config.mjs` default-exports it. The Astro
@@ -12,6 +13,31 @@ function resolvePlugin(name) {
 }
 
 const astroPlugin = resolvePlugin('prettier-plugin-astro')
+
+// the entries of a directory of the package, by name
+const packageEntries = (dir, directories) =>
+	readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() === directories)
+		.map((entry) => entry.name)
+		.sort()
+
+// the site directories `astrum-scena install` writes the core's skills and Claude Code agents into,
+// the `SKILL_ROOTS` and `AGENT_ROOTS.claude` of the core, which a preset without a build cannot import
+const CORE_SKILL_ROOTS = ['.agents/skills', '.claude/skills']
+const CORE_AGENT_ROOT = '.claude/agents'
+
+// the files the core's commands write and its gates compare byte for byte, which Prettier formats only
+// with a pragma they never carry: the config lock, pnpm's lockfile, and the stamped skills and agents
+// of the core (a site's own skill is formatted); the Codex agents are TOML, which Prettier skips. The
+// paths match at any depth, since a workspace's config sits above the site root
+const coreWrittenFiles = [
+	'site.lock.yaml',
+	'pnpm-lock.yaml',
+	...CORE_SKILL_ROOTS.flatMap((root) =>
+		packageEntries('../skills/', true).map((skill) => `**/${root}/${skill}/**`),
+	),
+	...packageEntries('../agents/claude/', false).map((agent) => `**/${CORE_AGENT_ROOT}/${agent}`),
+]
 
 export const astrumScenaPrettier = {
 	useTabs: true,
@@ -29,5 +55,12 @@ export const astrumScenaPrettier = {
 	overrides: [
 		...(astroPlugin ? [{ files: '*.astro', options: { parser: 'astro' } }] : []),
 		{ files: '*.mdx', options: { useTabs: false } },
+		{ files: coreWrittenFiles, options: { requirePragma: true } },
+		// written as `JSON.stringify` with tabs prints it, every array on its own lines, whatever
+		// indentation and line ends a site extending the preset picks
+		{
+			files: '**/src/generated/images-public.json',
+			options: { parser: 'json-stringify', useTabs: true, endOfLine: 'lf' },
+		},
 	],
 }
