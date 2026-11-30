@@ -7,12 +7,13 @@
 		"rewriteRelativeImportExtensions": true,
 		"types": ["node", "astro/client"]
 	},
-	// only the graph Node loads at config time, and the CLI the bin runs; Vite compiles the rest of
-	// `src/` from source
+	// only the graph Node loads at config time, the CLI the bin runs and the contact entry a site's
+	// Pages Functions bundle; Vite compiles the rest of `src/` from source
 	"files": [
 		"src/env.d.ts",
 		"src/index.ts",
 		"src/collections.ts",
+		"src/contact.ts",
 		"src/eslint.ts",
 		"src/cli/index.ts"
 	]

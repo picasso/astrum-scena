@@ -469,7 +469,8 @@ any top-level `id` fails the build with its path.
 
 A site imports the core only through the entry points of its `package.json` `exports`:
 `@picasso-ai/astrum-scena`, `@picasso-ai/astrum-scena/collections`,
-`@picasso-ai/astrum-scena/eslint` and the presets (see Skills and presets). Anything under `src/` or `dist/` is internal and changes in any
+`@picasso-ai/astrum-scena/contact` (see Contact form), `@picasso-ai/astrum-scena/eslint` and the
+presets (see Skills and presets). Anything under `src/` or `dist/` is internal and changes in any
 release. The preset in `./eslint` reports any other specifier of the package, including a path
 through `node_modules`, in static imports, `export … from` and dynamic `import()`. It reads the
 allowed list from the installed `package.json`, so a new entry point needs no change in the site:
@@ -496,6 +497,42 @@ The objects of `astrumScenaEslint()` also set `linterOptions.noInlineConfig` and
 
 ESLint does not read `.mdx`, so the build applies the same rule to ESM `import` and `export … from`
 in a site's MDX and fails on an internal path.
+
+## Contact form
+
+The core renders the contact form, which posts to `/api/contact`; the site serves that path with two
+Cloudflare Pages Functions that wrap the handler and the host guard of
+`@picasso-ai/astrum-scena/contact`. The entry point reaches neither the integration nor Node
+modules, so the Functions bundle stays fit for the Workers runtime. The demo carries both wrappers,
+though it deploys no form:
+
+```ts
+// functions/api/contact.ts
+import { type ContactEnv, handleContact } from '@picasso-ai/astrum-scena/contact'
+
+// the part of the Pages Function context the wrapper reads, without @cloudflare/workers-types
+type PagesContext = { request: Request; env: ContactEnv }
+
+export const onRequestPost = ({ request, env }: PagesContext) => handleContact(request, env)
+```
+
+```ts
+// functions/api/_middleware.ts
+import { guardApiHost } from '@picasso-ai/astrum-scena/contact'
+
+// the part of the Pages Function context the middleware reads, without @cloudflare/workers-types
+type PagesContext = { request: Request; next: () => Promise<Response> }
+
+export const onRequest = ({ request, next }: PagesContext) => guardApiHost(request, next)
+```
+
+The middleware answers 403 on every `*.pages.dev` host, which lies outside the site's zone and its
+rate limit, and passes any other request on. `ContactEnv` names the public bindings the site sets
+in the Pages environment, the contact names of `src/consumer-env.ts` (`env.json`, see Public API):
+the secrets `TURNSTILE_SECRET_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, without which the
+handler answers 500 and logs the missing name, and the optional `TURNSTILE_EXPECTED_ACTION`
+(`contact` by default) and `TURNSTILE_EXPECTED_HOSTNAME` (the request's hostname by default). The
+widget key `PUBLIC_TURNSTILE_SITE_KEY` is a build variable (see CI).
 
 ## Skills and presets
 
@@ -571,7 +608,8 @@ What a site may rely on is listed in `api-snapshot/` of the core's repository, o
 surface, each derived from the source the core itself reads:
 
 - `exports.json` — the entry points of `exports` and the declaration of each of their exports; the
-  package root exports the integration (`default`) and the props types of the replacement points;
+  package root exports the integration (`default`) and the props types of the replacement points,
+  and `./contact` the contact handler, the host guard and `ContactEnv`;
 - `cli.json` — the commands of the `astrum-scena` bin, each alone and with each of its options
   (`astrum-scena check pages --root <dir>`): a removed line is breaking, an added one compatible;
 - `site-files.json` — the JSON Schema (input side) of every site file the core validates, keyed by
