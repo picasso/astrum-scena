@@ -12,8 +12,10 @@ Astrum Scena core: an Astro integration for photography sites, shipped as the np
 `@picasso-ai/astrum-scena`, with a synthetic demo site and agent tooling.
 
 - `packages/core` — the integration: the engine ported from the reference site ships as source in
-  `src/` (Vite compiles it), and only the graph Node loads with the config (`src/index.ts`,
-  `src/collections.ts`) is built with `tsc` into `dist/`. `astro`, `react`, `react-dom` and
+  `src/` (Vite compiles it), and only what runs outside Vite is built with `tsc` into `dist/`: the
+  graph Node loads with the config (`src/index.ts`, `src/collections.ts`), the CLI the bin runs
+  (`src/cli/index.ts`), the contact entry a site's Pages Functions bundle (`src/contact.ts`) and the
+  ESLint preset (`src/eslint.ts`); the list is `packages/core/tsconfig.build.json`. `astro`, `react`, `react-dom` and
   `@astrojs/react` are its peers, declared by every site itself. Core files resolve from the package
   (`CORE_ROOT`), site files from `config.root` (`siteRoot`); never from `process.cwd()`.
 - `demo/` — the synthetic site, one integration call in `astro.config.mjs`; the core's unit tests run
@@ -93,6 +95,8 @@ spine and `EH-*` are items from the streamline catalog.
   image: `pnpm test:e2e:docker:update` rewrites them — review the PNG diff before committing. Outside
   the image (macOS or a native Linux host) the visual spec is skipped; CI runs in the image, only
   compares and fails on a missing baseline.
+- A red check is a defect, locally or in CI: never rerun it until it passes without naming the cause.
+  A flake that recurs is fixed in the current story or goes to `deferred-work.md` with a `target:`.
 - Keep `typescript` on `^6` until `@astrojs/check` accepts TS 7 (its peer range) — TS 7 has no
   compiler API yet, so `astro check` and typescript-eslint fail on it (ADR-0005).
 - pnpm 11 reads `allowBuilds` from `pnpm-workspace.yaml`; add packages with build scripts there (the
@@ -131,6 +135,9 @@ spine and `EH-*` are items from the streamline catalog.
   `packages/core/package.json` to `0.<epic>.<story>` and opens its `UPGRADING.md` section above the
   `[Unreleased]` transitions; merging to `main` publishes it, and `check:api-breaking` fails a repo
   bump that changes the core without one.
+- A story whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
+  `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a story also releases
+  the core.
 
 ## Code style
 
