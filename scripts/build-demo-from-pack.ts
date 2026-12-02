@@ -32,7 +32,6 @@ import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/esli
 import { FACTCHECK_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck.ts'
 import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck-review.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../packages/core/src/lib/images/public-config.ts'
-import { inlineModuleScriptCount } from '../packages/core/src/lib/security-headers.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
 // outside any workspace (ADR-0016). `astro build --root <site>` runs with cwd at the work dir, an
@@ -437,6 +436,86 @@ export function assertBuildRejectsUnknownPoint(site: string, build: () => BuildR
 		)
 }
 
+// the fields the core takes from site.yaml, set in astro.config the way a site of an older Astro
+// setup has them: the integration must fail its setup on both in one error
+export const ASTRO_CONFIG_FIELDS = `\tsite: 'https://example.com',\n\ti18n: { locales: ['en'], defaultLocale: 'en' },\n`
+export const ASTRO_CONFIG_ERROR =
+	'astro.config sets what the core takes from site.yaml: `site` from `origin`, `i18n` from `content.locales` (the first locale is the default one); remove them from astro.config'
+const ASTRO_CONFIG_ANCHOR = '\tintegrations: [astrumScena()],\n'
+
+// adds the fields to the site's astro.config, builds, and restores the config whatever happens
+export function assertBuildRejectsAstroConfigFields(site: string, build: () => BuildResult): void {
+	const config = join(site, 'astro.config.mjs')
+	const original = readFileSync(config, 'utf8')
+	if (!original.includes(ASTRO_CONFIG_ANCHOR))
+		throw new Error(`astro.config.mjs of the packed demo has no ${ASTRO_CONFIG_ANCHOR.trim()}`)
+	writeFileSync(
+		config,
+		original.replace(ASTRO_CONFIG_ANCHOR, `${ASTRO_CONFIG_FIELDS}${ASTRO_CONFIG_ANCHOR}`),
+	)
+	let result: BuildResult
+	try {
+		result = build()
+	} finally {
+		writeFileSync(config, original)
+	}
+	if (result.status === 0)
+		throw new Error('the packed demo built with site and i18n in its astro.config')
+	if (!result.output.includes(ASTRO_CONFIG_ERROR))
+		throw new Error(
+			`the packed demo build with site and i18n in astro.config failed without "${ASTRO_CONFIG_ERROR}":\n${result.output.slice(-2000)}`,
+		)
+}
+
+// an inline module script in the site's logo: the build hook of the installed core must fail and
+// name every page that renders the logo, which are the pages of the clean build carrying its mark
+export const INLINE_MODULE_FILE = join('src', 'overrides', 'logo.astro')
+export const INLINE_MODULE_SCRIPT =
+	'\n<script type="module" is:inline>console.log(\'logo\')</script>\n'
+export const INLINE_MODULE_ERROR = 'inline <script type="module"> on built pages'
+export const LOGO_MARK = 'class="demo-mark'
+
+// the pages the core's error lists: the indented lines after its first line, up to the first other
+export function listedPages(output: string): Set<string> {
+	const lines = output.slice(output.indexOf(INLINE_MODULE_ERROR)).split('\n').slice(1)
+	const end = lines.findIndex((line) => !/^  \S+$/.test(line))
+	return new Set((end < 0 ? lines : lines.slice(0, end)).map((line) => line.trim()))
+}
+
+export function assertBuildRejectsInlineModuleScript(
+	site: string,
+	cleanDist: string,
+	build: () => BuildResult,
+): void {
+	const logoPages = htmlFiles(cleanDist).filter((page) =>
+		readFileSync(join(cleanDist, page), 'utf8').includes(LOGO_MARK),
+	)
+	if (logoPages.length === 0) throw new Error(`no page of ${cleanDist} renders ${LOGO_MARK}`)
+	const file = join(site, INLINE_MODULE_FILE)
+	const original = readFileSync(file, 'utf8')
+	writeFileSync(file, `${original}${INLINE_MODULE_SCRIPT}`)
+	let result: BuildResult
+	try {
+		result = build()
+	} finally {
+		writeFileSync(file, original)
+	}
+	if (result.status === 0)
+		throw new Error(
+			`the packed demo built with an inline module script in ${INLINE_MODULE_FILE}`,
+		)
+	if (!result.output.includes(INLINE_MODULE_ERROR))
+		throw new Error(
+			`the packed demo build with an inline module script failed without "${INLINE_MODULE_ERROR}":\n${result.output.slice(-2000)}`,
+		)
+	const named = listedPages(result.output)
+	const unnamed = logoPages.filter((page) => !named.has(page))
+	if (unnamed.length > 0)
+		throw new Error(
+			`the packed demo build with an inline module script did not name:\n  ${unnamed.join('\n  ')}`,
+		)
+}
+
 // the demo without the courses module: its section and menu item leave the config, written from the
 // lock's effective config and resolved again, its moreDocs targets leave the documents and its keys
 // leave the site dictionaries; the course content stays when `keepContent` is set. Everything is
@@ -555,20 +634,6 @@ export function assertBuildRejectsSlugCollision(site: string, build: () => Build
 }
 
 // a site without the module has no course page and no course URL in its sitemap
-// the core's own output keeps every module script a file: after a ClientRouter navigation Astro
-// appends a `data:` module script when the new page's last module script is inline, which the CSP's
-// `script-src` refuses
-export function assertNoInlineModuleScripts(dist: string): void {
-	const pages = readdirSync(dist, { recursive: true, encoding: 'utf8' })
-		.filter((file) => file.endsWith('.html'))
-		.filter((file) => inlineModuleScriptCount(readFileSync(join(dist, file), 'utf8')) > 0)
-		.sort()
-	if (pages.length > 0)
-		throw new Error(
-			`the packed demo has inline <script type="module"> on:\n  ${pages.join('\n  ')}`,
-		)
-}
-
 export function assertNoCourses(dist: string, locales: readonly string[]): void {
 	const problems = locales
 		.map((locale) => join(locale, 'courses'))
@@ -1126,6 +1191,52 @@ export function assertContactExport(site: string, runTool: ToolRunner): void {
 	}
 }
 
+// without the contact wrappers, the installed bin writes both byte for byte as the demo has them, and
+// a second run writes nothing; whatever happens, the demo's own wrappers are back afterwards
+export function assertInstallWritesContactWrappers(site: string, runBin: BinRunner): void {
+	const originals = CONTACT_WRAPPERS.map((file) => ({
+		file,
+		text: readFileSync(join(site, file), 'utf8'),
+	}))
+	const problems: string[] = []
+	try {
+		for (const { file } of originals) rmSync(join(site, file))
+		const left = originals.filter(({ file }) => existsSync(join(site, file)))
+		if (left.length > 0)
+			throw new Error(
+				`the contact wrappers were not removed: ${left.map(({ file }) => file).join(', ')}`,
+			)
+		const first = runBin(site, ['install'], {})
+		if (first.status !== 0)
+			throw new Error(
+				`${BIN} install without the contact wrappers failed:\n${first.output.slice(-2000)}`,
+			)
+		const compare = (run: string) => {
+			for (const { file, text } of originals) {
+				const written = join(site, file)
+				if (!existsSync(written)) problems.push(`${run} ${BIN} install left no ${file}`)
+				else if (readFileSync(written, 'utf8') !== text)
+					problems.push(`${run} ${BIN} install left ${file} unlike the demo's`)
+			}
+		}
+		compare('the first')
+		const second = runBin(site, ['install'], {})
+		if (second.status !== 0 || !/; 0 written,/.test(second.output))
+			problems.push(`a second ${BIN} install wrote files:\n${second.output.slice(-1000)}`)
+		compare('the second')
+	} finally {
+		for (const { file, text } of originals) {
+			const target = join(site, file)
+			if (!existsSync(target) || readFileSync(target, 'utf8') !== text) {
+				mkdirSync(join(target, '..'), { recursive: true })
+				writeFileSync(target, text)
+			}
+		}
+	}
+	if (problems.length > 0)
+		throw new Error(`the contact wrappers in the packed demo:\n  ${problems.join('\n  ')}`)
+}
+
 const runSiteTool: ToolRunner = (site, tool, args) => {
 	const result = spawnSync(join(site, 'node_modules', '.bin', tool), args, {
 		cwd: site,
@@ -1179,6 +1290,7 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	run(site, 'install', '--no-frozen-lockfile')
 	assertPackageExports(site)
 	assertInstall(site, runSiteBin)
+	assertInstallWritesContactWrappers(site, runSiteBin)
 	assertSiteEslint(site, runSiteEslint)
 	assertSiteFormatters(site, runSiteTool)
 	assertContactExport(site, runSiteTool)
@@ -1190,13 +1302,27 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	assertCoreFilesSurviveFormatter(site, runSiteBin, runSiteTool)
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
 	assertBuiltFromTarball(site)
-	assertNoInlineModuleScripts(join(site, 'dist'))
 	assertBuildIgnoredByFormatter(site, runSiteTool)
 	const badThemeOut = join(work, 'bad-theme-dist')
 	try {
 		assertBuildRejectsBadTheme(site, () => buildInto(site, work, badThemeOut))
 	} finally {
 		rmSync(badThemeOut, { recursive: true, force: true })
+	}
+	const astroConfigOut = join(work, 'astro-config-dist')
+	try {
+		assertBuildRejectsAstroConfigFields(site, () => buildInto(site, work, astroConfigOut))
+	} finally {
+		rmSync(astroConfigOut, { recursive: true, force: true })
+	}
+	// inside the site: this build passes the prerender step and fails only in the build hook
+	const inlineModuleOut = join(site, 'inline-module-dist')
+	try {
+		assertBuildRejectsInlineModuleScript(site, join(site, 'dist'), () =>
+			buildInto(site, work, inlineModuleOut),
+		)
+	} finally {
+		rmSync(inlineModuleOut, { recursive: true, force: true })
 	}
 	const unknownPointOut = join(work, 'unknown-point-dist')
 	try {

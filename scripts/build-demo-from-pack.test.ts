@@ -26,8 +26,10 @@ import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
 	assertBuildIgnoredByFormatter,
+	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
 	assertBuildRejectsDisabledModuleContent,
+	assertBuildRejectsInlineModuleScript,
 	assertBuildRejectsSlugCollision,
 	assertBuildRejectsUnknownPoint,
 	assertContactExport,
@@ -40,12 +42,14 @@ import {
 	assertFactcheckCommands,
 	assertImageCommands,
 	assertInstall,
+	assertInstallWritesContactWrappers,
 	assertNoCourses,
-	assertNoInlineModuleScripts,
 	assertOneLocaleBuild,
 	assertSiteEslint,
 	assertSiteFormatters,
 	assertSiteGates,
+	ASTRO_CONFIG_ERROR,
+	ASTRO_CONFIG_FIELDS,
 	BAD_THEME_ERROR,
 	BAD_THEME_TOKEN,
 	type BinRunner,
@@ -64,11 +68,16 @@ import {
 	expectedDemoPages,
 	exportTargets,
 	INLINE_CONFIG_RULE,
+	INLINE_MODULE_ERROR,
+	INLINE_MODULE_FILE,
+	INLINE_MODULE_SCRIPT,
 	INSTALLED_CONFIGS,
 	INTERNAL_SPECIFIER,
 	LEGAL_FILES,
+	listedPages,
 	loadDemoAlbums,
 	loadFeaturedSlideCount,
+	LOGO_MARK,
 	MARKDOWN_PROBE,
 	missingLegalFiles,
 	outArg,
@@ -109,29 +118,6 @@ const withDist = (files: Record<string, string>, check: (dist: string) => void) 
 
 const emptyPages = (pages: string[]): Record<string, string> =>
 	Object.fromEntries(pages.map((page) => [page, '']))
-
-describe('assertNoInlineModuleScripts', () => {
-	it('names every page with an inline module script in one error', () => {
-		withDist(
-			{
-				'en/index.html':
-					'<script type="module" src="/_astro/a.js"></script><script>b()</script>',
-			},
-			(dist) => expect(() => assertNoInlineModuleScripts(dist)).not.toThrow(),
-		)
-		withDist(
-			{
-				'index.html': '<script>a()</script>',
-				'ru/contacts/index.html': '<script type="module">b()</script>',
-				'en/contacts/index.html': '<script type="module">c()</script>',
-			},
-			(dist) =>
-				expect(() => assertNoInlineModuleScripts(dist)).toThrow(
-					`inline <script type="module"> on:\n  ${join('en', 'contacts', 'index.html')}\n  ${join('ru', 'contacts', 'index.html')}`,
-				),
-		)
-	})
-})
 
 describe('assertDemoPages', () => {
 	it('passes when every expected page is built', () => {
@@ -420,6 +406,123 @@ describe('assertBuildRejectsUnknownPoint', () => {
 				}),
 			).toThrow('spawn failed')
 			expect(existsSync(join(site, UNKNOWN_POINT_FILE))).toBe(false)
+		})
+	})
+})
+
+describe('assertBuildRejectsAstroConfigFields', () => {
+	const CONFIG = readFileSync('demo/astro.config.mjs', 'utf8')
+	const withSite = (check: (site: string, config: string) => void) =>
+		withDist({ 'astro.config.mjs': CONFIG }, (site) =>
+			check(site, join(site, 'astro.config.mjs')),
+		)
+
+	it("builds the demo's config with site and i18n, then restores it", () => {
+		withSite((site, config) => {
+			let built = ''
+			assertBuildRejectsAstroConfigFields(site, () => {
+				built = readFileSync(config, 'utf8')
+				return { status: 1, output: `[AstroIntegrationError]\n${ASTRO_CONFIG_ERROR}\n` }
+			})
+			expect(built).toContain(ASTRO_CONFIG_FIELDS)
+			expect(built).toContain('integrations: [astrumScena()]')
+			expect(readFileSync(config, 'utf8')).toBe(CONFIG)
+		})
+	})
+
+	it('fails when the build passes or fails for another reason, and restores the config', () => {
+		withSite((site, config) => {
+			expect(() =>
+				assertBuildRejectsAstroConfigFields(site, () => ({ status: 0, output: '' })),
+			).toThrow('built with site and i18n in its astro.config')
+			expect(() =>
+				assertBuildRejectsAstroConfigFields(site, () => ({ status: 1, output: 'oom' })),
+			).toThrow(`failed without "${ASTRO_CONFIG_ERROR}"`)
+			expect(() =>
+				assertBuildRejectsAstroConfigFields(site, () => {
+					throw new Error('spawn failed')
+				}),
+			).toThrow('spawn failed')
+			expect(readFileSync(config, 'utf8')).toBe(CONFIG)
+			writeFileSync(config, 'export default {}\n')
+			expect(() =>
+				assertBuildRejectsAstroConfigFields(site, () => ({ status: 1, output: '' })),
+			).toThrow('has no integrations: [astrumScena()],')
+		})
+	})
+})
+
+describe('assertBuildRejectsInlineModuleScript', () => {
+	const LOGO = '<b>mark</b>\n'
+	const LOGO_PAGES = ['en/about/index.html', 'rights/index.html']
+	const withSite = (check: (site: string, logo: string, dist: string) => void) =>
+		withDist(
+			{
+				[INLINE_MODULE_FILE]: LOGO,
+				'dist/en/index.html': '<main>home</main>',
+				...Object.fromEntries(
+					LOGO_PAGES.map((page) => [`dist/${page}`, `<span ${LOGO_MARK}">`]),
+				),
+			},
+			(site) => check(site, join(site, INLINE_MODULE_FILE), join(site, 'dist')),
+		)
+	const named = (pages: readonly string[]) =>
+		`${INLINE_MODULE_ERROR}: … by src:\n  ${pages.join('\n  ')}\n`
+
+	it('builds with the script in the logo, then restores it', () => {
+		withSite((site, logo, dist) => {
+			let built = ''
+			assertBuildRejectsInlineModuleScript(site, dist, () => {
+				built = readFileSync(logo, 'utf8')
+				return { status: 1, output: named(LOGO_PAGES) }
+			})
+			expect(built).toBe(`${LOGO}${INLINE_MODULE_SCRIPT}`)
+			expect(readFileSync(logo, 'utf8')).toBe(LOGO)
+		})
+	})
+
+	it('fails when the build passes, fails for another reason or leaves a logo page unnamed', () => {
+		withSite((site, logo, dist) => {
+			expect(() =>
+				assertBuildRejectsInlineModuleScript(site, dist, () => ({ status: 0, output: '' })),
+			).toThrow(`built with an inline module script in ${INLINE_MODULE_FILE}`)
+			expect(() =>
+				assertBuildRejectsInlineModuleScript(site, dist, () => ({
+					status: 1,
+					output: 'oom',
+				})),
+			).toThrow(`failed without "${INLINE_MODULE_ERROR}"`)
+			expect(() =>
+				assertBuildRejectsInlineModuleScript(site, dist, () => ({
+					status: 1,
+					output: named(LOGO_PAGES.slice(1)),
+				})),
+			).toThrow(`did not name:\n  ${LOGO_PAGES[0]}`)
+			expect(readFileSync(logo, 'utf8')).toBe(LOGO)
+		})
+	})
+
+	it('compares whole listed paths, not a prefix of a line', () => {
+		withSite((site, _logo, dist) => {
+			const output = `${named(LOGO_PAGES.map((page) => `${page}.bak`))}`
+			expect(() =>
+				assertBuildRejectsInlineModuleScript(site, dist, () => ({ status: 1, output })),
+			).toThrow(`did not name:\n  ${LOGO_PAGES.join('\n  ')}`)
+		})
+	})
+
+	it('reads the listed pages up to the first line that is not one', () => {
+		expect([
+			...listedPages(`x\n${named(LOGO_PAGES)}  at stack (file.js:1)\n  other/index.html`),
+		]).toEqual(LOGO_PAGES)
+	})
+
+	it('refuses a clean build where no page renders the logo', () => {
+		withSite((site, _logo, dist) => {
+			for (const page of LOGO_PAGES) rmSync(join(dist, page))
+			expect(() =>
+				assertBuildRejectsInlineModuleScript(site, dist, () => ({ status: 1, output: '' })),
+			).toThrow(`renders ${LOGO_MARK}`)
 		})
 	})
 })
@@ -1192,6 +1295,86 @@ describe('assertInstall', () => {
 		} finally {
 			rmSync(site, { recursive: true, force: true })
 		}
+	})
+})
+
+describe('assertInstallWritesContactWrappers', () => {
+	const DEMO = Object.fromEntries(
+		CONTACT_WRAPPERS.map((file) => [file, readFileSync(join('demo', file), 'utf8')]),
+	)
+	const withSite = (check: (site: string) => void) => withDist(DEMO, check)
+	const contents = (site: string) =>
+		CONTACT_WRAPPERS.map((file) =>
+			existsSync(join(site, file)) ? readFileSync(join(site, file), 'utf8') : undefined,
+		)
+	// an install that writes the demo's wrappers where they are missing
+	const installing =
+		(seen: (string | undefined)[][] = [], text = (file: string) => DEMO[file]!): BinRunner =>
+		(site) => {
+			seen.push(contents(site))
+			const missing = CONTACT_WRAPPERS.filter((file) => !existsSync(join(site, file)))
+			for (const file of missing) writeFileSync(join(site, file), text(file))
+			return {
+				status: 0,
+				output: `install OK (core 1.0.0: 6 skills, 2 agents; ${missing.length} written, 0 unchanged)`,
+			}
+		}
+
+	it('installs into a site without the wrappers, then again writing nothing', () => {
+		withSite((site) => {
+			const seen: (string | undefined)[][] = []
+			assertInstallWritesContactWrappers(site, installing(seen))
+			expect(seen).toEqual([
+				CONTACT_WRAPPERS.map(() => undefined),
+				CONTACT_WRAPPERS.map((file) => DEMO[file]),
+			])
+			expect(contents(site)).toEqual(CONTACT_WRAPPERS.map((file) => DEMO[file]))
+		})
+	})
+
+	it("fails on a missing or different wrapper and restores the demo's", () => {
+		withSite((site) => {
+			expect(() =>
+				assertInstallWritesContactWrappers(site, () => ({
+					status: 0,
+					output: 'install OK (core 1.0.0: 6 skills, 2 agents; 0 written, 0 unchanged)',
+				})),
+			).toThrow(`the first astrum-scena install left no ${CONTACT_WRAPPERS[0]}`)
+			expect(contents(site)).toEqual(CONTACT_WRAPPERS.map((file) => DEMO[file]))
+			expect(() =>
+				assertInstallWritesContactWrappers(
+					site,
+					installing([], (file) => `${DEMO[file]}// changed\n`),
+				),
+			).toThrow(
+				`the first astrum-scena install left ${CONTACT_WRAPPERS[0]} unlike the demo's`,
+			)
+			expect(contents(site)).toEqual(CONTACT_WRAPPERS.map((file) => DEMO[file]))
+			expect(() =>
+				assertInstallWritesContactWrappers(site, () => ({ status: 1, output: 'FAIL' })),
+			).toThrow('install without the contact wrappers failed')
+			expect(contents(site)).toEqual(CONTACT_WRAPPERS.map((file) => DEMO[file]))
+		})
+	})
+
+	it('fails when the second run changes a wrapper while reporting 0 written', () => {
+		withSite((site) => {
+			let runs = 0
+			const first = installing()
+			expect(() =>
+				assertInstallWritesContactWrappers(site, (cwd, args, env) => {
+					if (++runs === 1) return first(cwd, args, env)
+					writeFileSync(join(cwd, CONTACT_WRAPPERS[1]), '// rewritten\n')
+					return {
+						status: 0,
+						output: 'install OK (core 1.0.0: 6 skills, 2 agents; 0 written, 0 unchanged)',
+					}
+				}),
+			).toThrow(
+				`the second astrum-scena install left ${CONTACT_WRAPPERS[1]} unlike the demo's`,
+			)
+			expect(contents(site)).toEqual(CONTACT_WRAPPERS.map((file) => DEMO[file]))
+		})
 	})
 })
 
