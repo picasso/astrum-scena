@@ -177,7 +177,7 @@ action_items:
     action: "Clean deferred-work.md: close finished entries, give every open entry
       a target or wontfix, add the deferred retro findings (retro P4)"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-10-spec-template-every-verification-check-f"
     epic: 6
@@ -185,7 +185,7 @@ action_items:
       with a positive control; trial-build findings block publication or are accepted
       explicitly (retro P2, P3)"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-11-one-release-checklist-ver-build-core-upg"
     epic: 6

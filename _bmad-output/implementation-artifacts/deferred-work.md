@@ -155,3 +155,55 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: файл с утечкой, добавленный и удалённый внутри PR, попадает в историю `main` merge-коммитом, а `check:identity` и `check:local-paths` видят только итоговое дерево.
   evidence: ruleset разрешает только merge-коммит, поэтому все коммиты ветки входят в `main`; гейты дерева сканируют `git ls-files`, а `check:publication-tree` — только сирот-снимок; так было и до 6.16 для любого PR (ревью Codex 6.16, пакет B, B6 и C18).
   target: triage
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: гейт комментариев не ловит номера историй: `STAGE_REFERENCE` знает только `S\d`, `EH-*` и `AD-*`, а в тестах уже есть «story 6.12» и «(6.4, part D)».
+  evidence: ретро эпика 6, A8: `scripts/lib/code-comments.ts:40`; `loader.test.ts:322`; `lock.test.ts:364`.
+  target: story 6-17-site-guards
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: ядро перезаписывает `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`.
+  evidence: ретро эпика 6, R7 (PLAUSIBLE, 6.15 × конфиг сайта): `packages/core/src/index.ts:~281`.
+  target: story 6-17-site-guards
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: обёртки `functions/` контактного обработчика не ставит `install`, их копируют из README; сайт без них собирается зелёным, а форма отвечает ошибкой.
+  evidence: ретро эпика 6, R8 (CONFIRMED, 6.14 × 6.7 install): README ядра; `contact-readme.test.ts` проверяет только текст README.
+  target: story 6-17-site-guards
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: favicon — заглушка SVG (`TODO(favicon)`); сайт не может положить свой файл favicon.
+  evidence: ретро эпика 6, S14: `packages/core/src/layouts/html-shell.astro:70`; ни одна история это не покрывала.
+  target: story 6-18-shell-and-gallery-ui-fixes
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: одноязычный вариант проверяется CLI только с опорной `en`; сайт с одним `ru` или `de` (где `/status/` показывает служебный английский) не собирается ни разу.
+  evidence: ретро эпика 6, R5 (CONFIRMED, пробел покрытия, 6.10 × 6.11 × CLI): `build-demo-from-pack.ts:641,1234-1244`; `config/locale-schema.ts:61-64`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `z.config({ jitless: true })` глобален для экземпляра zod, который сайт получает из `astro/zod`, и нигде не задокументирован.
+  evidence: ретро эпика 6, R6 (CONFIRMED, 6.15 × схемы сайта): `packages/core/src/config/zod-jitless.ts:7`; решение ретро — задокументировать.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `scripts/build-demo-from-pack.ts` разрастается в god-file: упаковка, сборка для e2e и CI, ~30 приёмочных `assert*` и негативные сценарии в одном файле; блок `try/buildInto/finally rmSync` скопирован шесть раз.
+  evidence: ретро эпика 6, A1: 1265 строк, тест — 1568; `scripts/build-demo-from-pack.ts:1174-1248`, `:1195-1244`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `scripts/lib/api-surface.ts` смешивает извлечение поверхности, диф схем, разбор аргументов и разбор CHANGELOG; `upgrading.ts` тянет его ради одного markdown-хелпера.
+  evidence: ретро эпика 6, A2: 1390 строк; `scripts/lib/api-surface.ts:198-306,953-1115,1327-1390`; `scripts/lib/upgrading.ts:1`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: дублирование в `scripts/`: `repositoryFiles()` скопирован в четыре гейта, парсер флага-значения — в пять скриптов и ведёт себя иначе, чем парсер CLI ядра; три обёртки `git`; guard главного модуля — в ~10 скриптах.
+  evidence: ретро эпика 6, A3: `check-identity.ts:21`, `check-local-paths.ts:15`, `check-code-comments.ts:24`, `check-taxonomy-readers.ts:43`; `api-surface.ts:748`, `check-api-breaking.ts:37`, `build-demo-from-pack.ts:1165`, `lib/site-root.ts:9`, `write-demo-masters.ts:18`; `cli/run.ts:148`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: необязательное чтение файла сайта написано руками трижды в обход `readYaml`, без пути файла в ошибке.
+  evidence: ретро эпика 6, A4: `lib/featured.ts:38-48`; `lib/blocks/gallery/image-sets.ts:94-103`; `cli/images/place-gps-bounds.ts:80-91`; `config/yaml-file.ts:9`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: три формата ошибок схемы: `validate()`, ручное форматирование в `place-gps-bounds.ts` и сырой `error.message`.
+  evidence: ретро эпика 6, A5: `cli/images/place-gps-bounds.ts:63-69`; `lib/variant-css.ts:75-76`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: слой config зависит от modules, а тот читает ФС (`node:fs`), поэтому каждый импортёр `siteSchema` тянет fs.
+  evidence: ретро эпика 6, A6: `config/site-schema.ts:8`; `config/lock.ts:13`; `modules/registry.ts`.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: четыре соглашения для фикстур тестов (`__fixtures__/`, `fixtures/`, `test-fixtures/`, `test-fixtures.ts`); `files` в `package.json` ядра исключает каждое по отдельности.
+  evidence: ретро эпика 6, A7: `packages/core/package.json`.
+  target: epic 7

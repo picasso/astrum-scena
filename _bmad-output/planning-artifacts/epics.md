@@ -772,6 +772,14 @@ Objective:
       архива не объявляет релиз устаревшим; писатель перезаписывает дескриптор без перекодирования, а
       секция `UPGRADING.md` 0.6.17 описывает переход (deferred-work:
       spec-6-4a-image-config-digest-fields.md).
+- [ ] Гейт `code-comments` ловит номера историй в комментариях («story 6.12», «(6.4, part D)»), а
+      найденные сейчас в тестах ядра убраны (deferred-work: epic-6-retro-2026-11-30.md).
+- [ ] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает, либо
+      падает с сообщением, почему значение ядра обязательно; юнит-тест (deferred-work:
+      epic-6-retro-2026-11-30.md).
+- [ ] `astrum-scena install` ставит обёртки `functions/api/contact.ts` и `_middleware.ts` сайта (или
+      сборка сайта с модулем формы падает без них с понятным сообщением); негативный сценарий
+      упакованного демо (deferred-work: epic-6-retro-2026-11-30.md).
 
 ### Story 6.18: Shell and gallery UI fixes
 
@@ -805,6 +813,9 @@ Objective:
 - [ ] Подписи модуля курсов согласованы между собой и нейтральны: `courses.moreDocuments.*` не
       расходится с `courses.title` и не несёт формулировок исходного сайта (deferred-work:
       spec-6-5a-i18n-dictionaries.md).
+- [ ] Сайт задаёт свой favicon файлом в `public/` или полем `site.yaml`; без него ядро отдаёт
+      нейтральный значок, а заглушка `TODO(favicon)` убрана (deferred-work:
+      epic-6-retro-2026-11-30.md).
 - [ ] Изменённые эталонные снимки перерисованы в образе Playwright и просмотрены владельцем.
 
 ### Story 6.19: Content skills and dev loop
