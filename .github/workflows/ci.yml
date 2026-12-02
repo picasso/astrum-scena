@@ -3,20 +3,27 @@ name: CI
 on:
     push:
         branches: [main]
+    # `edited` (title, body or base changed) reruns every job, not only pr-text: a job skipped on an
+    # edit would report success to the ruleset for the head it never checked
     pull_request:
         branches: [main]
+        types: [opened, edited, synchronize, reopened]
 
 permissions:
     contents: read
 
-# A new push to a PR cancels its stale run; pushes to main are grouped by sha and never cancelled.
+# A new push to a PR, or an edit of it, cancels its stale run; pushes to main are grouped by sha and
+# never cancelled.
 concurrency:
     group: ci-${{ github.event.pull_request.number || github.sha }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# every job has a timeout of about three times its usual length in recent runs, so a hung step fails
+# the run instead of holding a runner for six hours; `demo` calls site.yml, whose jobs set their own
 jobs:
     gates:
         runs-on: ubuntu-latest
+        timeout-minutes: 12
         steps:
             # the full history: on a PR the API gate reads the snapshot at the merge base with main
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,11 +40,14 @@ jobs:
             - run: pnpm install --frozen-lockfile
 
             # check:identity reads the owner's strings only from this secret; without it the gate fails
-            # here, since CI is set (outside CI it only warns).
+            # here, since CI is set (outside CI it only warns). A PR from a fork gets no secrets: there
+            # IDENTITY_FORK_PR turns the failure into a warning and only the patterns are checked; CI on
+            # main and the owner before merge apply the list (docs/publication.md).
             - name: Gates (pnpm check)
               run: pnpm check
               env:
                   IDENTITY_DENYLIST: ${{ secrets.IDENTITY_DENYLIST }}
+                  IDENTITY_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
 
             - name: Build (core, demo against the workspace core)
               run: pnpm build
@@ -46,7 +56,8 @@ jobs:
             # `**Breaking:**` entry under [Unreleased] in CHANGELOG.md (or the section of the repository
             # version the branch bumps to) and in an UPGRADING.md entry;
             # a bump of the core's npm version must match the transitions of UPGRADING.md: under 1.0.0
-            # any higher version, breaking when UPGRADING.md has a section for it; from 1.0.0 on semver
+            # any higher version, breaking when UPGRADING.md has a section for it; from 1.0.0 on semver;
+            # a change to a file the core ships needs a new core version, inside a story or not
             - name: Breaking API changes (against the merge base with main)
               if: github.event_name == 'pull_request'
               run: pnpm check:api-breaking --base origin/main
@@ -56,6 +67,7 @@ jobs:
     # tarball, a relative link to it and the lockfile, is the artifact the `demo` job builds.
     demo-site:
         runs-on: ubuntu-latest
+        timeout-minutes: 6
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -104,6 +116,7 @@ jobs:
     # CI only compares the baselines; they are rendered with `pnpm test:e2e:docker:update`.
     e2e:
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         container:
             image: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
         env:
@@ -139,6 +152,7 @@ jobs:
     commit-messages:
         if: github.event_name == 'pull_request'
         runs-on: ubuntu-latest
+        timeout-minutes: 5
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -152,5 +166,26 @@ jobs:
               run: node --experimental-strip-types scripts/check-commit-msg.ts --range "$BASE_SHA..$HEAD_SHA"
               env:
                   IDENTITY_DENYLIST: ${{ secrets.IDENTITY_DENYLIST }}
+                  IDENTITY_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
                   BASE_SHA: ${{ github.event.pull_request.base.sha }}
                   HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+    # The title, the body and the branch of a PR are published with it, so they pass the identity
+    # rules of commit messages. The script reads them from the event file (GITHUB_EVENT_PATH): a
+    # `${{ }}` in `run` would put the text into the shell script, and step env is printed in the log.
+    pr-text:
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+
+            - name: Check the title, body and branch of the PR
+              run: node --experimental-strip-types scripts/check-pr-text.ts
+              env:
+                  IDENTITY_DENYLIST: ${{ secrets.IDENTITY_DENYLIST }}
+                  IDENTITY_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}

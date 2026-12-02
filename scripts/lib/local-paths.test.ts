@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { findBinaryLocalPaths, findLocalPaths, isBinary, textFragments } from './local-paths.ts'
+import { iTXt, png, pngAfterIdat, zTXt } from './png-fixture.ts'
 
 // samples are assembled from parts, so this file does not trip the gate it tests
 const SLASH = '/'
@@ -116,6 +117,30 @@ describe('isBinary', () => {
 		expect(isBinary(new Uint8Array([0x89, 0x50, 0x00, 0x47]))).toBe(true)
 		const large = new TextEncoder().encode('x'.repeat(3 * 1024 * 1024))
 		expect(isBinary(large)).toBe(false)
+	})
+})
+
+describe('PNG text chunks', () => {
+	const path = abs('Users', 'someone', 'Pictures', 'master.tif')
+
+	it('finds a local path that only a compressed text chunk holds', () => {
+		for (const file of [
+			png(zTXt('Source', path)),
+			pngAfterIdat(iTXt('XML:com.adobe.xmp', `<x src="${path}"/>`)),
+		]) {
+			expect(textFragments(file).join('\n')).not.toContain('someone')
+			expect(findBinaryLocalPaths(file)).toEqual([abs('Users', 'someone')])
+		}
+	})
+
+	it('applies the text patterns, `~/` included, to decoded text', () => {
+		expect(findBinaryLocalPaths(png(zTXt('Source', tilde('photos', 'a.tif'))))).toEqual([
+			tilde('photos'),
+		])
+	})
+
+	it('passes a PNG whose text chunks hold no path', () => {
+		expect(findBinaryLocalPaths(png(zTXt('Software', 'an editor')))).toEqual([])
 	})
 })
 

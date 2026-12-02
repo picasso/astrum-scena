@@ -391,3 +391,15 @@
   summary: История 6.9, цель 2 — аудит лицензий чужих ассетов ядра (иконки, шрифты, вендорный CSS: лицензия известна, совместима с MIT и указана в репо), MIT в корне репо и README про установку ядра в сайт.
   evidence: при запуске `bmad-build 6.9` (2026-11-20) история разделена по проверке одной цели; цель независима от чистки дерева и публикации и мержится отдельным PR; владелец выбрал начать с цели 1 (чистое дерево и разделение планирования).
   closed_by: spec-6-9b-licenses-and-readme.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2a-core-skeleton-and-leak-gate.md`
+  summary: Заголовки и описания PR не проверяются гейтом утечек — к 6.9 добавить шаг CI на `pull_request` (`opened`, `edited`, `synchronize`), который прогоняет их через `findLeaks` и `findLocalPaths`, не печатая найденное.
+  evidence: ревью A Codex (CB10): Always части A включает PR, а CI проверяет только сообщения коммитов (`check-commit-msg.ts --range`); решение владельца 2026-10-26 — отложить до 6.9, пока PR живут в приватном рабочем репо и не публикуются.
+  closed_by: spec-6-16-release-gates.md -- задача CI `pr-text` прогоняет заголовок, тело и ветку PR через правила identity сообщений коммитов (`scripts/check-pr-text.ts`)
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-9a-clean-tree-and-planning-split.md`
+  summary: `check:identity` проверяет бинарные файлы только по denylist в сыром UTF-8: шаблоны доменов и `HEX_ID` к ним не применяются, а сжатые чанки PNG (`zTXt`, `iTXt`, `caBX`) не распаковываются, поэтому будущие метаданные изображений с утечкой пройдут гейт; оценка — medium.
+  evidence: ревью 6.9a, пакет 2 (Codex blind #4, edge #1); `scripts/check-identity.ts:55-59` — ветка `isBinary` вызывает только `findDenylisted`; отказ ревью 6.2a (B4+E4+E5) стоял на том, что в сканируемом дереве бинарников нет, а с 6.9a в нём PNG `docs/` и `_bmad-output/`; сейчас дерево чистое (у восьми PNG остались только `IHDR`/`IDAT`/`IEND`), поведение гейта прежнее.
+  closed_by: spec-6-16-release-gates.md -- бинарные файлы проверяются шаблонами доменов и `HEX_ID` по текстовым фрагментам, у PNG распаковываются `tEXt`/`zTXt`/`iTXt` (`scripts/lib/png-text.ts`); `caBX` (JUMBF C2PA) не сжат и виден поиску по фрагментам
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-9c-publication.md`
+  summary: В публичном репо PR из форков не получают секрет `IDENTITY_DENYLIST`, поэтому `check:identity` и проверка сообщений коммитов в их CI падают.
+  evidence: GitHub не передаёт секреты репо в workflow PR из форков, а в CI без списка гейт падает по решению 6.9c; нужен путь для внешних PR (например, проверка по списку после ревью мейнтейнера) — решение владельца.
+  closed_by: spec-6-16-release-gates.md -- политика форков записана в `docs/publication.md` (раздел 13): CI форка проверяет только шаблоны с предупреждением, полный список — CI на `main` и владелец перед merge

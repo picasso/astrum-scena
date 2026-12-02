@@ -27,7 +27,14 @@ async function main(): Promise<void> {
 		const buffer = await readScannedFile(file)
 		if (!buffer) continue
 		if (isBinary(buffer)) {
-			for (const found of findBinaryLocalPaths(buffer)) offenders.push(`${file}: ${found}`)
+			let found: string[]
+			try {
+				found = findBinaryLocalPaths(buffer)
+			} catch (error) {
+				offenders.push(`${file}: ${(error as Error).message}`)
+				continue
+			}
+			for (const path of found) offenders.push(`${file}: ${path}`)
 			continue
 		}
 		const lines = buffer.toString('utf8').split('\n')

@@ -60,10 +60,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Списки `ADAPTERS`/`COMPUTATIONS` в `eslint.config.mjs` не связаны с файлами `packages/core/src/lib/` — тест, что каждая запись существует, иначе переименование модуля молча снимает его границу импортов.
   evidence: ревью A3 (B4, V3): все 31 модуль существуют сейчас; `scripts/eslint-config.test.ts` проверяет синтетические пути и копию списка; так же было в исходнике.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2a-core-skeleton-and-leak-gate.md`
-  summary: Заголовки и описания PR не проверяются гейтом утечек — к 6.9 добавить шаг CI на `pull_request` (`opened`, `edited`, `synchronize`), который прогоняет их через `findLeaks` и `findLocalPaths`, не печатая найденное.
-  evidence: ревью A Codex (CB10): Always части A включает PR, а CI проверяет только сообщения коммитов (`check-commit-msg.ts --range`); решение владельца 2026-10-26 — отложить до 6.9, пока PR живут в приватном рабочем репо и не публикуются.
-  target: story 6-16-release-gates
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
   summary: Типы MDX-компонентов (`MDXProvidedComponents` в `packages/core/src/components/content/mdx-authoring.d.ts`) не доходят до сайта — вывести их через публичную точку пакета (например, `/// <reference>` из типов `exports` или отдельный `./mdx` в `exports`) и проверить автодополнение и ошибки пропсов в `.mdx` сайта; естественное место — 6.3 (MDX-компоненты — публичный API).
   evidence: ревью A2 Codex (CB1): в исходнике `tsconfig.json` включал `**/*` вместе с `src/`, в пакете ни `exports`, ни `dist/index.d.ts` на файл не ссылаются, а `tsconfig` демо включает только свои файлы; тест `mdx-authoring.test.ts` подключает файл явно и разрыв не видит.
@@ -118,14 +114,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Skill `factcheck-apply` не убирает из контента end note, чьё решение после применения сменилось на отклонённое или отложенное, если у документа не осталось принятых end notes; оценка — low.
   evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:96` — Phase 0 выбирает только документы с принятыми actionable-находками; поведение исходного skill'а; исправление — включать в сверку документы с управляемым регионом end notes.
   target: story 6-19-content-skills-and-dev-loop
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-9a-clean-tree-and-planning-split.md`
-  summary: `check:identity` проверяет бинарные файлы только по denylist в сыром UTF-8: шаблоны доменов и `HEX_ID` к ним не применяются, а сжатые чанки PNG (`zTXt`, `iTXt`, `caBX`) не распаковываются, поэтому будущие метаданные изображений с утечкой пройдут гейт; оценка — medium.
-  evidence: ревью 6.9a, пакет 2 (Codex blind #4, edge #1); `scripts/check-identity.ts:55-59` — ветка `isBinary` вызывает только `findDenylisted`; отказ ревью 6.2a (B4+E4+E5) стоял на том, что в сканируемом дереве бинарников нет, а с 6.9a в нём PNG `docs/` и `_bmad-output/`; сейчас дерево чистое (у восьми PNG остались только `IHDR`/`IDAT`/`IEND`), поведение гейта прежнее.
-  target: story 6-16-release-gates
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-9c-publication.md`
-  summary: В публичном репо PR из форков не получают секрет `IDENTITY_DENYLIST`, поэтому `check:identity` и проверка сообщений коммитов в их CI падают.
-  evidence: GitHub не передаёт секреты репо в workflow PR из форков, а в CI без списка гейт падает по решению 6.9c; нужен путь для внешних PR (например, проверка по списку после ревью мейнтейнера) — решение владельца.
-  target: story 6-16-release-gates
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
   summary: Заголовки записей `UPGRADING.md` и пункт `**Breaking:**` в `CHANGELOG.md` для 6.10a — списки ~60 имён снапшота (`title.(keys)`, `site.privacy.controller.name.en` …), нечитаемые для владельца сайта; нужен гейт `check:api-breaking`, принимающий префикс или шаблон (`title.*`), либо имена отдельным списком под человеческим заголовком; оценка — medium.
   evidence: ревью 6.10a (blind #6); `scripts/check-api-breaking.ts` (`unnamedBreaking`, `unannouncedBreaking`) сверяет точные имена изменений снапшота с заголовками `### <names>`, а смена `{en, ru}` на запись по локалям даёт по три-четыре имени на каждое поле.
@@ -163,3 +151,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: сайт, который расширяет пресет и задаёт `useTabs: false` или `endOfLine: 'crlf'`, получает переписанные `prettier --write .` дескриптор релиза и CSS токенов раскладки, после чего падают гейты `images-policy` и `layout-tokens`.
   evidence: эти файлы писатели выдают в форме пресета, но пресет их не закрепляет; находка ревью Codex 6.13 (B6), существовала до истории.
   target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-16-release-gates.md`
+  summary: файл с утечкой, добавленный и удалённый внутри PR, попадает в историю `main` merge-коммитом, а `check:identity` и `check:local-paths` видят только итоговое дерево.
+  evidence: ruleset разрешает только merge-коммит, поэтому все коммиты ветки входят в `main`; гейты дерева сканируют `git ls-files`, а `check:publication-tree` — только сирот-снимок; так было и до 6.16 для любого PR (ревью Codex 6.16, пакет B, B6 и C18).
+  target: triage

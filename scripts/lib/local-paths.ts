@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 
+import { isPng, pngChunks, textChunks } from './png-text.ts'
+
 // absolute paths from an owner's machine must not reach the repository: outside directories are named
 // roots from `.env.example` (`$REFERENCE_SITE_ROOT`, …) whose values live only in the gitignored `.env`.
 // `example` is the allowed synthetic user name for tests. A prefix preceded by a word character, a dot
@@ -64,10 +66,28 @@ export function textFragments(buffer: Uint8Array): string[] {
 	return fragments
 }
 
+// strings a binary file carries: `fragments` are runs of raw bytes; in a PNG they are taken per chunk
+// data, so the length, type and CRC bytes between chunks cannot extend a string, and `decoded` holds
+// the text chunks, compressed ones inflated. Throws on a PNG text chunk that cannot be read, so a
+// broken one cannot hide a leak.
+export function binaryStrings(buffer: Uint8Array): { fragments: string[]; decoded: string[] } {
+	if (!isPng(buffer)) return { fragments: textFragments(buffer), decoded: [] }
+	const { chunks, trailing } = pngChunks(buffer)
+	return {
+		fragments: [...chunks.map((chunk) => chunk.data), trailing].flatMap(textFragments),
+		decoded: textChunks(chunks).flatMap((chunk) => chunk.texts),
+	}
+}
+
+// decoded PNG text is text, so it gets the full patterns, `~/` included
 export function findBinaryLocalPaths(buffer: Uint8Array): string[] {
-	return textFragments(buffer).flatMap((fragment) =>
-		[...fragment.matchAll(BINARY_LOCAL_PATH)].map((match) => match[0]),
-	)
+	const { fragments, decoded } = binaryStrings(buffer)
+	return [
+		...fragments.flatMap((fragment) =>
+			[...fragment.matchAll(BINARY_LOCAL_PATH)].map((match) => match[0]),
+		),
+		...decoded.flatMap(findLocalPaths),
+	]
 }
 
 // a file deleted in the working tree, or a symlink to a directory, has nothing to scan; any other read

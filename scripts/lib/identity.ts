@@ -4,12 +4,21 @@
 // or the gitignored `.identity-denylist`, one per line. Without a list the gate fails in CI and, outside
 // it, skips the list with a warning, so a contributor without the owner's strings can run it. A line
 // `!<context>` allows an entry only inside that context (the owner's npm scope, the repository URL),
-// so the entry still fails anywhere else in the text.
+// so the entry still fails anywhere else in the text. A pull request from a fork gets no secrets, so
+// its CI checks the patterns only; CI on `main` and the owner before merge apply the list. The sha256
+// of the list is committed (FINGERPRINT_FILE), so a local list or a secret that fell behind the
+// owner's current list fails instead of passing with fewer entries.
 
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+
+import { binaryStrings } from './local-paths.ts'
 
 export const DENYLIST_ENV = 'IDENTITY_DENYLIST'
 export const DENYLIST_FILE = '.identity-denylist'
+export const FINGERPRINT_FILE = 'scripts/identity-denylist.sha256'
+// set by CI to `true` in a pull request whose head lives in a fork
+export const FORK_ENV = 'IDENTITY_FORK_PR'
 export const MISSING_DENYLIST_HINT = `Locally put one string per line into the gitignored ${DENYLIST_FILE}; in CI set the ${DENYLIST_ENV} secret (a set but empty ${DENYLIST_ENV} also counts as no list).`
 
 // hosts that are public and name nobody; any other host in a URL is a leak. An entry also covers its
@@ -57,6 +66,8 @@ export const PUBLIC_HOSTS = [
 	'nodejs.org',
 	'npmjs.com',
 	'npmjs.org',
+	// the XMP namespace an editor writes into image metadata
+	'ns.adobe.com',
 	// a project name under Cloudflare Pages is a tenant, so the owner's project is a denylist entry
 	'pages.dev',
 	'pixsy.com',
@@ -118,6 +129,53 @@ export async function loadDenylist(): Promise<Denylist> {
 // GitHub Actions and other CI services set `CI`; there the owner's list is mandatory
 export const inCi = (env: NodeJS.ProcessEnv = process.env): boolean => env.CI !== undefined
 
+export const forkPullRequest = (env: NodeJS.ProcessEnv = process.env): boolean =>
+	env[FORK_ENV] === 'true'
+
+export const listRequired = (env: NodeJS.ProcessEnv = process.env): boolean =>
+	inCi(env) && !forkPullRequest(env)
+
+export const FORK_WARNING = `this pull request comes from a fork, which GitHub gives no ${DENYLIST_ENV} secret, so only the generic patterns are checked; CI on main and the owner before merge apply the list (docs/publication.md).`
+
+// entries keep their order (a report names an entry by number) and so do the allowed contexts
+// (masking applies them in turn), so a reordered list is a new list
+export function denylistFingerprint({ entries, allowed }: Denylist): string {
+	const lines = [...entries, ...allowed.map((context) => `!${context}`)]
+	return createHash('sha256').update(lines.join('\n')).digest('hex')
+}
+
+export async function readFingerprint(): Promise<string | undefined> {
+	return readFile(FINGERPRINT_FILE, 'utf8').then(
+		(text) => text.trim(),
+		(error: NodeJS.ErrnoException) => {
+			if (error.code === 'ENOENT') return undefined
+			throw error
+		},
+	)
+}
+
+// the stale side is the secret in CI and the owner's local list elsewhere; neither the list nor its
+// fingerprint is printed
+export function fingerprintProblem(
+	denylist: Denylist,
+	recorded: string | undefined,
+	{ ci = inCi() }: { ci?: boolean } = {},
+): string | undefined {
+	if (denylist.entries.length === 0) return undefined
+	if (recorded === undefined)
+		return `${FINGERPRINT_FILE} is missing; write it from the owner's current list with pnpm identity:fingerprint and commit it.`
+	if (recorded === denylistFingerprint(denylist)) return undefined
+	const side = ci
+		? `the ${DENYLIST_ENV} secret is stale`
+		: `the local list is stale (${DENYLIST_FILE} or .env)`
+	return `${side}: its fingerprint differs from ${FINGERPRINT_FILE}. Bring it in line with the owner's current list; if that list itself changed, run pnpm identity:fingerprint, commit ${FINGERPRINT_FILE} and update the ${DENYLIST_ENV} secret.`
+}
+
+export async function checkFingerprint(denylist: Denylist): Promise<string | undefined> {
+	if (denylist.entries.length === 0) return undefined
+	return fingerprintProblem(denylist, await readFingerprint())
+}
+
 export const isPublicHost = (host: string): boolean =>
 	PUBLIC_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
 
@@ -164,3 +222,13 @@ export function findLeaks(line: string, denylist: Denylist): Leak[] {
 
 export const describeLeak = (leak: Leak): string =>
 	leak.kind === 'denylist' ? `denylist entry #${leak.entry}` : leak.kind
+
+// strings a binary file carries (binaryStrings); throws on a PNG text chunk that cannot be read
+export function binaryTexts(buffer: Uint8Array): string[] {
+	const { fragments, decoded } = binaryStrings(buffer)
+	return [...fragments, ...decoded]
+}
+
+// one search over the strings joined by line feeds, which no entry or pattern spans
+export const findBinaryLeaks = (buffer: Uint8Array, denylist: Denylist): Leak[] =>
+	findLeaks(binaryTexts(buffer).join('\n'), denylist)

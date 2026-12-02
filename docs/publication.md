@@ -97,6 +97,8 @@ git log --format='%an <%ae> / %cn <%ce>'   # обе идентичности —
    (`repository` в `packages/core/package.json` уже указывает на него).
 2. Settings → Secrets and variables → Actions: секрет `IDENTITY_DENYLIST` со списком владельца,
    как в `astrum-scena-zero` (в свежем репо секретов нет; без него CI падает на `check:identity`).
+   Список секрета совпадает с локальным: его отпечаток сверяется с `scripts/identity-denylist.sha256`
+   (раздел 13), и расхождение роняет CI с ошибкой «`IDENTITY_DENYLIST` secret is stale».
 
 **Проверить:** репо пустой; секрет виден в списке секретов репо.
 
@@ -147,6 +149,11 @@ npmjs.com — версия `0.6.9` и ссылка на репо.
 
 ## 9. Коммит в публичном репо: `--dry-run` снимается с `main`
 
+> Шаг выполнен при открытии репо и сохранён как история. С истории 6.16 шаг `Publish` идёт не по
+> `github.ref == 'refs/heads/main'`, а по `workflow_run` после зелёного CI push в `main` (условие
+> `github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+github.event.workflow_run.conclusion == 'success'`); dry-run — на любом другом событии.
+
 Владелец, отдельным PR в `<owner>/astrum-scena`, только после шагов 7–8:
 
 - `.github/workflows/release.yml`, шаг `Publish` (`if: github.ref == 'refs/heads/main'`):
@@ -189,3 +196,114 @@ main` остаётся.
 
 **Проверить:** `astrum-scena-zero` помечен как архив и приватный; в публичном репо по-прежнему один
 коммит истории до открытия.
+
+## 12. Ruleset `main`
+
+Ruleset включает владелец на GitHub (Settings → Rules → Rulesets → New branch ruleset); код репо его
+только описывает. `Release` публикует после зелёного CI на `main`, но проверки только для PR
+(`check:api-breaking`, `commit-messages`, `pr-text`) на push в `main` не идут: без ruleset прямой push
+доходит до npm мимо них.
+
+Цель — ветка по умолчанию (`main`), enforcement — Active, без bypass-списка. Правила:
+
+- **Restrict deletions** и **Block force pushes** — история `main` не переписывается.
+- **Require a pull request before merging** — в `main` попадает только PR; разрешённый способ merge —
+  только **Merge commit** (squash и rebase выключены: коммиты истории проверены `commit-msg` и задачей
+  `commit-messages` в том виде, в каком лежат в ветке).
+- **Require status checks to pass** с флажком **Require branches to be up to date before merging** —
+  проверки прошли на ветке, в которую уже влит текущий `main`.
+
+Обязательные проверки — по именам задач, как их показывает GitHub. Проверку можно сделать
+обязательной только после того, как она хоть раз отчиталась в PR, поэтому `pr-text` добавляется в
+ruleset после своего первого прогона:
+
+| Проверка          | Workflow                  | Что гарантирует                                                    |
+| ----------------- | ------------------------- | ------------------------------------------------------------------ |
+| `gates`           | `CI` (`ci.yml`)           | `pnpm check`, `pnpm build`, `check:api-breaking` против merge base |
+| `demo-site`       | `CI`                      | демо собирается из упакованного ядра                               |
+| `demo / gates`    | `CI` → `site.yml`         | демо проходит CI сайта, как сайт на ядре                           |
+| `e2e`             | `CI`                      | e2e и визуальные эталоны в образе Playwright                       |
+| `commit-messages` | `CI`                      | сообщения всех коммитов PR                                         |
+| `pr-text`         | `CI`                      | заголовок, тело и ветка PR без строк списка identity               |
+| `release`         | `Release` (`release.yml`) | пакеты собираются и проходят `npm publish --dry-run`               |
+
+`demo / live` и `demo / deploy` в демо всегда пропущены и в список не входят.
+
+GitHub сопоставляет проверку с ruleset по имени задачи (у задачи без `name:` — по её ключу в
+`jobs:`, у задачи вызванного workflow — `<вызывающая> / <вызванная>`). Переименование или удаление
+задачи из таблицы, как и новая задача, которая должна блокировать merge, требует в том же PR правки
+этого раздела и ruleset на GitHub: иначе ruleset ждёт проверку, которой больше нет, и PR не мержится,
+или новая задача не блокирует.
+
+**Проверить:** в PR со сломанной проверкой кнопка merge неактивна; прямой `git push` в `main`
+отклоняется.
+
+## 13. Список identity: PR из форков и отпечаток
+
+**PR из форков.** GitHub не передаёт секреты репо в workflow PR из форка, поэтому
+`IDENTITY_DENYLIST` там пуст. Решение владельца (2026-12-01): в CI форка задачи `gates`
+(`check:identity`), `commit-messages` и `pr-text` проверяют только шаблоны (чужие домены, 32-значные
+hex-ID, локальные пути) и пишут в лог предупреждение, что список не применён, а не падают. Признак
+форка — `github.event.pull_request.head.repo.full_name != github.repository`; CI передаёт его
+скриптам переменной `IDENTITY_FORK_PR`. Полный список применяют:
+
+- CI на push в `main` после merge: красный CI — `Release` не идёт, ядро не публикуется;
+- владелец локально перед merge PR из форка, на ветке форка, со своим списком.
+
+Скрипты, зависимости и хуки ветки форка — чужой код, который получит список владельца. `gh pr checkout`
+запустил бы хуки Husky из рабочего дерева форка (например, его `post-checkout`) ещё до просмотра,
+поэтому голова PR сначала только скачивается в ветку `pr-<номер>`, без checkout, и владелец читает
+изменения:
+
+```sh
+n=<номер>
+git fetch origin main "+pull/$n/head:pr-$n"
+git diff "origin/main...pr-$n" -- scripts package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .husky
+```
+
+Если в диффе нет ничего подозрительного, ветка переключается с выключенными хуками, и проверки идут
+цепочкой — первая упавшая останавливает остальные. Метаданные PR приходят одним вызовом `gh pr view`;
+пустой заголовок или ветка (вызов не удался) роняют `check:pr-text`, а не проходят. Проверенный коммит
+записывается в `sha` и сверяется с `headRefOid` того же вызова: если форк успел запушить новую голову,
+цепочка останавливается.
+
+```sh
+git -c core.hooksPath=/dev/null checkout "pr-$n" &&
+sha="$(git rev-parse HEAD)" &&
+pr="$(gh pr view "$n" --json title,body,headRefName,headRefOid)" &&
+[ "$(printf '%s' "$pr" | jq -r .headRefOid)" = "$sha" ] &&
+pnpm check:identity --require-list &&
+node --experimental-strip-types --env-file-if-exists=.env scripts/check-commit-msg.ts --range "origin/main..$sha" &&
+PR_TITLE="$(printf '%s' "$pr" | jq -r .title)" \
+PR_BODY="$(printf '%s' "$pr" | jq -r '.body // ""')" \
+PR_BRANCH="$(printf '%s' "$pr" | jq -r .headRefName)" \
+pnpm check:pr-text &&
+echo "checked $sha"
+```
+
+Merge — только проверенного коммита: GitHub откажет, если голова PR с тех пор сменилась.
+
+```sh
+gh pr merge "$n" --merge --match-head-commit "$sha"
+```
+
+В CI `check-pr-text` читает те же поля из события `pull_request` (`GITHUB_EVENT_PATH`): runner печатает
+`env` шага в лог, поэтому текст PR туда не передаётся; `PR_*` нужны только для этой локальной проверки.
+
+`--require-list` роняет `check:identity` без списка и вне CI, чтобы проверка «по шаблонам» не сошла за
+полную. Отчёты называют файл, поле, строку и номер записи списка, не сами строки.
+
+**Отпечаток.** `scripts/identity-denylist.sha256` — sha256 записей и `!`-строк списка после разбора
+(без комментариев и пустых строк, в исходном порядке: от него зависят номера записей и маскирование).
+`check:identity`, хук `commit-msg` и `check:pr-text` сверяют с ним список, если он задан; при
+расхождении ошибка называет устаревшую сторону — «local list is stale (.identity-denylist or .env)»
+локально или «`IDENTITY_DENYLIST` secret is stale» в CI — и не печатает ни список, ни хеши.
+
+При смене списка владелец, в одном изменении:
+
+1. Правит локальный `.identity-denylist` (или `IDENTITY_DENYLIST` в `.env`).
+2. `pnpm identity:fingerprint` — переписывает `scripts/identity-denylist.sha256`; коммит файла.
+3. Settings → Secrets and variables → Actions: тот же список в секрет `IDENTITY_DENYLIST`.
+
+**Проверить:** `pnpm check:identity` зелёный локально; CI ветки с новым отпечатком зелёный — секрет
+обновлён.

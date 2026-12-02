@@ -3,10 +3,15 @@ import { lstat } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
 import {
+	checkFingerprint,
 	describeLeak,
+	findBinaryLeaks,
 	findDenylisted,
 	findLeaks,
-	inCi,
+	FORK_WARNING,
+	forkPullRequest,
+	type Leak,
+	listRequired,
 	loadDenylist,
 	MISSING_DENYLIST_HINT,
 } from './lib/identity.ts'
@@ -16,7 +21,9 @@ import { isBinary, readScannedFile } from './lib/local-paths.ts'
 // non-ignored files are scanned, so a leak is caught before it is committed. A report names the file,
 // line and rule, never the matched text: CI logs must not repeat what the gate keeps out. Outside CI a
 // missing owner list only warns, so a contributor of the public repository can run `pnpm check`; the
-// generic patterns still apply, and CI, where the list is a secret, keeps failing without it.
+// generic patterns still apply, and CI, where the list is a secret, keeps failing without it, except
+// in a pull request from a fork. `--require-list` fails without the list anywhere, for the owner's
+// checks before a merge or a release. A list whose fingerprint differs from the committed one fails.
 
 function repositoryFiles(): string[] {
 	const output = execFileSync(
@@ -28,19 +35,29 @@ function repositoryFiles(): string[] {
 }
 
 async function main(): Promise<void> {
+	const requireList = process.argv.slice(2).includes('--require-list')
 	const denylist = await loadDenylist()
 	const skipped = denylist.entries.length === 0
 	if (skipped) {
-		if (inCi()) {
+		if (requireList || listRequired()) {
 			console.error('check:identity FAILED — the owner denylist is missing or empty.')
 			console.error(MISSING_DENYLIST_HINT)
 			process.exitCode = 1
 			return
 		}
-		console.error(
-			'check:identity WARNING — the owner denylist is missing or empty, so only the generic patterns are checked; CI checks the list.',
-		)
-		console.error(MISSING_DENYLIST_HINT)
+		if (forkPullRequest()) console.error(`check:identity WARNING — ${FORK_WARNING}`)
+		else {
+			console.error(
+				'check:identity WARNING — the owner denylist is missing or empty, so only the generic patterns are checked; CI checks the list.',
+			)
+			console.error(MISSING_DENYLIST_HINT)
+		}
+	}
+	const stale = await checkFingerprint(denylist)
+	if (stale) {
+		console.error(`check:identity FAILED — ${stale}`)
+		process.exitCode = 1
+		return
 	}
 	const offenders: string[] = []
 	let withheld = 0
@@ -62,12 +79,19 @@ async function main(): Promise<void> {
 			continue
 		}
 		if (!buffer) continue
-		const text = buffer.toString('utf8')
 		if (isBinary(buffer)) {
-			for (const leak of findDenylisted(text, denylist))
-				offenders.push(`${label}: ${describeLeak(leak)}`)
+			let leaks: Leak[]
+			try {
+				leaks = findBinaryLeaks(buffer, denylist)
+			} catch (error) {
+				offenders.push(`${label}: ${(error as Error).message}`)
+				continue
+			}
+			// a binary has no lines to tell its findings apart, so each rule is named once
+			for (const rule of new Set(leaks.map(describeLeak))) offenders.push(`${label}: ${rule}`)
 			continue
 		}
+		const text = buffer.toString('utf8')
 		text.split('\n').forEach((line, index) => {
 			for (const leak of findLeaks(line, denylist))
 				offenders.push(`${label}:${index + 1}:${leak.column}: ${describeLeak(leak)}`)

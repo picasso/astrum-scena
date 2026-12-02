@@ -20,6 +20,7 @@ type Step = {
 }
 type Job = {
 	if?: string
+	env?: Record<string, string>
 	needs?: string | string[]
 	uses?: string
 	with?: Record<string, unknown>
@@ -27,6 +28,7 @@ type Job = {
 	permissions?: Record<string, string>
 	concurrency?: Record<string, unknown>
 	container?: { image: string }
+	'timeout-minutes'?: number
 	steps?: Step[]
 }
 type Workflow = {
@@ -91,6 +93,24 @@ describe('every workflow', () => {
 	it.each(WORKFLOWS)('%s pins every container image by digest', (file) => {
 		for (const job of Object.values(workflow(file).jobs))
 			if (job.container) expect(job.container.image).toMatch(/@sha256:[0-9a-f]{64}$/)
+	})
+
+	// a hung step holds the runner for GitHub's six hours; a job that calls a reusable workflow takes
+	// no timeout of its own, the jobs of the called workflow have theirs
+	it.each(WORKFLOWS)('%s sets timeout-minutes on every job that runs steps', (file) => {
+		const jobs = Object.entries(workflow(file).jobs)
+		expect(jobs.length).toBeGreaterThan(0)
+		for (const [name, job] of jobs) {
+			if (job.uses) {
+				expect(job['timeout-minutes'], `${file}: ${name}`).toBeUndefined()
+				expect(WORKFLOWS, `${file}: ${name}`).toContain(
+					job.uses.replace(/^\.\/\.github\/workflows\//, ''),
+				)
+				continue
+			}
+			expect(job['timeout-minutes'], `${file}: ${name}`).toBeGreaterThan(0)
+			expect(job['timeout-minutes'], `${file}: ${name}`).toBeLessThanOrEqual(45)
+		}
 	})
 
 	it.each(WORKFLOWS)('%s runs no command that writes to the bucket', (file) => {
@@ -338,5 +358,63 @@ describe('ci.yml', () => {
 		expect(producer.steps!.some((step) => step.run?.startsWith('pnpm demo:packed --out'))).toBe(
 			true,
 		)
+	})
+	const ci = workflow('ci.yml')
+	const FORK = '${{ github.event.pull_request.head.repo.full_name != github.repository }}'
+
+	it('runs on every PR event that changes its title, body, branch or commits', () => {
+		expect(ci.on.pull_request).toEqual({
+			branches: ['main'],
+			types: ['opened', 'edited', 'synchronize', 'reopened'],
+		})
+	})
+
+	it('checks the title, body and branch of a PR from the event file, failing the job on a leak', () => {
+		const job = ci.jobs['pr-text']!
+		expect(job.if).toBe("github.event_name == 'pull_request'")
+		const step = job.steps!.find((step) => step.run?.includes('scripts/check-pr-text.ts'))!
+		// nothing after the command, so its exit status is the step's
+		expect(step.run!.trim()).toBe('node --experimental-strip-types scripts/check-pr-text.ts')
+		expect(step.env).toEqual({
+			IDENTITY_DENYLIST: '${{ secrets.IDENTITY_DENYLIST }}',
+			IDENTITY_FORK_PR: FORK,
+		})
+		// a failure that may be ignored reports success to the ruleset
+		expect(job).not.toHaveProperty('continue-on-error')
+		expect(step).not.toHaveProperty('continue-on-error')
+	})
+
+	// the runner prints step env into the log, and a long body may exceed one variable
+	it('passes no PR text through the env of any step or job', () => {
+		for (const [name, job] of Object.entries(ci.jobs)) {
+			const envs = [job.env, ...(job.steps ?? []).map((step) => step.env)]
+			for (const env of envs)
+				for (const value of Object.values(env ?? {}))
+					expect(value, name).not.toMatch(
+						/pull_request\.(title|body|head\.ref|head\.label)|github\.head_ref/,
+					)
+		}
+	})
+
+	it('puts no expression into a run script', () => {
+		for (const [name, job] of Object.entries(ci.jobs))
+			for (const step of job.steps ?? []) expect(step.run ?? '', name).not.toContain('${{')
+	})
+
+	it('tells every identity check whether the PR comes from a fork', () => {
+		const identitySteps = Object.values(ci.jobs)
+			.flatMap((job) => job.steps ?? [])
+			.filter((step) => step.env?.IDENTITY_DENYLIST !== undefined)
+		expect(identitySteps).toHaveLength(3)
+		for (const step of identitySteps) {
+			const fork = step.env!.IDENTITY_FORK_PR
+			// the gates job also runs on a push to main, where no pull request exists to compare
+			expect([
+				FORK,
+				FORK.replace('${{ ', "${{ github.event_name == 'pull_request' && "),
+			]).toContain(fork)
+		}
+		const gates = ci.jobs.gates!.steps!.find((step) => step.run === 'pnpm check')!
+		expect(gates.env!.IDENTITY_FORK_PR).toContain("github.event_name == 'pull_request' && ")
 	})
 })

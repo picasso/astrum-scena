@@ -65,10 +65,14 @@ spine and `EH-*` are items from the streamline catalog.
 - `pnpm check:identity` enforces it. Generic patterns (URL hosts outside `PUBLIC_HOSTS`, 32-digit hex
   IDs) live in `scripts/lib/identity.ts`; the owner's concrete strings never enter the repo — they
   come from the gitignored `.identity-denylist` locally and the `IDENTITY_DENYLIST` secret in CI.
-  Without a list the gate and the `commit-msg` hook fail in CI (`CI` set) and, outside it, check
-  only the patterns with a warning on stderr. A list line `!<context>` allows an entry only inside that context (the npm
+  Without a list the gate and the `commit-msg` hook fail in CI (`CI` set) and, outside it or in a PR
+  from a fork, check only the patterns with a warning on stderr; `--require-list` fails without it
+  anywhere. A list line `!<context>` allows an entry only inside that context (the npm
   scope, the repository URL). It scans the whole tree, `docs/` and `_bmad-output/` included, and file
-  names as well as contents.
+  names as well as contents; binary files by their text runs and PNG text chunks, inflated. The
+  list's sha256 is committed in `scripts/identity-denylist.sha256`; a list that differs fails, and
+  `pnpm identity:fingerprint` rewrites the file when the owner changes the list. The CI job `pr-text`
+  runs the PR's title, body and branch through the same rules (`docs/publication.md`, section 13).
 - `pnpm check:local-paths` scans the whole repo, `docs/` included.
 - `pnpm check:publication-tree` checks the tree the public repo is created from: HEAD as the one
   orphan commit of a throwaway clone, scanned by the identity gate with the owner's list (required)
@@ -133,8 +137,10 @@ spine and `EH-*` are items from the streamline catalog.
   which `pnpm check:upgrading` validates. A story that changes the core releases it in its own pull
   request, never in a separate one: next to the `/ver` commit, a `build(core)` commit sets
   `packages/core/package.json` to `0.<epic>.<story>` and opens its `UPGRADING.md` section above the
-  `[Unreleased]` transitions; merging to `main` publishes it, and `check:api-breaking` fails a repo
-  bump that changes the core without one.
+  `[Unreleased]` transitions; merging to `main` publishes it once CI on `main` passes. Any change to
+  a file the core ships (its `files`, plus `package.json`, `README.md`, `LICENSE`) is such a story
+  with its own number and release, and `check:api-breaking` fails one without a new core version;
+  work outside a story touches no shipped file (core tests and fixtures are not shipped).
 - A story whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
   `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a story also releases
   the core.
