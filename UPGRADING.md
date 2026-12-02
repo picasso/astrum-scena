@@ -38,6 +38,72 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `site` and `i18n` of `astro.config`
+
+**Before:** The site's `astro.config.mjs` sets `site` or `i18n`. The integration always replaced both
+with the values of `site.yaml` (`origin` and `content.locales`, whose first locale is the default
+one), so the build never used them:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+	site: 'https://photos.example.com',
+	i18n: { locales: ['en', 'ru'], defaultLocale: 'en', fallback: { ru: 'en' } },
+	integrations: [astrumScena()],
+})
+```
+
+**After:** `astro.config.mjs` sets neither, and the build fails on either one in `astro:config:setup`
+with `astro.config sets what the core takes from site.yaml: …; remove them from astro.config`.
+`site.yaml` already holds the values the build used, so nothing moves into it. The `i18n` fields
+that have no `site.yaml` field (`fallback`, `domains`, `routing`) were not applied before either and
+are not applied now:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+	integrations: [astrumScena()],
+})
+```
+
+**Order:** Before the first build with this release, delete `site` and `i18n` from
+`astro.config.mjs`. Neither `astrum-scena config resolve` nor the image pipeline is rerun.
+
+**Writers:** none
+
+**Verify:** `astro build` passes, and `dist/` holds the same pages as the last build with the
+previous release.
+
+### `<script type="module" is:inline>` in built pages
+
+**Before:** A replacement point (`src/overrides/<point>.astro`) or an MDX document of the site
+carries an inline module script, which the build accepted although the CSP breaks it after a
+ClientRouter navigation:
+
+```astro
+<!-- src/overrides/logo.astro (excerpt) -->
+<script type="module" is:inline>
+	document.documentElement.dataset.logo = 'ready'
+</script>
+```
+
+**After:** The build fails in `astro:build:done` with `inline <script type="module"> on built pages:
+…`, listing every such page relative to `dist/`. The script drops `is:inline`, so Astro bundles it
+into a file, or the site loads it by `src`:
+
+```astro
+<!-- src/overrides/logo.astro (excerpt) -->
+<script>
+	document.documentElement.dataset.logo = 'ready'
+</script>
+```
+
+**Order:** Before the first build with this release, in any order with the other entries.
+
+**Writers:** none
+
+**Verify:** `astro build` passes.
+
 ## [0.6.11]
 
 ### `site.content.taxonomy`, `src/content/config/categories.yaml`, `places` of `src/content/config/places.yaml`

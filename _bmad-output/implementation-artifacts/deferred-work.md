@@ -160,14 +160,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: ретро эпика 6, A8: `scripts/lib/code-comments.ts:40`; `loader.test.ts:322`; `lock.test.ts:364`.
   target: story 6-17-site-guards
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: ядро перезаписывает `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`.
-  evidence: ретро эпика 6, R7 (PLAUSIBLE, 6.15 × конфиг сайта): `packages/core/src/index.ts:~281`.
-  target: story 6-17-site-guards
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: обёртки `functions/` контактного обработчика не ставит `install`, их копируют из README; сайт без них собирается зелёным, а форма отвечает ошибкой.
-  evidence: ретро эпика 6, R8 (CONFIRMED, 6.14 × 6.7 install): README ядра; `contact-readme.test.ts` проверяет только текст README.
-  target: story 6-17-site-guards
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: favicon — заглушка SVG (`TODO(favicon)`); сайт не может положить свой файл favicon.
   evidence: ретро эпика 6, S14: `packages/core/src/layouts/html-shell.astro:70`; ни одна история это не покрывала.
   target: story 6-18-shell-and-gallery-ui-fixes

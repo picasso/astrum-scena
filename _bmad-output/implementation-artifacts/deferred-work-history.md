@@ -408,3 +408,13 @@
   evidence: ревью Codex 6.16, пакет C, D1: шаги `on_complete` — коммит, `ver` (commit, tag, push), `release:check`, `pr`; правка — порядок шагов и шаг бампа ядра в файле агентской настройки.
   target: triage
   closed_by: spec-6-16-release-gates.md -- цепочка `on_complete` получила явный шаг `build(core)`, `release:check` перед пушем и отдельный шаг пуша (решение владельца 2026-12-02)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: ядро перезаписывает `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`.
+  evidence: ретро эпика 6, R7 (PLAUSIBLE, 6.15 × конфиг сайта): `packages/core/src/index.ts:~281`.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17a-loud-site-failures.md -- лимит сайта действует на все ассеты, кроме скриптов и шрифтов, которые остаются файлами (`withScriptsExternal` в `lib/site-files.ts`)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: обёртки `functions/` контактного обработчика не ставит `install`, их копируют из README; сайт без них собирается зелёным, а форма отвечает ошибкой.
+  evidence: ретро эпика 6, R8 (CONFIRMED, 6.14 × 6.7 install): README ядра; `contact-readme.test.ts` проверяет только текст README.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17a-loud-site-failures.md -- `astrum-scena install` пишет отсутствующие обёртки как записи `PRESET_CONFIGS`; README, демо и пресет сверяет `contact-readme.test.ts`
