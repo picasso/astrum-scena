@@ -3,10 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
 import {
+	checkFingerprint,
 	type Denylist,
 	describeLeak,
 	findLeaks,
-	inCi,
+	FORK_WARNING,
+	forkPullRequest,
+	listRequired,
 	loadDenylist,
 	MISSING_DENYLIST_HINT,
 } from './lib/identity.ts'
@@ -122,11 +125,12 @@ export function checkCommitMessage(
 
 // a leak is reported by line and rule, never by its text, so logs do not repeat it; the line number
 // is that of the message file, counted before cleanup drops comments and the scissors part. Without
-// the owner's list only CI fails, as in check:identity; elsewhere the generic patterns still apply
+// the owner's list only CI fails, as in check:identity, and not in a pull request from a fork;
+// elsewhere the generic patterns still apply
 export function identityViolations(
 	message: string,
 	denylist: Denylist,
-	{ cleanup = true, ci = inCi() }: { cleanup?: boolean; ci?: boolean } = {},
+	{ cleanup = true, ci = listRequired() }: { cleanup?: boolean; ci?: boolean } = {},
 ): string[] {
 	if (denylist.entries.length === 0 && ci)
 		return [`the owner denylist is missing or empty. ${MISSING_DENYLIST_HINT}`]
@@ -178,10 +182,18 @@ async function main(): Promise<void> {
 	const agentsMd = await readFile(AGENTS_MD, 'utf8')
 	const rules = { types: parseTypes(agentsMd), scopes: parseScopes(agentsMd) }
 	const denylist = await loadDenylist()
-	if (denylist.entries.length === 0 && !inCi())
+	if (denylist.entries.length === 0 && !listRequired())
 		console.error(
-			`commit-msg WARNING — the owner denylist is missing or empty, so only the generic patterns are checked; CI checks the list. ${MISSING_DENYLIST_HINT}`,
+			forkPullRequest()
+				? `commit-msg WARNING — ${FORK_WARNING}`
+				: `commit-msg WARNING — the owner denylist is missing or empty, so only the generic patterns are checked; CI checks the list. ${MISSING_DENYLIST_HINT}`,
 		)
+	const stale = await checkFingerprint(denylist)
+	if (stale) {
+		console.error(`commit-msg check FAILED — ${stale}`)
+		process.exitCode = 1
+		return
+	}
 	const failures =
 		first === '--range'
 			? rangeMessages(second!).flatMap(({ commit, message }) => {

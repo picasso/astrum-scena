@@ -1,10 +1,21 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
+
+import { denylistFingerprint, FINGERPRINT_FILE, parseDenylist } from './lib/identity.ts'
+import { iTXt, png, tEXt, zTXt } from './lib/png-fixture.ts'
 
 // samples are assembled from parts, so this file does not trip the gate it tests
 const OWNER = ['Acme', 'Owner'].join(' ')
@@ -24,13 +35,35 @@ describe('check-identity CLI', () => {
 		}
 		return repo
 	}
-	const run = (repo: string, denylist?: string, { ci = false } = {}) => {
+	// the committed fingerprint matches the list the run gets, unless `recorded` says otherwise
+	const run = (
+		repo: string,
+		denylist?: string,
+		{
+			ci = false,
+			fork = false,
+			args = [] as string[],
+			recorded,
+		}: { ci?: boolean; fork?: boolean; args?: string[]; recorded?: string | null } = {},
+	) => {
 		const env = { ...process.env }
 		delete env.IDENTITY_DENYLIST
 		delete env.CI
+		delete env.IDENTITY_FORK_PR
 		if (denylist !== undefined) env.IDENTITY_DENYLIST = denylist
 		if (ci) env.CI = 'true'
-		return spawnSync(process.execPath, ['--experimental-strip-types', script], {
+		if (fork) env.IDENTITY_FORK_PR = 'true'
+		const listFile = join(repo, '.identity-denylist')
+		const listText = denylist ?? (existsSync(listFile) ? readFileSync(listFile, 'utf8') : '')
+		const fingerprint = join(repo, FINGERPRINT_FILE)
+		rmSync(fingerprint, { force: true })
+		const content =
+			recorded === undefined ? denylistFingerprint(parseDenylist(listText)) : recorded
+		if (content !== null) {
+			mkdirSync(dirname(fingerprint), { recursive: true })
+			writeFileSync(fingerprint, `${content}\n`)
+		}
+		return spawnSync(process.execPath, ['--experimental-strip-types', script, ...args], {
 			cwd: repo,
 			env,
 			encoding: 'utf8',
@@ -180,5 +213,107 @@ describe('check-identity CLI', () => {
 		const result = run(repoWith({ 'demo/site.yaml': `url: ${LEAKED_URL}\n` }))
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('demo/site.yaml:1:6: domain')
+	})
+
+	it('scans the bytes after the IEND of a PNG', () => {
+		const file = Buffer.concat([png(), Buffer.from([0x00]), Buffer.from(LEAKED_URL)])
+		const result = run(repoWith({ 'docs/tail.png': file }), OWNER)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('docs/tail.png: domain')
+		expect(result.stderr).not.toContain('owner-site')
+	})
+
+	it('applies the patterns to binary files and reads PNG text chunks, compressed ones included', () => {
+		const repo = repoWith({
+			'docs/a.png': png(zTXt('Source', `see ${LEAKED_URL}`)),
+			'docs/b.png': png(iTXt('XML:com.adobe.xmp', `<x id="${'c3'.repeat(16)}"/>`)),
+			'docs/c.png': png(tEXt('Author', OWNER)),
+			'docs/d.webp': Buffer.concat([Buffer.from([0x00, 0x01]), Buffer.from(LEAKED_URL)]),
+			'docs/clean.png': png(
+				iTXt('XML:com.adobe.xmp', '<x xmlns="http://ns.adobe.com/xap/1.0/"/>'),
+			),
+		})
+		const result = run(repo, OWNER)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('docs/a.png: domain')
+		expect(result.stderr).toContain('docs/b.png: hex-id')
+		expect(result.stderr).toContain('docs/d.webp: domain')
+		expect(result.stderr.match(/docs\/c\.png: denylist entry #1/g)).toHaveLength(1)
+		expect(result.stderr).not.toContain('docs/clean.png')
+		expect(result.stderr).not.toMatch(/acme|owner-site/i)
+	})
+
+	it('fails on a PNG text chunk it cannot read, naming the file', () => {
+		const broken = png(iTXt('Title', 'x', { compressed: false }))
+		// flags the chunk as compressed while its text stays raw, so inflating it fails
+		broken[broken.indexOf('Title\0') + 6] = 1
+		const result = run(repoWith({ 'docs/broken.png': broken }), OWNER)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('docs/broken.png: PNG iTXt chunk')
+	})
+
+	it('passes a list whose fingerprint matches the committed one', () => {
+		const result = run(repoWith({ 'a.ts': 'x\n' }), `${OWNER}\n!@acme-org/\n`)
+		expect(result.status).toBe(0)
+		expect(result.stdout).toContain('check:identity OK (1 denylist entries, 1 allowed contexts')
+	})
+
+	it('fails a stale local list, naming the side and never the list', () => {
+		const result = run(repoWith({ 'a.ts': 'x\n' }), OWNER, {
+			recorded: denylistFingerprint(parseDenylist(`${OWNER}\nanother\n`)),
+		})
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('local list is stale (.identity-denylist or .env)')
+		expect(result.stderr + result.stdout).not.toMatch(/acme/i)
+	})
+
+	it('fails a stale secret in CI, and a list without a committed fingerprint', () => {
+		const stale = run(repoWith({ 'a.ts': 'x\n' }), OWNER, {
+			ci: true,
+			recorded: '0'.repeat(64),
+		})
+		expect(stale.status).toBe(1)
+		expect(stale.stderr).toContain('IDENTITY_DENYLIST secret is stale')
+		const missing = run(repoWith({ 'a.ts': 'x\n' }), OWNER, { recorded: null })
+		expect(missing.status).toBe(1)
+		expect(missing.stderr).toContain(`${FINGERPRINT_FILE} is missing`)
+	})
+
+	it('checks only the patterns in the CI of a pull request from a fork, with a warning', () => {
+		const clean = run(repoWith({ 'a.ts': `// ${OWNER}\n` }), '', { ci: true, fork: true })
+		expect(clean.status).toBe(0)
+		expect(clean.stderr).toContain('comes from a fork')
+		expect(clean.stdout).toContain('check:identity OK without the owner denylist')
+		const leaked = run(repoWith({ 'demo/site.yaml': `url: ${LEAKED_URL}\n` }), '', {
+			ci: true,
+			fork: true,
+		})
+		expect(leaked.status).toBe(1)
+		expect(leaked.stderr).toContain('demo/site.yaml:1:6: domain')
+	})
+
+	it('fails without a list under --require-list, outside CI and in a fork', () => {
+		for (const options of [{}, { ci: true, fork: true }]) {
+			const result = run(repoWith({ 'a.ts': 'x\n' }), '', {
+				...options,
+				args: ['--require-list'],
+			})
+			expect(result.status).toBe(1)
+			expect(result.stderr).toContain(
+				'check:identity FAILED — the owner denylist is missing or empty',
+			)
+		}
+		expect(run(repoWith({ 'a.ts': 'x\n' }), OWNER, { args: ['--require-list'] }).status).toBe(0)
+	})
+
+	it('finds an accented entry inside a Latin-1 zTXt payload, naming file and rule only', () => {
+		const entry = ['Acmé', 'Studio'].join(' ')
+		const result = run(
+			repoWith({ 'docs/e.png': png(zTXt('Author', `© ${entry.toUpperCase()}`)) }),
+			entry,
+		)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('docs/e.png: denylist entry #1')
+		expect(result.stderr + result.stdout).not.toMatch(/acm/i)
 	})
 })

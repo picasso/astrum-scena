@@ -29,75 +29,79 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 10-08-2026 21:47
-last_updated: 2026-11-30
+last_updated: 2026-12-02
 project: astrum-scena
 project_key: NOKEY
 tracking_system: file-system
 story_location: _bmad-output/implementation-artifacts
 development_status:
   epic-6: in-progress
-  6-1-package-delivery-spike: review
-  6-1b-tailwind-source-boundary: review
-  6-2-core-repo-and-demo-site: review
-  6-2a-core-skeleton-and-leak-gate: review
-  6-2-a2-port-core-code: review
-  6-2-a3-core-source-gates: review
-  6-2-a4-strict-index: review
-  6-2-a5a-config-and-file-contracts: review
-  6-2-a5b-component-render-tests: review
-  6-2-a5c-shell-surfaces-and-featured-tests: review
-  6-2b-core-changelog: review
-  6-2-c1-demo-locales-and-text-content: review
-  6-2-c2a-core-derivatives-and-public-path: review
-  6-2-c2b-demo-images: review
-  6-2-c3-epic-5-debt: review
-  6-2-d1-demo-functional-e2e: review
-  6-2-d2-visual-baselines: review
-  6-2-d3-harness-surfaces-on-demo: review
-  6-2d-demo-e2e-and-visual-baselines: review
-  6-2e-shared-places-loader: review
-  6-2f-release-workflow-dry-run: review
-  6-2g-freeze-reference-repo: review
-  6-3-public-api-snapshot-gates: review
-  6-3a-explicit-exports-and-deep-import-lint: review
-  6-3b-declared-api-and-snapshots: review
-  6-3c-version-policy-and-upgrading: review
-  6-3d-site-file-schema-version: review
-  6-4-config-overrides-and-lock: review
-  6-4a-image-config-digest-fields: review
-  6-4b-site-yaml-override-tree: review
-  6-4b2-core-config-defaults: review
-  6-4c-config-resolve-and-lock: review
-  6-4d-rights-from-origin: review
-  6-5-override-theme-and-i18n-contracts: review
-  6-5a-i18n-dictionaries: review
-  6-5b-theme-tokens: review
-  6-5c-replacement-points: review
-  6-6-module-manifest-and-collision-gate: review
-  6-6a-module-manifest-and-courses-module: review
-  6-6b-collision-gate: review
+  6-1-package-delivery-spike: done
+  6-1b-tailwind-source-boundary: done
+  6-2-core-repo-and-demo-site: done
+  6-2a-core-skeleton-and-leak-gate: done
+  6-2-a2-port-core-code: done
+  6-2-a3-core-source-gates: done
+  6-2-a4-strict-index: done
+  6-2-a5a-config-and-file-contracts: done
+  6-2-a5b-component-render-tests: done
+  6-2-a5c-shell-surfaces-and-featured-tests: done
+  6-2b-core-changelog: done
+  6-2-c1-demo-locales-and-text-content: done
+  6-2-c2a-core-derivatives-and-public-path: done
+  6-2-c2b-demo-images: done
+  6-2-c3-epic-5-debt: done
+  6-2-d1-demo-functional-e2e: done
+  6-2-d2-visual-baselines: done
+  6-2-d3-harness-surfaces-on-demo: done
+  6-2d-demo-e2e-and-visual-baselines: done
+  6-2e-shared-places-loader: done
+  6-2f-release-workflow-dry-run: done
+  6-2g-freeze-reference-repo: done
+  6-3-public-api-snapshot-gates: done
+  6-3a-explicit-exports-and-deep-import-lint: done
+  6-3b-declared-api-and-snapshots: done
+  6-3c-version-policy-and-upgrading: done
+  6-3d-site-file-schema-version: done
+  6-4-config-overrides-and-lock: done
+  6-4a-image-config-digest-fields: done
+  6-4b-site-yaml-override-tree: done
+  6-4b2-core-config-defaults: done
+  6-4c-config-resolve-and-lock: done
+  6-4d-rights-from-origin: done
+  6-5-override-theme-and-i18n-contracts: done
+  6-5a-i18n-dictionaries: done
+  6-5b-theme-tokens: done
+  6-5c-replacement-points: done
+  6-6-module-manifest-and-collision-gate: done
+  6-6a-module-manifest-and-courses-module: done
+  6-6b-collision-gate: done
   6-7-core-cli-skills-and-presets: done
   6-7a-core-cli-skeleton: done
   6-7b-image-pipeline-cli: done
   6-7c-content-validation-cli: done
   6-7d-site-skills-and-presets: done
-  6-8-reusable-ci-and-version-gate: review
-  6-9-identity-gate-and-publication: in-progress
-  6-9a-clean-tree-and-planning-split: review
-  6-9b-licenses-and-readme: review
-  6-9c-publication: review
-  6-10-localized-data-shapes-from-config: in-progress
-  6-10a-localized-data-shapes: review
-  6-10b-single-locale-site: review
-  6-10c-locale-catalog-from-config: review
+  6-8-reusable-ci-and-version-gate: done
+  6-9-identity-gate-and-publication: done
+  6-9a-clean-tree-and-planning-split: done
+  6-9b-licenses-and-readme: done
+  6-9c-publication: done
+  6-10-localized-data-shapes-from-config: done
+  6-10a-localized-data-shapes: done
+  6-10b-single-locale-site: done
+  6-10c-locale-catalog-from-config: done
   6-11-domain-enumerations-from-config: done
   6-11a-enumerations-from-config: done
   6-11b-non-geographic-dimension: done
-  6-12-generated-demo-photos: review
-  6-13-core-written-files-and-the-site-formatter: review
-  6-14-contact-handler-export: review
-  6-15-contact-and-headers-e2e: review
-  epic-6-retrospective: optional
+  6-12-generated-demo-photos: done
+  6-13-core-written-files-and-the-site-formatter: done
+  6-14-contact-handler-export: done
+  6-15-contact-and-headers-e2e: done
+  6-16-release-gates: done
+  6-17-site-guards: backlog
+  6-18-shell-and-gallery-ui-fixes: backlog
+  6-19-content-skills-and-dev-loop: backlog
+  epic-6-retrospective: done
 
   epic-7: backlog
   7-1-core-documentation: backlog
@@ -110,3 +114,104 @@ development_status:
   8-2-migration-source-adapters: backlog
   8-3-migration-phase-install: backlog
   epic-8-retrospective: optional
+action_items:
+  - id: "epic-6-retro-item-1-release-the-core-only-after-green-ci-on"
+    epic: 6
+    action: "Release the core only after green CI on main, never drop a version when
+      several merges queue, and run check:api-breaking on push to main too (retro
+      R1)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-2-gate-a-core-change-that-keeps-the-core-n"
+    epic: 6
+    action: "Gate a core change that keeps the core npm version, including work outside
+      a story, and define how such changes are released (retro R2)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-3-ad-6-fail-the-integration-when-astro-con"
+    epic: 6
+    action: "AD-6: fail the integration when astro.config sets site or i18n, or relax
+      AD-6 in the spine (retro S1)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-4-scan-pr-titles-and-bodies-with-the-ident"
+    epic: 6
+    action: "Scan PR titles and bodies with the identity and leak gate in CI (retro
+      S2)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-5-check-inline-module-scripts-in-the-site"
+    epic: 6
+    action: "Check inline module scripts in the site build hook, not only the demo,
+      and run CSP violation e2e on every route type (retro R3, R4)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-6-workflow-move-a-merged-story-to-done-and"
+    epic: 6
+    action: "Workflow: move a merged story to done and roll up its parent, check spec
+      frontmatter against sprint-status, fix STORY_RE for keys like 6-4b2 (retro P1)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-7-reconcile-epics-md-rewrite-6-3-ac6-6-9-a"
+    epic: 6
+    action: "Reconcile epics.md: rewrite 6.3 AC6, 6.9 AC9, 6.10 AC6, 6.11 AC4, 6.15
+      AC3 and tick the met criteria of 6.2-6.15 (retro S5-S9)"
+    owner: "owner"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-8-reconcile-adr-0015-adr-0003-adr-0014-epi"
+    epic: 6
+    action: "Reconcile ADR-0015, ADR-0003, ADR-0014, epic-6-context.md and the tsc
+      build description in AGENTS.md (retro S3, S4, S10, S11, S13)"
+    owner: "owner"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-9-clean-deferred-work-md-close-finished-en"
+    epic: 6
+    action: "Clean deferred-work.md: close finished entries, give every open entry
+      a target or wontfix, add the deferred retro findings (retro P4)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-10-spec-template-every-verification-check-f"
+    epic: 6
+    action: "Spec template: every verification check fails under a named regression
+      with a positive control; trial-build findings block publication or are accepted
+      explicitly (retro P2, P3)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-11-one-release-checklist-ver-build-core-upg"
+    epic: 6
+    action: "One release checklist: /ver, build(core), UPGRADING and the full gate
+      set with the real secret on the branch before the release PR (retro P5)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-12-preflight-check-for-the-_bmad-user-toml"
+    epic: 6
+    action: "Preflight check for the _bmad *.user.toml overlays and a line in the
+      repo-move runbook (retro P6)"
+    owner: "owner"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-13-make-the-code-comment-gate-reject-story"
+    epic: 6
+    action: "Make the code-comment gate reject story numbers and remove the existing
+      ones (retro A8)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-14-split-build-demo-from-pack-ts-and-api-su"
+    epic: 6
+    action: "Split build-demo-from-pack.ts and api-surface.ts and share repositoryFiles,
+      the flag parser and the main-module guard in scripts/lib (retro A1-A3)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"

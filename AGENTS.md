@@ -12,8 +12,10 @@ Astrum Scena core: an Astro integration for photography sites, shipped as the np
 `@picasso-ai/astrum-scena`, with a synthetic demo site and agent tooling.
 
 - `packages/core` — the integration: the engine ported from the reference site ships as source in
-  `src/` (Vite compiles it), and only the graph Node loads with the config (`src/index.ts`,
-  `src/collections.ts`) is built with `tsc` into `dist/`. `astro`, `react`, `react-dom` and
+  `src/` (Vite compiles it), and only what runs outside Vite is built with `tsc` into `dist/`: the
+  graph Node loads with the config (`src/index.ts`, `src/collections.ts`), the CLI the bin runs
+  (`src/cli/index.ts`), the contact entry a site's Pages Functions bundle (`src/contact.ts`) and the
+  ESLint preset (`src/eslint.ts`); the list is `packages/core/tsconfig.build.json`. `astro`, `react`, `react-dom` and
   `@astrojs/react` are its peers, declared by every site itself. Core files resolve from the package
   (`CORE_ROOT`), site files from `config.root` (`siteRoot`); never from `process.cwd()`.
 - `demo/` — the synthetic site, one integration call in `astro.config.mjs`; the core's unit tests run
@@ -63,10 +65,14 @@ spine and `EH-*` are items from the streamline catalog.
 - `pnpm check:identity` enforces it. Generic patterns (URL hosts outside `PUBLIC_HOSTS`, 32-digit hex
   IDs) live in `scripts/lib/identity.ts`; the owner's concrete strings never enter the repo — they
   come from the gitignored `.identity-denylist` locally and the `IDENTITY_DENYLIST` secret in CI.
-  Without a list the gate and the `commit-msg` hook fail in CI (`CI` set) and, outside it, check
-  only the patterns with a warning on stderr. A list line `!<context>` allows an entry only inside that context (the npm
+  Without a list the gate and the `commit-msg` hook fail in CI (`CI` set) and, outside it or in a PR
+  from a fork, check only the patterns with a warning on stderr; `--require-list` fails without it
+  anywhere. A list line `!<context>` allows an entry only inside that context (the npm
   scope, the repository URL). It scans the whole tree, `docs/` and `_bmad-output/` included, and file
-  names as well as contents.
+  names as well as contents; binary files by their text runs and PNG text chunks, inflated. The
+  list's sha256 is committed in `scripts/identity-denylist.sha256`; a list that differs fails, and
+  `pnpm identity:fingerprint` rewrites the file when the owner changes the list. The CI job `pr-text`
+  runs the PR's title, body and branch through the same rules (`docs/publication.md`, section 13).
 - `pnpm check:local-paths` scans the whole repo, `docs/` included.
 - `pnpm check:publication-tree` checks the tree the public repo is created from: HEAD as the one
   orphan commit of a throwaway clone, scanned by the identity gate with the owner's list (required)
@@ -79,6 +85,16 @@ spine and `EH-*` are items from the streamline catalog.
   the core's `dist/` (the demo's `astro check` loads the integration), then runs `astro check` on
   the demo and on the core, whose collection types come from the demo's generated `.astro/`. Also
   run `pnpm build` (core, then the demo against the workspace core) before calling a change done.
+- `pnpm check` also runs the planning gates: `check:sprint-status` (each `spec-<key>.md` status
+  matches its key in `sprint-status.yaml`, a parent story is `done` exactly when all its children
+  are, an epic is not `done` while a story of it is open) and `check:deferred-work` (each open entry
+  has one `target:`, a story target is open and links the entry's spec in `epics.md` as
+  `(deferred-work: <spec>)`, each history entry has `closed_by` or `wontfix`).
+- `pnpm release:check` repeats locally, before the release PR, what CI shows only after a push:
+  `check:api-breaking` and the commit messages against `origin/main`, a changed core version equal
+  to `0.<epic>.<story>` of the repository version, `check:upgrading` and `check:identity
+--require-list` (fails without the owner's list); it stops at the first failure. Build's release
+  chain runs it before `pr`.
 - `pnpm demo:packed` builds the demo as CI does: from the `pnpm pack` tarball of the core, installed
   in a temp directory outside the workspace, `astro build` with cwd at the site root.
 - `pnpm test:e2e` builds the packed demo into `.cache/demo-packed/` and runs the Playwright specs of
@@ -93,6 +109,8 @@ spine and `EH-*` are items from the streamline catalog.
   image: `pnpm test:e2e:docker:update` rewrites them — review the PNG diff before committing. Outside
   the image (macOS or a native Linux host) the visual spec is skipped; CI runs in the image, only
   compares and fails on a missing baseline.
+- A red check is a defect, locally or in CI: never rerun it until it passes without naming the cause.
+  A flake that recurs is fixed in the current story or goes to `deferred-work.md` with a `target:`.
 - Keep `typescript` on `^6` until `@astrojs/check` accepts TS 7 (its peer range) — TS 7 has no
   compiler API yet, so `astro check` and typescript-eslint fail on it (ADR-0005).
 - pnpm 11 reads `allowBuilds` from `pnpm-workspace.yaml`; add packages with build scripts there (the
@@ -129,8 +147,13 @@ spine and `EH-*` are items from the streamline catalog.
   which `pnpm check:upgrading` validates. A story that changes the core releases it in its own pull
   request, never in a separate one: next to the `/ver` commit, a `build(core)` commit sets
   `packages/core/package.json` to `0.<epic>.<story>` and opens its `UPGRADING.md` section above the
-  `[Unreleased]` transitions; merging to `main` publishes it, and `check:api-breaking` fails a repo
-  bump that changes the core without one.
+  `[Unreleased]` transitions; merging to `main` publishes it once CI on `main` passes. Any change to
+  a file the core ships (its `files`, plus `package.json`, `README.md`, `LICENSE`) is such a story
+  with its own number and release, and `check:api-breaking` fails one without a new core version;
+  work outside a story touches no shipped file (core tests and fixtures are not shipped).
+- A story whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
+  `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a story also releases
+  the core.
 
 ## Code style
 

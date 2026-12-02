@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
+import { chunk, png, zTXt } from './lib/png-fixture.ts'
+
 describe('check-local-paths CLI', () => {
 	const script = fileURLToPath(new URL('./check-local-paths.ts', import.meta.url))
 	const root = mkdtempSync(join(tmpdir(), 'check-local-paths-'))
@@ -44,6 +46,24 @@ describe('check-local-paths CLI', () => {
 		const result = run(repo)
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain(`photo.webp: ${leaked.split('/').slice(0, 3).join('/')}`)
+	})
+
+	it('scans the bytes after the IEND of a PNG', () => {
+		const file = Buffer.concat([png(), Buffer.from([0x00]), Buffer.from(`${leaked}/a.tif`)])
+		const result = run(repoWith({ 'tail.png': file }))
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(`tail.png: ${leaked.split('/').slice(0, 3).join('/')}`)
+	})
+
+	it('finds a path inside a compressed PNG text chunk, and fails on a broken one', () => {
+		const result = run(repoWith({ 'mark.png': png(zTXt('Source', `${leaked}/a.tif`)) }))
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(`mark.png: ${leaked.split('/').slice(0, 3).join('/')}`)
+		const broken = run(
+			repoWith({ 'b.png': png(chunk('zTXt', Buffer.from('Source\0\0not deflate'))) }),
+		)
+		expect(broken.status).toBe(1)
+		expect(broken.stderr).toContain('b.png: PNG zTXt chunk cannot be inflated')
 	})
 
 	it('passes a binary file without paths', () => {

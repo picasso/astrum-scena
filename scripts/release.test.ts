@@ -222,9 +222,26 @@ describe('parseArgs', () => {
 	})
 })
 
-type Step = { name?: string; if?: string; run?: string; env?: Record<string, unknown> }
-type Job = { permissions?: Record<string, string>; steps?: Step[] }
-type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job> }
+type Step = {
+	name?: string
+	if?: string
+	uses?: string
+	run?: string
+	with?: Record<string, unknown>
+	env?: Record<string, unknown>
+}
+type Job = {
+	if?: string
+	concurrency?: Record<string, unknown>
+	permissions?: Record<string, string>
+	steps?: Step[]
+}
+type Workflow = {
+	on: Record<string, unknown>
+	permissions?: Record<string, string>
+	concurrency?: unknown
+	jobs: Record<string, Job>
+}
 
 const WORKFLOWS = '.github/workflows'
 const readWorkflow = (file: string): Workflow =>
@@ -294,19 +311,59 @@ describe('release.yml', () => {
 		expect(text).not.toMatch(/NODE_AUTH_TOKEN|NPM_TOKEN|_authToken|secrets\./)
 	})
 
-	it('runs the publish with --dry-run whenever the ref is not main', () => {
-		const steps = publishSteps(workflow).filter(
-			(step) => step.if !== "github.ref == 'refs/heads/main'",
+	const PUBLISH_IF =
+		"github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'"
+	const DRY_RUN_IF = "github.event_name != 'workflow_run'"
+
+	it('runs after CI of a push to main, on pull requests and by hand, never on a push', () => {
+		expect(Object.keys(workflow.on).sort()).toEqual(
+			['pull_request', 'workflow_dispatch', 'workflow_run'].sort(),
 		)
+		const ci = readWorkflow('ci.yml') as Workflow & { name?: string }
+		expect(ci.name).toBeTruthy()
+		expect(workflow.on.pull_request).toEqual({
+			branches: ['main'],
+			types: ['opened', 'edited', 'synchronize', 'reopened'],
+		})
+		expect(workflow.on.workflow_run).toEqual({
+			workflows: [ci.name],
+			types: ['completed'],
+			branches: ['main'],
+		})
+	})
+
+	it('skips the job after a CI that did not pass or did not run for a push', () => {
+		const condition = workflow.jobs.release!.if!.replace(/\s+/g, ' ').trim()
+		expect(condition).toBe(
+			"${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}",
+		)
+	})
+
+	it('builds the commit CI passed', () => {
+		const checkout = workflow.jobs.release!.steps!.find((step) =>
+			step.uses?.startsWith('actions/checkout@'),
+		)
+		expect(checkout?.with?.ref).toBe('${{ github.event.workflow_run.head_sha || github.sha }}')
+	})
+
+	it('queues the releases of main in one group and never cancels one', () => {
+		expect(workflow.concurrency).toBeUndefined()
+		expect(workflow.jobs.release!.concurrency).toEqual({
+			group: "release-${{ github.event_name == 'workflow_run' && 'main' || github.ref }}",
+			queue: 'max',
+			'cancel-in-progress': false,
+		})
+	})
+
+	it('runs the publish with --dry-run on every event but workflow_run', () => {
+		const steps = publishSteps(workflow).filter((step) => step.if !== PUBLISH_IF)
 		expect(steps).toHaveLength(1)
-		expect(steps[0]!.if).toBe("github.ref != 'refs/heads/main'")
+		expect(steps[0]!.if).toBe(DRY_RUN_IF)
 		expect(allDryRun(steps[0]!), steps[0]!.name).toBe(true)
 	})
 
-	it('publishes from main without --dry-run, and no other workflow publishes', () => {
-		const steps = publishSteps(workflow).filter(
-			(step) => step.if === "github.ref == 'refs/heads/main'",
-		)
+	it('publishes only after a passed CI of a push, without --dry-run, and no other workflow publishes', () => {
+		const steps = publishSteps(workflow).filter((step) => step.if === PUBLISH_IF)
 		expect(steps).toHaveLength(1)
 		const commands = publishCommands(steps[0]!.run ?? '')
 		expect(commands, steps[0]!.name).toHaveLength(1)

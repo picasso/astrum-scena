@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { inCi } from './lib/identity.ts'
+import { denylistFingerprint, FINGERPRINT_FILE, inCi, parseDenylist } from './lib/identity.ts'
 import {
 	checkPublicationTree,
 	dockerGitleaks,
@@ -25,15 +25,19 @@ const TOKEN = ['fake', 'token', 'for', 'tests'].join('-')
 const ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const GITHUB_TOKEN = `${'ghp'}_${Array.from({ length: 36 }, (_, i) => ALPHABET[(i * 7 + 3) % ALPHABET.length]).join('')}`
 
-// the published tree carries its own gate, which the check runs from the clone
-const GATE_FILES = ['check-identity.ts', 'lib/identity.ts', 'lib/local-paths.ts']
-const gateFiles = (): Record<string, string> =>
-	Object.fromEntries(
+const DENYLIST = `first-entry\n${OWNER}\n`
+// the published tree carries its own gate, which the check runs from the clone, and the fingerprint
+// of the owner's list the gate compares the list with
+const GATE_FILES = ['check-identity.ts', 'lib/identity.ts', 'lib/local-paths.ts', 'lib/png-text.ts']
+const gateFiles = (): Record<string, string> => ({
+	...Object.fromEntries(
 		GATE_FILES.map((file) => [
 			`scripts/${file}`,
 			readFileSync(new URL(`./${file}`, import.meta.url), 'utf8'),
 		]),
-	)
+	),
+	[FINGERPRINT_FILE]: `${denylistFingerprint(parseDenylist(DENYLIST))}\n`,
+})
 
 const git = (cwd: string, ...args: string[]) =>
 	spawnSync(
@@ -98,11 +102,7 @@ describe('check:publication-tree', () => {
 		git(repo, 'commit', '-qm', 'head')
 		return repo
 	}
-	const run = (
-		repo: string,
-		scanner: SecretScanner,
-		denylistText = `first-entry\n${OWNER}\n`,
-	) => {
+	const run = (repo: string, scanner: SecretScanner, denylistText = DENYLIST) => {
 		const out: string[] = []
 		const err: string[] = []
 		const status = checkPublicationTree({

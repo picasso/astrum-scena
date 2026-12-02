@@ -15,6 +15,7 @@ import {
 import {
 	removedEntries,
 	sectionHeadings,
+	shippedFiles,
 	UNRELEASED,
 	unreleasedCoreErrors,
 	UPGRADING_FILE,
@@ -27,8 +28,8 @@ import {
 // and in an entry under `## [Unreleased]` of UPGRADING.md (or of the section of the version this branch
 // bumps the core to); compatible changes are only listed. A surface
 // the merge base has no snapshot of is new, not changed. A changed npm version of the core must follow
-// the version policy against UPGRADING.md, and a bump of the repository version that changes the core
-// must bump the core's npm version too.
+// the version policy against UPGRADING.md, and a change to a file the core ships (its `files`, plus
+// what npm always packs) must bump the core's npm version too, inside a story or not.
 
 const CORE_DIR = 'packages/core'
 const CORE_PACKAGE = `${CORE_DIR}/package.json`
@@ -61,10 +62,13 @@ function readText(file: string): string | undefined {
 	}
 }
 
+type PackageJson = { version?: string; files?: string[] }
+
+const readPackage = (packageJson: string | undefined): PackageJson | undefined =>
+	packageJson === undefined ? undefined : (JSON.parse(packageJson) as PackageJson)
+
 const packageVersion = (packageJson: string | undefined): string | undefined =>
-	packageJson === undefined
-		? undefined
-		: (JSON.parse(packageJson) as { version?: string }).version
+	readPackage(packageJson)?.version
 
 function report(title: string, lines: readonly string[], hint: string): void {
 	console.error(`check:api-breaking FAILED: ${title}:`)
@@ -137,17 +141,28 @@ function main(): void {
 			bump,
 			'See the version policy in packages/core/README.md.',
 		)
-	const coreChanged = git('diff', '--name-only', mergeBase, '--', CORE_DIR).trim() !== ''
-	const unreleased = unreleasedCoreErrors(
-		fromRepoVersion,
-		toRepoVersion,
-		fromVersion,
-		toVersion,
-		coreChanged,
+	// -z keeps non-ASCII paths unquoted; --no-renames reports the source of a move as well
+	const changedInCore = git(
+		'diff',
+		'--name-only',
+		'--no-renames',
+		'-z',
+		mergeBase,
+		'--',
+		CORE_DIR,
 	)
+		.split('\0')
+		.filter((line) => line !== '')
+		.map((file) => file.slice(CORE_DIR.length + 1))
+	const changedShipped = shippedFiles(
+		changedInCore,
+		readPackage(showAt(mergeBase, CORE_PACKAGE))?.files,
+		readPackage(readText(CORE_PACKAGE))?.files,
+	)
+	const unreleased = unreleasedCoreErrors(fromVersion, toVersion, changedShipped)
 	if (unreleased.length > 0)
 		report(
-			'a story release without a core release',
+			'a core change without a core release',
 			unreleased,
 			'See the version policy in packages/core/README.md.',
 		)

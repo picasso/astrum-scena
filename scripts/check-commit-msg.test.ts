@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +12,7 @@ import {
 	parseScopes,
 	parseTypes,
 } from './check-commit-msg.ts'
+import { denylistFingerprint, FINGERPRINT_FILE, parseDenylist } from './lib/identity.ts'
 
 // samples are assembled from parts, so this file does not trip the gate it tests
 const OWNER = ['Acme', 'Owner'].join(' ')
@@ -280,12 +281,23 @@ describe('check-commit-msg CLI', () => {
 	const env = (denylist: string, ci = false) => {
 		const vars: NodeJS.ProcessEnv = { ...process.env, IDENTITY_DENYLIST: denylist }
 		delete vars.CI
+		delete vars.IDENTITY_FORK_PR
 		return ci ? { ...vars, CI: 'true' } : vars
+	}
+	// the gate reads the committed fingerprint from cwd, the repository root
+	const recordFingerprint = (cwd: string, denylist: string) => {
+		mkdirSync(join(cwd, 'scripts'), { recursive: true })
+		writeFileSync(
+			join(cwd, FINGERPRINT_FILE),
+			`${denylistFingerprint(parseDenylist(denylist))}\n`,
+		)
 	}
 	const run = (message: string, denylist = OWNER, { ci = false } = {}) => {
 		const file = join(dir, 'COMMIT_EDITMSG')
 		writeFileSync(file, message)
+		recordFingerprint(dir, OWNER)
 		return spawnSync(process.execPath, ['--experimental-strip-types', script, file], {
+			cwd: dir,
 			env: env(denylist, ci),
 			encoding: 'utf8',
 		})
@@ -313,12 +325,18 @@ describe('check-commit-msg CLI', () => {
 			)
 		return repo
 	}
-	const runRange = (repo: string, range: string) =>
-		spawnSync(process.execPath, ['--experimental-strip-types', script, '--range', range], {
-			cwd: repo,
-			env: env(OWNER),
-			encoding: 'utf8',
-		})
+	const runRange = (repo: string, range: string) => {
+		recordFingerprint(repo, OWNER)
+		return spawnSync(
+			process.execPath,
+			['--experimental-strip-types', script, '--range', range],
+			{
+				cwd: repo,
+				env: env(OWNER),
+				encoding: 'utf8',
+			},
+		)
+	}
 
 	it('exits 1 on a leaked owner string or URL without printing it', () => {
 		for (const message of [`chore: x\n\nThanks ${OWNER}.\n`, `fix: x\n\nSee ${LEAKED_URL}\n`]) {
@@ -427,9 +445,11 @@ describe('check-commit-msg CLI', () => {
 			'scripts/check-commit-msg.ts',
 			'scripts/lib/identity.ts',
 			'scripts/lib/local-paths.ts',
+			'scripts/lib/png-text.ts',
 		])
 			cpSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), join(site, file))
 		writeFileSync(join(site, '.env'), `IDENTITY_DENYLIST=${OWNER}\n`)
+		recordFingerprint(site, OWNER)
 		const hookEnv = { ...process.env }
 		delete hookEnv.IDENTITY_DENYLIST
 		const commit = (message: string) => {
@@ -442,6 +462,34 @@ describe('check-commit-msg CLI', () => {
 		}
 		expect(commit('chore: x\n').status).toBe(0)
 		const leaked = commit(`chore: x\n\nThanks ${OWNER}.\n`)
+		expect(leaked.status).toBe(1)
+		expect(leaked.stderr).toContain('line 3 leaks identity')
+	})
+	it('fails a list that differs from the committed fingerprint, never printing it', () => {
+		const stale = run('chore: x\n', `${OWNER}\nanother\n`)
+		expect(stale.status).toBe(1)
+		expect(stale.stderr).toContain('local list is stale')
+		expect(stale.stderr).not.toContain(OWNER)
+		const secret = run('chore: x\n', `${OWNER}\nanother\n`, { ci: true })
+		expect(secret.status).toBe(1)
+		expect(secret.stderr).toContain('IDENTITY_DENYLIST secret is stale')
+	})
+
+	it('checks only the patterns in the CI of a pull request from a fork, with a warning', () => {
+		const forkEnv = (denylist: string) => ({ ...env(denylist, true), IDENTITY_FORK_PR: 'true' })
+		const file = join(dir, 'COMMIT_EDITMSG')
+		const fork = (message: string) => {
+			writeFileSync(file, message)
+			return spawnSync(process.execPath, ['--experimental-strip-types', script, file], {
+				cwd: dir,
+				env: forkEnv(''),
+				encoding: 'utf8',
+			})
+		}
+		const clean = fork(`chore: x\n\nThanks ${OWNER}.\n`)
+		expect(clean.status).toBe(0)
+		expect(clean.stderr).toContain('comes from a fork')
+		const leaked = fork(`fix: x\n\nSee ${LEAKED_URL}\n`)
 		expect(leaked.status).toBe(1)
 		expect(leaked.stderr).toContain('line 3 leaks identity')
 	})

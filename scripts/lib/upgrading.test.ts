@@ -4,11 +4,13 @@ import {
 	checkUpgrading,
 	isBreakingBump,
 	isCompatibleBump,
+	isShippedBy,
 	nextBreaking,
 	parseUpgrading,
 	parseVersion,
 	removedEntries,
 	sectionHeadings,
+	shippedFiles,
 	unreleasedCoreErrors,
 	versionBumpErrors,
 } from './upgrading.ts'
@@ -281,17 +283,85 @@ describe('removedEntries', () => {
 	})
 })
 
+// the `files` of packages/core/package.json, in their order
+const CORE_FILES = [
+	'agents',
+	'api-snapshot/tokens.json',
+	'bin',
+	'dist',
+	'src',
+	'!src/**/*.test.ts',
+	'!src/**/__fixtures__',
+	'!src/config/fixtures',
+]
+
+describe('isShippedBy', () => {
+	it('ships a listed file or anything under a listed directory, and what npm always packs', () => {
+		for (const file of [
+			'src/index.ts',
+			'src/components/.hidden/a.astro',
+			'agents/x.md',
+			'api-snapshot/tokens.json',
+			'package.json',
+			'README.md',
+			'LICENSE',
+		])
+			expect(isShippedBy(CORE_FILES, file), file).toBe(true)
+	})
+
+	it('does not ship tests, fixtures or files outside `files`', () => {
+		for (const file of [
+			'src/index.test.ts',
+			'src/a/b.test.ts',
+			'src/a/__fixtures__/page.md',
+			'src/config/fixtures/site.json',
+			'api-snapshot/i18n.json',
+			'tsconfig.build.json',
+			'srcx/a.ts',
+		])
+			expect(isShippedBy(CORE_FILES, file), file).toBe(false)
+	})
+
+	it('lets a later pattern take back what a negation dropped', () => {
+		expect(isShippedBy(['src', '!src/a', 'src/a/keep.ts'], 'src/a/keep.ts')).toBe(true)
+		expect(isShippedBy(['src', '!src/a', 'src/a/keep.ts'], 'src/a/drop.ts')).toBe(false)
+	})
+
+	it('ships everything without `files`', () => {
+		expect(isShippedBy(undefined, 'scripts/x.ts')).toBe(true)
+	})
+})
+
+describe('shippedFiles', () => {
+	it('keeps a file either the base or the head `files` ships', () => {
+		expect(
+			shippedFiles(['src/a.ts', 'docs/x.md', 'src/a.test.ts'], CORE_FILES, [
+				...CORE_FILES,
+				'docs',
+			]),
+		).toEqual(['src/a.ts', 'docs/x.md'])
+	})
+})
+
 describe('unreleasedCoreErrors', () => {
-	it('fails a story release that changes the core without bumping it', () => {
-		expect(unreleasedCoreErrors('1.6.10', '1.6.11', '0.6.10', '0.6.10', true)).toEqual([
-			"the release 1.6.11 changes the core but keeps its npm version 0.6.10; bump it to the story's 0.<epic>.<story> in the same pull request",
+	it('fails a change to a shipped file without a new core version, in a story or not', () => {
+		expect(unreleasedCoreErrors('0.6.10', '0.6.10', ['src/a.ts', 'README.md'])).toEqual([
+			"the shipped files of the core change (src/a.ts, README.md) but its npm version stays 0.6.10; bump it to the story's 0.<epic>.<story> in the same pull request",
 		])
 	})
 
-	it('passes a bumped core, an untouched core or no story release', () => {
-		expect(unreleasedCoreErrors('1.6.10', '1.6.11', '0.6.10', '0.6.11', true)).toEqual([])
-		expect(unreleasedCoreErrors('1.6.10', '1.6.11', '0.6.10', '0.6.10', false)).toEqual([])
-		expect(unreleasedCoreErrors('1.6.10', '1.6.10', '0.6.10', '0.6.10', true)).toEqual([])
-		expect(unreleasedCoreErrors(undefined, '1.6.11', '0.6.10', '0.6.10', true)).toEqual([])
+	it('names at most ten files', () => {
+		const files = Array.from({ length: 12 }, (_, index) => `src/f${index}.ts`)
+		const [error] = unreleasedCoreErrors('0.6.10', '0.6.10', files)
+		expect(error).toContain('src/f9.ts and 2 more')
+		expect(error).not.toContain('src/f10.ts')
+	})
+
+	it('passes a bumped core, no shipped change or no core', () => {
+		expect(unreleasedCoreErrors('0.6.10', '0.6.11', ['src/a.ts'])).toEqual([])
+		expect(unreleasedCoreErrors('0.6.10', '0.6.11', [])).toEqual([])
+		expect(unreleasedCoreErrors('0.6.10', '0.6.10', [])).toEqual([])
+		expect(unreleasedCoreErrors(undefined, '0.6.11', ['src/a.ts'])).toEqual([])
+		expect(unreleasedCoreErrors(undefined, undefined, ['src/a.ts'])).toEqual([])
 	})
 })
