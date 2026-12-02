@@ -85,6 +85,16 @@ spine and `EH-*` are items from the streamline catalog.
   the core's `dist/` (the demo's `astro check` loads the integration), then runs `astro check` on
   the demo and on the core, whose collection types come from the demo's generated `.astro/`. Also
   run `pnpm build` (core, then the demo against the workspace core) before calling a change done.
+- `pnpm check` also runs the planning gates: `check:sprint-status` (each `spec-<key>.md` status
+  matches its key in `sprint-status.yaml`, a parent story is `done` exactly when all its children
+  are, an epic is not `done` while a story of it is open) and `check:deferred-work` (each open entry
+  has one `target:`, a story target is open and links the entry's spec in `epics.md` as
+  `(deferred-work: <spec>)`, each history entry has `closed_by` or `wontfix`).
+- `pnpm release:check` repeats locally, before the release PR, what CI shows only after a push:
+  `check:api-breaking` and the commit messages against `origin/main`, a changed core version equal
+  to `0.<epic>.<story>` of the repository version, `check:upgrading` and `check:identity
+--require-list` (fails without the owner's list); it stops at the first failure. Build's release
+  chain runs it before `pr`.
 - `pnpm demo:packed` builds the demo as CI does: from the `pnpm pack` tarball of the core, installed
   in a temp directory outside the workspace, `astro build` with cwd at the site root.
 - `pnpm test:e2e` builds the packed demo into `.cache/demo-packed/` and runs the Playwright specs of

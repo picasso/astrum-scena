@@ -403,3 +403,8 @@
   summary: В публичном репо PR из форков не получают секрет `IDENTITY_DENYLIST`, поэтому `check:identity` и проверка сообщений коммитов в их CI падают.
   evidence: GitHub не передаёт секреты репо в workflow PR из форков, а в CI без списка гейт падает по решению 6.9c; нужен путь для внешних PR (например, проверка по списку после ревью мейнтейнера) — решение владельца.
   closed_by: spec-6-16-release-gates.md -- политика форков записана в `docs/publication.md` (раздел 13): CI форка проверяет только шаблоны с предупреждением, полный список — CI на `main` и владелец перед merge
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-16-release-gates.md`
+  summary: цепочка после Build (`on_complete` в `_bmad/custom/bmad-build.user.toml`) пушит ветку и тег шагом `ver` до `pnpm release:check` и не создаёт коммит `build(core)` с версией ядра `0.<epic>.<story>` и разделом `UPGRADING.md`, поэтому история, меняющая ядро, падает в `release:check` уже после пуша.
+  evidence: ревью Codex 6.16, пакет C, D1: шаги `on_complete` — коммит, `ver` (commit, tag, push), `release:check`, `pr`; правка — порядок шагов и шаг бампа ядра в файле агентской настройки.
+  target: triage
+  closed_by: spec-6-16-release-gates.md -- цепочка `on_complete` получила явный шаг `build(core)`, `release:check` перед пушем и отдельный шаг пуша (решение владельца 2026-12-02)

@@ -2,7 +2,7 @@
 title: 'Гейты релиза'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-progress'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 1
 baseline_commit: 'b188b26b32e883622dac5bbf4f36c970cdc7616c'
@@ -154,30 +154,30 @@ context: []
   без печати списка.
 
 **Пакет C — гейты планирования и `release:check`**
-- [ ] `scripts/check-sprint-status.ts` + `scripts/lib/sprint-status.ts` (+ тесты) -- соответствие статусов
+- [x] `scripts/check-sprint-status.ts` + `scripts/lib/sprint-status.ts` (+ тесты) -- соответствие статусов
   спека→ключ: `draft`→`backlog`|`ready-for-dev`, `ready-for-dev`→`ready-for-dev`,
   `in-progress`→`in-progress`, `in-review`→`in-progress`|`review` (ревью пакета идёт при ключе `in-progress`), `done`→`done`; спека без ключа — ошибка; родитель
   `<e>-<s>-…` (без буквы, без спеки) `done` ⇔ все его дети `done` (дети `<e>-<s><буквы/цифры>-…` и
   `<e>-<s>-<буква><цифра>-…`); `epic-N: done` при незакрытой истории — ошибка.
-- [ ] `scripts/check-deferred-work.ts` + `scripts/lib/deferred-work.ts` (+ тесты) -- правила критерия
+- [x] `scripts/check-deferred-work.ts` + `scripts/lib/deferred-work.ts` (+ тесты) -- правила критерия
   истории; `epic <N>` и `triage` принимаются без сверки; `wontfix` в открытом файле — ошибка (ему место в
   истории); ровно один `target:` на запись.
-- [ ] `package.json`, `scripts/check.ts`, `scripts/check.test.ts` -- оба гейта в `pnpm check`.
-- [ ] `_bmad-output/planning-artifacts/epics.md:805` -- ссылка на `spec-6-5a-i18n-dictionaries.md`
+- [x] `package.json`, `scripts/check.ts`, `scripts/check.test.ts` -- оба гейта в `pnpm check`.
+- [x] `_bmad-output/planning-artifacts/epics.md:805` -- ссылка на `spec-6-5a-i18n-dictionaries.md`
   вместо `none, 6.5`, чтобы гейт был зелёным на текущем дереве.
-- [ ] `scripts/release-check.ts` (+ тест) и `pnpm release:check` -- последовательно:
+- [x] `scripts/release-check.ts` (+ тест) и `pnpm release:check` -- последовательно:
   `check:api-breaking --base origin/main`, `check-commit-msg --range origin/main..HEAD`, версия ядра =
   `0.<epic>.<story>` версии репо, когда ядро изменено, `check:upgrading`, `check:identity` с флагом
   `--require-list` (без списка падает и локально); останавливается на первом провале.
-- [ ] `AGENTS.md` «Running and verifying» -- строки о `check:sprint-status`, `check:deferred-work`,
+- [x] `AGENTS.md` «Running and verifying» -- строки о `check:sprint-status`, `check:deferred-work`,
   `release:check`.
 
 **Acceptance Criteria:**
-- [ ] Каждый критерий 6.16 в `epics.md` выполнен и отмечен `[x]` в конце своего пакета.
-- [ ] `pnpm check` и `pnpm build` зелёные после каждого пакета.
-- [ ] Записи `deferred-work.md` с `target: story 6-16-release-gates` закрыты `closed_by` в пакете, который
+- [x] Каждый критерий 6.16 в `epics.md` выполнен и отмечен `[x]` в конце своего пакета.
+- [x] `pnpm check` и `pnpm build` зелёные после каждого пакета.
+- [x] Записи `deferred-work.md` с `target: story 6-16-release-gates` закрыты `closed_by` в пакете, который
   их выполняет (PR — B, бинарники — B, форки — B).
-- [ ] Каждая названная в Verification регрессия продемонстрирована один раз (поломка → красный → откат).
+- [x] Каждая названная в Verification регрессия продемонстрирована один раз (поломка → красный → откат).
 
 ## Design Notes
 
@@ -205,9 +205,47 @@ context: []
 
 ## Implementation Notes
 
-**Текущий пакет: C.** Реализуется только пакет C; задачи A и B (закрыты) не трогать. Каждую регрессию из
-Verification пакета C продемонстрировать один раз (поломка → красный → откат) и записать здесь команду и
-наблюдаемый провал. Ничего не коммитить.
+**Пакет C закрыт 2026-12-02:** реализован, ревью Codex (цикл 1, 9 патчей, журнал ниже), D1 отложена
+(`target: triage`), затем по решению владельца исправлена в этой истории и закрыта. После патчей `pnpm check` (2779 passed, 4 skipped) и `pnpm build`
+зелёные; история закрыта (спека и ключ `done`).
+
+**Пакет C — сделано (2026-12-02).**
+
+- `check:sprint-status` (`scripts/lib/sprint-status.ts`): соответствие спека→ключ по таблице задачи,
+  спека без ключа и неизвестный статус спеки — ошибка; статус ключа проверяется по его виду (эпик,
+  история, ретро), ключ иного вида — ошибка. Родитель — ключ `^\d+-\d+-` без `[a-z]\d` после дефиса и без
+  своей спеки, у которого есть дети (`<e>-<s>[a-z][a-z0-9]*-` и `<e>-<s>-[a-z]\d[a-z0-9]*-`); ключ без
+  спеки и без детей (`6-17-…`) родителем не считается. `epic-N: done` при истории `N-…` не `done` —
+  ошибка. На дереве: 77 ключей, 52 спеки, зелёный.
+- `check:deferred-work` (`scripts/lib/deferred-work.ts`): записи — блоки `- source_spec:` с полями
+  `  <name>:`; в открытом файле ровно один `target:`, нет `closed_by`, `wontfix` — ошибка, `epic <N>` и
+  `triage` без сверки, `story <key>` — ключ есть в `sprint-status.yaml`, не `done`, раздел
+  `### Story <e>.<s>:` в `epics.md` содержит `(deferred-work: <basename source_spec>)` (перенос строки
+  внутри ссылки допустим, токены без `.md` — `none`, `<source_spec>` — не ссылки); в истории —
+  `closed_by` или `target: wontfix: <причина>`. На дереве: 35 открытых, 95 закрытых записей, зелёный.
+- Отклонение от Code Map: у записи про `footer.quote` (цель 6.18) `source_spec` был `none`, а правило
+  требует ссылку именно на `source_spec`; поэтому, кроме ссылки в `epics.md`, `source_spec` записи
+  заменён на `spec-6-5a-i18n-dictionaries.md` (она уже стояла в `partial_by`). Иначе гейт требовал бы
+  `(deferred-work: none)`.
+- `pnpm release:check` (`scripts/release-check.ts`, шаги в `scripts/lib/release-check.ts`): по порядку
+  `check:api-breaking --base origin/main`, `check-commit-msg --range origin/main..HEAD`, версия ядра
+  (если версия ядра в merge-base с `origin/main` отличается от рабочего дерева, она должна быть
+  `0.<minor>.<patch>` версии репо), `check:upgrading`, `check:identity --require-list`; первый провал
+  останавливает цепочку и называется. На этой ветке падает на `check:api-breaking` (README ядра без
+  бампа до `0.6.16` — ожидаемо до коммита `build(core)`). После 9.3 (semver ядра от `1.0.0`) правило
+  версии придётся сменить.
+- Оба гейта в `CHECK_GROUPS` (последняя группа) и `ALL_CHECKS`; строки в AGENTS.md «Running and
+  verifying». `pnpm check` (2773 passed, 4 skipped) и `pnpm build` зелёные.
+- Регрессии (на реальном дереве, всё откачено):
+  - `6-16-release-gates: backlog` в `sprint-status.yaml` → `pnpm check:sprint-status`: красный
+    «spec-6-16-release-gates.md is "in-progress", key 6-16-release-gates is "backlog" (expected
+    in-progress)». Контроль: зелёный прогон разобрал 77 ключей и 52 спеки.
+  - удалена ссылка `(deferred-work: spec-6-5a-i18n-dictionaries.md)` из `epics.md` → `pnpm
+    check:deferred-work`: красный «line 84 (spec-6-5a-i18n-dictionaries.md): story
+    6-18-shell-and-gallery-ui-fixes in epics.md has no criterion with (deferred-work: …)». Контроль:
+    зелёный прогон разобрал 35 открытых и 95 закрытых записей.
+  - Те же поломки на фикстурах — тесты `check-sprint-status.test.ts` и `check-deferred-work.test.ts`
+    (зелёный и красный прогон в одном тесте).
 
 **Пакет B закрыт 2026-12-02:** реализован, ревью Codex в два цикла (журнал ниже): в цикле 1 B1/B2 —
 intent_gap, решение владельца (текст PR из `GITHUB_EVENT_PATH`, Spec Change Log) и 9 патчей; в цикле 2
@@ -437,3 +475,32 @@ passed, 4 skipped) и `pnpm build` зелёные.
 | C21 | PNG без `IEND` принимается (blind, edge) | false | carried — B12 | reject |
 | C22 | Лимит распаковки на чанк, не на файл (blind, edge) | low | carried — B14 | reject |
 | C23 | Порядок записей и `!`-строк в отпечатке (edge) | false | carried — B17 | reject |
+
+### Пакет C, цикл 1 (Codex: blind, edge, verification-gap)
+
+Дифф ревью — изменения пакета C относительно `HEAD` (`0117b06`), неотслеживаемые файлы включены.
+
+| # | Находка | Вердикт | Основание | Маршрут |
+|---|---|---|---|---|
+| D1 | Цепочка после Build (`on_complete`) пушит `ver` до `release:check` и не содержит коммита `build(core)` с бампом ядра и разделом `UPGRADING.md` (blind) | medium | `_bmad/custom/bmad-build.user.toml` `on_complete`: шаг 2 `ver` с push, шаг 3 `release:check`; бампа ядра в цепочке нет. Правка — файл агентской настройки; по решению владельца исправлено в этой истории (`on_complete`: `build(core)`, `release:check` до пуша) | defer → закрыто |
+| D2 | `release:check` берёт версии из рабочего дерева, а сообщения коммитов из `HEAD` (blind) | low | Цепочка запускает его после коммитов `ver`/`build(core)`, дерево чистое; правка — новая проверка грязного дерева | reject |
+| D3 | Пара версия репо ↔ версия ядра проверяется только локально, не в CI (blind) | low | Задача пакета C и критерий 6.16 помещают сверку в `release:check` («локально повторяет»); CI-проверка пары — новое правило вне критерия | reject |
+| D4 | Фикстуры `release:check` держат `origin/main` == `HEAD`: чтение базы из `HEAD` вместо merge-base проходит (blind, vgap) | medium | vgap: бамп только в рабочем дереве (`release-check.test.ts`), коммита на ветке нет | patch |
+| D5 | Свободная спека Build `spec-<slug>.md` без ключа роняет `pnpm check` (blind) | medium | `check-sprint-status.ts` берёт каждый `spec-*.md`; step-01 Build пишет свободные спеки в тот же каталог | patch |
+| D6 | `development_status: []` и статус `[done]` проходят разбор (blind, edge) | low | Файл пишут скрипты BMAD картой строк; правка — новые проверки типов | reject |
+| D7 | `STORY_KEY` проверяет только числовой префикс: `6-16typo` проходит (blind, edge) | low | Ключи создаёт sprint-planning из `epics.md` по шаблону `<e>-<s>-<slug>`; правка — полная грамматика ключа | reject |
+| D8 | Статус спеки `constructor` берёт унаследованное свойство и роняет гейт (blind, edge) | low | `KEY_STATUSES_OF_SPEC[status]` на объекте-литерале; правка — `Object.hasOwn`, одна строка | patch |
+| D9 | CRLF в `deferred-work*.md` — ноль записей, гейт молча зелёный (blind, edge) | low | `parseEntries` делит по `\n`, `ENTRY_START` с `$` не совпадает со строкой с `\r`; правка — `/\r?\n/` | patch |
+| D10 | Запись без `source_spec` прячется или отдаёт поля предыдущей (blind, edge ×2) | low | Записи пишет Build по одному шаблону с `- source_spec:`; правка — разбор границ элементов списка | reject |
+| D11 | Ссылка `(deferred-work: …)` засчитывается в любом месте раздела истории, не только в критерии (blind, edge, vgap) | low | В разделах `epics.md` ссылки стоят только в критериях; перенос ссылки в прозу или комментарий — ручная порча; правка — разбор пунктов списка с переносами | reject |
+| D12 | Одно имя спеки закрывает несколько записей одной истории (blind) | false | Критерий 6.16 определяет ссылку как `(deferred-work: <source_spec>)` — по имени спеки, а не записи | reject |
+| D13 | Запись Build `source_spec: none` с целью-историей не может пройти: `none` не ссылка (blind) | medium | step-01 Build пишет split-записи с `source_spec: none`; `deferredLinks` отбрасывает токены без `.md` | patch |
+| D14 | Пустой `closed_by:` проходит гейт истории (blind, edge) | low | `historyEntryErrors` проверяет только наличие поля; правка — непустое значение | patch |
+| D15 | Критерий 6.16 перечисляет `wontfix` как цель открытой записи, гейт её отвергает (blind, edge) | false | carried — A22 | reject |
+| D16 | Дочерний ключ `6-2-a2-…` сверяется по разделу родителя `Story 6.2` (edge) | false | В `epics.md` у дочерних ключей вида `<e>-<s>-<буква><цифра>` нет своих заголовков (только `### Story 6.2:`), их критерии живут в разделе родителя | reject |
+| D17 | Цель с опечаткой в статусе принимается как открытая (edge) | false | Тот же `pnpm check` запускает `check:sprint-status`, `statusErrors` отвергает статус вне списка вида ключа | reject |
+| D18 | Ошибка `git show` базы считается отсутствием ядра (edge) | low | При `coreFrom` undefined `coreVersionErrors` всё равно требует `0.<e>.<s>` — гейт не пропускает чужую версию, а падает | reject |
+| D19 | Версия репо со старшей ≠ 1 или огромными числами (edge) | low | Версия репо — `1.<epic>.<story>` по AGENTS.md «Commits»; правка — новые проверки | reject |
+| D20 | Фикстура git `release-check.test.ts` наследует хуки и подпись разработчика (edge) | low | `check-api-breaking.test.ts:25` отключает `core.hooksPath`; правка — те же флаги `-c` | patch |
+| D21 | Алиас `release:check` в корневом `package.json` не проверяется тестом (vgap) | low | vgap: удаление `scripts["release:check"]` оставляет тесты зелёными, а цепочка Build ищет именно его | patch |
+| D22 | CLI `check:sprint-status` проверен только на первой спеке (vgap) | low | vgap: фикстура с одной спекой; `break` после первой спеки проходит | patch |

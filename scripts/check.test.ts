@@ -22,6 +22,8 @@ const ALL_CHECKS = [
 	'check:api-snapshot',
 	'check:upgrading',
 	'check:notices',
+	'check:sprint-status',
+	'check:deferred-work',
 ]
 
 describe('parallel checks', () => {

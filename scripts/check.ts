@@ -13,6 +13,8 @@ export const CHECK_GROUPS = [
 		'check:api-snapshot',
 		'check:upgrading',
 		'check:notices',
+		'check:sprint-status',
+		'check:deferred-work',
 	],
 ] as const
 

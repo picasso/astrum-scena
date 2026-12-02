@@ -708,19 +708,19 @@ Objective:
 - [x] Политика для PR из форков, которые не получают секрет `IDENTITY_DENYLIST`, решена владельцем и
       записана в `docs/publication.md`; CI форка ведёт себя по ней, а не падает без объяснения
       (deferred-work: spec-6-9c-publication.md).
-- [ ] Гейт `check:sprint-status` в `pnpm check`: статус каждой спеки `spec-<key>.md` равен статусу
+- [x] Гейт `check:sprint-status` в `pnpm check`: статус каждой спеки `spec-<key>.md` равен статусу
       ключа `<key>` в `sprint-status.yaml`; родительская история (ключ `<epic>-<story>` без буквы и
       без своей спеки) `done` тогда и только тогда, когда `done` все её дочерние; эпик не `done`, пока
       в нём есть незакрытая история; тесты гейта покрывают каждое расхождение и ключи вида `6-4b2-…`
       и `6-2-a2-…`.
-- [ ] Гейт `check:deferred-work` в `pnpm check`: у каждой записи `deferred-work.md` есть `target:`
+- [x] Гейт `check:deferred-work` в `pnpm check`: у каждой записи `deferred-work.md` есть `target:`
       (`story <key>`, `epic <N>`, `triage` или `wontfix: <причина>`) и нет `closed_by`; целевая
       история существует в `sprint-status.yaml`, не `done` и несёт в `epics.md` критерий со ссылкой
       `(deferred-work: <source_spec>)`; каждая запись `deferred-work-history.md` несёт `closed_by`
       или `wontfix`; тесты гейта покрывают каждое нарушение.
 - [x] Ruleset `main` (правила и список обязательных проверок по именам задач CI) описан в
       `docs/publication.md`; переименование задачи CI требует правки ruleset — это записано там же.
-- [ ] `pnpm release:check` локально повторяет гейты релиза, которые CI иначе покажет только после
+- [x] `pnpm release:check` локально повторяет гейты релиза, которые CI иначе покажет только после
       пуша: `check:api-breaking` и сообщения коммитов против `origin/main`, соответствие версии репо и
       npm-версии ядра с разделом `UPGRADING.md`, гейт identity с полным списком (без списка падает, а не
       проверяет только шаблоны); цепочка релиза после Build запускает его перед `pr` и
@@ -803,7 +803,8 @@ Objective:
 - [ ] `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` не
       принимают пустую строку в активной локали (deferred-work: spec-6-10a-localized-data-shapes.md).
 - [ ] Подписи модуля курсов согласованы между собой и нейтральны: `courses.moreDocuments.*` не
-      расходится с `courses.title` и не несёт формулировок исходного сайта (deferred-work: none, 6.5).
+      расходится с `courses.title` и не несёт формулировок исходного сайта (deferred-work:
+      spec-6-5a-i18n-dictionaries.md).
 - [ ] Изменённые эталонные снимки перерисованы в образе Playwright и просмотрены владельцем.
 
 ### Story 6.19: Content skills and dev loop
