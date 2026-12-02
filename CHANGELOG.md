@@ -7,6 +7,19 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.16] - 2026-12-02
+
+### Added
+
+- The PR's title, body and branch pass through the identity gate in a new CI job `pr-text`, which reads them from the event file, so the text never reaches the log. `check:identity` also scans the text runs of binary files and the `tEXt`, `zTXt` and `iTXt` chunks of PNGs, decompressed with a 1 MB limit per chunk. The owner's list is compared with the fingerprint `scripts/identity-denylist.sha256`, which `pnpm identity:fingerprint` rewrites, and a stale local list or CI secret fails, naming which side is stale. A PR from a fork, which gets no secret, checks only the patterns with a warning. The full list applies on `main` and in the owner's local check before merge (`docs/publication.md`).
+- `pnpm check` runs two planning gates. `check:sprint-status` matches each story spec's status with its key in `sprint-status.yaml`, keeps a parent story `done` exactly when all its children are, and fails a `done` epic with an open story. `check:deferred-work` requires one target per open entry, an open target story carrying an `epics.md` criterion linked to the entry's spec, and `closed_by` or `wontfix` on each history entry.
+- `pnpm release:check` repeats before the release PR the gates CI shows only after a push. It runs `check:api-breaking` and the commit messages against `origin/main`, checks that a changed core version is `0.<epic>.<story>` of the repository version, then runs `check:upgrading` and `check:identity --require-list`, stopping at the first failure.
+
+### Changed
+
+- The npm release runs only after CI on `main` passes (`workflow_run`), builds the commit CI checked, and queues consecutive releases without cancelling any. Pull requests and manual runs only do a dry run. Every CI job has a timeout.
+- Any change to a file the core ships (its `files`, plus `package.json`, `README.md` and `LICENSE`) needs a new core version: `check:api-breaking` fails such a change without one, even outside a story, and lists up to 10 of the changed files. Core tests and fixtures are exempt. The ruleset of `main` and its required checks are described in `docs/publication.md`.
+
 ## [1.6.15] - 2026-11-30
 
 ### Added
