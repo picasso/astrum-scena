@@ -52,10 +52,12 @@ on:
 permissions:
     contents: read
 
+# a site's build and its bucket checks outgrow the demo's few minutes, so each job gets 15
 jobs:
     # The single build of the run: the gates need no secret, and deploy ships the `dist` built here.
     gates:
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
             # the PUBLIC_* names the core reads; scripts/ci-workflows.test.ts keeps the list equal to the
             # public build variables of the core's env snapshot
@@ -137,6 +139,7 @@ jobs:
         needs: gates
         if: inputs.live-checks
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         # the secrets reach only the steps that need them, never the site's install scripts
         steps:
             - name: Secrets
@@ -204,6 +207,7 @@ jobs:
             queue: max
             cancel-in-progress: false
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         # GitHub Deployments of the panel; the caller grants it
         permissions:
             contents: read

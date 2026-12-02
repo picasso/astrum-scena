@@ -71,8 +71,14 @@ const upgrading = (unreleased: string[], ...released: [string, ...string[]][]) =
 		].join('\n'),
 	)
 
+// as in packages/core/package.json: the snapshot ships only tokens.json, tests and fixtures not at all
+const CORE_FILES = ['api-snapshot/tokens.json', 'src', '!src/**/*.test.ts', '!src/**/__fixtures__']
+
 const coreVersion = (version: string) =>
-	write('packages/core/package.json', `${JSON.stringify({ version }, null, '\t')}\n`)
+	write(
+		'packages/core/package.json',
+		`${JSON.stringify({ version, files: CORE_FILES }, null, '\t')}\n`,
+	)
 
 const repoVersion = (version: string) =>
 	write('package.json', `${JSON.stringify({ version }, null, '\t')}\n`)
@@ -107,6 +113,9 @@ beforeEach(() => {
 	upgrading([])
 	coreVersion('0.3.1')
 	repoVersion('1.6.2')
+	write('packages/core/src/index.ts', 'export const a = 1\n')
+	write('packages/core/src/index.test.ts', 'it.todo("a")\n')
+	write('packages/core/README.md', '# Core\n')
 	git('add', '.')
 	git('commit', '-q', '-m', 'base')
 	git('checkout', '-q', '-b', 'feature')
@@ -293,6 +302,8 @@ it(
 		git('add', '.')
 		git('commit', '-q', '-m', 'tokens')
 		git('checkout', '-q', '-b', 'tokens')
+		// tokens.json ships, so its change is a core release
+		coreVersion('0.3.2')
 
 		write(`${SNAPSHOT}/tokens.json`, '{ "--color-ink": "required", "--gap": "optional" }\n')
 		const optional = run()
@@ -306,8 +317,9 @@ it(
 			'tokens: --gap — added, the theme must define it [breaking]',
 		)
 		changelog('- **Breaking:** themes must define `--gap`.')
-		upgrading([transition('`--gap`')])
-		expect(run().status).toBe(0)
+		upgrading([], ['0.3.2', transition('`--gap`')])
+		const passed = run()
+		expect(passed.status, passed.stderr).toBe(0)
 	},
 	TIMEOUT,
 )
@@ -400,19 +412,104 @@ it(
 )
 
 it(
-	'fails a repository release that changes the core without a new core version',
+	'fails a change to a shipped file of the core without a new core version, in a story or not',
 	() => {
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
-		releasedChangelog('1.6.3', '- The i18n key `nav.extra` is added.')
+		write('packages/core/src/index.ts', 'export const a = 2\n')
+		write('packages/core/README.md', '# Core, changed\n')
+		const outside = run()
+		expect(outside.status).toBe(1)
+		expect(outside.stderr).toContain('a core change without a core release')
+		expect(outside.stderr).toContain('(README.md, src/index.ts)')
+		expect(outside.stderr).toContain('its npm version stays 0.3.1')
+
+		releasedChangelog('1.6.3', '- The core exports `a = 2`.')
 		repoVersion('1.6.3')
-		const unreleased = run()
-		expect(unreleased.status).toBe(1)
-		expect(unreleased.stderr).toContain('a story release without a core release')
-		expect(unreleased.stderr).toContain('keeps its npm version 0.3.1')
+		const story = run()
+		expect(story.status).toBe(1)
+		expect(story.stderr).toContain('its npm version stays 0.3.1')
 
 		coreVersion('0.3.2')
 		const released = run()
 		expect(released.status, released.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'passes a change to the tests, fixtures and unshipped snapshots of the core without a release',
+	() => {
+		write('packages/core/src/index.test.ts', 'it.todo("b")\n')
+		write('packages/core/src/pages/__fixtures__/page.md', '# Page\n')
+		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		write('packages/core/tsconfig.json', '{}\n')
+		git('add', '.')
+		git('commit', '-q', '-m', 'tests')
+		const result = run()
+		expect(result.status, result.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails a new shipped file of the core without a new core version',
+	() => {
+		write('packages/core/src/added.ts', 'export const b = 1\n')
+		git('add', '.')
+		git('commit', '-q', '-m', 'added')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('(src/added.ts)')
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails a shipped file moved into a fixture directory without a new core version',
+	() => {
+		mkdirSync(path.join(root, 'packages/core/src/__fixtures__'))
+		git('mv', 'packages/core/src/index.ts', 'packages/core/src/__fixtures__/index.ts')
+		git('commit', '-q', '-m', 'moved')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('(src/index.ts)')
+	},
+	TIMEOUT,
+)
+
+it(
+	'names a non-ASCII shipped path as it is',
+	() => {
+		write('packages/core/src/café.ts', 'export const c = 1\n')
+		git('add', '.')
+		git('commit', '-q', '-m', 'non-ascii')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('(src/café.ts)')
+	},
+	TIMEOUT,
+)
+
+it(
+	'passes a bump of the core version alone',
+	() => {
+		coreVersion('0.3.2')
+		const result = run()
+		expect(result.status, result.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'sees a shipped file that the head drops from `files`',
+	() => {
+		write(
+			'packages/core/package.json',
+			`${JSON.stringify({ version: '0.3.1', files: ['api-snapshot/tokens.json'] }, null, '\t')}\n`,
+		)
+		rmSync(path.join(root, 'packages/core/src/index.ts'))
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('(package.json, src/index.ts)')
 	},
 	TIMEOUT,
 )

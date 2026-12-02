@@ -1,3 +1,5 @@
+import { matchesGlob } from 'node:path'
+
 import { type MarkdownLine, unfencedLines } from './api-surface.ts'
 
 // UPGRADING.md: one `## [<npm version of the core>]` section per breaking release, newest first,
@@ -236,19 +238,49 @@ export function versionBumpErrors(
 	return []
 }
 
-// a story release (a bump of the repository version) that changes the core ships it: merging to main
-// publishes only a core version npm does not have yet, so an unchanged one leaves the change unreleased
+// the files npm always packs, whatever `files` says
+export const ALWAYS_SHIPPED = ['package.json', 'README.md', 'LICENSE'] as const
+
+const parents = (file: string): string[] =>
+	file.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/'))
+
+// npm's `files`: a pattern takes a file or a directory with everything under it, a `!` pattern drops
+// what an earlier one took, and the last pattern that matches decides. No `files` ships the package
+export function isShippedBy(files: readonly string[] | undefined, file: string): boolean {
+	if ((ALWAYS_SHIPPED as readonly string[]).includes(file)) return true
+	if (files === undefined) return true
+	let shipped = false
+	for (const raw of files) {
+		const negated = raw.startsWith('!')
+		const pattern = (negated ? raw.slice(1) : raw).replace(/^\.?\//, '').replace(/\/$/, '')
+		if (parents(file).some((path) => matchesGlob(path, pattern))) shipped = !negated
+	}
+	return shipped
+}
+
+// a file is shipped when the `files` of the merge base or of the head ships it, so a change that also
+// narrows `files` is still seen; paths are relative to the package
+export const shippedFiles = (
+	changed: readonly string[],
+	...fileLists: (readonly string[] | undefined)[]
+): string[] => changed.filter((file) => fileLists.some((files) => isShippedBy(files, file)))
+
+const LISTED_FILES = 10
+
+// any change to what the core ships is released with a new npm version in the same pull request, so
+// main never holds a core npm does not have; work outside a story touches no shipped file
 export function unreleasedCoreErrors(
-	repoFrom: string | undefined,
-	repoTo: string | undefined,
 	coreFrom: string | undefined,
 	coreTo: string | undefined,
-	coreChanged: boolean,
+	changedShipped: readonly string[],
 ): string[] {
-	if (!coreChanged || repoFrom === undefined || repoTo === undefined || repoFrom === repoTo)
-		return []
-	if (coreFrom !== coreTo) return []
+	if (changedShipped.length === 0 || coreTo === undefined || coreFrom !== coreTo) return []
+	const listed = changedShipped.slice(0, LISTED_FILES).join(', ')
+	const more =
+		changedShipped.length > LISTED_FILES
+			? ` and ${changedShipped.length - LISTED_FILES} more`
+			: ''
 	return [
-		`the release ${repoTo} changes the core but keeps its npm version ${coreTo}; bump it to the story's 0.<epic>.<story> in the same pull request`,
+		`the shipped files of the core change (${listed}${more}) but its npm version stays ${coreTo}; bump it to the story's 0.<epic>.<story> in the same pull request`,
 	]
 }
