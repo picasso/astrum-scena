@@ -44,7 +44,10 @@ pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astr
 ```
 
 1. Enable the integration in `astro.config.mjs`. The integration owns `site` and `i18n`, which come
-   from `site.yaml`, so the Astro config sets neither:
+   from `site.yaml`, so the Astro config sets neither; the build fails when it does. A site's
+   `vite.build.assetsInlineLimit` applies to every asset but a script or a font, which stay files for
+   the CSP;
+   a built page with an inline `<script type="module">` (`is:inline`) fails the build, naming the page:
 
     ```js
     import astrumScena from '@picasso-ai/astrum-scena'
@@ -69,8 +72,9 @@ pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astr
     pnpm exec astrum-scena config resolve
     ```
 
-4. Install the core's content skills, their agents, the managed block of `AGENTS.md` and the configs
-   that extend the presets (see Skills and presets); rerun it after every upgrade of the core:
+4. Install the core's content skills, their agents, the managed block of `AGENTS.md`, the configs
+   that extend the presets and the contact form's Pages Function wrappers (see Skills and presets);
+   rerun it after every upgrade of the core:
 
     ```sh
     pnpm exec astrum-scena install
@@ -503,8 +507,9 @@ in a site's MDX and fails on an internal path.
 The core renders the contact form, which posts to `/api/contact`; the site serves that path with two
 Cloudflare Pages Functions that wrap the handler and the host guard of
 `@picasso-ai/astrum-scena/contact`. The entry point reaches neither the integration nor Node
-modules, so the Functions bundle stays fit for the Workers runtime. The demo carries both wrappers,
-though it deploys no form:
+modules, so the Functions bundle stays fit for the Workers runtime. `astrum-scena install` writes
+each wrapper the site does not have; an existing one is the site's to extend and is kept, with a
+warning when it does not import `@picasso-ai/astrum-scena/contact`. The wrappers it writes:
 
 ```ts
 // functions/api/contact.ts
@@ -559,7 +564,9 @@ widget key `PUBLIC_TURNSTILE_SITE_KEY` is a build variable (see CI).
   without `AGENTS.md` gets one with the block;
 - a config for each preset the site has none of: `eslint.config.mjs`, `prettier.config.mjs`,
   `tsconfig.json` and `.markdownlint.json`. An existing config is never overwritten; install warns when
-  it does not name the core's preset.
+  it does not name the core's preset;
+- the Pages Function wrappers of the contact form the site has none of, `functions/api/contact.ts` and
+  `functions/api/_middleware.ts` (see Contact form), on the same terms.
 
 The names of the core's skills and agents are reserved: install stops, writing nothing, on a site
 file under one of them without the stamp, and the gate `skills` fails on any of them that is not the

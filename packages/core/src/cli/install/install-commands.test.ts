@@ -208,6 +208,74 @@ describe('astrum-scena install', () => {
 		expect(existsSync(path.join(extending, 'prettier.config.mjs'))).toBe(false)
 	})
 
+	it('writes both contact wrappers into a site without functions/api', async () => {
+		const root = makeSite()
+		const wrappers = PRESET_CONFIGS.filter((config) => config.kind === 'wrapper')
+		expect(wrappers.map((config) => config.file)).toEqual([
+			'functions/api/contact.ts',
+			'functions/api/_middleware.ts',
+		])
+		const result = await install(root)
+		expect(result.status, result.stderr).toBe(0)
+		for (const config of wrappers) {
+			expect(readFileSync(path.join(root, config.file), 'utf8')).toBe(
+				config.content(bundle.name),
+			)
+			expect(result.stdout).toContain(`  wrote ${config.file}\n`)
+		}
+		const again = await install(root)
+		expect(again.stdout).toContain('; 0 written,')
+	})
+
+	it("keeps the site's own wrapper, warning that it does not import the core's handler", async () => {
+		const root = makeSite()
+		const own = path.join(root, 'functions/api/contact.ts')
+		write(own, 'export const onRequestPost = () => new Response(null)\n')
+		write(path.join(root, 'functions/api/_middleware.js'), `import '${bundle.name}/contact'\n`)
+		const result = await install(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(readFileSync(own, 'utf8')).toBe(
+			'export const onRequestPost = () => new Response(null)\n',
+		)
+		expect(result.stderr).toBe(
+			`install WARN: functions/api/contact.ts does not import the core's contact handler from ${bundle.name}/contact; it is kept as it is\n`,
+		)
+		expect(existsSync(path.join(root, 'functions/api/_middleware.ts'))).toBe(false)
+	})
+
+	it('takes contact.mjs or contact/index.ts as the contact wrapper of the site', async () => {
+		for (const existing of ['functions/api/contact.mjs', 'functions/api/contact/index.ts']) {
+			const root = makeSite()
+			const text = `import { handleContact } from '${bundle.name}/contact'\n`
+			write(path.join(root, existing), text)
+			const result = await install(root)
+			expect(result.status, result.stderr).toBe(0)
+			expect(result.stderr, existing).toBe('')
+			expect(existsSync(path.join(root, 'functions/api/contact.ts')), existing).toBe(false)
+			expect(readFileSync(path.join(root, existing), 'utf8')).toBe(text)
+			expect(existsSync(path.join(root, 'functions/api/_middleware.ts'))).toBe(true)
+		}
+	})
+
+	it('writes the one missing wrapper and keeps the other byte for byte', async () => {
+		const wrappers = PRESET_CONFIGS.filter((config) => config.kind === 'wrapper')
+		for (const present of wrappers) {
+			const root = makeSite()
+			const text = `${present.content(bundle.name)}// the site's own line\n`
+			write(path.join(root, present.file), text)
+			const result = await install(root)
+			expect(result.status, result.stderr).toBe(0)
+			expect(readFileSync(path.join(root, present.file), 'utf8')).toBe(text)
+			for (const missing of wrappers.filter((config) => config !== present)) {
+				expect(readFileSync(path.join(root, missing.file), 'utf8')).toBe(
+					missing.content(bundle.name),
+				)
+				expect(result.stdout).toContain(`  wrote ${missing.file}\n`)
+			}
+			expect(result.stdout).not.toContain(`  wrote ${present.file}\n`)
+		}
+	})
+
 	it('writes a skill once when one skill root links to the other', async () => {
 		const root = makeSite()
 		mkdirSync(path.join(root, '.claude/skills'), { recursive: true })

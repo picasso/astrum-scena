@@ -1,13 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-// the config files of a site that extend the presets of the core. `astrum-scena install` writes one only
-// when the site has no config of that tool; an existing one is the site's and is never overwritten, and
-// install only warns when it does not name the core's preset
+// the files of a site that build on an entry point of the core: the configs that extend its presets
+// and the Pages Function wrappers of its contact handler. `astrum-scena install` writes one only when
+// the site has no file of that kind; an existing one is the site's and is never overwritten, and
+// install only warns when it does not name the core's entry point
 
 export type PresetConfig = {
+	// what the file uses, as the warning names it: a tool's preset or a function of the core
 	tool: string
-	// the core's entry point the config extends, after the package name
+	kind: 'preset' | 'wrapper'
+	// the core's entry point the file extends or imports, after the package name
 	entry: string
 	// the file install writes
 	file: string
@@ -19,10 +22,13 @@ export type PresetConfig = {
 }
 
 const SCRIPT_EXTENSIONS = ['js', 'mjs', 'cjs', 'ts', 'mts', 'cts']
+// the extensions Cloudflare Pages takes a Function from
+const FUNCTION_EXTENSIONS = ['ts', 'js', 'mjs', 'tsx', 'jsx']
 
 export const PRESET_CONFIGS: readonly PresetConfig[] = [
 	{
 		tool: 'ESLint',
+		kind: 'preset',
 		entry: 'eslint',
 		file: 'eslint.config.mjs',
 		candidates: SCRIPT_EXTENSIONS.map((extension) => `eslint.config.${extension}`),
@@ -46,6 +52,7 @@ export const PRESET_CONFIGS: readonly PresetConfig[] = [
 	},
 	{
 		tool: 'Prettier',
+		kind: 'preset',
 		entry: 'prettier',
 		file: 'prettier.config.mjs',
 		candidates: [
@@ -66,6 +73,7 @@ export const PRESET_CONFIGS: readonly PresetConfig[] = [
 	},
 	{
 		tool: 'TypeScript',
+		kind: 'preset',
 		entry: 'tsconfig.json',
 		file: 'tsconfig.json',
 		candidates: ['tsconfig.json'],
@@ -81,6 +89,7 @@ export const PRESET_CONFIGS: readonly PresetConfig[] = [
 	},
 	{
 		tool: 'markdownlint',
+		kind: 'preset',
 		entry: 'markdownlint.json',
 		file: '.markdownlint.json',
 		candidates: [
@@ -92,6 +101,46 @@ export const PRESET_CONFIGS: readonly PresetConfig[] = [
 			),
 		],
 		content: (name) => ['{', `\t"extends": "${name}/markdownlint.json"`, '}', ''].join('\n'),
+	},
+	{
+		tool: 'contact handler',
+		kind: 'wrapper',
+		entry: 'contact',
+		file: 'functions/api/contact.ts',
+		// `contact/index.*` serves the same route
+		candidates: FUNCTION_EXTENSIONS.flatMap((extension) => [
+			`functions/api/contact.${extension}`,
+			`functions/api/contact/index.${extension}`,
+		]),
+		content: (name) =>
+			[
+				`import { type ContactEnv, handleContact } from '${name}/contact'`,
+				'',
+				'// the part of the Pages Function context the wrapper reads, without @cloudflare/workers-types',
+				'type PagesContext = { request: Request; env: ContactEnv }',
+				'',
+				'export const onRequestPost = ({ request, env }: PagesContext) => handleContact(request, env)',
+				'',
+			].join('\n'),
+	},
+	{
+		tool: 'host guard',
+		kind: 'wrapper',
+		entry: 'contact',
+		file: 'functions/api/_middleware.ts',
+		candidates: FUNCTION_EXTENSIONS.map(
+			(extension) => `functions/api/_middleware.${extension}`,
+		),
+		content: (name) =>
+			[
+				`import { guardApiHost } from '${name}/contact'`,
+				'',
+				'// the part of the Pages Function context the middleware reads, without @cloudflare/workers-types',
+				'type PagesContext = { request: Request; next: () => Promise<Response> }',
+				'',
+				'export const onRequest = ({ request, next }: PagesContext) => guardApiHost(request, next)',
+				'',
+			].join('\n'),
 	},
 ]
 

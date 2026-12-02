@@ -47,6 +47,7 @@ import {
 	parseHeadersFile,
 	SECURITY_HEADERS_PATH,
 } from './lib/security-headers.ts'
+import { type AssetsInlineLimit, keepScriptsExternal } from './lib/site-files.ts'
 import { coursesModule } from './modules/courses/manifest.ts'
 
 type SetupHook = NonNullable<AstroIntegration['hooks']['astro:config:setup']>
@@ -57,13 +58,14 @@ type Plugin = {
 	transform?: (code: string, id: string) => string | undefined
 }
 
-// runs the setup hook against a site root; only the helpers the integration uses are provided
-async function setUp(root: string) {
+// runs the setup hook against a site root and the fields of the site's astro.config; only the helpers
+// the integration uses are provided
+async function setUp(root: string, siteConfig: AstroUserConfig = {}) {
 	const routes: InjectedRoute[] = []
 	const updates: AstroUserConfig[] = []
 	const hook = astrumScena().hooks['astro:config:setup'] as SetupHook
 	await hook({
-		config: { root: pathToFileURL(`${root}/`) },
+		config: { ...siteConfig, root: pathToFileURL(`${root}/`) },
 		injectRoute: (route: InjectedRoute) => routes.push(route),
 		updateConfig: (config: AstroUserConfig) => updates.push(config),
 	} as unknown as Parameters<SetupHook>[0])
@@ -381,6 +383,57 @@ describe('astrumScena integration', () => {
 		const headers = parseHeadersFile(readFileSync(path.join(dist, '_headers'), 'utf8'))
 		const policy = headers.get(SECURITY_HEADERS_PATH)!.get(CSP_HEADER.toLowerCase())!
 		expect(parseCsp(policy).get('img-src')).toEqual(["'self'", 'data:'])
+	})
+
+	it("fails on the site's own site, naming the origin of site.yaml", async () => {
+		await expect(setUp(siteRoot, { site: 'https://elsewhere.test' })).rejects.toThrow(
+			'astro.config sets what the core takes from site.yaml: `site` from `origin`; remove it from astro.config',
+		)
+	})
+
+	it("fails on the site's own i18n, naming content.locales of site.yaml", async () => {
+		await expect(
+			setUp(siteRoot, { i18n: { locales: ['en'], defaultLocale: 'en' } }),
+		).rejects.toThrow(
+			'astro.config sets what the core takes from site.yaml: `i18n` from `content.locales` (the first locale is the default one); remove it from astro.config',
+		)
+	})
+
+	it('names both fields in one error', async () => {
+		await expect(
+			setUp(siteRoot, {
+				site: 'https://elsewhere.test',
+				i18n: { locales: ['en'], defaultLocale: 'en' },
+			}),
+		).rejects.toThrow(
+			'`site` from `origin`, `i18n` from `content.locales` (the first locale is the default one); remove them from astro.config',
+		)
+	})
+
+	it('keeps scripts files with the core limit when the site sets none', async () => {
+		const { config } = await setUp(siteRoot)
+		expect(config.vite?.build?.assetsInlineLimit).toBe(keepScriptsExternal)
+	})
+
+	it("applies the site's assetsInlineLimit to every asset but a script or a font", async () => {
+		const limitOf = async (assetsInlineLimit: AssetsInlineLimit) => {
+			const { config } = await setUp(siteRoot, { vite: { build: { assetsInlineLimit } } })
+			const limit = config.vite?.build?.assetsInlineLimit
+			if (typeof limit !== 'function') throw new Error('expected a limit function')
+			return (file: string, size: number) => limit(file, Buffer.alloc(size))
+		}
+		const number = await limitOf(8192)
+		expect(number('_astro/icon.svg', 8191)).toBe(true)
+		expect(number('_astro/icon.svg', 8192)).toBe(false)
+		expect(number('_astro/page.js', 1)).toBe(false)
+		expect(number('_astro/inter.woff2', 1)).toBe(false)
+		const ownFunction = await limitOf((file) => (file.endsWith('.svg') ? true : undefined))
+		expect(ownFunction('_astro/icon.svg', 1e6)).toBe(true)
+		expect(ownFunction('_astro/data.json', 1)).toBeUndefined()
+		expect(ownFunction('_astro/page.mjs', 1)).toBe(false)
+		const bySize = await limitOf((_file, content) => content.length < 4096)
+		expect(bySize('_astro/icon.svg', 4095)).toBe(true)
+		expect(bySize('_astro/icon.svg', 4096)).toBe(false)
 	})
 
 	it('names the missing lock and the command that writes it', async () => {

@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url'
 import type { AstroIntegration } from 'astro'
 
 import type { Locale } from '../config/locale-schema.ts'
-import { headersFile, type HeaderSources, inlineScriptHashes } from './security-headers.ts'
+import {
+	headersFile,
+	type HeaderSources,
+	inlineModuleScriptCount,
+	inlineScriptHashes,
+} from './security-headers.ts'
 
 // build-time site files that depend on the site config: robots.txt, the root redirect of the
 // Cloudflare Pages `_redirects` and `_headers`. `public/_redirects` holds only the config-independent
@@ -30,35 +35,68 @@ export function withRootRedirect(redirects: string, locale: Locale): string {
 	return [...lines.slice(0, at), rootRedirectRule(locale), ...lines.slice(at)].join('\n')
 }
 
-// the integration's Vite `build.assetsInlineLimit`: Astro inlines a small processed script into
-// the page, which leaves an inline module script there (see inlineModuleScriptCount); as a file it is
-// allowed by 'self'. Other assets keep Vite's default limit
-export const keepScriptsExternal = (file: string): false | undefined =>
-	/\.m?js$/.test(file) ? false : undefined
+// a script or a font inlined by Vite becomes inline module code or a `data:` font, which the CSP's
+// `script-src` and `font-src 'self'` refuse; as files they are allowed by 'self'
+const mustStayFile = (file: string): boolean => /\.(?:m?js|woff2?|ttf|otf|eot)$/.test(file)
 
-// the script hashes come from every built page, so a script on a single page is allowed too
-async function builtScriptHashes(dir: URL): Promise<string[]> {
-	const root = fileURLToPath(dir)
-	const entries = await readdir(root, { recursive: true })
-	const pages = entries.filter((entry) => entry.endsWith('.html'))
-	const hashes = new Set<string>()
-	for (const page of pages)
-		for (const hash of inlineScriptHashes(await readFile(path.join(root, page), 'utf8')))
-			hashes.add(hash)
-	return [...hashes]
+// the integration's Vite `build.assetsInlineLimit`: Astro inlines a small processed script into
+// the page, which leaves an inline module script there (see inlineModuleScriptCount). Scripts and
+// fonts stay files; other assets keep Vite's default limit
+export const keepScriptsExternal = (file: string): false | undefined =>
+	mustStayFile(file) ? false : undefined
+
+// the type of Vite's `build.assetsInlineLimit`
+export type AssetsInlineLimit = number | ((file: string, content: Buffer) => boolean | undefined)
+
+// the site's own limit decides every asset but a script or a font, which stay files for the CSP; a
+// number is compared the way Vite compares it
+export function withScriptsExternal(site: AssetsInlineLimit | undefined): AssetsInlineLimit {
+	if (site === undefined) return keepScriptsExternal
+	return (file, content) => {
+		if (mustStayFile(file)) return false
+		return typeof site === 'number' ? content.length < site : site(file, content)
+	}
 }
 
-async function writeHeaders(dir: URL, sources: HeaderSources): Promise<void> {
+type PageScan = { inlineModulePages: string[]; scriptHashes: string[] }
+
+// pages are read one at a time and only what the checks need is kept. The script hashes come from
+// every built page, so a script on a single page is allowed too
+async function scanBuiltPages(dir: URL): Promise<PageScan> {
+	const root = fileURLToPath(dir)
+	const entries = await readdir(root, { recursive: true })
+	const inlineModulePages: string[] = []
+	const hashes = new Set<string>()
+	for (const page of entries.filter((entry) => entry.endsWith('.html'))) {
+		const html = await readFile(path.join(root, page), 'utf8')
+		if (inlineModuleScriptCount(html) > 0) inlineModulePages.push(page)
+		for (const hash of inlineScriptHashes(html)) hashes.add(hash)
+	}
+	return { inlineModulePages: inlineModulePages.sort(), scriptHashes: [...hashes] }
+}
+
+// a site's `<script type="module" is:inline>`, in a replacement point or in MDX, passes the build and
+// breaks only after a ClientRouter navigation: Astro then appends a `data:` module script, which the
+// CSP refuses
+function assertNoInlineModuleScripts(pages: readonly string[]): void {
+	if (pages.length > 0)
+		throw new Error(
+			`inline <script type="module"> on built pages: after a ClientRouter navigation Astro appends a data: module script, which the CSP's script-src refuses; drop is:inline or load the script by src:\n  ${pages.join('\n  ')}`,
+		)
+}
+
+async function writeHeaders(
+	dir: URL,
+	sources: HeaderSources,
+	scriptHashes: string[],
+): Promise<void> {
 	const headers = new URL('_headers', dir)
 	const exists = await access(headers).then(
 		() => true,
 		() => false,
 	)
 	if (exists) throw new Error('_headers is generated at build; remove it from public/')
-	await writeFile(
-		headers,
-		headersFile({ ...sources, scriptHashes: await builtScriptHashes(dir) }),
-	)
+	await writeFile(headers, headersFile({ ...sources, scriptHashes }))
 }
 
 export type SiteFilesConfig = HeaderSources & {
@@ -75,6 +113,8 @@ export function siteFiles({
 		name: 'site-files',
 		hooks: {
 			'astro:build:done': async ({ dir }) => {
+				const { inlineModulePages, scriptHashes } = await scanBuiltPages(dir)
+				assertNoInlineModuleScripts(inlineModulePages)
 				await writeFile(new URL('robots.txt', dir), robotsTxt(origin))
 				const redirects = new URL('_redirects', dir)
 				const source = await readFile(redirects, 'utf8').catch((error: unknown) => {
@@ -82,7 +122,7 @@ export function siteFiles({
 					throw error
 				})
 				await writeFile(redirects, withRootRedirect(source, defaultLocale))
-				await writeHeaders(dir, headerSources)
+				await writeHeaders(dir, headerSources, scriptHashes)
 			},
 		},
 	}

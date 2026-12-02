@@ -38,7 +38,7 @@ import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
 import { externalImageOrigin, loadImagePublicConfig } from './lib/images/public-config.ts'
 import { buildRedirectRouteSets } from './lib/redirects/contract.ts'
-import { keepScriptsExternal, siteFiles } from './lib/site-files.ts'
+import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
 import { variantCssPlugin } from './lib/variant-css.ts'
 import { moduleCollisions, slugCollisions } from './modules/collisions.ts'
@@ -171,6 +171,21 @@ function assertMenuSegments(
 	if (issues.length > 0) throw siteConfigError(issues)
 }
 
+// the origin and the locales come from site.yaml only; a value in astro.config would be
+// overwritten without a word, so it fails the setup instead
+function assertNoCoreOwnedConfig(config: { site?: string; i18n?: unknown }) {
+	const fields = [
+		...(config.site === undefined ? [] : ['`site` from `origin`']),
+		...(config.i18n === undefined
+			? []
+			: ['`i18n` from `content.locales` (the first locale is the default one)']),
+	]
+	if (fields.length > 0)
+		throw new Error(
+			`astro.config sets what the core takes from site.yaml: ${fields.join(', ')}; remove ${fields.length > 1 ? 'them' : 'it'} from astro.config`,
+		)
+}
+
 // the React renderer is a peer: Astro resolves it from the site root, so a copy bundled with the core
 // would break the build (ADR-0016)
 export default function astrumScena(): AstroIntegration {
@@ -178,6 +193,7 @@ export default function astrumScena(): AstroIntegration {
 		name: INTEGRATION_NAME,
 		hooks: {
 			'astro:config:setup': async ({ config, injectRoute, updateConfig }) => {
+				assertNoCoreOwnedConfig(config)
 				const siteRoot = fileURLToPath(config.root)
 				// the only gate of point names: an unknown point or a file that is not a component fails
 				// the build and `astro dev` before anything compiles
@@ -278,8 +294,13 @@ export default function astrumScena(): AstroIntegration {
 						// astro builds with target `esnext`, so lightningcss minifies without targets and
 						// folds `animation-timeline` into the `animation` shorthand, where it is reset-only
 						// and Chrome drops the whole declaration. esbuild keeps the longhands separate.
-						// scripts stay files: see keepScriptsExternal
-						build: { cssMinify: 'esbuild', assetsInlineLimit: keepScriptsExternal },
+						// scripts stay files whatever limit the site sets: see withScriptsExternal
+						build: {
+							cssMinify: 'esbuild',
+							assetsInlineLimit: withScriptsExternal(
+								config.vite?.build?.assetsInlineLimit,
+							),
+						},
 						...(process.env.IMAGES_LOCAL_MANIFEST
 							? { server: { strictPort: true } }
 							: {}),
