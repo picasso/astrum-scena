@@ -83,6 +83,30 @@ const cssColorSchema = z
 		{ message: 'expected a CSS color such as #1b1b1f or oklch(0.2 0.01 280)' },
 	)
 
+// the `type` of the icon link by the file's extension
+export const FAVICON_TYPES = {
+	svg: 'image/svg+xml',
+	png: 'image/png',
+	ico: 'image/x-icon',
+} as const
+
+// the schema admits only these extensions
+export const faviconType = (file: string): string =>
+	FAVICON_TYPES[file.slice(file.lastIndexOf('.') + 1) as keyof typeof FAVICON_TYPES]
+
+// a file inside the site's `public/`, served from the root: every segment is names joined by single
+// dots, so neither `.`, `..`, an empty segment, a scheme nor an absolute path gets through
+const faviconFileSchema = z
+	.string()
+	.regex(
+		new RegExp(
+			`^(?:[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*/)*[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.(?:${Object.keys(FAVICON_TYPES).join('|')})$`,
+		),
+		{
+			message: `expected a path inside public/ such as favicon.svg, ending in .${Object.keys(FAVICON_TYPES).join(', .')}`,
+		},
+	)
+
 const socialListSchema = z.array(socialSchema).superRefine((links, context) => {
 	const seen = new Set<string>()
 	links.forEach((link, index) => {
@@ -593,9 +617,11 @@ export const siteSchema = z
 				// else dark. A saved user choice always wins
 				default: z.enum(['dark', 'light', 'auto']).default('dark'),
 				toggleVisible: z.boolean().default(true),
-				// the placeholder favicon: a rounded square with a disc
+				// the site's own icon from `file`; without it, the core's neutral icon, a rounded square
+				// with a disc in `background` and `foreground`
 				favicon: z
 					.object({
+						file: faviconFileSchema.optional(),
 						background: cssColorSchema.default('#1b1b1f'),
 						foreground: cssColorSchema.default('#fcbf00'),
 					})

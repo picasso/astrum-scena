@@ -60,4 +60,27 @@ describe('the html shell', () => {
 		expect(svg).toContain('<rect width="32" height="32" rx="6" fill="#123456"/>')
 		expect(svg).toContain('<circle cx="16" cy="16" r="7" fill="oklch(0.7 0.1 200)"/>')
 	})
+
+	it("links the site's own favicon file from the root, typed by its extension", async () => {
+		const saved = site.theme.favicon
+		const icons: Record<string, string> = {}
+		try {
+			for (const file of ['favicon.svg', 'icons/site.png', 'favicon.ico']) {
+				site.theme.favicon = { ...saved, file }
+				icons[file] = await render()
+			}
+		} finally {
+			site.theme.favicon = saved
+		}
+		const links = (html: string) => html.match(/<link rel="icon"[^>]*>/g)
+		expect(links(icons['favicon.svg']!)).toEqual([
+			'<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
+		])
+		expect(links(icons['icons/site.png']!)).toEqual([
+			'<link rel="icon" href="/icons/site.png" type="image/png">',
+		])
+		expect(links(icons['favicon.ico']!)).toEqual([
+			'<link rel="icon" href="/favicon.ico" type="image/x-icon">',
+		])
+	})
 })

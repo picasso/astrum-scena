@@ -57,6 +57,13 @@
 		background-color: var(--color-surface);
 	}
 
+	/* The closed toggle sits over the light page; the open X stays light on the dark panel. A light
+	 * halo instead of the dark shadow keeps the bars apart from a dark photo behind them. */
+	[data-theme='light'] .menu-overlay-toggle:not([data-open]) .bar {
+		background-color: var(--color-logo);
+		box-shadow: 0 0 4px color-mix(in srgb, var(--color-paper) 70%, transparent);
+	}
+
 	/* Container center is 12.5px, outer bar centers 2.5/22.5px, hence ±10px. */
 	.menu-overlay-toggle[data-open] .bar-top {
 		transform: translateY(10px) rotate(45deg);
@@ -73,14 +80,16 @@
 	}
 
 	/* visibility removes the closed panel from the tab order and AT; it is delayed until the scale
-	   animation ends. */
+	   animation ends. A menu taller than a short viewport scrolls inside the panel, never the page; the
+	   block padding keeps the first item clear of the toggle, symmetric so a short menu stays centered. */
 	.menu-overlay-panel {
 		position: fixed;
 		inset: 0;
 		z-index: 40;
 		display: flex;
-		align-items: center;
-		justify-content: center;
+		padding-block: calc(var(--fs-edge, 1.5rem) + 25px + 0.5rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		transform: scale(0);
 		opacity: 0; /* Zoom and fade together, like the legacy menu: opacity hides the small state. */
 		visibility: hidden;
@@ -105,7 +114,9 @@
 			visibility 0s;
 	}
 
+	/* Auto margins center like align-items: center but never push a tall menu above the scroll start. */
 	.menu-overlay-inner {
+		margin: auto;
 		display: flex;
 		flex-direction: column;
 		align-items: center;

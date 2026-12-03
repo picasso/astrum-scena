@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -186,6 +187,21 @@ function assertNoCoreOwnedConfig(config: { site?: string; i18n?: unknown }) {
 		)
 }
 
+// the shell links the file without reading it, so a missing one would only show as a 404 in the
+// browser; the site's public/ is config.publicDir, which the site may move
+function assertFaviconFile(site: SiteConfig, siteRoot: string, publicDir: URL) {
+	const { file } = site.theme.favicon
+	if (file === undefined) return
+	const absolute = path.join(fileURLToPath(publicDir), file)
+	if (!statSync(absolute, { throwIfNoEntry: false })?.isFile())
+		throw siteConfigError([
+			{
+				path: ['theme', 'favicon', 'file'],
+				message: `"${file}" is not in the site's public directory (${path.relative(siteRoot, absolute)})`,
+			},
+		])
+}
+
 // the React renderer is a peer: Astro resolves it from the site root, so a copy bundled with the core
 // would break the build (ADR-0016)
 export default function astrumScena(): AstroIntegration {
@@ -204,6 +220,7 @@ export default function astrumScena(): AstroIntegration {
 				// the lock may name an icon the installed core no longer has
 				const iconIssues = dimensionIconIssues(content.taxonomy.dimensions)
 				if (iconIssues.length > 0) throw siteConfigError(iconIssues)
+				assertFaviconFile(site, siteRoot, config.publicDir)
 
 				// the modules the lock enables, read once; their content, names, routes and menu
 				// segments are checked here, before anything compiles

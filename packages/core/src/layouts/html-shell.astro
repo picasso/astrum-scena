@@ -8,6 +8,7 @@ import { localizedLabel } from '../config/localized-label.ts'
 import { seo } from '../config/seo.ts'
 import { site } from '../config/site.ts'
 import { siteRoot } from '../config/site-root.ts'
+import { faviconType } from '../config/site-schema.ts'
 import { type Lang } from '../i18n/ui'
 import { externalImageOrigin, loadImagePublicConfig } from '../lib/images/public-config.ts'
 import { selectDescription } from '../lib/seo/description.ts'
@@ -67,15 +68,17 @@ const mediaOrigin = externalImageOrigin(loadImagePublicConfig(siteRoot).config)
 // the locale script picks the font family (theme.css) and the files to preload
 const script = localeScript(site.content.catalog, lang)
 
-// TODO(favicon): a placeholder that only stops the /favicon.ico 404 on every page (Lighthouse
-// errors-in-console); replace it with the owner's real favicon. The icon is a document of its own that
-// no theme token reaches, so its colors come from the config
+// the site's own icon is a file of its public/ (checked in astro:config:setup); without it the core
+// draws a neutral one, so no page asks for a missing /favicon.ico. That icon is a document of its own
+// that no theme token reaches, so its colors come from the config
 const favicon = site.theme.favicon
-const faviconSvg =
+const neutralFaviconSvg =
 	'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
 	`<rect width="32" height="32" rx="6" fill="${favicon.background}"/>` +
 	`<circle cx="16" cy="16" r="7" fill="${favicon.foreground}"/></svg>`
-const faviconHref = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`
+const faviconLink = favicon.file
+	? { href: `/${favicon.file}`, type: faviconType(favicon.file) }
+	: { href: `data:image/svg+xml,${encodeURIComponent(neutralFaviconSvg)}` }
 
 // the mode lives on <html> so that after a View Transitions swap the script reads the new page's
 // mode. 'force-dark' (home) ignores the saved choice; on inner pages a saved choice beats both the
@@ -137,7 +140,7 @@ const themeScript = `;(() => {
 		<meta name="twitter:title" content={pageTitle} />
 		<meta name="twitter:description" content={pageDescription} />
 		{socialImage && <meta name="twitter:image" content={socialImage} />}
-		<link rel="icon" href={faviconHref} />
+		<link rel="icon" href={faviconLink.href} type={faviconLink.type} />
 		{mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}
 
 		{canonical && <link rel="canonical" href={canonical} />}

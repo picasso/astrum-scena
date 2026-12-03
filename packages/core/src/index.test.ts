@@ -58,14 +58,21 @@ type Plugin = {
 	transform?: (code: string, id: string) => string | undefined
 }
 
-// runs the setup hook against a site root and the fields of the site's astro.config; only the helpers
-// the integration uses are provided
-async function setUp(root: string, siteConfig: AstroUserConfig = {}) {
+// runs the setup hook against a site root and the fields of the site's astro.config, `publicDir`
+// resolved to a URL as Astro passes it; only the helpers the integration uses are provided
+async function setUp(
+	root: string,
+	siteConfig: Omit<AstroUserConfig, 'publicDir'> & { publicDir?: URL } = {},
+) {
 	const routes: InjectedRoute[] = []
 	const updates: AstroUserConfig[] = []
 	const hook = astrumScena().hooks['astro:config:setup'] as SetupHook
 	await hook({
-		config: { ...siteConfig, root: pathToFileURL(`${root}/`) },
+		config: {
+			publicDir: pathToFileURL(`${root}/public/`),
+			...siteConfig,
+			root: pathToFileURL(`${root}/`),
+		},
 		injectRoute: (route: InjectedRoute) => routes.push(route),
 		updateConfig: (config: AstroUserConfig) => updates.push(config),
 	} as unknown as Parameters<SetupHook>[0])
@@ -274,6 +281,38 @@ describe('astrumScena integration', () => {
 		)
 		await expect(setUp(root)).rejects.toThrow(
 			'site.yaml: content.taxonomy.dimensions.events.icon: "calendr" is not a Lucide icon',
+		)
+	})
+
+	it("checks the site's favicon file in its public directory", async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-favicon-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		const lock = path.join(root, SITE_LOCK_PATH)
+		const text = readFileSync(lock, 'utf8')
+		expect(text).toMatch(/\n {8}favicon:\n/)
+		writeFileSync(
+			lock,
+			text.replace(/\n( {8})favicon:\n/, '\n$1favicon:\n$1    file: icons/site.svg\n'),
+		)
+		await expect(setUp(root)).rejects.toThrow(
+			`site.yaml: theme.favicon.file: "icons/site.svg" is not in the site's public directory (${path.join('public', 'icons', 'site.svg')})`,
+		)
+		// a directory under the name is not the file
+		mkdirSync(path.join(root, 'public', 'icons', 'site.svg'), { recursive: true })
+		await expect(setUp(root)).rejects.toThrow('site.yaml: theme.favicon.file: "icons/site.svg"')
+		rmSync(path.join(root, 'public', 'icons', 'site.svg'), { recursive: true })
+		writeFileSync(
+			path.join(root, 'public', 'icons', 'site.svg'),
+			'<svg xmlns="http://www.w3.org/2000/svg"/>\n',
+		)
+		await expect(setUp(root)).resolves.toBeDefined()
+		// the site's own publicDir, not public/ at its root
+		await expect(setUp(root, { publicDir: pathToFileURL(`${root}/static/`) })).rejects.toThrow(
+			`(${path.join('static', 'icons', 'site.svg')})`,
 		)
 	})
 

@@ -276,6 +276,21 @@ describe('core defaults of site.yaml', () => {
 		expect(loaded.images.publicPath).toBe('/media')
 	})
 
+	it("locks the site's favicon file with the default colors and loads it back", () => {
+		const root = writeSiteFiles(makeRoot(), {
+			...dataOnly(),
+			theme: { favicon: { file: 'icons/site.svg' } },
+		})
+		const favicon = { file: 'icons/site.svg', background: '#1b1b1f', foreground: '#fcbf00' }
+
+		expect(
+			(parse(readFileSync(path.join(root, SITE_LOCK_PATH), 'utf8')) as Lock).site,
+		).toMatchObject({
+			theme: { favicon },
+		})
+		expect(loadSiteConfig(root).theme.favicon).toEqual(favicon)
+	})
+
 	it('merges a partial override into the section defaults', () => {
 		const root = writeSiteFiles(makeRoot(), { ...dataOnly(), viewer: { counter: 'on' } })
 		const defaults = siteSchema.in.shape.viewer.parse(undefined)

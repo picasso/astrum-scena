@@ -158,6 +158,8 @@ const {
 		body.style.top = `-${scrollY}px`
 		body.style.width = '100%'
 
+		// a panel scrolled before it closed would otherwise reopen with the first item off its top
+		panel.scrollTop = 0
 		getFocusable(panel)[0]?.focus()
 
 		const onKeyDown = (event: KeyboardEvent) => {
