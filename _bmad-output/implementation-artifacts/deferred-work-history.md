@@ -439,3 +439,8 @@
   evidence: ретро эпика 6, A8: `scripts/lib/code-comments.ts:40`; `loader.test.ts:322`; `lock.test.ts:364`.
   target: story 6-17-site-guards
   closed_by: spec-6-17c-theme-color-and-comment-gates.md -- правило `planning reference in a comment` (номер истории или эпика, форма `(6.4, part D)`), комментарии в тестах ядра переписаны
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-4a-image-config-digest-fields.md`
+  summary: Проекция хеша конфига изображений `digestVersion: 2` без полей, не влияющих на деривативы (`publicOrigin`/`publicPath`, `archive.ignoreDirs`, версия файла), чтобы смена домена или каталогов архива не объявляла релиз устаревшим.
+  evidence: решение владельца 2026-11-08 по 6.4a — версия 1 сохраняет нынешние байты хеша; смена проекции меняет хеш у всех сайтов, это ломающий выпуск с записью `UPGRADING.md` и перезаписью дескриптора писателем без перекодирования; ревью 1 спеки 6.4a, находка 1.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17d-image-config-digest-v2.md -- `IMAGE_DIGEST_VERSION` 2 проецирует только поля кодирования, `publicOrigin`, `publicPath` и `archive.ignoreDirs` в исключениях; `images activate --redigest` переписывает хеш дескриптора v1 того же конфига без перекодирования, переход описан в `UPGRADING.md`

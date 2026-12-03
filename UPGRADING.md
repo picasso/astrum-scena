@@ -169,6 +169,61 @@ the other entries.
 
 **Verify:** `astrum-scena check color-literals` reports OK.
 
+### `configDigest` of `src/generated/images-release.json`, `IMAGE_DIGEST_VERSION` 2
+
+**Before:** `configDigest` hashed version 1 of the core's projection of the `images` section of
+`site.yaml`, which also held `publicOrigin`, `publicPath`, `archive.ignoreDirs` and the constant
+`version: 2` of the former `config/images.yaml`. Moving the derivatives to another media domain or
+path, or skipping another archive directory, changed the digest and made the release stale, although
+no byte of a derivative changed:
+
+```json
+// src/generated/images-release.json (excerpt)
+{
+	"active": true,
+	"configDigest": "<sha256 of the version 1 projection>",
+	"manifest": { "configDigest": "<sha256 of the version 1 projection>", "photos": { … } }
+}
+```
+
+**After:** Version 2 hashes only the fields encoding reads (`formats`, `ladder`, `rights`, `privacy`,
+`watermark`), so `publicOrigin`, `publicPath` and `archive.ignoreDirs` no longer reach it. The same
+config gets a new digest, and until the descriptor carries it `astrum-scena check images-policy`,
+`check image-files`, `images activate --release` and `images check-live` report it stale. Run
+`astrum-scena images activate --redigest`: it rewrites both `configDigest` fields of the descriptor
+to the version 2 digest without re-encoding, only when the descriptor's digest is the version 1 digest
+of the current config. A descriptor cut from another config is left unchanged, and the command fails
+naming both digests; that release is rebuilt the usual way: `images build`, then `images sync` (or
+the site's own copy of the derivatives into its media directory), then `images activate --release`.
+A cache release under `.cache/images/releases/` built before the move keeps the version 1 digest:
+`images activate --release` rejects it, and `images check-derivatives` can no longer verify it
+against the current config, so checking the derivatives offline after the move needs a rebuild.
+
+```json
+// src/generated/images-release.json (excerpt)
+{
+	"active": true,
+	"configDigest": "<sha256 of the version 2 projection>",
+	"manifest": { "configDigest": "<sha256 of the version 2 projection>", "photos": { … } }
+}
+```
+
+**Order:** After installing this release and before any other image command, with `site.yaml` and
+`site.lock.yaml` unchanged since the descriptor was cut (the image commands read the lock):
+`astrum-scena check config-lock` must pass first. Change the media domain or the archive directories
+only after the move. A site that already changed `publicOrigin`, `publicPath` or
+`archive.ignoreDirs` puts the old value back in `site.yaml`, runs `astrum-scena config resolve`,
+runs `--redigest`, then makes the change again and resolves the lock once more. Commit the rewritten
+descriptor; the derivatives, `src/generated/images-public.json` and the bucket stay as they are.
+
+**Writers:** `astrum-scena images activate --redigest` from this release; a second run writes
+nothing and reports `already current`.
+
+**Verify:** `astrum-scena check images-policy` reports OK; a site that serves its images itself also
+gets OK from `astrum-scena check image-files`, and a site with `publicOrigin` from
+`astrum-scena images check-live`, since `check image-files` checks nothing for it. `git diff` shows
+only the two `configDigest` lines of `src/generated/images-release.json`.
+
 ## [0.6.11]
 
 ### `site.content.taxonomy`, `src/content/config/categories.yaml`, `places` of `src/content/config/places.yaml`

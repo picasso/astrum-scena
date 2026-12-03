@@ -98,11 +98,11 @@ development_status:
   6-14-contact-handler-export: done
   6-15-contact-and-headers-e2e: done
   6-16-release-gates: done
-  6-17-site-guards: in-progress
+  6-17-site-guards: done
   6-17a-loud-site-failures: done
   6-17b-csp-and-packed-demo-checks: done
   6-17c-theme-color-and-comment-gates: done
-  6-17d-image-config-digest-v2: backlog
+  6-17d-image-config-digest-v2: done
   6-18-shell-and-gallery-ui-fixes: backlog
   6-19-content-skills-and-dev-loop: backlog
   epic-6-retrospective: done

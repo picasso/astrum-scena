@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** The `configDigest` of the image manifest hashes version 2 of the core's projection of the `images` section of `site.yaml` (`IMAGE_DIGEST_VERSION` 2), which holds only the fields encoding reads, so changing `publicOrigin`, `publicPath` or `archive.ignoreDirs` no longer makes a release stale. Every site's digest changes once: `astrum-scena images activate --redigest` rewrites the release descriptor cut from the same config to the new digest without re-encoding, and refuses a descriptor cut from another config.
+
 ## [1.6.16] - 2026-12-02
 
 ### Added
