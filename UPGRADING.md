@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.6.17]
+
 ### `site` and `i18n` of `astro.config`
 
 **Before:** The site's `astro.config.mjs` sets `site` or `i18n`. The integration always replaced both
