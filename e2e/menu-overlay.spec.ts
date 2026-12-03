@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 
 import {
 	endsWith,
+	expectCenteredMenu,
 	href,
 	isCompactViewport,
 	menuToggle,
@@ -9,6 +10,7 @@ import {
 	openMenu,
 	overlayPanel,
 	referenceLocale,
+	settleMenu,
 	t,
 	textFor,
 } from './helpers.ts'
@@ -187,6 +189,149 @@ test('syncs the theme button to a stored light theme and to its own toggle', asy
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 	await expect(themeButton).toHaveText(labels('theme.toggle.toLight'))
 	await expect(themeButton).toHaveAttribute('aria-pressed', 'true')
+})
+
+// a phone in landscape or a 200% zoom: the menu is taller than the viewport and scrolls in the panel
+test.describe('on a viewport shorter than the menu', () => {
+	const SHORT = { width: 375, height: 300 }
+	const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize(SHORT)
+		await openMenu(page)
+		await expect(overlayPanel(page).getByRole('link')).not.toHaveCount(0)
+		await settleMenu(page)
+	})
+
+	const expectFirstItemShown = async (page: Page) => {
+		const first = overlayPanel(page).getByRole('link').first()
+		await expect(first).toBeFocused()
+		await expect(first).toBeInViewport({ ratio: 1 })
+		const toggle = (await menuToggle(page).boundingBox())!
+		expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(toggle.y + toggle.height)
+	}
+
+	test('shows the first item below the toggle on open', async ({ page }) => {
+		await expectFirstItemShown(page)
+	})
+
+	test('reopens at the top after the panel was scrolled', async ({ page }) => {
+		const panel = overlayPanel(page)
+		await page.mouse.move(SHORT.width / 2, SHORT.height / 2)
+		await page.mouse.wheel(0, 40)
+		await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+		await page.keyboard.press('Escape')
+		await expect(panel).not.toHaveAttribute('data-open')
+
+		await openMenu(page)
+		await settleMenu(page)
+		await expectFirstItemShown(page)
+	})
+
+	test('keeps a scroll of the panel from reaching the page', async ({ page }) => {
+		await expect(overlayPanel(page)).toHaveCSS('overscroll-behavior-y', 'contain')
+	})
+
+	test('brings the last item into view by Tab', async ({ page }) => {
+		const focusables = overlayPanel(page).locator(FOCUSABLE)
+		const count = await focusables.count()
+		const last = focusables.nth(count - 1)
+		await expect(last).not.toBeInViewport({ ratio: 1 })
+		for (let i = 1; i < count; i++) await page.keyboard.press('Tab')
+		await expect(last).toBeFocused()
+		await expect(last).toBeInViewport({ ratio: 1 })
+	})
+
+	test('scrolls to the last item by the wheel and follows its link', async ({ page }) => {
+		const panel = overlayPanel(page)
+		const last = panel.locator(FOCUSABLE).last()
+		await expect(last).not.toBeInViewport({ ratio: 1 })
+		await page.mouse.move(SHORT.width / 2, SHORT.height / 2)
+		await page.mouse.wheel(0, 2000)
+		await expect(last).toBeInViewport({ ratio: 1 })
+
+		// in view before the click, which would otherwise scroll it there itself
+		const lastLink = panel.getByRole('navigation').first().getByRole('link').last()
+		await expect(lastLink).toBeInViewport({ ratio: 1 })
+		const target = (await lastLink.getAttribute('href'))!
+		await lastLink.click()
+		await expect(page).toHaveURL(endsWith(target))
+		await expect(panel).not.toHaveAttribute('data-open')
+	})
+})
+
+test('keeps a menu that fits centered and unscrolled on a tall viewport', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 812 })
+	await openMenu(page)
+	await expectCenteredMenu(page)
+})
+
+// WCAG relative luminance of an opaque sRGB color
+function luminance([r, g, b]: readonly number[]): number {
+	const linear = (c: number) => {
+		const s = c / 255
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+	}
+	return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!)
+}
+
+// a computed `rgb()`/`rgba()` value as [r, g, b, alpha]
+function parseRgb(value: string): number[] {
+	const match = /^rgba?\(([^)]+)\)$/.exec(value)
+	if (!match) throw new Error(`not an rgb() color: ${value}`)
+	const [r, g, b, a = 1] = match[1]!
+		.split(/[\s,/]+/)
+		.filter(Boolean)
+		.map(Number)
+	return [r!, g!, b!, a]
+}
+
+test('the closed toggle contrasts with the light page behind it', async ({ page }) => {
+	await page.evaluate(() => localStorage.setItem('theme', 'light'))
+	await page.reload()
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+	await page.evaluate(() => window.scrollTo(0, window.innerHeight))
+
+	const bar = menuToggle(page).locator('.bar').first()
+	await expect(bar).toBeVisible()
+	// the toggle is translucent while closed, so the bars are composited over the page first
+	await expect(menuToggle(page)).toHaveCSS('opacity', '0.7')
+	const colors = await page.evaluate(() => ({
+		bar: getComputedStyle(document.querySelector('.menu-overlay-toggle .bar')!).backgroundColor,
+		opacity: Number(getComputedStyle(document.querySelector('.menu-overlay-toggle')!).opacity),
+		page: getComputedStyle(document.body).backgroundColor,
+	}))
+	const [br, bg, bb, barAlpha] = parseRgb(colors.bar)
+	const background = parseRgb(colors.page)
+	expect(background[3]).toBe(1)
+	const alpha = barAlpha! * colors.opacity
+	expect(alpha).toBeGreaterThan(0)
+	const seen = [br!, bg!, bb!].map((c, i) => c * alpha + background[i]! * (1 - alpha))
+	const [light, dark] = [luminance(seen), luminance(background)].sort((x, y) => y - x)
+	expect((light! + 0.05) / (dark! + 0.05)).toBeGreaterThanOrEqual(3)
+
+	// a light halo, not the dark shadow of the dark theme; a color-mix() serializes as color(srgb …)
+	const shadow = await bar.evaluate((element) => getComputedStyle(element).boxShadow)
+	const srgb = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(shadow)
+	const rgb = /rgba?\([^)]+\)/.exec(shadow)
+	expect(srgb ?? rgb, shadow).not.toBeNull()
+	const haloColor = srgb ? srgb.slice(1, 4).map((c) => Number(c) * 255) : parseRgb(rgb![0])
+	expect(luminance(haloColor)).toBeGreaterThan(0.5)
+
+	// the open X keeps the light theme's bar color on the dark panel; the logo color is for the page
+	const token = (name: string) =>
+		page.evaluate((property) => {
+			const probe = document.createElement('span')
+			probe.style.backgroundColor = `var(${property})`
+			document.body.append(probe)
+			const color = getComputedStyle(probe).backgroundColor
+			probe.remove()
+			return color
+		}, name)
+	const [surface, logo] = [await token('--color-surface'), await token('--color-logo')]
+	expect(surface).not.toBe(logo)
+	await openMenu(page)
+	await expect(bar).toHaveCSS('background-color', surface)
 })
 
 // the overlay CSS ships in the page head, so the closed overlay is styled with no script at all

@@ -121,6 +121,44 @@ export async function openMenu(page: Page): Promise<void> {
 	await expect(overlayPanel(page)).toHaveAttribute('data-open', 'true')
 }
 
+// mid zoom the scaled panel fits any viewport, so positions count only once the open animation ends
+export async function settleMenu(page: Page): Promise<void> {
+	await overlayPanel(page).evaluate((panel) =>
+		Promise.all(panel.getAnimations().map((animation) => animation.finished)),
+	)
+}
+
+// where the open menu's items sit in the viewport: the children of the inner box, not the box itself,
+// which could be stretched with its items at one edge
+export function menuGeometry(page: Page) {
+	return overlayPanel(page).evaluate((panel) => {
+		const items = Array.from(panel.querySelector('.menu-overlay-inner')!.children)
+		const boxes = items.map((item) => item.getBoundingClientRect())
+		return {
+			scrollTop: panel.scrollTop,
+			scrollable: panel.scrollHeight > panel.clientHeight,
+			height: boxes.at(-1)!.bottom - boxes[0]!.top,
+			above: boxes[0]!.top,
+			below: window.innerHeight - boxes.at(-1)!.bottom,
+			// the largest difference between an item's left and right gap
+			sideSkew: Math.max(
+				...boxes.map((box) => Math.abs(box.left - (window.innerWidth - box.right))),
+			),
+		}
+	})
+}
+
+// a menu that fits stays centered on both axes, with nothing to scroll
+export async function expectCenteredMenu(page: Page): Promise<void> {
+	await settleMenu(page)
+	const geometry = await menuGeometry(page)
+	expect(geometry.height).toBeGreaterThan(0)
+	expect(geometry.scrollable).toBe(false)
+	expect(geometry.scrollTop).toBe(0)
+	expect(Math.abs(geometry.above - geometry.below)).toBeLessThanOrEqual(2)
+	expect(geometry.sideSkew).toBeLessThanOrEqual(2)
+}
+
 export async function closeMenu(page: Page): Promise<void> {
 	await menuToggle(page).click()
 	await expect(menuToggle(page)).toHaveAttribute('aria-expanded', 'false')
