@@ -418,3 +418,9 @@
   evidence: ретро эпика 6, R8 (CONFIRMED, 6.14 × 6.7 install): README ядра; `contact-readme.test.ts` проверяет только текст README.
   target: story 6-17-site-guards
   closed_by: spec-6-17a-loud-site-failures.md -- `astrum-scena install` пишет отсутствующие обёртки как записи `PRESET_CONFIGS`; README, демо и пресет сверяет `contact-readme.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Сборка демо из tarball идёт на пустом контенте — в части C проверить на синтетическом наполнении построитель коллекций (статьи, альбомы, фото), исключения unlisted в sitemap, `_redirects`/robots/CSP из `siteFiles`, слайдер главной и страницу фото при `astro build --root` с cwd ≠ корень сайта.
+  evidence: ревью A2 Codex (CB9, CB10, CV2, CV3, первый запуск — featured и photo-page): `scripts/build-demo-from-pack.ts` проверяет только список страниц, а у демо нет фото, альбомов, статей и `featured` (`demo/README.md`); подмена `siteRoot` на `process.cwd()` в `photo-page.ts` или пустой набор unlisted в sitemap прошли бы.
+  partial_by: spec-6-2-c1-demo-locales-and-text-content.md (статьи и страницы двух локалей собираются из tarball, проверка — страницы `privacy`, статьи и курса), spec-6-2-c2b-demo-images.md (страницы альбомов и фото обеих локалей, `<picture>` с AVIF/WebP `srcset` на `/media/`, файлы всех `/media/…` в `dist`, слайдер главной); unlisted в sitemap и `_redirects`/robots/CSP не проверены
+  target: story 6-17-site-guards
+  closed_by: spec-6-17b-csp-and-packed-demo-checks.md -- упакованное демо сверяет sitemap с разбиением маршрутов ядра на unlisted-статье и unlisted-альбоме демо, `robots.txt` и корневое правило `_redirects` с конфигом (`assertSiteFiles`), а e2e CSP открывает страницу каждого маршрута
