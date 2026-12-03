@@ -24,7 +24,7 @@ import {
 	imageUrlBase,
 	loadImagePublicConfig,
 } from '../packages/core/src/lib/images/public-config.ts'
-import { projectPhotoText } from '../packages/core/src/lib/portfolio/locale.ts'
+import { projectAlbumText, projectPhotoText } from '../packages/core/src/lib/portfolio/locale.ts'
 import {
 	getPublishedAlbums,
 	indexById,
@@ -100,6 +100,7 @@ export type DemoAlbum = {
 	id: string
 	unlisted: boolean
 	href: (lang: Lang) => string
+	description: (lang: Lang) => string | undefined
 	photos: { id: string; data: PhotoData; href: (lang: Lang) => string }[]
 }
 
@@ -109,6 +110,7 @@ export const albums: DemoAlbum[] = getPublishedAlbums(snapshot.albums).map((albu
 	id: album.id,
 	unlisted: album.data.unlisted === true,
 	href: (lang) => albumHref(album.id, lang),
+	description: (lang) => projectAlbumText(album.data, lang).description,
 	photos: resolveAlbumPhotos(album, photosById).map((photo) => ({
 		id: photo.id,
 		data: photo.data,
