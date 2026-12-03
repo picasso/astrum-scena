@@ -19,6 +19,7 @@ import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
+import { CORE_DICTIONARIES } from '../packages/core/src/i18n/dictionaries.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
 import { coursesModule } from '../packages/core/src/modules/courses/manifest.ts'
 import { REPLACEMENT_POINTS } from '../packages/core/src/overrides/points.ts'
@@ -39,10 +40,12 @@ import {
 	assertCoreVersionGate,
 	assertDemoImages,
 	assertDemoPages,
+	assertDevReloadsLock,
 	assertFactcheckCommands,
 	assertImageCommands,
 	assertInstall,
 	assertInstallWritesContactWrappers,
+	assertMdxComponentTypes,
 	assertNoCourses,
 	assertOneLocaleBuild,
 	assertSiteEslint,
@@ -62,7 +65,12 @@ import {
 	CORE_ONLY_CLASS,
 	CORE_VERSION_PROBE,
 	coreWrittenFiles,
+	defaultNotePage,
 	type DemoAlbum,
+	DEV_RELOAD_INVALID_KEY,
+	DEV_RELOAD_NOTE,
+	DEV_RELOAD_TITLE,
+	type DevServerStarter,
 	DISABLED_MODULE_CONTENT_ERROR,
 	ESLINT_PROBE,
 	expectedCorePages,
@@ -80,6 +88,9 @@ import {
 	loadFeaturedSlideCount,
 	LOGO_MARK,
 	MARKDOWN_PROBE,
+	MDX_PROBE,
+	MDX_PROBE_WRONG,
+	MDX_TYPES_REFERENCE,
 	missingLegalFiles,
 	outArg,
 	packageExportProblems,
@@ -99,8 +110,10 @@ import {
 	TRANSLATIONS_METRIC,
 	UNKNOWN_POINT_ERROR,
 	UNKNOWN_POINT_FILE,
+	withNoteTitle,
 	withOneLocale,
 	withoutCoursesModule,
+	WRONG_PROP_ERROR,
 } from './build-demo-from-pack.ts'
 
 const ALBUMS: DemoAlbum[] = [{ id: 'dunes', photoIds: ['dawn', 'dusk'] }]
@@ -817,6 +830,15 @@ describe('packed package exports', () => {
 		expect(
 			problems.some((problem) => problem.startsWith(`${NAME}/x resolves to a missing file`)),
 		).toBe(true)
+	})
+
+	it('passes a types-only entry point whose declaration file ships, and fails one without it', () => {
+		const exports = { ...EXPORTS, './mdx': { types: './src/mdx.d.ts' } }
+		const shipped = Object.fromEntries([...SHIPPED, 'src/mdx.d.ts'].map((file) => [file, '']))
+		expect(problemsOf(exports, shipped)).toEqual([])
+		expect(problemsOf(exports)).toEqual([
+			'exports target ./src/mdx.d.ts is not a file in the package',
+		])
 	})
 
 	it('fails when exports let the internal source resolve', () => {
@@ -1924,5 +1946,302 @@ describe('missingLegalFiles', () => {
 			'LICENSE is not in the package',
 			'THIRD_PARTY_NOTICES.md is not in the package',
 		])
+	})
+})
+
+describe('assertMdxComponentTypes', () => {
+	type Result = { status: number; output: string }
+	const WRONG_OUTPUT = `\u001b[96m${MDX_PROBE}\u001b[0m:4:65 - error ${WRONG_PROP_ERROR}: Type '"wrong"' is not assignable`
+
+	// a site whose `astro check` generated the reference to the core's MDX types, or not
+	const checkedSite = (reference: boolean): string => {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-mdx-'))
+		mkdirSync(join(site, 'src'))
+		mkdirSync(join(site, '.astro', 'integrations', 'core'), { recursive: true })
+		writeFileSync(
+			join(site, '.astro', 'types.d.ts'),
+			'/// <reference types="astro/client" />\n/// <reference path="integrations/core/mdx.d.ts" />\n',
+		)
+		writeFileSync(
+			join(site, '.astro', 'integrations', 'core', 'mdx.d.ts'),
+			reference ? MDX_TYPES_REFERENCE : '',
+		)
+		return site
+	}
+	const checker =
+		(wrong: Result, calls: string[] = []) =>
+		(site: string, tool: string, args: readonly string[]): Result => {
+			calls.push(`${tool} ${args.join(' ')}`)
+			return readFileSync(join(site, MDX_PROBE), 'utf8') === MDX_PROBE_WRONG
+				? wrong
+				: { status: 0, output: 'Result (7 files): 0 errors' }
+		}
+
+	it('passes a valid probe, rejects a wrong prop and removes the probe', () => {
+		const site = checkedSite(true)
+		try {
+			const calls: string[] = []
+			assertMdxComponentTypes(site, checker({ status: 1, output: WRONG_OUTPUT }, calls))
+			expect(calls).toEqual(['astro check', 'astro check'])
+			expect(existsSync(join(site, MDX_PROBE))).toBe(false)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
+	it('fails when the valid probe does not pass, as without the global type', () => {
+		const site = checkedSite(true)
+		try {
+			expect(() =>
+				assertMdxComponentTypes(site, () => ({
+					status: 1,
+					output: "error ts(2304): Cannot find name 'MDXProvidedComponents'.",
+				})),
+			).toThrow('astro check failed on a valid MDX component probe')
+			expect(existsSync(join(site, MDX_PROBE))).toBe(false)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
+	it('fails when .astro/types.d.ts does not reference the MDX types', () => {
+		const site = checkedSite(false)
+		try {
+			expect(() =>
+				assertMdxComponentTypes(site, checker({ status: 1, output: WRONG_OUTPUT })),
+			).toThrow('.astro/types.d.ts does not reference @picasso-ai/astrum-scena/mdx')
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
+	it('fails when the wrong prop passes or fails for another reason', () => {
+		const site = checkedSite(true)
+		try {
+			for (const wrong of [
+				{ status: 0, output: '0 errors' },
+				{ status: 1, output: `${MDX_PROBE}:4:1 - error ts(2304): Cannot find name` },
+				{ status: 1, output: `src/other.ts:1:1 - error ${WRONG_PROP_ERROR}: Type` },
+				{
+					status: 1,
+					output: `${MDX_PROBE}:1:28 - error ts(2304): Cannot find name\nsrc/other.ts:1:1 - error ${WRONG_PROP_ERROR}: Type`,
+				},
+			])
+				expect(() => assertMdxComponentTypes(site, checker(wrong))).toThrow(
+					`astro check did not reject a wrong WrapAround prop with ${WRONG_PROP_ERROR}`,
+				)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+})
+
+describe('assertDevReloadsLock', () => {
+	const DEMO = resolve(import.meta.dirname, '..', 'demo')
+	const TIMEOUTS = { startMs: 200, reloadMs: 200, intervalMs: 10 }
+	const ORIGIN = 'http://127.0.0.1:4321'
+	const NOTE_ARTICLE = `---\nslug: note-probe\nstatus: published\n---\n\n:::note{claim="probe"}\nText.\n:::\n`
+
+	type Site = { site: string; lock: string; dictionary: string; locale: string }
+	// a site with the demo's lock and dictionary of the default locale, and one article with a note
+	const withSite = async (check: (site: Site) => Promise<void>) => {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-dev-'))
+		try {
+			const lock = join(site, 'site.lock.yaml')
+			cpSync(join(DEMO, 'site.lock.yaml'), lock)
+			const locale = loadSiteSection(site, 'content').locales[0]!
+			const dictionary = join(site, 'src', 'i18n', `${locale}.yaml`)
+			mkdirSync(dirname(dictionary), { recursive: true })
+			cpSync(join(DEMO, 'src', 'i18n', `${locale}.yaml`), dictionary)
+			const articles = join(site, 'src', 'content', 'articles')
+			mkdirSync(articles, { recursive: true })
+			writeFileSync(join(articles, `note-probe.${locale}.mdx`), NOTE_ARTICLE)
+			await check({ site, lock, dictionary, locale })
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+	// a server that restarts on every read of its log: with `reports`, a lock the loader rejects
+	// appends the loader's error, colored as Astro's logger does
+	const server = (stopped: string[], reports = true): DevServerStarter => {
+		return async (site) => {
+			let log = 'dev server log\n'
+			return {
+				origin: ORIGIN,
+				output: () => {
+					if (reports)
+						try {
+							loadSiteConfig(site)
+						} catch (error) {
+							log += `\u001b[31m[config]\u001b[39m ${(error as Error).message}\n`
+						}
+					return log
+				},
+				stop: async () => {
+					stopped.push('stopped')
+				},
+			}
+		}
+	}
+	// pages that follow the files: the home page shows the lock, a note the dictionary's title or the
+	// core's; `invalid` answers while the lock fails the schema
+	const pages =
+		({ lock, dictionary, locale }: Site, invalid: 'keep' | 'error' = 'keep') =>
+		async (url: string): Promise<string | undefined> => {
+			const lockText = readFileSync(lock, 'utf8')
+			if (invalid === 'error' && lockText.includes(DEV_RELOAD_INVALID_KEY)) return undefined
+			if (url === `${ORIGIN}/${locale}/`) return lockText
+			const own = /^note\.title: (.*)$/m.exec(readFileSync(dictionary, 'utf8'))?.[1]
+			return `<p>${own ?? CORE_DICTIONARIES[locale]!['note.title']}</p>`
+		}
+
+	it('finds the article whose note takes its title from the dictionary', async () => {
+		await withSite(async ({ site, locale }) => {
+			expect(defaultNotePage(site, locale)).toBe(`/${locale}/articles/note-probe/`)
+			writeFileSync(
+				join(site, 'src', 'content', 'articles', `note-probe.${locale}.mdx`),
+				NOTE_ARTICLE.replace('claim="probe"', 'claim="probe" notitle'),
+			)
+			expect(() => defaultNotePage(site, locale)).toThrow('has a :::note without a title')
+		})
+	})
+
+	it('sets note.title in a dictionary with or without the key', () => {
+		expect(withNoteTitle('schemaVersion: 1\n', 'New')).toBe(
+			'schemaVersion: 1\nnote.title: New\n',
+		)
+		expect(withNoteTitle('schemaVersion: 1\nnote.title: Old\nx: y\n', 'New')).toBe(
+			'schemaVersion: 1\nnote.title: New\nx: y\n',
+		)
+	})
+
+	it('passes when the pages follow the lock and the dictionary, then restores both and stops the server', async () => {
+		await withSite(async (files) => {
+			const lockText = readFileSync(files.lock, 'utf8')
+			const dictionaryText = readFileSync(files.dictionary, 'utf8')
+			const stopped: string[] = []
+			const urls = new Set<string>()
+			const fetchPage = pages(files)
+			await assertDevReloadsLock(
+				files.site,
+				server(stopped),
+				async (url) => {
+					urls.add(url)
+					return fetchPage(url)
+				},
+				TIMEOUTS,
+			)
+			expect([...urls]).toEqual([
+				`${ORIGIN}/${files.locale}/`,
+				`${ORIGIN}/${files.locale}/articles/note-probe/`,
+			])
+			expect(readFileSync(files.lock, 'utf8')).toBe(lockText)
+			expect(readFileSync(files.dictionary, 'utf8')).toBe(dictionaryText)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the page keeps the old value after the lock changed, as without a restart', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped),
+					async (url) =>
+						url.endsWith(`/${files.locale}/`) ? original : pages(files)(url),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`without "${DEV_RELOAD_TITLE}"`)
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the note keeps its title after the dictionary changed', async () => {
+		await withSite(async (files) => {
+			const dictionaryText = readFileSync(files.dictionary, 'utf8')
+			const stopped: string[] = []
+			const fetchPage = pages(files)
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped),
+					async (url) =>
+						url.includes('/articles/')
+							? `<p>${CORE_DICTIONARIES[files.locale]!['note.title']}</p>`
+							: fetchPage(url),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`without the note title "${DEV_RELOAD_NOTE}"`)
+			expect(readFileSync(files.dictionary, 'utf8')).toBe(dictionaryText)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the server does not report a lock the schema rejects', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped, false), pages(files), TIMEOUTS),
+			).rejects.toThrow('astro dev did not report')
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the server stops answering while the lock is invalid', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files, 'error'), TIMEOUTS),
+			).rejects.toThrow('did not keep serving')
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('does not take a schema error logged before the edit for its report', async () => {
+		await withSite(async (files) => {
+			const dir = mkdtempSync(join(tmpdir(), 'astrum-scena-invalid-lock-'))
+			let earlier = ''
+			try {
+				writeFileSync(
+					join(dir, 'site.lock.yaml'),
+					`${readFileSync(files.lock, 'utf8')}${DEV_RELOAD_INVALID_KEY}: true\n`,
+				)
+				expect(() => loadSiteConfig(dir)).toThrow(DEV_RELOAD_INVALID_KEY)
+				try {
+					loadSiteConfig(dir)
+				} catch (error) {
+					earlier = (error as Error).message
+				}
+			} finally {
+				rmSync(dir, { recursive: true, force: true })
+			}
+			const stopped: string[] = []
+			const starter: DevServerStarter = async () => ({
+				origin: ORIGIN,
+				output: () => `${earlier}\n`,
+				stop: async () => {
+					stopped.push('stopped')
+				},
+			})
+			await expect(
+				assertDevReloadsLock(files.site, starter, pages(files), TIMEOUTS),
+			).rejects.toThrow('astro dev did not report')
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the server never serves the title from the lock', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), async () => undefined, TIMEOUTS),
+			).rejects.toThrow('astro dev did not serve')
+			expect(stopped).toEqual(['stopped'])
+		})
 	})
 })

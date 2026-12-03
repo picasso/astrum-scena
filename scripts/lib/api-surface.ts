@@ -379,9 +379,12 @@ const specifier = (manifest: CoreManifest, key: string): string =>
 	key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`
 
 // `dist/x.d.ts` is what `tsc -p tsconfig.build.json` emits from `src/x.ts`; reading the same program
-// from source gives the declarations without depending on a built `dist/`
+// from source gives the declarations without depending on a built `dist/`; a declaration file the
+// package ships as source (`./mdx`) is read as it is
 const sourceOfTypes = (types: string): string =>
-	types.replace(/^\.\/dist\//, 'src/').replace(/\.d\.ts$/, '.ts')
+	types.startsWith('./dist/')
+		? types.replace(/^\.\/dist\//, 'src/').replace(/\.d\.ts$/, '.ts')
+		: types
 
 const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
@@ -452,6 +455,27 @@ export function extractExports(coreDir = CORE_DIR): Record<string, Record<string
 		}
 	}
 
+	// a declaration file the package ships (`./mdx`) may declare its contract as globals
+	const globalDeclarations = (source: ts.SourceFile): ts.Symbol[] =>
+		source.isDeclarationFile
+			? source.statements
+					.filter(
+						(statement): statement is ts.ModuleDeclaration =>
+							ts.isModuleDeclaration(statement) &&
+							(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0,
+					)
+					.flatMap((global) =>
+						global.body && ts.isModuleBlock(global.body) ? global.body.statements : [],
+					)
+					.flatMap((statement) =>
+						(ts.isTypeAliasDeclaration(statement) ||
+							ts.isInterfaceDeclaration(statement)) &&
+						checker.getSymbolAtLocation(statement.name)
+							? [checker.getSymbolAtLocation(statement.name)!]
+							: [],
+					)
+			: []
+
 	return Object.fromEntries(
 		entries.map(([key, file]) => {
 			if (!file) return [specifier(manifest, key), {}]
@@ -461,15 +485,18 @@ export function extractExports(coreDir = CORE_DIR): Record<string, Record<string
 			const symbols = module ? checker.getExportsOfModule(module) : []
 			return [
 				specifier(manifest, key),
-				Object.fromEntries(
-					symbols.map((symbol) => {
+				Object.fromEntries([
+					...symbols.map((symbol) => {
 						const target =
 							symbol.flags & ts.SymbolFlags.Alias
 								? checker.getAliasedSymbol(symbol)
 								: symbol
-						return [symbol.name, declarationOf(target, source)]
+						return [symbol.name, declarationOf(target, source)] as const
 					}),
-				),
+					...globalDeclarations(source).map(
+						(symbol) => [symbol.name, declarationOf(symbol, source)] as const,
+					),
+				]),
 			]
 		}),
 	)

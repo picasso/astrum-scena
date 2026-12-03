@@ -77,12 +77,13 @@ describe('extraction from the core sources', () => {
 			'@picasso-ai/astrum-scena/contact',
 			'@picasso-ai/astrum-scena/eslint',
 			'@picasso-ai/astrum-scena/markdownlint.json',
+			'@picasso-ai/astrum-scena/mdx',
 			'@picasso-ai/astrum-scena/prettier',
 			'@picasso-ai/astrum-scena/tsconfig.json',
 		])
 	})
 
-	it('lists every entry point, one without types too, and interfaces with all their declarations', () => {
+	it('lists every entry point, one without types or with shipped declarations and their globals too, and interfaces with all their declarations', () => {
 		const dir = mkdtempSync(path.join(tmpdir(), 'api-exports-'))
 		try {
 			const write = (file: string, content: string) => {
@@ -95,6 +96,7 @@ describe('extraction from the core sources', () => {
 					name: 'pkg',
 					exports: {
 						'.': { types: './dist/index.d.ts', default: './dist/index.js' },
+						'./globals': { types: './src/globals.d.ts' },
 						'./styles.css': './src/styles.css',
 					},
 				}),
@@ -111,8 +113,26 @@ describe('extraction from the core sources', () => {
 					'export interface Box<T extends string = string> { extra?: number }',
 				].join('\n'),
 			)
+			write(
+				'src/globals.d.ts',
+				'declare global {\n\ttype Probe = { a: string }\n}\nexport {}\n',
+			)
 			const exports = extractExports(dir)
 			expect(exports['pkg/styles.css']).toEqual({})
+			expect(exports['pkg/globals']).toEqual({
+				Probe: { kind: 'type', declaration: '{ a: string; }' },
+			})
+			// a renamed global, or a renamed member of it, changes the snapshot
+			write(
+				'src/globals.d.ts',
+				'declare global {\n\ttype Probe = { b: string }\n}\nexport {}\n',
+			)
+			expect(extractExports(dir)['pkg/globals']!.Probe!.declaration).toBe('{ b: string; }')
+			write(
+				'src/globals.d.ts',
+				'declare global {\n\ttype Renamed = { a: string }\n}\nexport {}\n',
+			)
+			expect(Object.keys(extractExports(dir)['pkg/globals']!)).toEqual(['Renamed'])
 			const box = exports.pkg!.Box!.declaration
 			expect(box).toContain('<T extends string = string> extends Base { value: T; }')
 			expect(box).toContain('{ extra?: number; }')
