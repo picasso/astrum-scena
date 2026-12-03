@@ -494,3 +494,19 @@
   evidence: ревью 6.10a (blind #8); так было и до 6.10a (`localizedTextSchema` — `z.string()` без `min(1)`); исправление — `required: true` у этих полей в `lib/content/schemas.ts` с проверкой демо и реального сайта.
   target: story 6-18-shell-and-gallery-ui-fixes
   closed_by: spec-6-18c-data-labels-and-language-e2e.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Типы MDX-компонентов (`MDXProvidedComponents` в `packages/core/src/components/content/mdx-authoring.d.ts`) не доходят до сайта — вывести их через публичную точку пакета (например, `/// <reference>` из типов `exports` или отдельный `./mdx` в `exports`) и проверить автодополнение и ошибки пропсов в `.mdx` сайта; естественное место — 6.3 (MDX-компоненты — публичный API).
+  evidence: ревью A2 Codex (CB1): в исходнике `tsconfig.json` включал `**/*` вместе с `src/`, в пакете ни `exports`, ни `dist/index.d.ts` на файл не ссылаются, а `tsconfig` демо включает только свои файлы; тест `mdx-authoring.test.ts` подключает файл явно и разрыв не видит.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19b-dev-loop.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Интеграция читает `site.yaml` в `astro:config:setup` без `addWatchFile`, поэтому правка `origin` или `content.locales` в dev не перезапускает настройку Astro — зарегистрировать файл конфига сайта через `addWatchFile`.
+  evidence: ревью A2 Codex (CB2, CE2): `packages/core/src/index.ts:112-113`; так же было в исходнике (`astro.config.mjs` читал секции на верхнем уровне), поэтому не регрессия A2.
+  target: story 6-19-content-skills-and-dev-loop
+  seen_again: spec-6-18a-shell-menu-and-favicon.md -- проверка `theme.favicon.file` в `astro:config:setup` тоже не повторяется при правке лока в запущенном dev-сервере (ревью 6.18a, E4)
+  closed_by: spec-6-19b-dev-loop.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Перезагрузка `site.yaml`/`seo.yaml` в dev (`configYamlDependency` в `packages/core/src/index.ts:90`) ничем не проверена — в части D добавить проверку с запущенным dev-сервером: правка YAML меняет ответ без перезапуска.
+  evidence: ревью A2 Codex (CB8, CV4): `rg configYamlDependency` находит только определение; подмена ключа модуля на путь сайта прошла бы все проверки.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19b-dev-loop.md

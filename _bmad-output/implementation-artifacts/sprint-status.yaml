@@ -107,7 +107,9 @@ development_status:
   6-18a-shell-menu-and-favicon: done
   6-18b-gallery-and-album-intro-layout: done
   6-18c-data-labels-and-language-e2e: done
-  6-19-content-skills-and-dev-loop: backlog
+  6-19-content-skills-and-dev-loop: in-progress
+  6-19a-factcheck-skills: backlog
+  6-19b-dev-loop: done
   epic-6-retrospective: done
 
   epic-7: backlog
