@@ -20,22 +20,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: `loadContentInventory` (`migration/lib/content-inventory.ts`) не покрыт тестом загрузки из перенесённых путей; откат путей ловится только ручным `content:decisions:check`.
   evidence: Codex-ревью 2.4 (verification-gap); тесты решений строят inventory вручную (`migration/lib/decisions.test.ts:12`).
   target: story 8-1-migrate-wp-package
-- source_spec: `_bmad-output/implementation-artifacts/spec-epic-4-deferred-fixes.md`
-  summary: Тест смены языка в `e2e/navigation.spec.ts` ищет переключатель в шапке на desktop независимо от `menu.lang`; при допустимом `menu.lang: off` на двуязычном сайте e2e падает — учитывать режим из конфига или идти через переключатель в футере.
-  evidence: Codex-ревью epic-4-deferred-fixes (blind #4); так было и до правки (`git show 4d1a779:e2e/navigation.spec.ts`, `switchLanguageVia` — `getByRole('banner')`), `site-header.astro:171` не рендерит переключатель при `menu.lang === 'off'`.
-  target: story 6-18-shell-and-gallery-ui-fixes
-- source_spec: `_bmad-output/implementation-artifacts/spec-5-4-split-css-shell-components.md`
-  summary: Полноэкранное меню может не прокручиваться, когда пункты не помещаются в низкий или увеличенный вьюпорт (не проверено, предполагаемая серьёзность medium).
-  evidence: Codex-ревью 5.4 (blind B3), не проверено: открыть меню на вьюпорте ~360px высотой или при зуме 200% и проверить доступность последних пунктов.
-  previous_deferred_to: Story 5.12 (меню на нативном скрипте) -- подтверждено в spec-5-8-restore-broken-contracts-before-extraction.md: `.menu-overlay-panel` — `position: fixed; inset: 0` с центрированием и без `overflow-y`, содержимое 385px; при высоте 300px (телефон в альбомной ориентации, зум 200%) верх и низ меню обрезаны и недостижимы. Правка меняет вывод, а 5.12 переписывает это меню.
-  deferred_to: BK15 — docs/backlog/bk15-menu-short-viewport.md; перенос меню 5.12 сохранил геометрию, исправление остаётся открытым.
-  target: story 6-18-shell-and-gallery-ui-fixes
-- source_spec: `_bmad-output/implementation-artifacts/spec-5-4-split-css-shell-components.md`
-  summary: Гамбургер в светлой теме окрашен `--color-surface` (#ededed) и может теряться на белом фоне (не проверено, предполагаемая серьёзность medium).
-  evidence: Codex-ревью 5.4 (blind B7), не проверено: замер контраста гамбургера на внутренней странице <1024px в светлой теме.
-  previous_deferred_to: Story 5.12 (меню на нативном скрипте) -- подтверждено в spec-5-8-restore-broken-contracts-before-extraction.md: в светлой теме полоски `#fff` на белой странице (~1:1), а в легаси на светлом они `$darker-color` (`$mx-menu-bar-color-on-light`). Правка меняет светлый вид внутренних страниц <1024px — с подтверждением владельца вместе с переделкой меню.
-  deferred_to: BK16 — docs/backlog/bk16-menu-light-contrast.md; нативный перенос 5.12 сохранил цвета, исправление остаётся открытым.
-  target: story 6-18-shell-and-gallery-ui-fixes
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-10-translate-code-comments-to-english.md`
   summary: `content:import:fixture:check` и `content:decisions:check` не запускаются ни в `pnpm check`, ни в CI — по правилу `AGENTS.md` их нужно включить в джоб или удалить.
   evidence: найдено при переводе `migration/` в 5.10 (пакет 5); в цепочке `check` (`package.json:19`) и в `.github/workflows/ci.yml` этих скриптов нет.
@@ -68,6 +52,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Интеграция читает `site.yaml` в `astro:config:setup` без `addWatchFile`, поэтому правка `origin` или `content.locales` в dev не перезапускает настройку Astro — зарегистрировать файл конфига сайта через `addWatchFile`.
   evidence: ревью A2 Codex (CB2, CE2): `packages/core/src/index.ts:112-113`; так же было в исходнике (`astro.config.mjs` читал секции на верхнем уровне), поэтому не регрессия A2.
   target: story 6-19-content-skills-and-dev-loop
+  seen_again: spec-6-18a-shell-menu-and-favicon.md -- проверка `theme.favicon.file` в `astro:config:setup` тоже не повторяется при правке лока в запущенном dev-сервере (ревью 6.18a, E4)
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
   summary: Перезагрузка `site.yaml`/`seo.yaml` в dev (`configYamlDependency` в `packages/core/src/index.ts:90`) ничем не проверена — в части D добавить проверку с запущенным dev-сервером: правка YAML меняет ответ без перезапуска.
   evidence: ревью A2 Codex (CB8, CV4): `rg configYamlDependency` находит только определение; подмена ключа модуля на путь сайта прошла бы все проверки.
@@ -76,11 +61,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Раздел «What the gates check» в `.cursor/rules/code-style.mdc` обещает больше, чем проверяет `eslint.config.mjs`: запрет литералов локалей не охватывает `demo/src`, а модули `ADAPTERS` могут импортировать синглтон конфига и загрузчик — уточнить формулировки (через `bmad-project-context`, вместе с записью про `AGENTS.md`).
   evidence: ревью A3 Codex (CE14): блоки `boundaries([...])` для `scripts/**`, `demo/astro.config.mjs`, ядра и список `ADAPTERS` в `eslint.config.mjs`; правка — файл правил агентов.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-5a-i18n-dictionaries.md`
-  summary: Story 6.5 — `footer.quote` и `contacts.intro` — содержимое сайта, а не ядра: с частичными словарями сайта их текст переезжает в словарь сайта (у ядра — нейтральное значение по умолчанию или ключ без него); `moreDocuments.course.*` («More Tours» / «Другие туры») расходится с `courses.title` («Courses») — сверить подписи курсов.
-  evidence: 2026-10-28 в словарях ядра `packages/core/src/i18n/{en,ru}.json` найдены личная цитата автора (`footer.quote`) и обращение от первого лица (`contacts.intro`) — вывод демо выдавал голос владельца вопреки AD-22; тексты заменены нейтральными синтетическими, гейт идентичности их не ловил (фразы нет в списке владельца).
-  partial_by: spec-6-5a-i18n-dictionaries.md -- словари сайта `src/i18n/<locale>.yaml` переопределяют ключи ядра, `footer.quote` и `contacts.intro` сохраняют в ядре нейтральное значение по умолчанию, демо задаёт свой текст в своём словаре; осталось: сверка подписей курсов (`moreDocuments.course.*` против `courses.title`) — 6.6, где ключи курсов уходят в словарь модуля.
-  target: story 6-18-shell-and-gallery-ui-fixes
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-7a-core-cli-skeleton.md`
   summary: Гейт `css-layers` не распознаёт импорт порядка слоёв ядра из входного стиля тонкого сайта: спецификаторы пакета игнорируются, а путь через симлинк pnpm в `node_modules` может не совпасть с реальным путём ядра (`packages/core/src/cli/css-layers.ts:47`); не проверено, оценка — medium.
   evidence: Codex-ревью 6.7A; у демо нет своих `@import` в `demo/src` (тема подключается из `global.css` ядра), поэтому упакованное демо гейт проходит. Решит проверка, нужен ли тонкому сайту собственный входной стиль по лестнице кастомизации (AD-24), — тогда нужен публичный импорт порядка слоёв, который гейт распознаёт.
@@ -101,10 +81,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Заголовки записей `UPGRADING.md` и пункт `**Breaking:**` в `CHANGELOG.md` для 6.10a — списки ~60 имён снапшота (`title.(keys)`, `site.privacy.controller.name.en` …), нечитаемые для владельца сайта; нужен гейт `check:api-breaking`, принимающий префикс или шаблон (`title.*`), либо имена отдельным списком под человеческим заголовком; оценка — medium.
   evidence: ревью 6.10a (blind #6); `scripts/check-api-breaking.ts` (`unnamedBreaking`, `unannouncedBreaking`) сверяет точные имена изменений снапшота с заголовками `### <names>`, а смена `{en, ru}` на запись по локалям даёт по три-четыре имени на каждое поле.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
-  summary: `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` принимают пустую строку в активной локали, и сборка выводит пустой чип или имя места; у подписей `site.yaml` и в `idBase` пустое запрещено; оценка — low.
-  evidence: ревью 6.10a (blind #8); так было и до 6.10a (`localizedTextSchema` — `z.string()` без `min(1)`); исправление — `required: true` у этих полей в `lib/content/schemas.ts` с проверкой демо и реального сайта.
-  target: story 6-18-shell-and-gallery-ui-fixes
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-11b-non-geographic-dimension.md`
   summary: Критерий 6.11 №4 — вывод на реальном конфиге исходного сайта не меняется — проверен только тестами умолчаний: исходный сайт ещё на старой раскладке без `site.yaml`, пробной сборки в 6.11a и 6.11b не было.
   evidence: решение владельца 2026-11-26 при закрытии 6.11: проверка на реальном сайте — при его переводе на ядро.
@@ -114,18 +90,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Контекст эпика 6 (`epic-6-context.md`) расходится с решениями истории 6.12 о фото демо.
   evidence: Строки о фото демо требуют ручной генерации владельцем, запрещают узнаваемые места, ждут даты из EXIF и понижения максимального размера, а 6.12 генерирует кадры агентом с утверждением владельца, допускает сходство с известными местами, оставляет дату в yaml и использует ограниченный апскейл; файл — контекст агентов, поэтому отложено.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
-  summary: `sizes` ячеек Gallery `rect`/`square` и Wrap Around не учитывает обрезку `object-fit: cover`, а `wrapAroundSizes` зашивает prose 680 px.
-  evidence: панорама 3:1 в квадратной ячейке 300 px показывает треть кадра и требует ~900 px исходника на 1×, `sizes` обещает 300; при `layout.prose` ≠ 680 Wrap Around считает от 648.
-  target: story 6-18-shell-and-gallery-ui-fixes
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
-  summary: на контейнере 640–830 px мозаика описания альбома (до 480 px) оставляет тексту меньше 320 px.
-  evidence: `album-intro.css` прячет мозаику только до 639 px, а `mosaicLayout` считает по шапке 1024 px; проверить замером ширины `.album-intro__text` при 700 px.
-  target: story 6-18-shell-and-gallery-ui-fixes
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
-  summary: мозаика описания альбома остаётся выше текста, когда и при сужении до 320 px минимальные плитки не помещаются.
-  evidence: шесть фото и текст в четыре строки при 320 px дают мозаику 118 px рядом с текстом 96 px; правило владельца убирает мозаику только у текста короче трёх строк.
-  target: story 6-18-shell-and-gallery-ui-fixes
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
   summary: пресет Prettier ядра, подключённый строкой (`.prettierrc.json` или ключ `prettier` в `package.json`), не применяется вовсе, хотя `install` принимает такую ссылку как расширяющую пресет.
   evidence: `presets/prettier.mjs` экспортирует только `astrumScenaPrettier` без default, а Prettier берёт shared config по строке из default-экспорта; `configs.ts` считает конфиг своим, если текст содержит спецификатор.
@@ -138,10 +102,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: файл с утечкой, добавленный и удалённый внутри PR, попадает в историю `main` merge-коммитом, а `check:identity` и `check:local-paths` видят только итоговое дерево.
   evidence: ruleset разрешает только merge-коммит, поэтому все коммиты ветки входят в `main`; гейты дерева сканируют `git ls-files`, а `check:publication-tree` — только сирот-снимок; так было и до 6.16 для любого PR (ревью Codex 6.16, пакет B, B6 и C18).
   target: triage
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: favicon — заглушка SVG (`TODO(favicon)`); сайт не может положить свой файл favicon.
-  evidence: ретро эпика 6, S14: `packages/core/src/layouts/html-shell.astro:70`; ни одна история это не покрывала.
-  target: story 6-18-shell-and-gallery-ui-fixes
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: одноязычный вариант проверяется CLI только с опорной `en`; сайт с одним `ru` или `de` (где `/status/` показывает служебный английский) не собирается ни разу.
   evidence: ретро эпика 6, R5 (CONFIRMED, пробел покрытия, 6.10 × 6.11 × CLI): `build-demo-from-pack.ts:641,1234-1244`; `config/locale-schema.ts:61-64`.
@@ -181,4 +141,20 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-17b-csp-and-packed-demo-checks.md`
   summary: у ядра нет страницы 404: неизвестный путь сайта получает ответ хостинга, а не страницу в оболочке сайта с его навигацией и языком.
   evidence: решение владельца 2026-12-02 по 6.17b; в `packages/core/src/pages` и в демо нет `404.astro`, поэтому e2e CSP проверяет только, что `wrangler pages dev` отвечает на неизвестный путь 404 с заголовками общего правила `_headers`.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: пороги колонок в `gallerySizes` (`240·(n+1) + 32`) не учитывают промежуток сетки и `mobileFirstOnly`, поэтому около порога `sizes` обещает две колонки, пока сетка ещё в одну.
+  evidence: Codex-ревью 6.18b (blind B1, edge E4): `resolveActualColumns` в `gallery/geometry.ts` считает `floor((W + gap) / (240 + gap))`, а пороги в `sizes.ts` — без `gap`; промежуток — CSS-токен `contentGapVar`, его px при сборке не известен. Было и до 6.18b, обрезка лишь увеличила разницу.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: `wrapAroundSizes` не учитывает CSS-минимум картинки Wrap Around (`--wrap-min-media: 160px`), поэтому узкая картинка обещает меньше, чем рисуется.
+  evidence: Codex-ревью 6.18b (blind B5, edge E2): `width: 20` при prose 600 даёт в `sizes` 114px, а `wrap-around.css` держит не меньше 160px; было и до 6.18b.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: `mosaicLayout` подбирает мозаику по шапке 1024 px, а при `layout.gallery` шире 1440 шапка шире, текст ниже, и мозаика может оказаться выше текста.
+  evidence: Codex-ревью 6.18b (blind B7, edge E8): `HEADER_WIDTH_PX = 1024` в `album-intro.ts`; при шапке ~1600 px мозаика 167 px стоит рядом с текстом ~96 px по той же оценке. Демо (1440) не затронуто; допущение было и до 6.18b.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18c-data-labels-and-language-e2e.md`
+  summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
+  evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
   target: triage

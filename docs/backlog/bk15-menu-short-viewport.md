@@ -1,6 +1,7 @@
 # BK15. Меню в низком viewport
 
-**Статус:** отложено · действующий сайт
+**Статус:** сделано · 2026-12-03, история 6.18a
+([спек](../../_bmad-output/implementation-artifacts/spec-6-18a-shell-menu-and-favicon.md))
 
 ## Зачем
 

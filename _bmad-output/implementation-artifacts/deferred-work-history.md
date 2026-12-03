@@ -444,3 +444,53 @@
   evidence: решение владельца 2026-11-08 по 6.4a — версия 1 сохраняет нынешние байты хеша; смена проекции меняет хеш у всех сайтов, это ломающий выпуск с записью `UPGRADING.md` и перезаписью дескриптора писателем без перекодирования; ревью 1 спеки 6.4a, находка 1.
   target: story 6-17-site-guards
   closed_by: spec-6-17d-image-config-digest-v2.md -- `IMAGE_DIGEST_VERSION` 2 проецирует только поля кодирования, `publicOrigin`, `publicPath` и `archive.ignoreDirs` в исключениях; `images activate --redigest` переписывает хеш дескриптора v1 того же конфига без перекодирования, переход описан в `UPGRADING.md`
+- source_spec: `_bmad-output/implementation-artifacts/spec-5-4-split-css-shell-components.md`
+  summary: Полноэкранное меню может не прокручиваться, когда пункты не помещаются в низкий или увеличенный вьюпорт (не проверено, предполагаемая серьёзность medium).
+  evidence: Codex-ревью 5.4 (blind B3), не проверено: открыть меню на вьюпорте ~360px высотой или при зуме 200% и проверить доступность последних пунктов.
+  previous_deferred_to: Story 5.12 (меню на нативном скрипте) -- подтверждено в spec-5-8-restore-broken-contracts-before-extraction.md: `.menu-overlay-panel` — `position: fixed; inset: 0` с центрированием и без `overflow-y`, содержимое 385px; при высоте 300px (телефон в альбомной ориентации, зум 200%) верх и низ меню обрезаны и недостижимы. Правка меняет вывод, а 5.12 переписывает это меню.
+  deferred_to: BK15 — docs/backlog/bk15-menu-short-viewport.md; перенос меню 5.12 сохранил геометрию, исправление остаётся открытым.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18a-shell-menu-and-favicon.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-5-4-split-css-shell-components.md`
+  summary: Гамбургер в светлой теме окрашен `--color-surface` (#ededed) и может теряться на белом фоне (не проверено, предполагаемая серьёзность medium).
+  evidence: Codex-ревью 5.4 (blind B7), не проверено: замер контраста гамбургера на внутренней странице <1024px в светлой теме.
+  previous_deferred_to: Story 5.12 (меню на нативном скрипте) -- подтверждено в spec-5-8-restore-broken-contracts-before-extraction.md: в светлой теме полоски `#fff` на белой странице (~1:1), а в легаси на светлом они `$darker-color` (`$mx-menu-bar-color-on-light`). Правка меняет светлый вид внутренних страниц <1024px — с подтверждением владельца вместе с переделкой меню.
+  deferred_to: BK16 — docs/backlog/bk16-menu-light-contrast.md; нативный перенос 5.12 сохранил цвета, исправление остаётся открытым.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18a-shell-menu-and-favicon.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: `sizes` ячеек Gallery `rect`/`square` и Wrap Around не учитывает обрезку `object-fit: cover`, а `wrapAroundSizes` зашивает prose 680 px.
+  evidence: панорама 3:1 в квадратной ячейке 300 px показывает треть кадра и требует ~900 px исходника на 1×, `sizes` обещает 300; при `layout.prose` ≠ 680 Wrap Around считает от 648.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18b-gallery-and-album-intro-layout.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: на контейнере 640–830 px мозаика описания альбома (до 480 px) оставляет тексту меньше 320 px.
+  evidence: `album-intro.css` прячет мозаику только до 639 px, а `mosaicLayout` считает по шапке 1024 px; проверить замером ширины `.album-intro__text` при 700 px.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18b-gallery-and-album-intro-layout.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: мозаика описания альбома остаётся выше текста, когда и при сужении до 320 px минимальные плитки не помещаются.
+  evidence: шесть фото и текст в четыре строки при 320 px дают мозаику 118 px рядом с текстом 96 px; правило владельца убирает мозаику только у текста короче трёх строк.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18b-gallery-and-album-intro-layout.md
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: favicon — заглушка SVG (`TODO(favicon)`); сайт не может положить свой файл favicon.
+  evidence: ретро эпика 6, S14: `packages/core/src/layouts/html-shell.astro:70`; ни одна история это не покрывала.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18a-shell-menu-and-favicon.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-4-deferred-fixes.md`
+  summary: Тест смены языка в `e2e/navigation.spec.ts` ищет переключатель в шапке на desktop независимо от `menu.lang`; при допустимом `menu.lang: off` на двуязычном сайте e2e падает — учитывать режим из конфига или идти через переключатель в футере.
+  evidence: Codex-ревью epic-4-deferred-fixes (blind #4); так было и до правки (`git show 4d1a779:e2e/navigation.spec.ts`, `switchLanguageVia` — `getByRole('banner')`), `site-header.astro:171` не рендерит переключатель при `menu.lang === 'off'`.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18c-data-labels-and-language-e2e.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-5a-i18n-dictionaries.md`
+  summary: Story 6.5 — `footer.quote` и `contacts.intro` — содержимое сайта, а не ядра: с частичными словарями сайта их текст переезжает в словарь сайта (у ядра — нейтральное значение по умолчанию или ключ без него); `moreDocuments.course.*` («More Tours» / «Другие туры») расходится с `courses.title` («Courses») — сверить подписи курсов.
+  evidence: 2026-10-28 в словарях ядра `packages/core/src/i18n/{en,ru}.json` найдены личная цитата автора (`footer.quote`) и обращение от первого лица (`contacts.intro`) — вывод демо выдавал голос владельца вопреки AD-22; тексты заменены нейтральными синтетическими, гейт идентичности их не ловил (фразы нет в списке владельца).
+  partial_by: spec-6-5a-i18n-dictionaries.md -- словари сайта `src/i18n/<locale>.yaml` переопределяют ключи ядра, `footer.quote` и `contacts.intro` сохраняют в ядре нейтральное значение по умолчанию, демо задаёт свой текст в своём словаре; осталось: сверка подписей курсов (`moreDocuments.course.*` против `courses.title`) — 6.6, где ключи курсов уходят в словарь модуля.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18c-data-labels-and-language-e2e.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
+  summary: `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` принимают пустую строку в активной локали, и сборка выводит пустой чип или имя места; у подписей `site.yaml` и в `idBase` пустое запрещено; оценка — low.
+  evidence: ревью 6.10a (blind #8); так было и до 6.10a (`localizedTextSchema` — `z.string()` без `min(1)`); исправление — `required: true` у этих полей в `lib/content/schemas.ts` с проверкой демо и реального сайта.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18c-data-labels-and-language-e2e.md

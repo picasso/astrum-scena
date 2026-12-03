@@ -344,7 +344,7 @@ export const categorySchemaFor = (locales: readonly Locale[], categories: readon
 	z
 		.object({
 			id: enumerationOf(categories, 'categories'),
-			label: localizedText(locales),
+			label: localizedText(locales, { required: true }),
 		})
 		.strict()
 
@@ -353,7 +353,7 @@ export const placeSchemaFor = (locales: readonly Locale[], kinds: readonly strin
 	z
 		.object({
 			id: kebabIdSchema,
-			name: localizedText(locales),
+			name: localizedText(locales, { required: true }),
 			kind: enumerationOf(kinds, 'placeKinds'),
 			parentId: kebabIdSchema.optional(),
 		})
@@ -363,7 +363,7 @@ export const tagSchemaFor = (locales: readonly Locale[], kinds: readonly string[
 	z
 		.object({
 			id: kebabIdSchema,
-			label: localizedText(locales),
+			label: localizedText(locales, { required: true }),
 			kind: enumerationOf(kinds, 'tagKinds'),
 		})
 		.strict()
@@ -441,7 +441,7 @@ export const dimensionValueSchemaFor = (locales: readonly Locale[]) =>
 	z
 		.object({
 			id: kebabIdSchema,
-			label: localizedText(locales),
+			label: localizedText(locales, { required: true }),
 		})
 		.strict()
 
@@ -471,7 +471,7 @@ export const featuredInlineCopySchemaFor = (locales: readonly Locale[]) =>
 	z
 		.object({
 			title: localizedText(locales, { required: true }),
-			description: localizedText(locales),
+			description: localizedText(locales, { required: true }),
 		})
 		.strict()
 

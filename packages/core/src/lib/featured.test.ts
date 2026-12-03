@@ -421,7 +421,7 @@ describe('featuredConfigSchemaFor', () => {
 		copySource: 'inline' as const,
 		copy: {
 			title: { en: 'Title', ru: 'Заголовок' },
-			description: { en: '', ru: '' },
+			description: { en: 'Description', ru: 'Описание' },
 		},
 	}
 
@@ -449,7 +449,7 @@ describe('featuredConfigSchemaFor', () => {
 				slides: [
 					{
 						...inline,
-						copy: { title: { en: 'x', ru: '' }, description: { en: '', ru: '' } },
+						copy: { ...inline.copy, title: { en: 'x', ru: '' } },
 					},
 				],
 			}),

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, type Page, test } from '@playwright/test'
 
+import { switcherDisplay } from '../packages/core/src/config/language-switcher.ts'
 import { loadSiteConfig } from '../packages/core/src/config/loader.ts'
 import type { Locale } from '../packages/core/src/config/locale-schema.ts'
 import { type LocalizedLabel, localizedLabel } from '../packages/core/src/config/localized-label.ts'
@@ -121,27 +122,94 @@ export async function openMenu(page: Page): Promise<void> {
 	await expect(overlayPanel(page)).toHaveAttribute('data-open', 'true')
 }
 
+// mid zoom the scaled panel fits any viewport, so positions count only once the open animation ends
+export async function settleMenu(page: Page): Promise<void> {
+	await overlayPanel(page).evaluate((panel) =>
+		Promise.all(panel.getAnimations().map((animation) => animation.finished)),
+	)
+}
+
+// where the open menu's items sit in the viewport: the children of the inner box, not the box itself,
+// which could be stretched with its items at one edge
+export function menuGeometry(page: Page) {
+	return overlayPanel(page).evaluate((panel) => {
+		const items = Array.from(panel.querySelector('.menu-overlay-inner')!.children)
+		const boxes = items.map((item) => item.getBoundingClientRect())
+		return {
+			scrollTop: panel.scrollTop,
+			scrollable: panel.scrollHeight > panel.clientHeight,
+			height: boxes.at(-1)!.bottom - boxes[0]!.top,
+			above: boxes[0]!.top,
+			below: window.innerHeight - boxes.at(-1)!.bottom,
+			// the largest difference between an item's left and right gap
+			sideSkew: Math.max(
+				...boxes.map((box) => Math.abs(box.left - (window.innerWidth - box.right))),
+			),
+		}
+	})
+}
+
+// a menu that fits stays centered on both axes, with nothing to scroll
+export async function expectCenteredMenu(page: Page): Promise<void> {
+	await settleMenu(page)
+	const geometry = await menuGeometry(page)
+	expect(geometry.height).toBeGreaterThan(0)
+	expect(geometry.scrollable).toBe(false)
+	expect(geometry.scrollTop).toBe(0)
+	expect(Math.abs(geometry.above - geometry.below)).toBeLessThanOrEqual(2)
+	expect(geometry.sideSkew).toBeLessThanOrEqual(2)
+}
+
 export async function closeMenu(page: Page): Promise<void> {
 	await menuToggle(page).click()
 	await expect(menuToggle(page)).toHaveAttribute('aria-expanded', 'false')
 	await expect(overlayPanel(page)).not.toHaveAttribute('data-open')
 }
 
-// through the real control: the overlay below lg, otherwise the header language nav (the footer has
-// one too, so the header scope keeps strict mode happy)
-export async function switchLanguageVia(page: Page, from: Lang, target: Lang): Promise<void> {
-	if (isCompactViewport()) {
+export type LanguageSwitchPlace = 'overlay' | 'header' | 'footer'
+
+// where a content page offers its language switcher, as the core renders it: the overlay always
+// below lg, at lg and up the header unless `menu.lang` is off, then the footer unless `footer.lang`
+// is off too
+export function languageSwitchPlace(
+	config: Pick<SiteConfig, 'menu' | 'footer'>,
+	compact: boolean,
+): LanguageSwitchPlace | undefined {
+	if (compact) return 'overlay'
+	if (config.menu.lang !== 'off') return 'header'
+	if (switcherDisplay(config.footer.lang, false)) return 'footer'
+	return undefined
+}
+
+// skips the running test when the demo offers no language switcher at this viewport
+export function languageSwitchPlaceOrSkip(): LanguageSwitchPlace {
+	const place = languageSwitchPlace(demoConfig, isCompactViewport())
+	test.skip(
+		place === undefined,
+		'menu.lang and footer.lang are both off: no language switcher at this viewport',
+	)
+	return place!
+}
+
+// through the real control the demo renders; header and footer are scoped by landmark, since a page
+// may carry both
+export async function switchLanguageVia(
+	page: Page,
+	from: Lang,
+	target: Lang,
+	place: LanguageSwitchPlace = languageSwitchPlaceOrSkip(),
+): Promise<void> {
+	const link = { name: languageName(from, target) }
+	if (place === 'overlay') {
 		await openMenu(page)
-		await overlayPanel(page)
-			.getByRole('link', { name: languageName(from, target) })
-			.click()
-	} else {
-		await page
-			.getByRole('banner')
-			.getByRole('navigation', { name: t(from)('nav.language.label'), exact: true })
-			.getByRole('link', { name: languageName(from, target) })
-			.click()
+		await overlayPanel(page).getByRole('link', link).click()
+		return
 	}
+	await page
+		.getByRole(place === 'header' ? 'banner' : 'contentinfo')
+		.getByRole('navigation', { name: t(from)('nav.language.label'), exact: true })
+		.getByRole('link', link)
+		.click()
 }
 
 export async function horizontalOverflow(page: Page): Promise<number> {

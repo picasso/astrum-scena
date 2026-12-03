@@ -14,6 +14,24 @@ export const RECT_MIN_ASPECT = 4 / 3
 
 export type GalleryDimensions = { width: number; height: number }
 
+// width / height of the cropped cell frames; gallery.astro feeds the same value to CSS, and `sizes`
+// uses it for the cover-crop factor
+export const GALLERY_FRAME_ASPECT = { rect: 3 / 2, square: 1 } as const
+
+export type GalleryCroppedLayout = keyof typeof GALLERY_FRAME_ASPECT
+
+// derivative heights are rounded to whole pixels, so a 3:2 photo can measure 1.5009 against the 3:2
+// frame; an excess this small is rounding, not a crop
+const CROP_ROUNDING_TOLERANCE = 0.005
+
+// a photo wider than its cover frame renders wider than the cell by `photo / frame`; justified cells
+// keep the photo's own aspect and never crop
+export function galleryCropScale(layout: string, photoAspect: number): number {
+	if (layout !== 'rect' && layout !== 'square') return 1
+	const scale = photoAspect / GALLERY_FRAME_ASPECT[layout]
+	return scale > 1 + CROP_ROUNDING_TOLERANCE ? scale : 1
+}
+
 export function isMobileContainer(containerWidth: number): boolean {
 	return containerWidth <= GALLERY_MOBILE_MAX_PX
 }

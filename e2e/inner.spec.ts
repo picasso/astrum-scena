@@ -9,6 +9,7 @@ import {
 	endsWith,
 	horizontalOverflow,
 	href,
+	languageSwitchPlaceOrSkip,
 	locales,
 	navRoutes,
 	otherLocale,
@@ -54,6 +55,7 @@ test.describe('articles index and detail', () => {
 
 	test('language switch keeps the article slug', async ({ page }) => {
 		test.skip(!SECOND_LOCALE, 'a one-locale site has no language switcher')
+		languageSwitchPlaceOrSkip()
 		await page.goto(ARTICLE.href(referenceLocale))
 		await switchLanguageVia(page, referenceLocale, SECOND_LOCALE!)
 		await expect(page).toHaveURL(endsWith(ARTICLE.href(SECOND_LOCALE!)))
@@ -88,6 +90,7 @@ test.describe('courses section', () => {
 
 	test('language switch keeps the course slug', async ({ page }) => {
 		test.skip(!SECOND_LOCALE, 'a one-locale site has no language switcher')
+		languageSwitchPlaceOrSkip()
 		await page.goto(ARCHIVED_COURSE.href(referenceLocale))
 		await switchLanguageVia(page, referenceLocale, SECOND_LOCALE!)
 		await expect(page).toHaveURL(endsWith(ARCHIVED_COURSE.href(SECOND_LOCALE!)))

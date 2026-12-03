@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test'
 import {
 	closeMenu,
 	endsWith,
+	expectCenteredMenu,
 	href,
 	isCompactViewport,
 	navRoutes,
@@ -229,6 +230,16 @@ test('pauses autoplay while the menu is open and resumes on close', async ({ pag
 	await closeMenu(page)
 	await expect(shell(page)).toHaveAttribute('data-autoplay-running', 'true')
 	expect(await autoplayRunning(page)).toBe(true)
+})
+
+// the home toggle shows at every width, so the fullscreen menu is checked on a desktop viewport here
+test('keeps the fullscreen menu centered and unscrolled on a desktop viewport', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 })
+	await page.goto(HOME)
+	await openMenu(page)
+	await expectCenteredMenu(page)
 })
 
 test('does not start autoplay on menu close under reduced motion', async ({ page }) => {

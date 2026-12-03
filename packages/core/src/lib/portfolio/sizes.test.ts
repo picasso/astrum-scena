@@ -99,6 +99,15 @@ describe('wrapAroundSizes', () => {
 		)
 		expect(wrapAroundSizes(45, 20)).toBe(wrapAroundSizes(45))
 	})
+
+	it("follows the site's prose width", () => {
+		expect(wrapAroundSizes(45, 0, 960)).toBe(
+			'(max-width: 512px) calc(100vw - 32px), ' +
+				'(max-width: 960px) calc(45vw - 14.4px), 418px',
+		)
+		expect(wrapAroundSizes(45, 0, 960)).not.toContain('680px')
+		expect(wrapAroundSizes(45, 0, 680)).toBe(wrapAroundSizes(45))
+	})
 })
 
 describe('gallerySizes', () => {
@@ -140,6 +149,29 @@ describe('gallerySizes', () => {
 			'(max-width: 511px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc((100vw - 32px) * 0.22), 144px',
 		)
+	})
+
+	it('widens a cover-cropped cell by how much wider the photo is than its frame', () => {
+		expect(gallerySizes(3, 'square', { aspect: 3 })).toBe(
+			'(max-width: 511px) calc((100vw - 32px) * 3), ' +
+				'(max-width: 680px) calc((100vw - 32px) * 1.5), 972px',
+		)
+		expect(gallerySizes(3, 'square', { aspect: 3 })).not.toBe(gallerySizes(3, 'square'))
+		expect(gallerySizes(3, 'rect', { aspect: 3 })).toBe(
+			'(max-width: 511px) calc((100vw - 32px) * 2), ' +
+				'(max-width: 680px) calc(100vw - 32px), 648px',
+		)
+		expect(gallerySizes(3, 'rect', { aspect: 2, outsidePercent: 30 })).toBe(
+			'(max-width: 511px) calc((100vw - 32px) * 1.34), ' +
+				'(max-width: 751px) calc((100vw - 32px) * 0.67), ' +
+				'(max-width: 1069px) calc((100vw - 32px) * 0.45), 461px',
+		)
+	})
+
+	it('keeps the cell share when the photo is not wider than its frame', () => {
+		expect(gallerySizes(3, 'rect', { aspect: 2 / 3 })).toBe(gallerySizes(3, 'rect'))
+		expect(gallerySizes(3, 'rect', { aspect: 1.5 })).toBe(gallerySizes(3, 'rect'))
+		expect(gallerySizes(3, 'square', { aspect: 1 })).toBe(gallerySizes(3, 'square'))
 	})
 
 	it('gives a single column the whole block whatever the layout', () => {

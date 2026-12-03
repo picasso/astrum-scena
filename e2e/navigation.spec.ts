@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { expect, type Page, test } from '@playwright/test'
 
+import { switcherDisplay } from '../packages/core/src/config/language-switcher.ts'
 import { pageHref, RIGHTS_PATH, STATUS_PATH } from '../packages/core/src/lib/content/routes.ts'
 import { documents, draftCourseSlugs, firstDocument } from './content.ts'
 import {
@@ -13,6 +14,7 @@ import {
 	href,
 	isCompactViewport,
 	type Lang,
+	languageSwitchPlaceOrSkip,
 	locales,
 	navRoute,
 	navRoutes,
@@ -220,6 +222,7 @@ test.describe('desktop top-menu current section', () => {
 test('switches language while keeping the current section', async ({ page }) => {
 	const second = otherLocale(referenceLocale)
 	test.skip(!second, 'a one-locale site has no language switcher')
+	languageSwitchPlaceOrSkip()
 	await page.goto(href(referenceLocale, 'portfolio'))
 
 	for (const [from, to] of [
@@ -232,6 +235,32 @@ test('switches language while keeping the current section', async ({ page }) => 
 		await expect(
 			page.getByRole('heading', { level: 1, name: t(to)('nav.portfolio') }),
 		).toBeVisible()
+	}
+})
+
+// the header switcher shadows the footer one in the test above, so the footer path runs on its own
+test('switches language through the footer switcher', async ({ page }) => {
+	const second = otherLocale(referenceLocale)
+	test.skip(!second, 'a one-locale site has no language switcher')
+	test.skip(isCompactViewport(), 'below lg the footer switcher is not the one under test')
+	test.skip(
+		!switcherDisplay(demoConfig.footer.lang, false),
+		'footer.lang is off: the footer has no language switcher',
+	)
+	await page.goto(href(referenceLocale, 'portfolio'))
+
+	for (const [from, to] of [
+		[referenceLocale, second!],
+		[second!, referenceLocale],
+	] as const) {
+		// without the header switcher a click that misses the footer finds no link to follow
+		await page
+			.getByRole('banner')
+			.getByRole('navigation', { name: t(from)('nav.language.label'), exact: true })
+			.evaluateAll((navs) => navs.forEach((nav) => nav.remove()))
+		await switchLanguageVia(page, from, to, 'footer')
+		await expect(page).toHaveURL(endsWith(href(to, 'portfolio')))
+		await expect(page.locator('html')).toHaveAttribute('lang', to)
 	}
 })
 

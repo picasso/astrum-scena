@@ -2687,6 +2687,10 @@
 										"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
 										"type": "string"
 									},
+									"file": {
+										"pattern": "^(?:[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\/)*[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.(?:svg|png|ico)$",
+										"type": "string"
+									},
 									"foreground": {
 										"default": "#fcbf00",
 										"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
@@ -5115,6 +5119,10 @@
 							"background": {
 								"default": "#1b1b1f",
 								"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
+								"type": "string"
+							},
+							"file": {
+								"pattern": "^(?:[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\/)*[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.(?:svg|png|ico)$",
 								"type": "string"
 							},
 							"foreground": {

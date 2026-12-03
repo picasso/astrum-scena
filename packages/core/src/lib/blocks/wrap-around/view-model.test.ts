@@ -41,6 +41,17 @@ describe('resolveWrapAround', () => {
 		)
 	})
 
+	it("bounds the media by the site's prose width", () => {
+		const vm = resolveWrapAround(parseWrapAroundProps({ imageId: 'portrait-b', width: 45 }), {
+			...wrapContext,
+			proseOuterWidth: 960,
+		})
+		expect(vm.items[0]!.model.sizes).toBe(
+			'(max-width: 512px) calc(100vw - 32px), ' +
+				'(max-width: 960px) calc(45vw - 14.4px), 418px',
+		)
+	})
+
 	it('inherits the block action, lets an image override it, and reports the lightbox group', () => {
 		const vm = resolve({
 			images: [

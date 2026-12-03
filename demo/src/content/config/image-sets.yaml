@@ -1,6 +1,8 @@
-# named image pools of the Gallery block: the dynamic Gallery of the `blocks` page draws from every
-# demo photo, its justified one from the black-and-white album and two panoramas; the articles show
-# the other two
+# named image pools of the Gallery block. On the `blocks` page no photo appears in two blocks, so
+# none is fetched at two sizes and its visual baseline stays deterministic: the justified Gallery
+# draws from the black-and-white album and two panoramas outside the cropped galleries' albums, the
+# dynamic one from the rest of the highland and forest photos. The articles show every photo and the
+# other two sets
 schemaVersion: 1
 every-photo:
     albumIds:
@@ -13,8 +15,18 @@ mono-and-wide:
     albumIds:
         - monochrome
     photoIds:
-        - island-bay-panorama
+        - farmstead-fog-panorama
         - river-valley-panorama
+highland-and-forest:
+    photoIds:
+        - meadow-mist-lines
+        - mirror-peaks
+        - red-rock-plateau
+        - ghost-trunks-fog
+        - twin-oaks-fog
+        - moss-forest-path
+        - forest-stream
+        - frozen-falls-dawn
 light-studies:
     photoIds:
         - still-lake-stones

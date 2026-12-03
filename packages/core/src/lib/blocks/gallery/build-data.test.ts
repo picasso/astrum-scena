@@ -53,6 +53,20 @@ describe('resolveGallery — static', () => {
 		expect(vm.active[0]!.model.sizes).toBe(gallerySizes(1, 'rect', { proseOuterWidth: 960 }))
 	})
 
+	it('widens a square cell by the crop of a landscape photo, not a square one', () => {
+		const vm = resolveGallery(
+			parseGalleryProps({ albumId: 'al-a', layout: 'square', columns: 3 }),
+			galleryContext(),
+		)
+		const { width, height } =
+			galleryContext().catalog.manifest.photos['p-land']!.derivatives[0]!
+		expect(width / height).toBeGreaterThan(1)
+		const sizes = new Map(vm.active.map((item) => [item.imageId, item.model.sizes]))
+		expect(sizes.get('p-land')).toBe(gallerySizes(3, 'square', { aspect: width / height }))
+		expect(sizes.get('p-land')).not.toBe(sizes.get('p-square'))
+		expect(sizes.get('p-square')).toBe(gallerySizes(3, 'square'))
+	})
+
 	it('applies image-set order + priority to the full static pool', () => {
 		const vm = resolveGallery(
 			parseGalleryProps({ imageSetId: 'set-main', layout: 'square' }),

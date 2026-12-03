@@ -37,12 +37,21 @@ export const TEXT_MIN_WIDTH_PX = 320
 // a text shorter than this many lines at the narrowest column gets no mosaic: even one row of minimum
 // tiles would tower over it
 export const MOSAIC_MIN_TEXT_LINES = 3
+// how many rows of its own tiles a mosaic may stand above the estimated text beside it: the estimate
+// is rough, and a mosaic one row taller still reads as a side column (owner decision), while a
+// zero tolerance drops the mosaic over a few pixels
+export const MOSAIC_OVERSHOOT_ROWS = 1
 
 export type MosaicLayout = {
 	columns: number
 	tile: number
 	gap: number
 	radius: number
+	// the mosaic's own width, without the column gap
+	width: number
+	// below this header width the text beside the mosaic would drop under TEXT_MIN_WIDTH_PX, so the
+	// mosaic hides there and the text takes the full width
+	minContainerWidth: number
 	// set when the mosaic is taller than the full-width text: the text wraps within it to match
 	textMaxWidth?: number
 }
@@ -80,7 +89,12 @@ export function estimateTextHeight(
 
 const fullTextWidth = (mosaicWidth: number) => HEADER_WIDTH_PX - COLUMN_GAP_PX - mosaicWidth
 
-type Candidate = MosaicLayout & { fits: boolean; overshoot: number; rows: number; height: number }
+type Candidate = Omit<MosaicLayout, 'width' | 'minContainerWidth' | 'textMaxWidth'> & {
+	fits: boolean
+	overshoot: number
+	rows: number
+	height: number
+}
 
 function pickLayout(
 	photos: number,
@@ -137,7 +151,21 @@ function textWidthFor(
 	return TEXT_MIN_WIDTH_PX
 }
 
-// undefined: the text is too short for a mosaic, and the header shows the text alone
+// the text column of a header without a mosaic: the widest one, up to the header, where the estimated
+// text still takes MOSAIC_MIN_TEXT_LINES lines, so a short text does not run as one long line across
+// the header; never narrower than TEXT_MIN_WIDTH_PX
+export function textOnlyWidth(paragraphs: readonly string[], charWidthPx: number): number {
+	return textWidthFor(
+		MOSAIC_MIN_TEXT_LINES * LINE_HEIGHT_PX,
+		HEADER_WIDTH_PX,
+		paragraphs,
+		charWidthPx,
+	)
+}
+
+// undefined: the text is too short for a mosaic, or even minimum tiles beside the text narrowed to
+// TEXT_MIN_WIDTH_PX stand above it by more than MOSAIC_OVERSHOOT_ROWS rows, and the header shows the
+// text alone
 export function mosaicLayout(
 	count: number,
 	paragraphs: readonly string[],
@@ -158,14 +186,18 @@ export function mosaicLayout(
 	}
 	// a single column of minimum tiles always fits width and aspect, so a candidate always exists
 	if (!best) throw new Error('mosaicLayout: no candidate layout')
+	if (best.overshoot > MOSAIC_OVERSHOOT_ROWS * (best.tile + best.gap)) return undefined
+	const width = mosaicSize(photos, best.columns, best.tile).width
 	const layout: MosaicLayout = {
 		columns: best.columns,
 		tile: best.tile,
 		gap: best.gap,
 		radius: best.radius,
+		width,
+		minContainerWidth: width + COLUMN_GAP_PX + TEXT_MIN_WIDTH_PX,
 	}
 	if (narrowed) {
-		const widest = fullTextWidth(mosaicSize(photos, best.columns, best.tile).width)
+		const widest = fullTextWidth(width)
 		layout.textMaxWidth = textWidthFor(best.height, widest, paragraphs, charWidthPx)
 	}
 	return layout

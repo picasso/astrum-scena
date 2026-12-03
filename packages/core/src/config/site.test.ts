@@ -86,6 +86,41 @@ describe('site config', () => {
 		expectReject(withFavicon({ border: '#000' }))
 	})
 
+	it('takes a favicon file only as a path inside public/ with a known extension', () => {
+		const withFile = (file: unknown) => ({
+			...validSite,
+			theme: { ...validSite.theme, favicon: { file } },
+		})
+		expect(parsed(withFile('favicon.svg')).theme.favicon).toEqual({
+			file: 'favicon.svg',
+			background: '#1b1b1f',
+			foreground: '#fcbf00',
+		})
+		for (const file of [
+			'favicon.svg',
+			'icons/site.png',
+			'favicon-32x32.v2.ico',
+			'branding.v2/site.svg',
+		])
+			expectAccept(withFile(file))
+		for (const file of [
+			'../x.svg',
+			'icons/../x.svg',
+			'/favicon.svg',
+			'https://example.com/favicon.svg',
+			'favicon.gif',
+			'favicon',
+			'.svg',
+			'icons//x.svg',
+			'./x.svg',
+			'icons/./x.svg',
+			'icons./x.svg',
+			'icons..v2/x.svg',
+			'',
+		])
+			expectReject(withFile(file))
+	})
+
 	it('is fail-closed: rejects unknown keys at every level', () => {
 		expectReject({ ...validSite, unexpected: true }) // unknown root key
 		expectReject(withTopField('extra', 1)) // strict topSection

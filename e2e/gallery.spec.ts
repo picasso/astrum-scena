@@ -1,6 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
-import { GALLERY_MOBILE_MAX_PX } from '../packages/core/src/lib/blocks/gallery/geometry.ts'
+import {
+	GALLERY_FRAME_ASPECT,
+	GALLERY_MOBILE_MAX_PX,
+} from '../packages/core/src/lib/blocks/gallery/geometry.ts'
 import {
 	type GalleryProps,
 	parseGalleryProps,
@@ -15,7 +18,7 @@ import {
 	photoIdOfImage,
 	viewerCaption,
 } from './content.ts'
-import { coreCss, documentOverflow, locales, referenceLocale } from './helpers.ts'
+import { documentOverflow, locales, referenceLocale } from './helpers.ts'
 import { caption, viewerShowsImageOf } from './viewer.ts'
 
 // the Gallery and Wrap Around blocks on the demo's `blocks` page, in the production build of the
@@ -36,8 +39,11 @@ const square = galleryProps('gallery-square')
 const justified = galleryProps('gallery-justified')
 const dynamic = galleryProps('gallery-dynamic')
 
-const cellRatio = (layout: GalleryProps['layout']) =>
-	coreCss('components/blocks/gallery.astro', `.gallery--${layout} .gallery__item`, 'aspect-ratio')
+// the core sets the frame as one number, which the browser computes as `<number> / 1`
+const cellRatio = (layout: GalleryProps['layout']) => {
+	if (layout === 'justified') throw new Error('a justified cell has no frame aspect')
+	return `${GALLERY_FRAME_ASPECT[layout]} / 1`
+}
 
 const FRAMES: GalleryProps['frame'][] = ['none', 'thin', 'medium', 'thick']
 

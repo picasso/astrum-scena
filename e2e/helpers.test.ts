@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { demoConfig, perLocale, siteData, textFor } from './helpers.ts'
+import { demoConfig, languageSwitchPlace, perLocale, siteData, textFor } from './helpers.ts'
 
 const { locales, referenceLocale } = demoConfig.content
 const other = locales.find((locale) => locale !== referenceLocale)
@@ -35,5 +35,35 @@ describe('perLocale', () => {
 		expect(perLocale([referenceLocale], (lang) => `/${lang}/`)).toEqual({
 			[referenceLocale]: `/${referenceLocale}/`,
 		})
+	})
+})
+
+describe('languageSwitchPlace', () => {
+	type Mode = typeof demoConfig.menu.lang
+	const withModes = (menu: Mode, footer: Mode) => ({
+		menu: { ...demoConfig.menu, lang: menu },
+		footer: { ...demoConfig.footer, lang: footer },
+	})
+
+	it('uses the overlay below lg whatever the header and footer settings', () => {
+		for (const [menu, footer] of [
+			['full', 'full'],
+			['off', 'off'],
+		] as const)
+			expect(languageSwitchPlace(withModes(menu, footer), true)).toBe('overlay')
+	})
+
+	it('uses the header at lg and up unless menu.lang is off', () => {
+		expect(languageSwitchPlace(withModes('full', 'off'), false)).toBe('header')
+		expect(languageSwitchPlace(withModes('code', 'code'), false)).toBe('header')
+	})
+
+	it('falls back to the footer when menu.lang is off', () => {
+		expect(languageSwitchPlace(withModes('off', 'code'), false)).toBe('footer')
+		expect(languageSwitchPlace(withModes('off', 'full'), false)).toBe('footer')
+	})
+
+	it('finds no switcher at lg and up when both are off', () => {
+		expect(languageSwitchPlace(withModes('off', 'off'), false)).toBeUndefined()
 	})
 })

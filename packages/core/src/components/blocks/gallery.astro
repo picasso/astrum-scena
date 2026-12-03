@@ -8,7 +8,7 @@ import { siteRoot } from '../../config/site-root.ts'
 import { useTranslations } from '../../i18n/ui.ts'
 import { contentGapVar } from '../../lib/blocks/content-gap.ts'
 import { resolveGallery } from '../../lib/blocks/gallery/build-data.ts'
-import { GALLERY_MIN_TILE_PX } from '../../lib/blocks/gallery/geometry.ts'
+import { GALLERY_FRAME_ASPECT, GALLERY_MIN_TILE_PX } from '../../lib/blocks/gallery/geometry.ts'
 import { loadImageSets } from '../../lib/blocks/gallery/image-sets.ts'
 import { parseGalleryProps } from '../../lib/blocks/gallery/schema.ts'
 import { loadPlacesConfig } from '../../lib/content/files.ts'
@@ -74,7 +74,10 @@ const containerStyle = [
 	`--gallery-min-tile:${GALLERY_MIN_TILE_PX}px`,
 	`--gallery-outside:${vm.outside}cqw`,
 	`--gallery-reserve-rows:${reserveRows}`,
-].join(';')
+	vm.layout !== 'justified' && `--gallery-cell-aspect:${GALLERY_FRAME_ASPECT[vm.layout]}`,
+]
+	.filter(Boolean)
+	.join(';')
 ---
 
 <div
@@ -188,14 +191,6 @@ const containerStyle = [
 			);
 		}
 
-		.gallery--rect {
-			--gallery-cell-ratio: 0.6667;
-		}
-
-		.gallery--square {
-			--gallery-cell-ratio: 1;
-		}
-
 		/* The dynamic gallery's live container is empty until JS; reserving the approximate height keeps the
 		   coordinator from shifting the flow (actualColumns may shrink, so it is an estimate). */
 		.gallery--rect .gallery__grid[data-gallery-live],
@@ -205,8 +200,8 @@ const containerStyle = [
 					(
 						(100cqw - (var(--gallery-cols) - 1) * var(--gallery-gap)) /
 							var(--gallery-cols)
-					) *
-					var(--gallery-cell-ratio) + max(var(--gallery-reserve-rows, 0) - 1, 0) *
+					) /
+					var(--gallery-cell-aspect) + max(var(--gallery-reserve-rows, 0) - 1, 0) *
 					var(--gallery-gap)
 			);
 		}
@@ -238,12 +233,9 @@ const containerStyle = [
 			width: 100%;
 		}
 
-		.gallery--rect .gallery__item {
-			aspect-ratio: 3 / 2;
-		}
-
+		.gallery--rect .gallery__item,
 		.gallery--square .gallery__item {
-			aspect-ratio: 1 / 1;
+			aspect-ratio: var(--gallery-cell-aspect);
 		}
 
 		.gallery--rect .gallery__link,
@@ -357,8 +349,8 @@ const containerStyle = [
 			/* `min(reserve-rows, 1)` drops the reserve once the coordinator zeroes --gallery-reserve-rows. */
 			.gallery--mobile-first .gallery__grid[data-gallery-live] {
 				min-height: calc(
-					min(var(--gallery-reserve-rows, 0), 1) * 100cqw *
-						var(--gallery-cell-ratio, 0.6667)
+					min(var(--gallery-reserve-rows, 0), 1) * 100cqw /
+						var(--gallery-cell-aspect, 1.5)
 				);
 			}
 		}
