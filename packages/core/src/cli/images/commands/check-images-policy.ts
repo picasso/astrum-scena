@@ -54,7 +54,9 @@ export function checkImagesPolicy(context: CliContext): number {
 		return fail(
 			`descriptor configDigest does not match the images section of the site config: expected ${digest}, ` +
 				`the descriptor has ${descriptor.configDigest}. Build a release under the current config ` +
-				`(${command(context, 'images build')}) and activate it: ${activate}`,
+				`(${command(context, 'images build')}) and activate it: ${activate}. A descriptor cut ` +
+				`from the same config before digest version 2 moves without re-encoding: ` +
+				command(context, 'images activate --redigest'),
 		)
 
 	const evaluation = evaluatePolicy(descriptor.active, descriptor.manifest)

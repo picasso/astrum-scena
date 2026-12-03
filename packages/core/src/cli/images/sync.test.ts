@@ -124,6 +124,20 @@ describe('syncRelease', () => {
 		expect(await readLedger(release.root)).toHaveLength(1)
 	})
 
+	it('records the same release synced to another origin as a new publication', async () => {
+		const release = writeRelease()
+		await syncRelease(optionsFor(release, createFakeR2Client()))
+		const moved = 'https://media.example.org'
+		const second = await syncRelease(
+			optionsFor(release, createFakeR2Client(), { publicOrigin: moved }),
+		)
+		expect(second).toMatchObject({ ledgerAppended: true })
+		expect((await readLedger(release.root)).map((entry) => entry.publicOrigin)).toEqual([
+			PUBLIC_ORIGIN,
+			moved,
+		])
+	})
+
 	it('resumes after a partial upload without a duplicate ledger row', async () => {
 		const release = writeRelease()
 		const failing = createFakeR2Client({ failPutAfter: 2 })

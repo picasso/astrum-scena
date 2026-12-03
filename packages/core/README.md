@@ -159,8 +159,9 @@ sources from the installed package:
   manifest, their rights and privacy metadata included (without `--release`, the release the active
   descriptor was taken from);
 - `astrum-scena images activate --release <id>` switches `src/generated/images-release.json` to a
-  checked release, and `--recover` finishes or rolls back an interrupted activation; it writes only
-  the descriptor;
+  checked release, `--recover` finishes or rolls back an interrupted activation, and `--redigest`
+  rewrites the descriptor's `configDigest` cut under the previous digest version of the same config
+  to the current one without re-encoding; it writes only the descriptor;
 - `astrum-scena images colormode [--masters <dir>] [--archive <dir>]` writes the `colorMode`
   detected from each master into a photo that has none;
 - `astrum-scena images ladder-report --release <id> [--compare <id>] [--pixels]` reports the width
@@ -730,11 +731,13 @@ reused only while they do; `src/lib/images/byte-contract.test.ts` pins them:
 
 - `configDigest` of the image manifest: the sha256 of the canonical serialization of a projection
   of the parsed `images` section of `site.yaml` that the core defines, versioned by
-  `IMAGE_DIGEST_VERSION`. The
-  projection takes values, not the file's shape: key order, a default written or omitted and a field
-  the schema gains later outside the projection leave the digest unchanged, and changing the projection means a new digest
-  version and a breaking release. Version 1 holds every current field in the layout of the former
-  `config/images.yaml`, with the constant `2` under the key `version`, that file's version;
+  `IMAGE_DIGEST_VERSION`. The projection takes values, not the file's shape: key order, a default
+  written or omitted and a field the schema gains later outside the projection leave the digest
+  unchanged, and changing the projection means a new digest version and a breaking release. Version
+  2 holds only the fields encoding reads (`formats`, `ladder`, `rights`, `privacy`, `watermark`), so
+  `publicOrigin`, `publicPath` and `archive.ignoreDirs` never make a release stale; version 1, which
+  also held them and the constant `version: 2` of the former `config/images.yaml`, is read only by
+  `images activate --redigest`;
 - the object key of a derivative, `<photoId>/<width>w-<sha256 of its bytes>.<format>`, which is its
   URL path under the site's media origin and which the manifest validates;
 - `translatedFromDigest`: the sha256 of the reference body, normalized and without its errata note.

@@ -12,6 +12,7 @@ import { siteSchema } from '../../../config/site-schema.ts'
 import { loadReleaseDescriptor } from '../release.ts'
 import {
 	computeConfigDigest,
+	computeLegacyV1Digest,
 	deriveImageRights,
 	IMAGE_DIGEST_EXCLUDED_FIELDS,
 	IMAGE_DIGEST_PROJECTION,
@@ -148,7 +149,7 @@ describe('the upgrade from config/images.yaml', () => {
 		'../../../config/__fixtures__/three-file-site/config/images.yaml',
 	)
 
-	it('keeps the configDigest of the old file, so no derivative is re-encoded', () => {
+	it('gives the old file the digest of the section it became, so no derivative is re-encoded', () => {
 		const { schemaVersion, ...section } = parseYaml(readFileSync(legacy, 'utf8')) as RawConfig
 		const { configDigest } = loadReleaseDescriptor(siteRoot).descriptor
 
@@ -194,8 +195,8 @@ describe('computeConfigDigest', () => {
 	})
 
 	it('is the same whether a default is written or omitted', () => {
-		expect(digestOf(mutate((config) => (config.archive = { ignoreDirs: [] })))).toBe(
-			digestOf(mutate((config) => delete config.archive)),
+		expect(digestOf(mutate((config) => (config.formats = ['avif', 'webp'])))).toBe(
+			digestOf(mutate((config) => delete config.formats)),
 		)
 		const written = imageConfigSchema.parse(raw())
 		expect(digestOf(written)).toBe(digestOf(raw()))
@@ -216,6 +217,40 @@ describe('computeConfigDigest', () => {
 		expect(computeConfigDigest(extended)).toBe(computeConfigDigest(config))
 	})
 
+	// where the derivatives are served and which archive directories the resolver skips change no
+	// byte of a derivative
+	it('keeps the digest when the media domain or the archive directories change', () => {
+		const origin = mutate((config) => {
+			delete config.publicPath
+			config.publicOrigin = 'https://media.example.com'
+		})
+		const mediaPath = mutate((config) => (config.publicPath = '/photos'))
+		const archive = mutate((config) => (config.archive = { ignoreDirs: ['_trash'] }))
+		for (const input of [origin, mediaPath, archive]) expect(digestOf(input)).toBe(digestOf(raw()))
+	})
+
+	it('changes when a field encoding reads changes', () => {
+		const rights = (config: RawConfig) => config.rights as RawConfig
+		const watermark = (config: RawConfig) => config.watermark as RawConfig
+		const changed = [
+			mutate((config) => (config.formats = ['avif'])),
+			mutate((config) => (rights(config).credit = 'Someone else')),
+			mutate((config) => (rights(config).imageId = 'another-id')),
+			mutate(
+				(config) =>
+					(config.privacy = {
+						deniedFields: [
+							...((config.privacy as RawConfig).deniedFields as string[]),
+							'Artist',
+						],
+					}),
+			),
+			mutate((config) => (watermark(config).aboveWidth = 400)),
+			mutate((config) => ((watermark(config).profile as RawConfig).opacity = 0.5)),
+		]
+		for (const input of changed) expect(digestOf(input)).not.toBe(digestOf(raw()))
+	})
+
 	it('changes when a projected field changes', () => {
 		const quality = mutate(
 			(config) =>
@@ -232,6 +267,11 @@ describe('computeConfigDigest', () => {
 	})
 
 	it('assigns every field of the schema to the projection or the exclusions', () => {
+		expect([...IMAGE_DIGEST_EXCLUDED_FIELDS].sort()).toEqual([
+			'archive.ignoreDirs',
+			'publicOrigin',
+			'publicPath',
+		])
 		const projected = projectionSourcePaths(IMAGE_DIGEST_PROJECTION)
 		expect(IMAGE_DIGEST_EXCLUDED_FIELDS.filter((field) => projected.includes(field))).toEqual(
 			[],
@@ -245,6 +285,19 @@ describe('computeConfigDigest', () => {
 		)
 		expect(schemaPaths.filter((field) => !assigned.has(field))).toEqual([])
 		expect([...assigned].filter((field) => !schemaPaths.includes(field))).toEqual([])
+	})
+})
+
+// the frozen version 1 projection, which only `images activate --redigest` reads, still covers the
+// fields version 2 leaves out
+describe('computeLegacyV1Digest', () => {
+	it('differs from the current digest and follows the media domain and the archive directories', () => {
+		const base = effective(raw())
+		expect(computeLegacyV1Digest(base)).not.toBe(computeConfigDigest(base))
+		const moved = effective(mutate((config) => (config.publicPath = '/photos')))
+		const archive = effective(mutate((config) => (config.archive = { ignoreDirs: ['_trash'] })))
+		expect(computeLegacyV1Digest(moved)).not.toBe(computeLegacyV1Digest(base))
+		expect(computeLegacyV1Digest(archive)).not.toBe(computeLegacyV1Digest(base))
 	})
 })
 

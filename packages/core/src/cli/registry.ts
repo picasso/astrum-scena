@@ -112,8 +112,8 @@ export const IMAGE_COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'images activate',
 		summary:
-			'switch the release descriptor to a checked release, or --recover an interrupted one',
-		options: [...SITE_OPTIONS, RELEASE_OPTION, '--recover'],
+			'switch the release descriptor to a checked release, --recover an interrupted one, or --redigest it to the current digest',
+		options: [...SITE_OPTIONS, RELEASE_OPTION, '--recover', '--redigest'],
 	},
 	{
 		name: 'images colormode',

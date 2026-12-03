@@ -1,4 +1,4 @@
-import { type CliContext, label } from '../context.ts'
+import { type CliContext, command, label } from '../context.ts'
 import { verifyImageFiles } from '../image-files.ts'
 
 // the derivatives a site serves itself match its tracked release file for file, by size and sha256,
@@ -19,7 +19,9 @@ export function checkImageFiles(context: CliContext): number {
 		context.err(`check image-files FAILED (${directory}):`)
 		if (report.stale)
 			context.err(
-				'  - stale release: the images section of the site config changed after the derivatives were cut',
+				'  - stale release: the images section of the site config changed after the derivatives ' +
+					'were cut; a descriptor cut from the same config before digest version 2 moves ' +
+					`without re-encoding: ${command(context, 'images activate --redigest')}`,
 			)
 		for (const [name, keys] of problems)
 			for (const key of keys) context.err(`  - ${name}: ${key}`)

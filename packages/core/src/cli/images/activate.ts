@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import {
 	computeConfigDigest,
+	computeLegacyV1Digest,
 	type ImageConfig,
 	loadImageConfig,
 } from '../../lib/images/build/config.ts'
@@ -32,6 +33,7 @@ import { validateCandidateRelease } from './validate-candidate.ts'
 // the site or the bucket, committing and deploying are not its part
 
 export const JOURNAL_PREFIX = '.activate-'
+export const PENDING_JOURNAL = 'unrecovered activation journal exists; recover it first'
 
 type Phase = 'staged' | 'committed'
 
@@ -130,8 +132,7 @@ export async function activateRelease(
 		const config = loadImageConfig(root)
 
 		// journals left to pile up would make recovery nondeterministic
-		if ((await listActivationJournals(root)).length > 0)
-			throw new Error('unrecovered activation journal exists; recover it first')
+		if ((await listActivationJournals(root)).length > 0) throw new Error(PENDING_JOURNAL)
 
 		const releaseDir = releaseDirPath(root, releaseId)
 		const { manifest: releaseManifest, raw: releaseRaw } = loadManifestFile(
@@ -255,5 +256,50 @@ export async function recoverActivation(root: string): Promise<{ action: Recover
 		await rm(journalDir, { recursive: true, force: true })
 		await fsyncDir(imagesCacheDir(root))
 		return { action }
+	})
+}
+
+export type RedigestResult = { action: 'none' | 'redigested'; from: string; to: string }
+
+// moves the tracked descriptor cut under IMAGE_DIGEST_VERSION 1 to the current digest without
+// re-encoding: the projection changed, not a byte of the derivatives. Only a descriptor whose digest
+// is the version 1 digest of the current config proves that; any other was cut from another config
+// and its release must be rebuilt. Cache releases are left as they are: activating one cut before
+// the move fails on its digest, and it is rebuilt
+export async function redigestRelease(root: string): Promise<RedigestResult> {
+	return withLock(imagesCacheDir(root), async () => {
+		if ((await listActivationJournals(root)).length > 0) throw new Error(PENDING_JOURNAL)
+
+		const config = loadImageConfig(root)
+		let loaded: ReturnType<typeof loadReleaseDescriptor>
+		try {
+			loaded = loadReleaseDescriptor(root)
+		} catch (error) {
+			throw new Error(
+				`cannot load current image descriptor at ${RELEASE_DESCRIPTOR_RELATIVE_PATH} — ${(error as Error).message}`,
+				{ cause: error },
+			)
+		}
+		const { active, configDigest: from, manifest } = loaded.descriptor
+		const to = computeConfigDigest(config)
+		if (from === to) return { action: 'none' as const, from, to }
+
+		const legacy = computeLegacyV1Digest(config)
+		if (from !== legacy) {
+			throw new Error(
+				`descriptor configDigest ${from} is neither the current digest ${to} nor the version 1 ` +
+					`digest ${legacy} of the current config: the release was cut from another config; ` +
+					'rebuild and activate it',
+			)
+		}
+
+		await atomicReplaceFile(
+			releaseDescriptorPath(root),
+			serializeReleaseDescriptor(
+				buildReleaseDescriptor({ active, manifest: { ...manifest, configDigest: to } }),
+			),
+		)
+		await fsyncDir(path.dirname(releaseDescriptorPath(root)), true)
+		return { action: 'redigested' as const, from, to }
 	})
 }
