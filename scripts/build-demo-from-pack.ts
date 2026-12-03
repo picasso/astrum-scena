@@ -29,9 +29,30 @@ import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import type { SiteConfig } from '../packages/core/src/config/site-schema.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
+import {
+	collectPublishedDocuments,
+	documentIn,
+} from '../packages/core/src/lib/content/documents.ts'
 import { FACTCHECK_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck.ts'
 import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck-review.ts'
+import { loadContentSnapshot } from '../packages/core/src/lib/content/files.ts'
+import {
+	albumHref,
+	articleHref,
+	photoHref,
+	STATUS_PATH,
+} from '../packages/core/src/lib/content/routes.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../packages/core/src/lib/images/public-config.ts'
+import {
+	getPublishedAlbums,
+	indexById,
+	resolveAlbumPhotos,
+} from '../packages/core/src/lib/portfolio/publication.ts'
+import {
+	buildRedirectRouteSets,
+	type RedirectRouteSets,
+} from '../packages/core/src/lib/redirects/contract.ts'
+import { enabledModules } from '../packages/core/src/modules/registry.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
 // outside any workspace (ADR-0016). `astro build --root <site>` runs with cwd at the work dir, an
@@ -297,7 +318,7 @@ function assertPackageExports(site: string): void {
 	if (problems.length > 0) throw new Error(`packed ${CORE} exports:\n  ${problems.join('\n  ')}`)
 }
 
-function assertBuiltFromTarball(site: string): void {
+async function assertBuiltFromTarball(site: string): Promise<void> {
 	installedCore(site)
 	const dist = join(site, 'dist')
 	const { locales } = loadSiteSection(site, 'content')
@@ -305,6 +326,130 @@ function assertBuiltFromTarball(site: string): void {
 	assertDemoPages(dist, locales, albums)
 	assertDemoImages(dist, locales, albums, loadFeaturedSlideCount(site))
 	assertCoreOnlyClass(dist)
+	const config = loadSiteConfig(site)
+	assertSiteFiles(dist, config, await siteRouteSets(site, config))
+}
+
+export const UNLISTED_KINDS = ['article', 'album', 'photo'] as const
+
+export type SiteRoutes = Pick<RedirectRouteSets, 'published' | 'unlisted'> & {
+	// the unlisted routes of each kind the content has, in every locale
+	unlistedByKind: Readonly<Record<(typeof UNLISTED_KINDS)[number], readonly string[]>>
+}
+
+// the published and unlisted paths of the site's content, as the core splits them, and the routes of
+// its unlisted articles, albums and the photos in those albums
+export async function siteRouteSets(site: string, config: SiteConfig): Promise<SiteRoutes> {
+	const modules = enabledModules(config)
+	const { content } = config
+	const snapshot = await loadContentSnapshot(site, modules, content.locales, content.taxonomy)
+	const articles = collectPublishedDocuments(snapshot.articles, content).filter(
+		(document) => documentIn(document, content.referenceLocale).data.unlisted === true,
+	)
+	const albums = getPublishedAlbums(snapshot.albums).filter(
+		(album) => album.data.unlisted === true,
+	)
+	const photosById = indexById(snapshot.photos)
+	const inLocales = (paths: (locale: (typeof content.locales)[number]) => string[]) =>
+		content.locales.flatMap((locale) => paths(locale))
+	return {
+		...buildRedirectRouteSets(snapshot, content, modules),
+		unlistedByKind: {
+			article: inLocales((locale) =>
+				articles.map((document) => articleHref(document.slug, locale)),
+			),
+			album: inLocales((locale) => albums.map((album) => albumHref(album.id, locale))),
+			photo: inLocales((locale) =>
+				albums.flatMap((album) =>
+					resolveAlbumPhotos(album, photosById).map((photo) =>
+						photoHref(album.id, photo.id, locale),
+					),
+				),
+			),
+		},
+	}
+}
+
+export const SITEMAP_INDEX = 'sitemap-index.xml'
+
+const locs = (xml: string): string[] =>
+	[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc!.trim())
+
+const readIfFile = (file: string): string | undefined =>
+	isFile(file) ? readFileSync(file, 'utf8') : undefined
+
+// with exactly one trailing slash, so a path left out of the sitemap is matched however it is spelled
+const slashed = (pathname: string): string => `${pathname.replace(/\/+$/, '')}/`
+
+// the files the core writes next to the pages: the sitemap lists every published path but /status/
+// and no unlisted one, robots.txt names the sitemap index on the site's origin, and `_redirects` sends
+// `/` to the first locale with one rule. The content must have an unlisted article, album and photo in
+// every locale, each built, for the sitemap filter to be checked. Every mismatch is reported at once
+export function assertSiteFiles(
+	dist: string,
+	site: { origin: string; content: { locales: readonly string[] } },
+	routes: SiteRoutes,
+): void {
+	const problems: string[] = []
+	const absolute = (path: string) => new URL(path, site.origin).href
+	const { origin } = new URL(site.origin)
+
+	for (const kind of UNLISTED_KINDS)
+		for (const locale of site.content.locales)
+			if (!routes.unlistedByKind[kind].some((path) => path.startsWith(`/${locale}/`)))
+				problems.push(
+					`the content has no unlisted ${kind} in ${locale}, so the sitemap filter goes unchecked`,
+				)
+	for (const path of [...routes.unlisted].sort())
+		if (!isFile(join(dist, path, 'index.html')))
+			problems.push(`dist lacks the unlisted page ${path}`)
+
+	const index = readIfFile(join(dist, SITEMAP_INDEX))
+	const urls = new Set<string>()
+	if (index === undefined) problems.push(`dist lacks ${SITEMAP_INDEX}`)
+	else
+		for (const sitemap of locs(index)) {
+			if (new URL(sitemap).origin !== origin) {
+				problems.push(`${SITEMAP_INDEX} names ${sitemap}, not on ${origin}`)
+				continue
+			}
+			const text = readIfFile(join(dist, new URL(sitemap).pathname))
+			if (text === undefined) problems.push(`${SITEMAP_INDEX} names ${sitemap}, not in dist`)
+			else for (const url of locs(text)) urls.add(url)
+		}
+	if (index !== undefined) {
+		const listed = new Set([...urls].map((url) => slashed(new URL(url).pathname)))
+		for (const path of [...routes.published].sort())
+			if (path !== STATUS_PATH && !urls.has(absolute(path)))
+				problems.push(`the sitemap lacks the published ${path}`)
+		if (listed.has(STATUS_PATH)) problems.push(`the sitemap lists ${STATUS_PATH}`)
+		for (const path of [...routes.unlisted].sort())
+			if (listed.has(slashed(path))) problems.push(`the sitemap lists the unlisted ${path}`)
+	}
+
+	const robots = readIfFile(join(dist, 'robots.txt'))
+	const sitemapLine = `Sitemap: ${absolute(`/${SITEMAP_INDEX}`)}`
+	if (robots === undefined) problems.push('dist lacks robots.txt')
+	else if (!robots.split('\n').some((line) => line.trim() === sitemapLine))
+		problems.push(`robots.txt has no "${sitemapLine}"`)
+
+	const redirects = readIfFile(join(dist, '_redirects')) ?? ''
+	const rootRules = redirects
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => !line.startsWith('#') && line.split(/\s+/)[0] === '/')
+	const expected = ['/', `/${site.content.locales[0]}/`, '301']
+	const rootRule = rootRules[0]?.split(/\s+/)
+	if (
+		rootRules.length !== 1 ||
+		rootRule!.length !== expected.length ||
+		rootRule!.some((token, at) => token !== expected[at])
+	)
+		problems.push(
+			`_redirects needs one rule "${expected.join(' ')}" for /, has: ${rootRules.length > 0 ? rootRules.map((rule) => `"${rule}"`).join(', ') : 'none'}`,
+		)
+
+	if (problems.length > 0) throw new Error(`the site files of dist:\n  ${problems.join('\n  ')}`)
 }
 
 export function assertDemoPages(
@@ -1282,7 +1427,7 @@ export function outArg(argv: readonly string[]): string | undefined {
 }
 
 // before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay
-export function buildPackedDemo({ out }: { out: string }): string {
+export async function buildPackedDemo({ out }: { out: string }): Promise<string> {
 	mkdirSync(out, { recursive: true })
 	const work = realpathSync(out)
 	rmSync(packedSite(work), { recursive: true, force: true })
@@ -1301,7 +1446,7 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	assertFactcheckCommands(site, runSiteBin)
 	assertCoreFilesSurviveFormatter(site, runSiteBin, runSiteTool)
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
-	assertBuiltFromTarball(site)
+	await assertBuiltFromTarball(site)
 	assertBuildIgnoredByFormatter(site, runSiteTool)
 	const badThemeOut = join(work, 'bad-theme-dist')
 	try {
@@ -1373,19 +1518,19 @@ export function buildPackedDemo({ out }: { out: string }): string {
 	return site
 }
 
-function main(): void {
+async function main(): Promise<void> {
 	const out = outArg(process.argv)
 	if (out) {
-		buildPackedDemo({ out })
+		await buildPackedDemo({ out })
 		return
 	}
 	const work = realpathSync(mkdtempSync(join(tmpdir(), 'astrum-scena-demo-')))
 	try {
-		buildPackedDemo({ out: work })
+		await buildPackedDemo({ out: work })
 	} finally {
 		if (process.argv.includes('--keep')) console.log(`kept ${work}`)
 		else rmSync(work, { recursive: true, force: true })
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

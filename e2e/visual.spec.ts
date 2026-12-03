@@ -21,7 +21,9 @@ const IN_PLAYWRIGHT_IMAGE = process.env.PLAYWRIGHT_BROWSERS_PATH === '/ms-playwr
 const VISUAL_WIDTHS = [375, 1440, 1920]
 const THEMES: Theme[] = ['dark', 'light']
 
-const [album] = albums
+// the baselines pin the listed albums; an unlisted one shares their layouts and photos
+const listedAlbums = albums.filter((entry) => !entry.unlisted)
+const [album] = listedAlbums
 // the core links the privacy page by this slug (site footer, contacts form)
 const privacy = firstDocument('page', (document) => document.slug === 'privacy')
 // a random gallery picks its photos per load, so the pinned article has static galleries only
@@ -31,10 +33,13 @@ const article = firstDocument('article', (document) =>
 	),
 )
 
-// pages whose look is pinned in both themes, full page; every album, since each demo album shows
+// pages whose look is pinned in both themes, full page; every listed album, since each shows
 // another grid layout
 const THEMED_PAGES = [
-	...albums.map((entry) => ({ name: `album-${entry.id}`, path: entry.href(referenceLocale) })),
+	...listedAlbums.map((entry) => ({
+		name: `album-${entry.id}`,
+		path: entry.href(referenceLocale),
+	})),
 	{ name: 'article', path: article.href(referenceLocale) },
 	{ name: 'privacy', path: privacy.href(referenceLocale) },
 ]

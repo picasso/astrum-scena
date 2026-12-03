@@ -261,8 +261,9 @@ test('uses theme gaps for ordinary blocks, grids and justified geometry after re
 	}
 })
 
-// the Gallery of each article shows its pool in order, one cell per photo, in every locale
-const articles = documents.filter((document) => document.kind === 'article')
+// the Gallery of each listed article shows its pool in order, one cell per photo, in every locale;
+// the unlisted article is text only
+const articles = documents.filter((document) => document.kind === 'article' && !document.unlisted)
 
 test('the demo articles carry galleries', () => {
 	for (const lang of locales)

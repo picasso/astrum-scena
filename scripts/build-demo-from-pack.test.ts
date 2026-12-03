@@ -46,6 +46,7 @@ import {
 	assertNoCourses,
 	assertOneLocaleBuild,
 	assertSiteEslint,
+	assertSiteFiles,
 	assertSiteFormatters,
 	assertSiteGates,
 	ASTRO_CONFIG_ERROR,
@@ -92,6 +93,7 @@ import {
 	SITE_LINT_PACKAGES,
 	siteCoreBin,
 	siteLintDevDependencies,
+	type SiteRoutes,
 	SLUG_COLLISION_ERROR,
 	SLUG_COLLISION_PAGE,
 	TRANSLATIONS_METRIC,
@@ -135,6 +137,181 @@ describe('assertDemoPages', () => {
 			expect(() => assertDemoPages(dist, ['en', 'ru'], ALBUMS)).toThrow(
 				'dist lacks demo pages: ru/privacy/index.html, en/portfolio/dunes/dusk/index.html',
 			),
+		)
+	})
+})
+
+describe('assertSiteFiles', () => {
+	const ORIGIN = 'https://demo.example'
+	const SITE = { origin: ORIGIN, content: { locales: ['en', 'ru'] } }
+	const UNLISTED = [
+		'/en/articles/secret/',
+		'/ru/articles/secret/',
+		'/en/portfolio/hidden/',
+		'/ru/portfolio/hidden/',
+		'/en/portfolio/hidden/dawn/',
+		'/ru/portfolio/hidden/dawn/',
+	]
+	const ROUTES: SiteRoutes = {
+		published: new Set(['/en/', '/ru/', '/status/', '/en/articles/tide/']),
+		unlisted: new Set(UNLISTED),
+		unlistedByKind: {
+			article: UNLISTED.slice(0, 2),
+			album: UNLISTED.slice(2, 4),
+			photo: UNLISTED.slice(4),
+		},
+	}
+	const urlset = (paths: string[]) =>
+		`<urlset>${paths.map((path) => `<url><loc>${ORIGIN}${path}</loc></url>`).join('')}</urlset>`
+	const files = (overrides: Record<string, string | undefined> = {}): Record<string, string> =>
+		Object.fromEntries(
+			Object.entries({
+				'sitemap-index.xml': `<sitemapindex><sitemap><loc>${ORIGIN}/sitemap-0.xml</loc></sitemap></sitemapindex>`,
+				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/']),
+				'robots.txt': `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap-index.xml\n`,
+				_redirects: '# legacy rules\n/ /en/ 301\n/old /en/ 301\n',
+				...Object.fromEntries(UNLISTED.map((path) => [`${path.slice(1)}index.html`, ''])),
+				...overrides,
+			}).filter((entry): entry is [string, string] => entry[1] !== undefined),
+		)
+	const failure = (dist: string, routes = ROUTES): string => {
+		try {
+			assertSiteFiles(dist, SITE, routes)
+		} catch (error) {
+			return (error as Error).message
+		}
+		return ''
+	}
+
+	it('passes on a sitemap, robots.txt and _redirects that match the config and the routes', () => {
+		withDist(files(), (dist) => expect(failure(dist)).toBe(''))
+	})
+
+	it('names an unlisted path in the sitemap and a published one it lost', () => {
+		withDist(
+			files({ 'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/secret/']) }),
+			(dist) => {
+				const message = failure(dist)
+				expect(message).toContain('the sitemap lacks the published /en/articles/tide/')
+				expect(message).toContain('the sitemap lists the unlisted /en/articles/secret/')
+				expect(message).not.toContain('/status/')
+			},
+		)
+	})
+
+	it('requires an unlisted article, album and photo in every locale', () => {
+		withDist(files(), (dist) => {
+			const message = failure(dist, {
+				...ROUTES,
+				unlistedByKind: {
+					article: [],
+					album: ['/en/portfolio/hidden/'],
+					photo: UNLISTED.slice(4),
+				},
+			})
+			expect(message).toContain('the content has no unlisted article in en')
+			expect(message).toContain('the content has no unlisted article in ru')
+			expect(message).toContain('the content has no unlisted album in ru')
+			expect(message).not.toContain('unlisted album in en')
+			expect(message).not.toContain('unlisted photo')
+		})
+	})
+
+	it('names an unlisted page that was not built', () => {
+		withDist(files({ 'ru/portfolio/hidden/dawn/index.html': undefined }), (dist) =>
+			expect(failure(dist)).toBe(
+				'the site files of dist:\n  dist lacks the unlisted page /ru/portfolio/hidden/dawn/',
+			),
+		)
+	})
+
+	it('names /status/ and an unlisted path in the sitemap however its trailing slash is spelled', () => {
+		withDist(
+			files({
+				'sitemap-0.xml': urlset([
+					'/en/',
+					'/ru/',
+					'/en/articles/tide/',
+					'/status',
+					'/ru/portfolio/hidden',
+					'/en/portfolio/hidden//',
+				]),
+			}),
+			(dist) => {
+				const message = failure(dist)
+				expect(message).toContain('the sitemap lists /status/')
+				expect(message).toContain('the sitemap lists the unlisted /ru/portfolio/hidden/')
+				expect(message).toContain('the sitemap lists the unlisted /en/portfolio/hidden/')
+			},
+		)
+	})
+
+	it('names a sitemap of the index on another origin instead of reading the local file', () => {
+		withDist(
+			files({
+				'sitemap-index.xml': `<sitemapindex><sitemap><loc>https://other.example/sitemap-0.xml</loc></sitemap></sitemapindex>`,
+			}),
+			(dist) =>
+				expect(failure(dist)).toContain(
+					`sitemap-index.xml names https://other.example/sitemap-0.xml, not on ${ORIGIN}`,
+				),
+		)
+	})
+
+	it('names both robots.txt causes: another origin and no sitemap index in dist', () => {
+		withDist(
+			files({
+				'robots.txt': 'Sitemap: https://other.example/sitemap-index.xml\n',
+				'sitemap-index.xml': undefined,
+			}),
+			(dist) => {
+				const message = failure(dist)
+				expect(message).toContain(
+					`robots.txt has no "Sitemap: ${ORIGIN}/sitemap-index.xml"`,
+				)
+				expect(message).toContain('dist lacks sitemap-index.xml')
+			},
+		)
+	})
+
+	it('names a missing root rule in _redirects', () => {
+		withDist(files({ _redirects: '/old /en/ 301\n' }), (dist) =>
+			expect(failure(dist)).toContain(
+				'_redirects needs one rule "/ /en/ 301" for /, has: none',
+			),
+		)
+	})
+
+	it('names every root rule when there are two or one points elsewhere', () => {
+		withDist(files({ _redirects: '/ /en/ 301\n/ /ru/ 302\n' }), (dist) =>
+			expect(failure(dist)).toContain('has: "/ /en/ 301", "/ /ru/ 302"'),
+		)
+		withDist(files({ _redirects: '/ /ru/ 301\n' }), (dist) =>
+			expect(failure(dist)).toContain('has: "/ /ru/ 301"'),
+		)
+	})
+
+	it('reports every mismatch in one error', () => {
+		withDist(
+			files({
+				'sitemap-0.xml': urlset([
+					'/en/',
+					'/ru/',
+					'/en/articles/tide/',
+					'/en/articles/secret/',
+				]),
+				'robots.txt': undefined,
+				_redirects: undefined,
+			}),
+			(dist) =>
+				expect(failure(dist)).toBe(
+					[
+						'the site files of dist:',
+						'the sitemap lists the unlisted /en/articles/secret/',
+						'dist lacks robots.txt',
+						'_redirects needs one rule "/ /en/ 301" for /, has: none',
+					].join('\n  '),
+				),
 		)
 	})
 })

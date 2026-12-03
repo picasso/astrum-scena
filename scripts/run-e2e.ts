@@ -32,9 +32,9 @@ export function missingBuild(site: string): string | undefined {
 	return undefined
 }
 
-function main(): void {
+async function main(): Promise<void> {
 	const { build, playwright } = parseE2EArgs(process.argv.slice(2))
-	if (build) buildPackedDemo({ out: PACKED_DEMO_DIR })
+	if (build) await buildPackedDemo({ out: PACKED_DEMO_DIR })
 	const missing = missingBuild(packedSite(PACKED_DEMO_DIR))
 	if (missing) {
 		console.error(missing)
@@ -49,4 +49,4 @@ function main(): void {
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

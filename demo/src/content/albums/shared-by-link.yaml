@@ -1,0 +1,19 @@
+category: studies
+title:
+    en: Shared by Link
+    ru: По ссылке
+description:
+    en: >-
+        A small album reachable only by its address: it reuses three frames of the other albums and is
+        left out of the portfolio, the listings and the sitemap.
+    ru: >-
+        Небольшой альбом, доступный только по адресу: в нём три кадра из других альбомов, и его нет ни в
+        портфолио, ни в списках, ни в карте сайта.
+layout: rect
+status: published
+unlisted: true
+coverId: still-lake-stones
+photoIds:
+    - still-lake-stones
+    - snow-oak
+    - forest-stream

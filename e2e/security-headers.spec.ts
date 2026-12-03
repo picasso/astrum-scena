@@ -3,6 +3,8 @@ import { join } from 'node:path'
 
 import { expect, type Page, test } from '@playwright/test'
 
+import { coreRoutes, coreSegments } from '../packages/core/src/integration-parts.ts'
+import { RIGHTS_PATH, STATUS_PATH } from '../packages/core/src/lib/content/routes.ts'
 import {
 	CSP_HEADER,
 	IMMUTABLE_CACHE_CONTROL,
@@ -10,9 +12,11 @@ import {
 	SECURITY_HEADERS_PATH,
 	STATIC_SECURITY_HEADERS,
 } from '../packages/core/src/lib/security-headers.ts'
+import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { PACKED_DEMO_DIR, packedSite } from '../scripts/build-demo-from-pack.ts'
-import { albums } from './content.ts'
+import { albums, documents } from './content.ts'
 import {
+	demoConfig,
 	endsWith,
 	href,
 	navRoute,
@@ -36,6 +40,54 @@ import { viewerShowsImageOf } from './viewer.ts'
 // no surface of the demo may raise a violation, the stubbed Turnstile widget and its frame included
 
 const lang = referenceLocale
+
+// the route templates the build serves: the core's pages and those of every enabled module, as
+// `/[locale]/portfolio/[album]`
+const modules = enabledModules(demoConfig)
+const templates = [
+	...coreRoutes(),
+	...modules.flatMap((module) => coreRoutes(module.pagesDir)),
+].map((route) => route.pattern)
+
+const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean)
+const isParam = (segment: string): boolean => segment.startsWith('[')
+
+// the template that serves a path: of those matching it, the one with the most static segments, as
+// Astro ranks a static segment above a parameter
+function templateOf(path: string): string | undefined {
+	const parts = segmentsOf(path)
+	const staticCount = (template: string) => segmentsOf(template).filter((s) => !isParam(s)).length
+	return templates
+		.filter((template) => {
+			const segments = segmentsOf(template)
+			return (
+				segments.length === parts.length &&
+				segments.every((segment, index) => isParam(segment) || segment === parts[index])
+			)
+		})
+		.sort((left, right) => staticCount(right) - staticCount(left))[0]
+}
+
+// every page the demo content gives, in the reference locale; the first that a template serves is its
+// sample
+const candidates = [
+	href(lang, ''),
+	...[...coreSegments(), ...modules.flatMap((module) => module.segments)].map((segment) =>
+		href(lang, segment),
+	),
+	...documents.map((document) => document.href(lang)),
+	...albums.flatMap((album) => [
+		album.href(lang),
+		...album.photos.map((photo) => photo.href(lang)),
+	]),
+	RIGHTS_PATH,
+	STATUS_PATH,
+]
+const samples = new Map<string, string>()
+for (const path of candidates) {
+	const template = templateOf(path)
+	if (template && !samples.has(template)) samples.set(template, path)
+}
 
 function headersRule(path: string): Map<string, string> {
 	const rule = parseHeadersFile(
@@ -69,6 +121,23 @@ function expectSiteWideHeaders(path: string, headers: Record<string, string>): v
 	for (const [name, value] of Object.entries(siteWideHeaders()))
 		expect(headers[name], `${name} on ${path}`).toBe(value)
 }
+
+// a route the content gives no page would go unchecked under the policy
+test('every route of the core and its modules has a sample page', () => {
+	expect(
+		templates.filter((template) => !samples.has(template)),
+		'route templates without a sample page in the demo content',
+	).toEqual([])
+})
+
+// the demo has no 404 page: `wrangler pages dev` answers an unknown path itself, under the site-wide
+// rule
+test('an unknown path answers 404 with every header of the site-wide rule', async ({ request }) => {
+	const path = href(lang, 'no-such-page')
+	const response = await request.get(path)
+	expect(response.status(), path).toBe(404)
+	expectSiteWideHeaders(path, response.headers())
+})
 
 test('pages carry every header of the site-wide rule', async ({ request }) => {
 	for (const path of [href(lang, ''), href(lang, 'contacts')]) {
@@ -151,6 +220,22 @@ test('the recorder reports a script the policy blocks', async ({ page }) => {
 		await page.evaluate(() => (window as unknown as { __blocked?: boolean }).__blocked),
 	).toBeUndefined()
 })
+
+// a direct load of one page per route, its islands hydrated
+for (const [template, path] of samples)
+	test(`${template} loads under the policy (${path})`, async ({ page }) => {
+		const response = await page.goto(path)
+		expect(response, path).not.toBeNull()
+		expect(response!.status(), path).toBe(200)
+		// the sample itself was served, not a page it redirects to
+		expect(response!.request().redirectedFrom(), `${path} was redirected`).toBeNull()
+		expect(page.url()).toMatch(endsWith(path))
+		// a page without the policy would raise no violation
+		const csp = CSP_HEADER.toLowerCase()
+		expect(response!.headers()[csp], `${CSP_HEADER} on ${path}`).toBe(siteWideHeaders()[csp])
+		await expect(page.locator('astro-island[ssr]')).toHaveCount(0)
+		await expectNoViolations(page)
+	})
 
 test('home hydrates its islands under the policy', async ({ page }) => {
 	await page.goto(href(lang, ''))
