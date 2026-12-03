@@ -27,8 +27,6 @@
 | [BK09](bk09-turnstile-layout-shift.md)      | Форма: кнопка прыгает из-за Turnstile       | отложено | ближайший полиш формы                                   |
 | [BK10](bk10-test-pin-audit.md)              | Аудит тестов на пин редактируемых значений  | отложено | ближайший test-hardening                                |
 | [BK11](bk11-links-inline-layout.md)         | `:::links`: горизонтальная раскладка        | отложено | при нужде в ряду ссылок                                 |
-| [BK15](bk15-menu-short-viewport.md)         | Меню в низком viewport                      | отложено | ближайшая правка меню, до переноса в ядро               |
-| [BK16](bk16-menu-light-contrast.md)         | Контраст кнопки меню светлой темы           | отложено | ближайшая правка меню, до переноса в ядро               |
 | [BK18](bk18-banner-inset-shadow.md)         | Inset-тень баннера под картинкой            | отложено | по решению владельца, после фото 6.12                   |
 | [BK19](bk19-justified-last-row.md)          | Justified: последняя строка, `tolerance`    | отложено | ближайшая правка раскладок альбома                      |
 
@@ -37,6 +35,12 @@
 - [BK17](bk17-tailwind-source-boundary.md) — Источники классов Tailwind; граница `src/` без
   `src/content` задана в истории 6.1b
   ([спек](../../_bmad-output/implementation-artifacts/spec-6-1b-tailwind-source-boundary.md), 2026-10-25).
+- [BK15](bk15-menu-short-viewport.md) — Меню в низком viewport; панель меню прокручивается, короткое
+  меню остаётся по центру, в истории 6.18a
+  ([спек](../../_bmad-output/implementation-artifacts/spec-6-18a-shell-menu-and-favicon.md), 2026-12-03).
+- [BK16](bk16-menu-light-contrast.md) — Контраст кнопки меню светлой темы; закрытый гамбургер цветом
+  логотипа со светлым ореолом, в истории 6.18a
+  ([спек](../../_bmad-output/implementation-artifacts/spec-6-18a-shell-menu-and-favicon.md), 2026-12-03).
 
 Пункты прежнего `deferred-works.md`, сделанные до появления backlog: отдельный SEO-конфиг
 (`src/config/seo.yaml`, S14/04) и иконка текущего раздела в меню (`menu.sectionIcon`).

@@ -7,6 +7,15 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- `theme.favicon.file` of `site.yaml` names the site's own favicon in `public/` (`.svg`, `.png` or `.ico`); the pages link it with the type of its extension, and the build and `astro dev` fail when the file is missing. Without it the core keeps its neutral favicon.
+
+### Fixed
+
+- The fullscreen menu scrolls inside its panel on a viewport shorter than the menu (a phone in landscape, a 200% zoom), so its first and last items are reachable; a menu that fits stays centered.
+- The closed hamburger of an inner page in the light theme is drawn in the site's `--color-logo` with a light halo instead of the pale `--color-surface`, so its contrast with the page follows the site's logo color; the demo's colors give it well above 3:1.
+
 ## [1.6.17] - 2026-12-03
 
 ### Added

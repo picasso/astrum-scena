@@ -38,6 +38,41 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `site.theme.favicon.file`
+
+**Before:** The core links its neutral favicon, a rounded square with a disc in
+`theme.favicon.background` and `theme.favicon.foreground`, and a site cannot serve its own icon:
+
+```yaml
+# site.yaml (excerpt)
+theme:
+    favicon:
+        background: '#1b1b1f'
+        foreground: '#fcbf00'
+```
+
+**After:** No edit of `site.yaml` is required: without `file` the core links the same neutral
+favicon. A site that has its own icon puts it in `public/` and names it, relative to `public/`, in
+`theme.favicon.file` (an `.svg`, `.png` or `.ico` file); the pages then link it from the site root
+with the type of its extension, and the build and `astro dev` fail when the file is missing:
+
+```yaml
+# site.yaml (excerpt), a site with public/favicon.svg
+theme:
+    favicon:
+        file: favicon.svg
+```
+
+**Order:** Any time after moving to this release; with `file`, put the icon in `public/` before the
+next build, and run `pnpm config:resolve` after editing `site.yaml`.
+
+**Writers:** `pnpm config:resolve` of this release, only when `file` is set; a site without it keeps
+its lock.
+
+**Verify:** `pnpm check:config-lock` and `pnpm build` pass; with `file`, every built page has
+`<link rel="icon" href="/favicon.svg" type="image/svg+xml">` (the name and type of the site's file),
+without it the same favicon data URI as before.
+
 ## [0.6.17]
 
 ### `site` and `i18n` of `astro.config`
