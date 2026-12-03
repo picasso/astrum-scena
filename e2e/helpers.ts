@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, type Page, test } from '@playwright/test'
 
+import { switcherDisplay } from '../packages/core/src/config/language-switcher.ts'
 import { loadSiteConfig } from '../packages/core/src/config/loader.ts'
 import type { Locale } from '../packages/core/src/config/locale-schema.ts'
 import { type LocalizedLabel, localizedLabel } from '../packages/core/src/config/localized-label.ts'
@@ -165,21 +166,50 @@ export async function closeMenu(page: Page): Promise<void> {
 	await expect(overlayPanel(page)).not.toHaveAttribute('data-open')
 }
 
-// through the real control: the overlay below lg, otherwise the header language nav (the footer has
-// one too, so the header scope keeps strict mode happy)
-export async function switchLanguageVia(page: Page, from: Lang, target: Lang): Promise<void> {
-	if (isCompactViewport()) {
+export type LanguageSwitchPlace = 'overlay' | 'header' | 'footer'
+
+// where a content page offers its language switcher, as the core renders it: the overlay always
+// below lg, at lg and up the header unless `menu.lang` is off, then the footer unless `footer.lang`
+// is off too
+export function languageSwitchPlace(
+	config: Pick<SiteConfig, 'menu' | 'footer'>,
+	compact: boolean,
+): LanguageSwitchPlace | undefined {
+	if (compact) return 'overlay'
+	if (config.menu.lang !== 'off') return 'header'
+	if (switcherDisplay(config.footer.lang, false)) return 'footer'
+	return undefined
+}
+
+// skips the running test when the demo offers no language switcher at this viewport
+export function languageSwitchPlaceOrSkip(): LanguageSwitchPlace {
+	const place = languageSwitchPlace(demoConfig, isCompactViewport())
+	test.skip(
+		place === undefined,
+		'menu.lang and footer.lang are both off: no language switcher at this viewport',
+	)
+	return place!
+}
+
+// through the real control the demo renders; header and footer are scoped by landmark, since a page
+// may carry both
+export async function switchLanguageVia(
+	page: Page,
+	from: Lang,
+	target: Lang,
+	place: LanguageSwitchPlace = languageSwitchPlaceOrSkip(),
+): Promise<void> {
+	const link = { name: languageName(from, target) }
+	if (place === 'overlay') {
 		await openMenu(page)
-		await overlayPanel(page)
-			.getByRole('link', { name: languageName(from, target) })
-			.click()
-	} else {
-		await page
-			.getByRole('banner')
-			.getByRole('navigation', { name: t(from)('nav.language.label'), exact: true })
-			.getByRole('link', { name: languageName(from, target) })
-			.click()
+		await overlayPanel(page).getByRole('link', link).click()
+		return
 	}
+	await page
+		.getByRole(place === 'header' ? 'banner' : 'contentinfo')
+		.getByRole('navigation', { name: t(from)('nav.language.label'), exact: true })
+		.getByRole('link', link)
+		.click()
 }
 
 export async function horizontalOverflow(page: Page): Promise<number> {
