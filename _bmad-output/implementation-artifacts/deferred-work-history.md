@@ -478,3 +478,19 @@
   evidence: ретро эпика 6, S14: `packages/core/src/layouts/html-shell.astro:70`; ни одна история это не покрывала.
   target: story 6-18-shell-and-gallery-ui-fixes
   closed_by: spec-6-18a-shell-menu-and-favicon.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-4-deferred-fixes.md`
+  summary: Тест смены языка в `e2e/navigation.spec.ts` ищет переключатель в шапке на desktop независимо от `menu.lang`; при допустимом `menu.lang: off` на двуязычном сайте e2e падает — учитывать режим из конфига или идти через переключатель в футере.
+  evidence: Codex-ревью epic-4-deferred-fixes (blind #4); так было и до правки (`git show 4d1a779:e2e/navigation.spec.ts`, `switchLanguageVia` — `getByRole('banner')`), `site-header.astro:171` не рендерит переключатель при `menu.lang === 'off'`.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18c-data-labels-and-language-e2e.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-5a-i18n-dictionaries.md`
+  summary: Story 6.5 — `footer.quote` и `contacts.intro` — содержимое сайта, а не ядра: с частичными словарями сайта их текст переезжает в словарь сайта (у ядра — нейтральное значение по умолчанию или ключ без него); `moreDocuments.course.*` («More Tours» / «Другие туры») расходится с `courses.title` («Courses») — сверить подписи курсов.
+  evidence: 2026-10-28 в словарях ядра `packages/core/src/i18n/{en,ru}.json` найдены личная цитата автора (`footer.quote`) и обращение от первого лица (`contacts.intro`) — вывод демо выдавал голос владельца вопреки AD-22; тексты заменены нейтральными синтетическими, гейт идентичности их не ловил (фразы нет в списке владельца).
+  partial_by: spec-6-5a-i18n-dictionaries.md -- словари сайта `src/i18n/<locale>.yaml` переопределяют ключи ядра, `footer.quote` и `contacts.intro` сохраняют в ядре нейтральное значение по умолчанию, демо задаёт свой текст в своём словаре; осталось: сверка подписей курсов (`moreDocuments.course.*` против `courses.title`) — 6.6, где ключи курсов уходят в словарь модуля.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18c-data-labels-and-language-e2e.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
+  summary: `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` принимают пустую строку в активной локали, и сборка выводит пустой чип или имя места; у подписей `site.yaml` и в `idBase` пустое запрещено; оценка — low.
+  evidence: ревью 6.10a (blind #8); так было и до 6.10a (`localizedTextSchema` — `z.string()` без `min(1)`); исправление — `required: true` у этих полей в `lib/content/schemas.ts` с проверкой демо и реального сайта.
+  target: story 6-18-shell-and-gallery-ui-fixes
+  closed_by: spec-6-18c-data-labels-and-language-e2e.md

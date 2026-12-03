@@ -806,30 +806,30 @@ Objective:
 
 **Acceptance Criteria:**
 
-- [ ] Полноэкранное меню прокручивается, когда пункты не помещаются (высота ~300 px, зум 200%);
+- [x] Полноэкранное меню прокручивается, когда пункты не помещаются (высота ~300 px, зум 200%);
       последний пункт достижим с клавиатуры и касанием (deferred-work:
       spec-5-4-split-css-shell-components.md).
-- [ ] Гамбургер на внутренних страницах <1024 px в светлой теме контрастен фону (не ниже 3:1)
+- [x] Гамбургер на внутренних страницах <1024 px в светлой теме контрастен фону (не ниже 3:1)
       (deferred-work: spec-5-4-split-css-shell-components.md).
-- [ ] `sizes` ячеек Gallery `rect`/`square` и Wrap Around учитывают обрезку `object-fit: cover` и
+- [x] `sizes` ячеек Gallery `rect`/`square` и Wrap Around учитывают обрезку `object-fit: cover` и
       ширину prose из `layout`, а не зашитые 680 px (deferred-work: spec-6-12-generated-demo-photos.md).
-- [ ] На контейнере 640–830 px мозаика описания альбома оставляет тексту не меньше 320 px
+- [x] На контейнере 640–830 px мозаика описания альбома оставляет тексту не меньше 320 px
       (deferred-work: spec-6-12-generated-demo-photos.md).
-- [ ] Мозаика описания альбома выше текста не больше чем на ряд плиток, иначе не показывается; шапка
+- [x] Мозаика описания альбома выше текста не больше чем на ряд плиток, иначе не показывается; шапка
       без мозаики держит текст в несколько строк, а не в одну строку во всю ширину (решение владельца
       2026-12-03, spec-6-18b-gallery-and-album-intro-layout.md) (deferred-work:
       spec-6-12-generated-demo-photos.md).
-- [ ] E2e смены языка учитывает `menu.lang` из конфига демо и при `off` идёт через переключатель в
+- [x] E2e смены языка учитывает `menu.lang` из конфига демо и при `off` идёт через переключатель в
       футере (deferred-work: spec-epic-4-deferred-fixes.md).
-- [ ] `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` не
+- [x] `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` не
       принимают пустую строку в активной локали (deferred-work: spec-6-10a-localized-data-shapes.md).
-- [ ] Подписи модуля курсов согласованы между собой и нейтральны: `courses.moreDocuments.*` не
+- [x] Подписи модуля курсов согласованы между собой и нейтральны: `courses.moreDocuments.*` не
       расходится с `courses.title` и не несёт формулировок исходного сайта (deferred-work:
       spec-6-5a-i18n-dictionaries.md).
-- [ ] Сайт задаёт свой favicon файлом в `public/` или полем `site.yaml`; без него ядро отдаёт
+- [x] Сайт задаёт свой favicon файлом в `public/` или полем `site.yaml`; без него ядро отдаёт
       нейтральный значок, а заглушка `TODO(favicon)` убрана (deferred-work:
       epic-6-retro-2026-11-30.md).
-- [ ] Изменённые эталонные снимки перерисованы в образе Playwright и просмотрены владельцем.
+- [x] Изменённые эталонные снимки перерисованы в образе Playwright и просмотрены владельцем.
 
 ### Story 6.19: Content skills and dev loop
 

@@ -11,8 +11,13 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `theme.favicon.file` of `site.yaml` names the site's own favicon in `public/` (`.svg`, `.png` or `.ico`); the pages link it with the type of its extension, and the build and `astro dev` fail when the file is missing. Without it the core keeps its neutral favicon.
 
+### Changed
+
+- A category or tag label, a place name, a label of a `content.taxonomy.dimensions` value and the inline `copy.description` of a `featured` slide must not be empty or blank in any active locale; the build fails naming the field and the locale instead of rendering an empty chip, place name or slide text.
+
 ### Fixed
 
+- The more-documents block under a course is headed and labelled "More Courses" / "Другие курсы", matching the courses section title, instead of "More Tours" / "Другие туры".
 - The fullscreen menu scrolls inside its panel on a viewport shorter than the menu (a phone in landscape, a 200% zoom), so its first and last items are reachable; a menu that fits stays centered.
 - The closed hamburger of an inner page in the light theme is drawn in the site's `--color-logo` with a light halo instead of the pale `--color-surface`, so its contrast with the page follows the site's logo color; the demo's colors give it well above 3:1.
 - The `sizes` of a `rect` or `square` Gallery cell account for the `cover` crop: a photo wider than its frame asks for a file as much wider as it renders (a 3:1 panorama in a square cell, three times the cell), so wide photos are no longer blurry.
