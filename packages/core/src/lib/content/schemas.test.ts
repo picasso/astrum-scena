@@ -7,7 +7,9 @@ import {
 	articleSchema,
 	categoriesConfigSchemaFor,
 	categorySchemaFor,
+	dimensionValueSchemaFor,
 	featuredConfigSchemaFor,
+	featuredInlineCopySchemaFor,
 	featuredItemSchemaFor,
 	isoDateSchema,
 	mediaDescriptorSchema,
@@ -218,7 +220,7 @@ describe('localized data shapes from content.locales', () => {
 			align: 'left',
 			target: { collection: 'albums', slug: 'album', linkKind: 'album' },
 			copySource: 'inline',
-			copy: { title: { en: 'Title' }, description: { en: '' } },
+			copy: { title: { en: 'Title' }, description: { en: 'Description' } },
 			mediaSource: 'target',
 		}
 		expect(
@@ -236,6 +238,58 @@ describe('localized data shapes from content.locales', () => {
 			'slides.0.copy.title.ru: missing the "ru" text required by content.locales',
 			'slides.0.copy.description.ru: missing the "ru" text required by content.locales',
 		])
+	})
+})
+
+// a label the site renders on its own (a chip, a place name, a slide's text) is never blank
+describe('taxonomy labels and inline slide copy', () => {
+	const locales = ['en', 'ru']
+	const fields = [
+		{
+			name: 'category label',
+			schema: categorySchemaFor(locales, ['places']),
+			value: (label: object) => ({ id: 'places', label }),
+			path: 'label',
+		},
+		{
+			name: 'place name',
+			schema: placeSchemaFor(locales, ['land']),
+			value: (name: object) => ({ id: 'coast', name, kind: 'land' }),
+			path: 'name',
+		},
+		{
+			name: 'tag label',
+			schema: tagSchemaFor(locales, ['mood']),
+			value: (label: object) => ({ id: 'calm', label, kind: 'mood' }),
+			path: 'label',
+		},
+		{
+			name: 'dimension value label',
+			schema: dimensionValueSchemaFor(locales),
+			value: (label: object) => ({ id: 'tide-fair', label }),
+			path: 'label',
+		},
+		{
+			name: 'inline slide description',
+			schema: featuredInlineCopySchemaFor(locales),
+			value: (description: object) => ({ title: localized, description }),
+			path: 'description',
+		},
+	]
+
+	it.each(fields)('rejects an empty or blank $name, naming the locale', (field) => {
+		expect(issuesOf(field.schema.safeParse(field.value({ en: '', ru: 'Места' })))).toEqual([
+			`${field.path}.en: the "en" text must not be empty`,
+		])
+		expect(issuesOf(field.schema.safeParse(field.value({ en: 'Places', ru: '  ' })))).toEqual([
+			`${field.path}.ru: the "ru" text must not be empty`,
+		])
+	})
+
+	it.each(fields)('accepts a non-empty $name', (field) => {
+		expect(field.schema.safeParse(field.value({ en: 'Places', ru: 'Места' })).success).toBe(
+			true,
+		)
 	})
 })
 
