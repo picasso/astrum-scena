@@ -5,6 +5,7 @@ import {
 	findAstroColorLiterals,
 	findColorLiterals,
 	findColorLiteralViolations,
+	findTsxColorLiterals,
 	THEME_FILE,
 } from './color-literals.ts'
 
@@ -114,7 +115,60 @@ describe('findAstroColorLiterals', () => {
 	})
 })
 
+describe('findTsxColorLiterals', () => {
+	it('finds hex colors and color functions anywhere and named colors in style values', () => {
+		const source = [
+			"const shade = '#fff'",
+			"export const A = () => <p style={{ color: '#000', background: 'oklch(0.5 0 0)' }}>x</p>",
+			"export const B = () => <p style={{ color: 'red', border: `1px solid ${'black'}` }}>x</p>",
+			'export const C = () => <p style="color: tomato">x</p>',
+		].join('\n')
+		expect(findTsxColorLiterals(source)).toEqual([
+			{ line: 1, value: '#fff' },
+			{ line: 2, value: '#000' },
+			{ line: 2, value: 'oklch(0.5 0 0)' },
+			{ line: 3, value: 'red' },
+			{ line: 3, value: 'black' },
+			{ line: 4, value: 'tomato' },
+		])
+	})
+
+	it('takes neither a method named color nor a url in a style value for a color', () => {
+		const source = [
+			'const tone = palette.color(x)',
+			"export const A = () => <p style={{ backgroundImage: 'url(/img/red.svg)' }} />",
+		].join('\n')
+		expect(findTsxColorLiterals(source)).toEqual([])
+	})
+
+	it('takes a named color outside a style value for text', () => {
+		const source = [
+			"const tone = 'red'",
+			'export const A = () => <p className="red">red</p>',
+			'export const B = ({ c }: { c: string }) => <p style={{ backgroundColor: c, red: 1 }}>x</p>',
+		].join('\n')
+		expect(findTsxColorLiterals(source)).toEqual([])
+	})
+})
+
 describe('findColorLiteralViolations', () => {
+	it('scans .tsx and .jsx components and skips other scripts', () => {
+		const source = "export const A = () => <p style={{ color: 'red' }} />"
+		expect(
+			findColorLiteralViolations(
+				[
+					{ file: 'src/ui/a.tsx', source },
+					{ file: 'src/ui/b.jsx', source },
+					{ file: 'src/ui/c.ts', source },
+				],
+				exemptFiles('.'),
+			),
+		).toEqual([
+			{ file: 'src/ui/a.tsx', line: 1, value: 'red' },
+			{ file: 'src/ui/b.jsx', line: 1, value: 'red' },
+		])
+	})
+
 	it("exempts only the site's theme file and generated layout tokens", () => {
 		const literal = '.a { color: #fff; }'
 		expect(

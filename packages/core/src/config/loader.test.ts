@@ -319,7 +319,7 @@ describe('upgrade from the three-file shape', () => {
 		expect(loadSeoConfig(root)).toEqual(seo)
 		expect(images).toEqual(unversioned('config/images.yaml'))
 		expect(loadImageConfig(root)).toEqual(images)
-		// since the merge the demo has declared its own taxonomy, and story 6.12 gave it its own album
+		// since the merge the demo has declared its own taxonomy, and later its own album
 		// layouts, banners, contacts aside, moreDocs and course banner
 		const demo = loadSiteConfig(siteRoot)
 		const after = loadSiteConfig(root)

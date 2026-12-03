@@ -80,9 +80,10 @@ pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astr
     pnpm exec astrum-scena install
     ```
 
-5. Create the theme `src/theme/theme.css`, which defines every `required` token of `tokens.json`
-   (see Public API), and write the layout tokens `src/generated/layout-tokens.css` from `layout.*`;
-   the core's global stylesheet imports both, so the build fails without them:
+5. Create the theme `src/theme/theme.css`, which defines every `required` and `theme` token of
+   `tokens.json`, each `theme` one at least once inside `@theme` (see Public API), and write the
+   layout tokens `src/generated/layout-tokens.css` from `layout.*`; the core's global stylesheet
+   imports both, so the build fails without them:
 
     ```sh
     pnpm exec astrum-scena layout-tokens
@@ -639,14 +640,20 @@ surface, each derived from the source the core itself reads:
 - `directives.json` — the Markdown container directives (`:::name`) with their attributes: whether
   each is required and, for an enumerated one, its values;
 - `tokens.json` — the CSS custom properties the core reads but does not define, the only names the
-  site's `src/theme/theme.css` may declare: it defines every `required` one, and may override an
-  `optional` one, which the core reads with a fallback or Tailwind defines (`--font-sans`,
-  `--font-weight-*`, `--ease-out`, `--text-base`…). The layout tokens (`--container-prose` and the
+  site's `src/theme/theme.css` may declare: it defines every `required` and `theme` one, and may
+  override an `optional` one, which the core reads with a fallback or Tailwind defines
+  (`--font-sans`, `--font-weight-*`, `--ease-out`, `--text-base`…). The layout tokens (`--container-prose` and the
   other widths) come from the generated `src/generated/layout-tokens.css`, never from the theme, and
   the core's own primitives (`--container-max`) are not listed. The package ships this file, and the
   integration checks the theme against it whenever the site builds or runs `astro dev`: an unknown
   token, a layout token and a missing required one each fail with the file and the names
-  (`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values.
+  (`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values. A
+  `theme` token is required and is one a utility class of the core is built on (`text-menulink`
+  reads `--color-menulink`); Tailwind generates such a utility only from a token declared in
+  `@theme`, so the theme declares it at least once inside `@theme { … }` (an override in
+  `[data-theme='light']` or `:root` may follow, beside a plain `@theme`, not `@theme inline`), and
+  a theme that declares it only elsewhere fails with
+  `src/theme/theme.css: tokens a core utility is built on must be declared inside @theme { … }, not only in :root or another rule: --color-menulink`.
   Beside the list, each dimension of `content.taxonomy.dimensions` requires the token
   `--color-dimension-<id>`, the color of its chips, with no fallback to the tags' color; a
   `--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags

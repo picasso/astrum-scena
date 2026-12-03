@@ -361,7 +361,7 @@ describe('upgrade to the config lock', () => {
 	})
 })
 
-// images.rights.source and webStatement follow origin unless site.yaml writes them (6.4, part D)
+// images.rights.source and webStatement follow origin unless site.yaml writes them
 describe('image rights derived from origin', () => {
 	type Rights = Record<string, unknown>
 	const ORIGIN = 'https://demo.example.com'

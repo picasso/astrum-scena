@@ -68,3 +68,17 @@ it('scans the site sources and takes the site root from --root', async () => {
 	expect(coreTheme.status).toBe(1)
 	expect(coreTheme.stderr).toContain('../core/src/theme/theme.css:2: #fff')
 })
+
+it("fails on a color literal in an inline style of a site's or the core's component", async () => {
+	write(
+		'site/src/components/badge.tsx',
+		"export const Badge = () => (\n\t<b style={{ color: '#fff' }} />\n)\n",
+	)
+	write('core/src/ui/slide.jsx', "export const Slide = () => <i style={{ color: 'red' }} />\n")
+	write('core/src/components/nested/card.astro', '<p style="color: #000">x</p>\n')
+	const dirty = await run('check', 'color-literals')
+	expect(dirty.status).toBe(1)
+	expect(dirty.stderr).toContain('src/components/badge.tsx:2: #fff')
+	expect(dirty.stderr).toContain('../core/src/ui/slide.jsx:1: red')
+	expect(dirty.stderr).toContain('../core/src/components/nested/card.astro:1: #000')
+})

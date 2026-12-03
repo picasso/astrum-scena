@@ -42,7 +42,7 @@ export function themeTokensPlugin(
 			const problems = themeTokenProblems(readFileSync(theme, 'utf8'), tokens, layoutTokens())
 			if (problems.length > 0)
 				throw new Error(
-					`theme tokens (the core's api-snapshot/tokens.json lists the names a theme may declare, and each dimension of content.taxonomy.dimensions requires --color-dimension-<id>):\n  ${problems.join('\n  ')}`,
+					`theme tokens (the core's api-snapshot/tokens.json lists the names a theme may declare, those marked "theme" inside @theme { … }, and each dimension of content.taxonomy.dimensions requires --color-dimension-<id>):\n  ${problems.join('\n  ')}`,
 				)
 			return undefined
 		},

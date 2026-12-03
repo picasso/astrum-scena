@@ -56,7 +56,7 @@ function RequiredMark() {
 	)
 }
 
-// legacy `mail.svg` from the approved `sources/_minified/icons` set, with fill #444 replaced by
+// legacy `mail.svg` from the approved `sources/_minified/icons` set, with its fixed fill replaced by
 // currentColor so the info-tone `.note__icon` colours it
 function IntroIcon() {
 	return (

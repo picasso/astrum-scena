@@ -118,7 +118,75 @@ describe('themeTokenProblems', () => {
 	})
 })
 
+describe('theme tokens', () => {
+	const UTILITY: TokenList = { ...TOKENS, '--color-menulink': 'theme' }
+	const FILE = 'sites/a/src/theme/theme.css'
+
+	it('passes a utility token declared in @theme and overridden outside it', () => {
+		const css = `${VALID} @theme { --color-menulink: #aaa; } [data-theme='light'] { --color-menulink: #111; }`
+		expect(themeTokenProblems(css, UTILITY, LAYOUT, FILE)).toEqual([])
+		expect(
+			themeTokenProblems(
+				`${VALID} @theme inline { --font-sans: serif; --color-menulink: #aaa; }`,
+				UTILITY,
+				LAYOUT,
+			),
+		).toEqual([])
+		expect(
+			themeTokenProblems(`${VALID} @theme static{--color-menulink:#aaa}`, UTILITY, LAYOUT),
+		).toEqual([])
+	})
+
+	it('fails a utility token declared only in :root, naming the file and the token', () => {
+		expect(
+			themeTokenProblems(`${VALID} :root { --color-menulink: #aaa; }`, UTILITY, LAYOUT, FILE),
+		).toEqual([
+			`${FILE}: tokens a core utility is built on must be declared inside @theme { … }, not only in :root or another rule: --color-menulink`,
+		])
+	})
+
+	it('takes no other at-rule whose name starts with @theme for @theme', () => {
+		expect(
+			themeTokenProblems(
+				`${VALID} @theme-foo { --color-menulink: #aaa; }`,
+				UTILITY,
+				LAYOUT,
+				FILE,
+			),
+		).toEqual([
+			`${FILE}: tokens a core utility is built on must be declared inside @theme { … }, not only in :root or another rule: --color-menulink`,
+		])
+	})
+
+	it('reads a commented-out @theme declaration as undeclared', () => {
+		expect(
+			themeTokenProblems(
+				`${VALID} @theme { /* --color-menulink: #aaa; */ }`,
+				UTILITY,
+				LAYOUT,
+				FILE,
+			),
+		).toEqual([`${FILE}: missing required tokens: --color-menulink`])
+	})
+
+	it('leaves a token the core reads with var() free to live in :root', () => {
+		expect(
+			themeTokenProblems(`:root { --color-accent: x; --color-alt: y; }`, TOKENS, LAYOUT),
+		).toEqual([])
+	})
+
+	it("marks the core's utility tokens as theme in the exported list", () => {
+		expect(coreTokens['--color-menulink']).toBe('theme')
+	})
+})
+
 describe('parseTokenList', () => {
+	it('accepts the three uses', () => {
+		expect(
+			parseTokenList('{"--a":"required","--b":"optional","--c":"theme"}', 'tokens.json'),
+		).toEqual({ '--a': 'required', '--b': 'optional', '--c': 'theme' })
+	})
+
 	it('rejects anything but a map of token names to a use', () => {
 		expect(() => parseTokenList('["--a"]', 'tokens.json')).toThrow(
 			'tokens.json: not a token list',
@@ -177,6 +245,16 @@ describe('themeTokensPlugin', () => {
 		expect(addWatchFile).not.toHaveBeenCalled()
 		expect(() => transform(path.join(root, THEME_FILE))).toThrow(
 			/missing required tokens: .*--color-accent/,
+		)
+	})
+
+	it('fails a theme that declares a core utility token only outside @theme', () => {
+		const declaration = '\t--color-menulink: rgba(255, 255, 255, 0.7);\n'
+		expect(demoTheme).toContain(declaration)
+		const theme = `${demoTheme.replace(declaration, '')}\n:root { --color-menulink: #aaa; }\n`
+		const { transform } = transformOf(siteWith(theme))
+		expect(() => transform(GLOBAL_CSS)).toThrow(
+			/src\/theme\/theme\.css: tokens a core utility is built on must be declared inside @theme .*--color-menulink/,
 		)
 	})
 

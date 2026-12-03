@@ -1,15 +1,18 @@
 import { serializeLayoutTokens } from '../lib/layout-tokens.ts'
 
 // the theme contract by names only: a site's theme declares the tokens the core exports in
-// `api-snapshot/tokens.json` and nothing else. A value is never parsed, so a theme stays free to write
-// any CSS a token takes.
+// `api-snapshot/tokens.json` and nothing else, a `theme` token at least once inside `@theme`. A value is
+// never parsed, so a theme stays free to write any CSS a token takes.
 
 // relative to the site root
 export const THEME_FILE = 'src/theme/theme.css'
 
 // `required`: the core reads it without a fallback and nothing else defines it; `optional`: the core
-// reads it with a fallback or Tailwind defines it, so the site may override it
-export type TokenUse = 'required' | 'optional'
+// reads it with a fallback or Tailwind defines it, so the site may override it; `theme`: required, and a
+// utility of the core is built on it, which Tailwind generates only from a token declared in `@theme`
+export type TokenUse = 'required' | 'optional' | 'theme'
+// from the loosest to the strictest: a step up breaks a site's theme
+export const TOKEN_USES: readonly TokenUse[] = ['optional', 'required', 'theme']
 export type TokenList = Readonly<Record<string, TokenUse>>
 
 // comments and quoted strings, in one left-to-right pass so neither can hide or fake the other
@@ -22,6 +25,27 @@ export const declaredTokens = (css: string): string[] =>
 			[...css.replace(NOT_DECLARATIONS, '').matchAll(DECLARATION)].map(([, name]) => name!),
 		),
 	].sort()
+
+// any `@theme` form (`@theme`, `@theme inline`, `@theme static`, …) up to its opening brace
+const THEME_BLOCK = /@theme(?![\w-])[^{};]*\{/g
+
+// the names declared inside the `@theme { … }` blocks, nested braces balanced
+export function themeBlockTokens(css: string): string[] {
+	const text = css.replace(NOT_DECLARATIONS, '')
+	const bodies: string[] = []
+	for (const match of text.matchAll(THEME_BLOCK)) {
+		const start = match.index + match[0].length
+		let depth = 1
+		let end = start
+		while (end < text.length && depth > 0) {
+			if (text[end] === '{') depth++
+			else if (text[end] === '}') depth--
+			end++
+		}
+		bodies.push(text.slice(start, depth === 0 ? end - 1 : end))
+	}
+	return declaredTokens(bodies.join(';'))
+}
 
 // the generated layout tokens are named by their generator, whatever the widths
 export const layoutTokens = (): string[] =>
@@ -48,8 +72,13 @@ export function themeTokenProblems(
 	const fromLayout = declared.filter((name) => generated.has(name))
 	const missing = Object.entries(tokens)
 		.filter(
-			([name, use]) => use === 'required' && !generated.has(name) && !declaredSet.has(name),
+			([name, use]) => use !== 'optional' && !generated.has(name) && !declaredSet.has(name),
 		)
+		.map(([name]) => name)
+		.sort()
+	const inTheme = new Set(themeBlockTokens(themeCss))
+	const outsideTheme = Object.entries(tokens)
+		.filter(([name, use]) => use === 'theme' && declaredSet.has(name) && !inTheme.has(name))
 		.map(([name]) => name)
 		.sort()
 	const problems: string[] = []
@@ -59,6 +88,10 @@ export function themeTokenProblems(
 			`${file}: layout tokens are generated from site.yaml layout.*, not declared in the theme: ${fromLayout.join(', ')}`,
 		)
 	if (missing.length > 0) problems.push(`${file}: missing required tokens: ${missing.join(', ')}`)
+	if (outsideTheme.length > 0)
+		problems.push(
+			`${file}: tokens a core utility is built on must be declared inside @theme { … }, not only in :root or another rule: ${outsideTheme.join(', ')}`,
+		)
 	return problems
 }
 
@@ -70,9 +103,11 @@ export function parseTokenList(json: string, file: string): TokenList {
 		typeof value !== 'object' ||
 		Array.isArray(value) ||
 		!Object.entries(value).every(
-			([name, use]) => name.startsWith('--') && (use === 'required' || use === 'optional'),
+			([name, use]) => name.startsWith('--') && TOKEN_USES.includes(use as TokenUse),
 		)
 	)
-		throw new Error(`${file}: not a token list (a map of --names to "required" | "optional")`)
+		throw new Error(
+			`${file}: not a token list (a map of --names to "required" | "optional" | "theme")`,
+		)
 	return value as TokenList
 }
