@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.6.18]
+
 ### `site.theme.favicon.file`
 
 **Before:** The core links its neutral favicon, a rounded square with a disc in
