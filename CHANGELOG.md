@@ -15,6 +15,9 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The fullscreen menu scrolls inside its panel on a viewport shorter than the menu (a phone in landscape, a 200% zoom), so its first and last items are reachable; a menu that fits stays centered.
 - The closed hamburger of an inner page in the light theme is drawn in the site's `--color-logo` with a light halo instead of the pale `--color-surface`, so its contrast with the page follows the site's logo color; the demo's colors give it well above 3:1.
+- The `sizes` of a `rect` or `square` Gallery cell account for the `cover` crop: a photo wider than its frame asks for a file as much wider as it renders (a 3:1 panorama in a square cell, three times the cell), so wide photos are no longer blurry.
+- Wrap Around images compute their `sizes` from the site's `layout.prose`, as Gallery already did, instead of the core's fixed 680px column.
+- The mosaic beside an album description hides whenever the header leaves the text less than 320px beside it, by a threshold computed for each album, so tablet and narrow desktop widths no longer squeeze the text. A mosaic that would stand more than one row of its tiles above the text, even narrowed to 320px, is not shown, and a header without a mosaic keeps its text in a column of at least three lines instead of one long line across the header.
 
 ## [1.6.17] - 2026-12-03
 

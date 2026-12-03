@@ -815,8 +815,10 @@ Objective:
       ширину prose из `layout`, а не зашитые 680 px (deferred-work: spec-6-12-generated-demo-photos.md).
 - [ ] На контейнере 640–830 px мозаика описания альбома оставляет тексту не меньше 320 px
       (deferred-work: spec-6-12-generated-demo-photos.md).
-- [ ] Мозаика описания альбома не выше текста, когда минимальные плитки не помещаются при сужении
-      (deferred-work: spec-6-12-generated-demo-photos.md).
+- [ ] Мозаика описания альбома выше текста не больше чем на ряд плиток, иначе не показывается; шапка
+      без мозаики держит текст в несколько строк, а не в одну строку во всю ширину (решение владельца
+      2026-12-03, spec-6-18b-gallery-and-album-intro-layout.md) (deferred-work:
+      spec-6-12-generated-demo-photos.md).
 - [ ] E2e смены языка учитывает `menu.lang` из конфига демо и при `off` идёт через переключатель в
       футере (deferred-work: spec-epic-4-deferred-fixes.md).
 - [ ] `categories[].label`, `places[].name`, `tags[].label` и `copy.description` слайда `featured` не

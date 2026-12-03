@@ -105,7 +105,7 @@ development_status:
   6-17d-image-config-digest-v2: done
   6-18-shell-and-gallery-ui-fixes: in-progress
   6-18a-shell-menu-and-favicon: done
-  6-18b-gallery-and-album-intro-layout: backlog
+  6-18b-gallery-and-album-intro-layout: done
   6-18c-data-labels-and-language-e2e: backlog
   6-19-content-skills-and-dev-loop: backlog
   epic-6-retrospective: done
