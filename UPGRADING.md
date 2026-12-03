@@ -38,6 +38,194 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.6.17]
+
+### `site` and `i18n` of `astro.config`
+
+**Before:** The site's `astro.config.mjs` sets `site` or `i18n`. The integration always replaced both
+with the values of `site.yaml` (`origin` and `content.locales`, whose first locale is the default
+one), so the build never used them:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+	site: 'https://photos.example.com',
+	i18n: { locales: ['en', 'ru'], defaultLocale: 'en', fallback: { ru: 'en' } },
+	integrations: [astrumScena()],
+})
+```
+
+**After:** `astro.config.mjs` sets neither, and the build fails on either one in `astro:config:setup`
+with `astro.config sets what the core takes from site.yaml: …; remove them from astro.config`.
+`site.yaml` already holds the values the build used, so nothing moves into it. The `i18n` fields
+that have no `site.yaml` field (`fallback`, `domains`, `routing`) were not applied before either and
+are not applied now:
+
+```js
+// astro.config.mjs
+export default defineConfig({
+	integrations: [astrumScena()],
+})
+```
+
+**Order:** Before the first build with this release, delete `site` and `i18n` from
+`astro.config.mjs`. Neither `astrum-scena config resolve` nor the image pipeline is rerun.
+
+**Writers:** none
+
+**Verify:** `astro build` passes, and `dist/` holds the same pages as the last build with the
+previous release.
+
+### `<script type="module" is:inline>` in built pages
+
+**Before:** A replacement point (`src/overrides/<point>.astro`) or an MDX document of the site
+carries an inline module script, which the build accepted although the CSP breaks it after a
+ClientRouter navigation:
+
+```astro
+<!-- src/overrides/logo.astro (excerpt) -->
+<script type="module" is:inline>
+	document.documentElement.dataset.logo = 'ready'
+</script>
+```
+
+**After:** The build fails in `astro:build:done` with `inline <script type="module"> on built pages:
+…`, listing every such page relative to `dist/`. The script drops `is:inline`, so Astro bundles it
+into a file, or the site loads it by `src`:
+
+```astro
+<!-- src/overrides/logo.astro (excerpt) -->
+<script>
+	document.documentElement.dataset.logo = 'ready'
+</script>
+```
+
+**Order:** Before the first build with this release, in any order with the other entries.
+
+**Writers:** none
+
+**Verify:** `astro build` passes.
+
+### `--color-background`, `--color-foreground`, `--color-menulink`, `--color-menulink-hover`
+
+**Before:** A token a utility class of the core is built on (`text-menulink`, `bg-background`, …) is
+declared in the site's theme only in `:root` or another rule. The build passed, but Tailwind
+generates such a utility only from a token declared inside `@theme`, so the element silently lost
+its color:
+
+```css
+/* src/theme/theme.css (excerpt) */
+:root {
+	--color-menulink: rgba(255, 255, 255, 0.7);
+}
+```
+
+**After:** The core's `api-snapshot/tokens.json` marks these tokens `theme`, and the build and
+`astro dev` fail with `src/theme/theme.css: tokens a core utility is built on must be declared inside
+@theme { … }, not only in :root or another rule: …` until each is declared at least once inside
+`@theme`. An override in `[data-theme='light']` or `:root` stays allowed beside a plain `@theme`
+declaration; `@theme inline` must not be used for a token the site overrides, since Tailwind then
+writes the value into the utility and the override has no effect:
+
+```css
+/* src/theme/theme.css (excerpt) */
+@theme {
+	--color-menulink: rgba(255, 255, 255, 0.7);
+}
+[data-theme='light'] {
+	--color-menulink: #1b1b1f;
+}
+```
+
+**Order:** Before the first build with this release, in any order with the other entries.
+
+**Writers:** none
+
+**Verify:** `astro build` passes, and the menu link, theme toggle and page colors look as before.
+
+### color literals in `.tsx` and `.jsx` components
+
+**Before:** `astrum-scena check color-literals` read only `.css` and `.astro` files, so a site's
+React component carried a color literal in its inline style unnoticed:
+
+```tsx
+// src/components/badge.tsx (excerpt)
+export const Badge = () => <b style={{ color: '#fff', borderColor: 'red' }} />
+```
+
+**After:** The check also reads `.tsx` and `.jsx`: a hex color or color function anywhere in the
+file, and a named color in a `style` value, fail it with `file:line: value`. The component reads a
+token the theme declares (one of the core's `api-snapshot/tokens.json`) with `var()` instead:
+
+```tsx
+// src/components/badge.tsx (excerpt)
+export const Badge = () => (
+	<b style={{ color: 'var(--color-contrast)', borderColor: 'var(--color-accent)' }} />
+)
+```
+
+**Order:** Before the first `astrum-scena check color-literals` with this release, in any order with
+the other entries.
+
+**Writers:** none
+
+**Verify:** `astrum-scena check color-literals` reports OK.
+
+### `configDigest` of `src/generated/images-release.json`, `IMAGE_DIGEST_VERSION` 2
+
+**Before:** `configDigest` hashed version 1 of the core's projection of the `images` section of
+`site.yaml`, which also held `publicOrigin`, `publicPath`, `archive.ignoreDirs` and the constant
+`version: 2` of the former `config/images.yaml`. Moving the derivatives to another media domain or
+path, or skipping another archive directory, changed the digest and made the release stale, although
+no byte of a derivative changed:
+
+```json
+// src/generated/images-release.json (excerpt)
+{
+	"active": true,
+	"configDigest": "<sha256 of the version 1 projection>",
+	"manifest": { "configDigest": "<sha256 of the version 1 projection>", "photos": { … } }
+}
+```
+
+**After:** Version 2 hashes only the fields encoding reads (`formats`, `ladder`, `rights`, `privacy`,
+`watermark`), so `publicOrigin`, `publicPath` and `archive.ignoreDirs` no longer reach it. The same
+config gets a new digest, and until the descriptor carries it `astrum-scena check images-policy`,
+`check image-files`, `images activate --release` and `images check-live` report it stale. Run
+`astrum-scena images activate --redigest`: it rewrites both `configDigest` fields of the descriptor
+to the version 2 digest without re-encoding, only when the descriptor's digest is the version 1 digest
+of the current config. A descriptor cut from another config is left unchanged, and the command fails
+naming both digests; that release is rebuilt the usual way: `images build`, then `images sync` (or
+the site's own copy of the derivatives into its media directory), then `images activate --release`.
+A cache release under `.cache/images/releases/` built before the move keeps the version 1 digest:
+`images activate --release` rejects it, and `images check-derivatives` can no longer verify it
+against the current config, so checking the derivatives offline after the move needs a rebuild.
+
+```json
+// src/generated/images-release.json (excerpt)
+{
+	"active": true,
+	"configDigest": "<sha256 of the version 2 projection>",
+	"manifest": { "configDigest": "<sha256 of the version 2 projection>", "photos": { … } }
+}
+```
+
+**Order:** After installing this release and before any other image command, with `site.yaml` and
+`site.lock.yaml` unchanged since the descriptor was cut (the image commands read the lock):
+`astrum-scena check config-lock` must pass first. Change the media domain or the archive directories
+only after the move. A site that already changed `publicOrigin`, `publicPath` or
+`archive.ignoreDirs` puts the old value back in `site.yaml`, runs `astrum-scena config resolve`,
+runs `--redigest`, then makes the change again and resolves the lock once more. Commit the rewritten
+descriptor; the derivatives, `src/generated/images-public.json` and the bucket stay as they are.
+
+**Writers:** `astrum-scena images activate --redigest` from this release; a second run writes
+nothing and reports `already current`.
+
+**Verify:** `astrum-scena check images-policy` reports OK; a site that serves its images itself also
+gets OK from `astrum-scena check image-files`, and a site with `publicOrigin` from
+`astrum-scena images check-live`, since `check image-files` checks nothing for it. `git diff` shows
+only the two `configDigest` lines of `src/generated/images-release.json`.
+
 ## [0.6.11]
 
 ### `site.content.taxonomy`, `src/content/config/categories.yaml`, `places` of `src/content/config/places.yaml`

@@ -6,8 +6,8 @@ import { extractSnapshot, serializeSurface, snapshotDirArg, SURFACES } from './l
 // writes the consumer API snapshot of the core, one JSON file per surface (`--update`); without the flag
 // it prints the snapshot. `pnpm check:api-snapshot` fails until the committed files match the source.
 
-function main(): void {
-	const snapshot = extractSnapshot()
+async function main(): Promise<void> {
+	const snapshot = await extractSnapshot()
 	if (!process.argv.includes('--update')) {
 		console.log(JSON.stringify(snapshot, null, '\t'))
 		return
@@ -23,4 +23,4 @@ function main(): void {
 	console.log(`  dir: ${path.relative(process.cwd(), dir) || '.'}`)
 }
 
-main()
+await main()

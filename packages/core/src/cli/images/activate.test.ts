@@ -1,14 +1,24 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
-import { buildEmptyManifest, type Manifest, serializeManifest } from '../../lib/images/manifest.ts'
+import {
+	computeConfigDigest,
+	computeLegacyV1Digest,
+	loadImageConfig,
+} from '../../lib/images/build/config.ts'
+import {
+	buildEmptyManifest,
+	type Manifest,
+	parseManifest,
+	serializeManifest,
+} from '../../lib/images/manifest.ts'
 import {
 	buildReleaseDescriptor,
 	descriptorManifestBytes,
+	loadReleaseDescriptor,
 	parseReleaseDescriptor,
 	RELEASE_DESCRIPTOR_RELATIVE_PATH,
 	releaseDirPath,
@@ -16,8 +26,15 @@ import {
 	serializeReleaseDescriptor,
 } from '../../lib/images/release.ts'
 import { runAstrumScena } from '../test-fixtures.ts'
-import { activateRelease, listActivationJournals, recoverActivation } from './activate.ts'
+import {
+	activateRelease,
+	listActivationJournals,
+	recoverActivation,
+	redigestRelease,
+} from './activate.ts'
+import { imagesCacheDir } from './cache-path.ts'
 import type { CheckResult } from './check-derivatives.ts'
+import { acquireLock, releaseLock } from './locking.ts'
 import { makeImageSite } from './test-fixtures.ts'
 
 // the release here has no derivative files, so the integrity check is stubbed; the command tests run
@@ -137,6 +154,119 @@ describe('activateRelease', () => {
 	})
 })
 
+// a descriptor as a release cut under IMAGE_DIGEST_VERSION 1 left it: active, with photos
+const writeDescriptorWithDigest = async (configDigest: string) => {
+	const manifest = parseManifest(JSON.parse(await releaseBytes()))
+	const bytes = serializeReleaseDescriptor(
+		buildReleaseDescriptor({ active: true, manifest: { ...manifest, configDigest } }),
+	)
+	await writeFile(path.join(root, RELEASE_DESCRIPTOR_RELATIVE_PATH), bytes)
+	return bytes
+}
+
+// pins the descriptor's mtime in the past, so a rewrite of identical bytes still shows; the returned
+// check compares the mtime and the inode after the call
+const pinDescriptor = async () => {
+	const file = path.join(root, RELEASE_DESCRIPTOR_RELATIVE_PATH)
+	const past = new Date('2020-01-01T00:00:00Z')
+	await utimes(file, past, past)
+	const before = await stat(file)
+	return async () => {
+		const after = await stat(file)
+		expect(after.mtimeMs).toBe(past.getTime())
+		expect(after.ino).toBe(before.ino)
+	}
+}
+
+describe('redigestRelease', () => {
+	it('moves a descriptor of the version 1 digest to the current one, both fields and nothing else', async () => {
+		const config = loadImageConfig(root)
+		const legacy = computeLegacyV1Digest(config)
+		const current = computeConfigDigest(config)
+		const before = await writeDescriptorWithDigest(legacy)
+		const releaseManifest = parseManifest(JSON.parse(await releaseBytes()))
+		await writeFile(
+			releaseManifestPath(releaseDirPath(root, RELEASE_ID)),
+			serializeManifest({ ...releaseManifest, configDigest: legacy }),
+		)
+		const cacheRelease = await releaseBytes()
+
+		expect(await redigestRelease(root)).toEqual({
+			action: 'redigested',
+			from: legacy,
+			to: current,
+		})
+		const after = await trackedRaw()
+		expect(after).toBe(before.replaceAll(legacy, current))
+		const { descriptor } = loadReleaseDescriptor(root)
+		expect(descriptor.configDigest).toBe(current)
+		expect(descriptor.manifest.configDigest).toBe(current)
+		expect(descriptor.active).toBe(true)
+		expect(await releaseBytes()).toBe(cacheRelease)
+	})
+
+	it('rewrites an inactive descriptor the same way', async () => {
+		const config = loadImageConfig(root)
+		const legacy = computeLegacyV1Digest(config)
+		await writeFile(
+			path.join(root, RELEASE_DESCRIPTOR_RELATIVE_PATH),
+			serializeReleaseDescriptor(
+				buildReleaseDescriptor({ active: false, manifest: buildEmptyManifest(legacy) }),
+			),
+		)
+		expect((await redigestRelease(root)).action).toBe('redigested')
+		expect((await tracked()).active).toBe(false)
+		expect((await tracked()).configDigest).toBe(computeConfigDigest(config))
+	})
+
+	it('writes nothing to a current descriptor', async () => {
+		const before = await trackedRaw()
+		const untouched = await pinDescriptor()
+		expect((await redigestRelease(root)).action).toBe('none')
+		expect(await trackedRaw()).toBe(before)
+		await untouched()
+	})
+
+	it('waits on the cache lock and writes nothing while another command holds it', async () => {
+		const before = await writeDescriptorWithDigest(computeLegacyV1Digest(loadImageConfig(root)))
+		const handle = await acquireLock(imagesCacheDir(root))
+		try {
+			await expect(redigestRelease(root)).rejects.toThrow(/images lock held/)
+			const result = await runAstrumScena(root, ['images', 'activate', '--redigest'])
+			expect(result.status).toBe(1)
+			expect(await trackedRaw()).toBe(before)
+		} finally {
+			await releaseLock(handle)
+		}
+	})
+
+	it('refuses a descriptor cut from another config and names both digests', async () => {
+		const config = loadImageConfig(root)
+		const stale = 'b'.repeat(64)
+		const before = await writeDescriptorWithDigest(stale)
+
+		const error = await redigestRelease(root).catch((error: Error) => error)
+		expect(error).toBeInstanceOf(Error)
+		expect((error as Error).message).toContain(stale)
+		expect((error as Error).message).toContain(computeConfigDigest(config))
+		expect((error as Error).message).toContain(computeLegacyV1Digest(config))
+		expect((error as Error).message).toMatch(/rebuild/)
+		expect(await trackedRaw()).toBe(before)
+	})
+
+	it('names the descriptor when it is missing', async () => {
+		await rm(path.join(root, RELEASE_DESCRIPTOR_RELATIVE_PATH))
+		await expect(redigestRelease(root)).rejects.toThrow(RELEASE_DESCRIPTOR_RELATIVE_PATH)
+	})
+
+	it('refuses over an unfinished activation journal', async () => {
+		const before = await writeDescriptorWithDigest(computeLegacyV1Digest(loadImageConfig(root)))
+		await mkdir(path.join(root, '.cache/images/.activate-stale'), { recursive: true })
+		await expect(redigestRelease(root)).rejects.toThrow(/unrecovered activation journal/)
+		expect(await trackedRaw()).toBe(before)
+	})
+})
+
 describe('images activate', () => {
 	it('recovers an interrupted activation with --recover, and the gate names the journal until then', async () => {
 		const before = await trackedRaw()
@@ -164,6 +294,49 @@ describe('images activate', () => {
 		expect(recovered.stdout).toContain('images activate --recover OK (roll-back)')
 		expect(await trackedRaw()).toBe(before)
 		expect(await journals()).toEqual([])
+	})
+
+	it('moves the descriptor with --redigest, and a second run reports it current', async () => {
+		const config = loadImageConfig(root)
+		await writeDescriptorWithDigest(computeLegacyV1Digest(config))
+
+		const first = await runAstrumScena(root, ['images', 'activate', '--redigest'])
+		expect(first.status, first.stderr).toBe(0)
+		expect(first.stdout).toContain('images activate --redigest OK')
+		expect(first.stdout).toContain(computeConfigDigest(config))
+		const moved = await trackedRaw()
+
+		const untouched = await pinDescriptor()
+		const second = await runAstrumScena(root, ['images', 'activate', '--redigest'])
+		expect(second.status, second.stderr).toBe(0)
+		expect(second.stdout).toContain('already current')
+		expect(await trackedRaw()).toBe(moved)
+		await untouched()
+
+		await mkdir(path.join(root, '.cache/images/.activate-stale'), { recursive: true })
+		const blocked = await runAstrumScena(root, ['images', 'activate', '--redigest'])
+		expect(blocked.status).toBe(1)
+		expect(blocked.stderr).toContain('astrum-scena images activate --recover')
+	})
+
+	it('fails --redigest on a descriptor of another config', async () => {
+		const before = await writeDescriptorWithDigest('b'.repeat(64))
+		const result = await runAstrumScena(root, ['images', 'activate', '--redigest'])
+		expect(result.status).toBe(1)
+		expect(result.stderr).toMatch(/rebuild/)
+		expect(await trackedRaw()).toBe(before)
+	})
+
+	it.each([
+		[['--recover', '--release', RELEASE_ID]],
+		[['--recover', '--redigest']],
+		[['--redigest', '--release', RELEASE_ID]],
+	])('takes one of --release, --recover and --redigest: %j', async (flags) => {
+		const before = await trackedRaw()
+		const result = await runAstrumScena(root, ['images', 'activate', ...flags])
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('mutually exclusive')
+		expect(await trackedRaw()).toBe(before)
 	})
 
 	it('needs --release or --recover', async () => {

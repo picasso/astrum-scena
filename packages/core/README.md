@@ -44,7 +44,10 @@ pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astr
 ```
 
 1. Enable the integration in `astro.config.mjs`. The integration owns `site` and `i18n`, which come
-   from `site.yaml`, so the Astro config sets neither:
+   from `site.yaml`, so the Astro config sets neither; the build fails when it does. A site's
+   `vite.build.assetsInlineLimit` applies to every asset but a script or a font, which stay files for
+   the CSP;
+   a built page with an inline `<script type="module">` (`is:inline`) fails the build, naming the page:
 
     ```js
     import astrumScena from '@picasso-ai/astrum-scena'
@@ -69,16 +72,18 @@ pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astr
     pnpm exec astrum-scena config resolve
     ```
 
-4. Install the core's content skills, their agents, the managed block of `AGENTS.md` and the configs
-   that extend the presets (see Skills and presets); rerun it after every upgrade of the core:
+4. Install the core's content skills, their agents, the managed block of `AGENTS.md`, the configs
+   that extend the presets and the contact form's Pages Function wrappers (see Skills and presets);
+   rerun it after every upgrade of the core:
 
     ```sh
     pnpm exec astrum-scena install
     ```
 
-5. Create the theme `src/theme/theme.css`, which defines every `required` token of `tokens.json`
-   (see Public API), and write the layout tokens `src/generated/layout-tokens.css` from `layout.*`;
-   the core's global stylesheet imports both, so the build fails without them:
+5. Create the theme `src/theme/theme.css`, which defines every `required` and `theme` token of
+   `tokens.json`, each `theme` one at least once inside `@theme` (see Public API), and write the
+   layout tokens `src/generated/layout-tokens.css` from `layout.*`; the core's global stylesheet
+   imports both, so the build fails without them:
 
     ```sh
     pnpm exec astrum-scena layout-tokens
@@ -154,8 +159,9 @@ sources from the installed package:
   manifest, their rights and privacy metadata included (without `--release`, the release the active
   descriptor was taken from);
 - `astrum-scena images activate --release <id>` switches `src/generated/images-release.json` to a
-  checked release, and `--recover` finishes or rolls back an interrupted activation; it writes only
-  the descriptor;
+  checked release, `--recover` finishes or rolls back an interrupted activation, and `--redigest`
+  rewrites the descriptor's `configDigest` cut under the previous digest version of the same config
+  to the current one without re-encoding; it writes only the descriptor;
 - `astrum-scena images colormode [--masters <dir>] [--archive <dir>]` writes the `colorMode`
   detected from each master into a photo that has none;
 - `astrum-scena images ladder-report --release <id> [--compare <id>] [--pixels]` reports the width
@@ -503,8 +509,9 @@ in a site's MDX and fails on an internal path.
 The core renders the contact form, which posts to `/api/contact`; the site serves that path with two
 Cloudflare Pages Functions that wrap the handler and the host guard of
 `@picasso-ai/astrum-scena/contact`. The entry point reaches neither the integration nor Node
-modules, so the Functions bundle stays fit for the Workers runtime. The demo carries both wrappers,
-though it deploys no form:
+modules, so the Functions bundle stays fit for the Workers runtime. `astrum-scena install` writes
+each wrapper the site does not have; an existing one is the site's to extend and is kept, with a
+warning when it does not import `@picasso-ai/astrum-scena/contact`. The wrappers it writes:
 
 ```ts
 // functions/api/contact.ts
@@ -559,7 +566,9 @@ widget key `PUBLIC_TURNSTILE_SITE_KEY` is a build variable (see CI).
   without `AGENTS.md` gets one with the block;
 - a config for each preset the site has none of: `eslint.config.mjs`, `prettier.config.mjs`,
   `tsconfig.json` and `.markdownlint.json`. An existing config is never overwritten; install warns when
-  it does not name the core's preset.
+  it does not name the core's preset;
+- the Pages Function wrappers of the contact form the site has none of, `functions/api/contact.ts` and
+  `functions/api/_middleware.ts` (see Contact form), on the same terms.
 
 The names of the core's skills and agents are reserved: install stops, writing nothing, on a site
 file under one of them without the stamp, and the gate `skills` fails on any of them that is not the
@@ -632,14 +641,20 @@ surface, each derived from the source the core itself reads:
 - `directives.json` — the Markdown container directives (`:::name`) with their attributes: whether
   each is required and, for an enumerated one, its values;
 - `tokens.json` — the CSS custom properties the core reads but does not define, the only names the
-  site's `src/theme/theme.css` may declare: it defines every `required` one, and may override an
-  `optional` one, which the core reads with a fallback or Tailwind defines (`--font-sans`,
-  `--font-weight-*`, `--ease-out`, `--text-base`…). The layout tokens (`--container-prose` and the
+  site's `src/theme/theme.css` may declare: it defines every `required` and `theme` one, and may
+  override an `optional` one, which the core reads with a fallback or Tailwind defines
+  (`--font-sans`, `--font-weight-*`, `--ease-out`, `--text-base`…). The layout tokens (`--container-prose` and the
   other widths) come from the generated `src/generated/layout-tokens.css`, never from the theme, and
   the core's own primitives (`--container-max`) are not listed. The package ships this file, and the
   integration checks the theme against it whenever the site builds or runs `astro dev`: an unknown
   token, a layout token and a missing required one each fail with the file and the names
-  (`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values.
+  (`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values. A
+  `theme` token is required and is one a utility class of the core is built on (`text-menulink`
+  reads `--color-menulink`); Tailwind generates such a utility only from a token declared in
+  `@theme`, so the theme declares it at least once inside `@theme { … }` (an override in
+  `[data-theme='light']` or `:root` may follow, beside a plain `@theme`, not `@theme inline`), and
+  a theme that declares it only elsewhere fails with
+  `src/theme/theme.css: tokens a core utility is built on must be declared inside @theme { … }, not only in :root or another rule: --color-menulink`.
   Beside the list, each dimension of `content.taxonomy.dimensions` requires the token
   `--color-dimension-<id>`, the color of its chips, with no fallback to the tags' color; a
   `--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags
@@ -716,11 +731,13 @@ reused only while they do; `src/lib/images/byte-contract.test.ts` pins them:
 
 - `configDigest` of the image manifest: the sha256 of the canonical serialization of a projection
   of the parsed `images` section of `site.yaml` that the core defines, versioned by
-  `IMAGE_DIGEST_VERSION`. The
-  projection takes values, not the file's shape: key order, a default written or omitted and a field
-  the schema gains later outside the projection leave the digest unchanged, and changing the projection means a new digest
-  version and a breaking release. Version 1 holds every current field in the layout of the former
-  `config/images.yaml`, with the constant `2` under the key `version`, that file's version;
+  `IMAGE_DIGEST_VERSION`. The projection takes values, not the file's shape: key order, a default
+  written or omitted and a field the schema gains later outside the projection leave the digest
+  unchanged, and changing the projection means a new digest version and a breaking release. Version
+  2 holds only the fields encoding reads (`formats`, `ladder`, `rights`, `privacy`, `watermark`), so
+  `publicOrigin`, `publicPath` and `archive.ignoreDirs` never make a release stale; version 1, which
+  also held them and the constant `version: 2` of the former `config/images.yaml`, is read only by
+  `images activate --redigest`;
 - the object key of a derivative, `<photoId>/<width>w-<sha256 of its bytes>.<format>`, which is its
   URL path under the site's media origin and which the manifest validates;
 - `translatedFromDigest`: the sha256 of the reference body, normalized and without its errata note.

@@ -408,3 +408,39 @@
   evidence: ревью Codex 6.16, пакет C, D1: шаги `on_complete` — коммит, `ver` (commit, tag, push), `release:check`, `pr`; правка — порядок шагов и шаг бампа ядра в файле агентской настройки.
   target: triage
   closed_by: spec-6-16-release-gates.md -- цепочка `on_complete` получила явный шаг `build(core)`, `release:check` перед пушем и отдельный шаг пуша (решение владельца 2026-12-02)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: ядро перезаписывает `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`.
+  evidence: ретро эпика 6, R7 (PLAUSIBLE, 6.15 × конфиг сайта): `packages/core/src/index.ts:~281`.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17a-loud-site-failures.md -- лимит сайта действует на все ассеты, кроме скриптов и шрифтов, которые остаются файлами (`withScriptsExternal` в `lib/site-files.ts`)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: обёртки `functions/` контактного обработчика не ставит `install`, их копируют из README; сайт без них собирается зелёным, а форма отвечает ошибкой.
+  evidence: ретро эпика 6, R8 (CONFIRMED, 6.14 × 6.7 install): README ядра; `contact-readme.test.ts` проверяет только текст README.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17a-loud-site-failures.md -- `astrum-scena install` пишет отсутствующие обёртки как записи `PRESET_CONFIGS`; README, демо и пресет сверяет `contact-readme.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Сборка демо из tarball идёт на пустом контенте — в части C проверить на синтетическом наполнении построитель коллекций (статьи, альбомы, фото), исключения unlisted в sitemap, `_redirects`/robots/CSP из `siteFiles`, слайдер главной и страницу фото при `astro build --root` с cwd ≠ корень сайта.
+  evidence: ревью A2 Codex (CB9, CB10, CV2, CV3, первый запуск — featured и photo-page): `scripts/build-demo-from-pack.ts` проверяет только список страниц, а у демо нет фото, альбомов, статей и `featured` (`demo/README.md`); подмена `siteRoot` на `process.cwd()` в `photo-page.ts` или пустой набор unlisted в sitemap прошли бы.
+  partial_by: spec-6-2-c1-demo-locales-and-text-content.md (статьи и страницы двух локалей собираются из tarball, проверка — страницы `privacy`, статьи и курса), spec-6-2-c2b-demo-images.md (страницы альбомов и фото обеих локалей, `<picture>` с AVIF/WebP `srcset` на `/media/`, файлы всех `/media/…` в `dist`, слайдер главной); unlisted в sitemap и `_redirects`/robots/CSP не проверены
+  target: story 6-17-site-guards
+  closed_by: spec-6-17b-csp-and-packed-demo-checks.md -- упакованное демо сверяет sitemap с разбиением маршрутов ядра на unlisted-статье и unlisted-альбоме демо, `robots.txt` и корневое правило `_redirects` с конфигом (`assertSiteFiles`), а e2e CSP открывает страницу каждого маршрута
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-5b-theme-tokens.md`
+  summary: Токен, на котором строится утилита ядра (`--color-menulink` для `text-menulink` в `theme-toggle.astro`), должен быть зарегистрирован в `@theme` темы; объявленный только в `:root`, он проходит проверку темы, а Tailwind не генерирует утилиту, и элемент ядра молча теряет цвет.
+  evidence: Codex-ревью 6.5B (blind): `themeTokenProblems` проверяет только имена, `tokens.json` не различает токены утилит и `var()`-токены; исправление — отдельный вид записи в публичном списке (например `theme`) и проверка области `@theme`, то есть изменение снапшота API. До 6.5B проверки тоже не было; вероятное место — 6.5C (точки замены опираются на контракт токенов).
+  target: story 6-17-site-guards
+  closed_by: spec-6-17c-theme-color-and-comment-gates.md -- `tokens.json` помечает `theme` токены, на которых Tailwind строит утилиты из исходников ядра, а проверка темы требует их объявления внутри `@theme`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7a-core-cli-skeleton.md`
+  summary: Гейт `color-literals` сканирует только CSS и Astro, поэтому литерал цвета во inline-стиле TSX-компонента сайта проходит незамеченным (`packages/core/src/cli/commands/check-color-literals.ts:9`).
+  evidence: Codex-ревью 6.7A; набор расширений перенесён из `scripts/check-color-literals.ts` без изменений, так что пробел давний, но теперь гейт работает на сайтах, где TSX-компоненты правдоподобны.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17c-theme-color-and-comment-gates.md -- гейт читает `.tsx` и `.jsx`: hex и цветовые функции в любом месте, именованные цвета в значениях `style`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: гейт комментариев не ловит номера историй: `STAGE_REFERENCE` знает только `S\d`, `EH-*` и `AD-*`, а в тестах уже есть «story 6.12» и «(6.4, part D)».
+  evidence: ретро эпика 6, A8: `scripts/lib/code-comments.ts:40`; `loader.test.ts:322`; `lock.test.ts:364`.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17c-theme-color-and-comment-gates.md -- правило `planning reference in a comment` (номер истории или эпика, форма `(6.4, part D)`), комментарии в тестах ядра переписаны
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-4a-image-config-digest-fields.md`
+  summary: Проекция хеша конфига изображений `digestVersion: 2` без полей, не влияющих на деривативы (`publicOrigin`/`publicPath`, `archive.ignoreDirs`, версия файла), чтобы смена домена или каталогов архива не объявляла релиз устаревшим.
+  evidence: решение владельца 2026-11-08 по 6.4a — версия 1 сохраняет нынешние байты хеша; смена проекции меняет хеш у всех сайтов, это ломающий выпуск с записью `UPGRADING.md` и перезаписью дескриптора писателем без перекодирования; ревью 1 спеки 6.4a, находка 1.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17d-image-config-digest-v2.md -- `IMAGE_DIGEST_VERSION` 2 проецирует только поля кодирования, `publicOrigin`, `publicPath` и `archive.ignoreDirs` в исключениях; `images activate --redigest` переписывает хеш дескриптора v1 того же конфига без перекодирования, переход описан в `UPGRADING.md`

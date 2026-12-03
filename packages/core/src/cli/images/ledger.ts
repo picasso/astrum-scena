@@ -9,7 +9,7 @@ import { jsonlFileSchema, parseJsonl, serializeJsonl } from './jsonl.ts'
 
 // the publication ledger of a site, one row per published release, written only after a fully
 // successful sync. Keyed by release id and manifest digest, so a repeated sync of the same release
-// adds no duplicate
+// to the same origin adds no duplicate
 
 export const PUBLICATION_LEDGER_PATH = 'data/images/publication-ledger.jsonl'
 
@@ -67,7 +67,12 @@ export async function recordPublication(
 	const entries = await readLedger(root)
 	const entry = parseEntry(input, `${PUBLICATION_LEDGER_PATH}: invalid append input`)
 	const key = ledgerKey(entry)
-	if (entries.some((existing) => ledgerKey(existing) === key)) return { appended: false }
+	// the same release published to another origin is a new publication, since publicOrigin no
+	// longer reaches the manifest's digest
+	const duplicate = entries.some(
+		(existing) => ledgerKey(existing) === key && existing.publicOrigin === entry.publicOrigin,
+	)
+	if (duplicate) return { appended: false }
 	const file = ledgerPath(root)
 	await mkdir(path.dirname(file), { recursive: true })
 	const tmp = `${file}.tmp-${randomUUID()}`

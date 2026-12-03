@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -30,6 +30,7 @@ import {
 	envReads,
 	extractExports,
 	extractSnapshot,
+	extractTokens,
 	jsonSchema,
 	layoutTokens,
 	type ModuleEntry,
@@ -40,6 +41,7 @@ import {
 	type Snapshot,
 	snapshotDrift,
 	SURFACES,
+	themeUtilityTokens,
 	TRANSFORMS,
 	unannouncedBreaking,
 	undeclaredEnv,
@@ -56,8 +58,8 @@ const text = { type: 'string' }
 const only = (changes: Change[]) => changes.map(({ name, breaking }) => ({ name, breaking }))
 
 let snapshot: Snapshot
-beforeAll(() => {
-	snapshot = extractSnapshot()
+beforeAll(async () => {
+	snapshot = await extractSnapshot()
 })
 
 describe('extraction from the core sources', () => {
@@ -176,7 +178,7 @@ describe('extraction from the core sources', () => {
 		})
 	})
 
-	it('keys the schemas by site file and keeps them deterministic', () => {
+	it('keys the schemas by site file and keeps them deterministic', async () => {
 		const files = Object.keys(snapshot['site-files'] as object)
 		// one config tree: seo.yaml and images.yaml are its sections, read from no path of their own
 		expect(files).toContain('site.yaml')
@@ -195,7 +197,7 @@ describe('extraction from the core sources', () => {
 		expect(files).toContain('src/content/albums/**/*.{yaml,yml}')
 		expect(files).toContain('src/content/articles/**/*.{md,mdx} frontmatter')
 		expect(serializeSurface(snapshot['site-files'])).not.toContain('$schema')
-		expect(serializeSurface(extractSnapshot()['site-files'])).toBe(
+		expect(serializeSurface((await extractSnapshot())['site-files'])).toBe(
 			serializeSurface(snapshot['site-files']),
 		)
 	})
@@ -251,6 +253,16 @@ describe('extraction from the core sources', () => {
 		// the core defines its own layout primitives
 		expect(tokens).not.toHaveProperty('--container-max')
 	})
+
+	it('marks the required tokens the core utilities are built on as theme, by compiling them', () => {
+		const tokens = snapshot.tokens as Record<string, string>
+		const theme = Object.keys(tokens).filter((name) => tokens[name] === 'theme')
+		expect(theme).toContain('--color-menulink')
+		// tailwind defines these, so their utilities exist without the site
+		expect(tokens['--ease-out']).toBe('optional')
+		expect(tokens['--radius']).toBe('optional')
+		for (const name of layoutTokens()) expect(theme).not.toContain(name)
+	})
 })
 
 describe('tokens', () => {
@@ -272,6 +284,40 @@ describe('tokens', () => {
 		expect(
 			contractTokens([{ file: 'a.css', source: '.a { margin: var(--gap, 1px) }' }], [], []),
 		).toEqual({ '--gap': 'optional' })
+	})
+
+	it('finds the tokens a generated utility reads, and none from a non-utility or an arbitrary value', async () => {
+		const sources = [
+			{
+				file: 'a.astro',
+				source: '<p class="bg-card text-[var(--color-ink)] menulink">x</p>',
+			},
+		]
+		const used = await themeUtilityTokens(sources, ['--color-card', '--color-ink'])
+		expect(used.has('--color-card')).toBe(true)
+		expect(used.has('--color-ink')).toBe(false)
+		const variant = await themeUtilityTokens(
+			[{ file: 'b.tsx', source: '<p className="[&:is(:hover,:focus)]:bg-card" />' }],
+			['--color-card'],
+		)
+		expect(variant.has('--color-card')).toBe(true)
+	})
+
+	it('marks a token as theme when a utility of a .tsx source is built on it', async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'api-surface-core-'))
+		try {
+			writeFileSync(path.join(dir, 'package.json'), '{ "name": "core", "type": "module" }\n')
+			symlinkSync(path.join(CORE_DIR, 'node_modules'), path.join(dir, 'node_modules'), 'dir')
+			mkdirSync(path.join(dir, 'src'))
+			writeFileSync(path.join(dir, 'src/a.css'), '.a { color: var(--color-card); }\n')
+			writeFileSync(
+				path.join(dir, 'src/b.tsx'),
+				'export const B = () => <p className="bg-card" />\n',
+			)
+			expect((await extractTokens(dir))['--color-card']).toBe('theme')
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 
 	it("lists a token Tailwind's theme defines as optional, however the core reads it", () => {
@@ -428,6 +474,20 @@ describe('classification', () => {
 		expect(
 			only(compareSurface('tokens', { '--a': 'required' }, { '--a': 'optional' })),
 		).toEqual([{ name: '--a', breaking: false }])
+	})
+
+	it('takes a token tightened to theme as breaking and one loosened from theme as compatible', () => {
+		for (const from of ['optional', 'required'])
+			expect(only(compareSurface('tokens', { '--a': from }, { '--a': 'theme' }))).toEqual([
+				{ name: '--a', breaking: true },
+			])
+		for (const to of ['optional', 'required'])
+			expect(only(compareSurface('tokens', { '--a': 'theme' }, { '--a': to }))).toEqual([
+				{ name: '--a', breaking: false },
+			])
+		expect(only(compareSurface('tokens', {}, { '--b': 'theme' }))).toEqual([
+			{ name: '--b', breaking: true },
+		])
 	})
 
 	it('takes an added required token as breaking and an added optional one as compatible', () => {

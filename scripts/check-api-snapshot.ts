@@ -19,7 +19,7 @@ import { CORE_SRC } from './lib/site-root.ts'
 
 const UPDATE = 'Update the snapshot: pnpm api:snapshot.'
 
-function main(): void {
+async function main(): Promise<void> {
 	const problems: string[] = []
 
 	for (const read of undeclaredEnv(coreEnvReads(path.resolve(path.dirname(CORE_SRC)))))
@@ -27,7 +27,7 @@ function main(): void {
 			`env ${read.name} is read at packages/core/${read.file}:${read.line} but not declared in packages/core/src/consumer-env.ts`,
 		)
 
-	const snapshot = extractSnapshot()
+	const snapshot = await extractSnapshot()
 	const dir = snapshotDirArg()
 	const drift = snapshotDrift(snapshot, readSnapshotDir(dir))
 	for (const { surface, missing, changes } of drift) {
@@ -51,4 +51,4 @@ function main(): void {
 	console.log('check:api-snapshot OK')
 }
 
-main()
+await main()

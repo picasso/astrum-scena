@@ -61,8 +61,11 @@ describe('the demo masters', () => {
 				.filter((prompt) => prompt.album === album.id)
 				.map((prompt) => prompt.id)
 			// an album without prompts of its own reuses photos of the others: `panoramas` gathers
-			// the 3:1 frames, so one photo shows in several albums
-			if (own.length === 0) {
+			// the 3:1 frames, and an unlisted album any frames, so one photo shows in several albums
+			if (own.length === 0 && album.data.unlisted) {
+				for (const id of album.data.photoIds)
+					expect(promptById.has(id), `${album.id}: ${id}`).toBe(true)
+			} else if (own.length === 0) {
 				expect(album.id).toBe('panoramas')
 				for (const id of album.data.photoIds)
 					expect(promptById.get(id)?.aspect, `${album.id}: ${id}`).toBe('3:1')

@@ -5,7 +5,8 @@ import { sitePath, type SourceFile } from './trees.ts'
 // pure part of `astrum-scena check color-literals`: finds color literals in CSS declarations. Colors live in the
 // site's theme file only; core rules reach them through `var(--…)` (optionally inside `color-mix`).
 // Selectors, at-rule preludes, comments, strings, `url(…)` and mask properties are not color values. An
-// `.astro` file is also scanned outside its `<style>` blocks, where colors hide in strings.
+// `.astro` file is also scanned outside its `<style>` blocks, where colors hide in strings, and so is a
+// `.tsx`/`.jsx` component.
 
 export type ColorLiteral = { line: number; value: string }
 export type ColorLiteralViolation = ColorLiteral & { file: string }
@@ -19,7 +20,7 @@ export const exemptFiles = (siteRoot: string): ReadonlySet<string> =>
 
 const MASK_PROPERTIES = new Set(['mask', 'mask-image', '-webkit-mask', '-webkit-mask-image'])
 
-const COLOR_FUNCTION = /(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi
+const COLOR_FUNCTION = /(?<![\w.-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi
 const HEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi
 const IDENTIFIER = /(?<![\w-])-?[a-z_][\w-]*/gi
 const DECLARATION = /^\s*(--[\w-]+|-?[a-z][\w-]*)\s*:([\s\S]*)$/i
@@ -56,26 +57,33 @@ export const NON_COLOR_TOKEN =
 
 const stripNonColorTokens = (css: string): string => css.replace(NON_COLOR_TOKEN, blank)
 
-// the full `fn(…)` text starting at `start`, with nested parentheses balanced
-function balancedCall(text: string, start: number): string {
+// the text from the bracket at `start` to the one closing it, nested brackets balanced
+function balanced(text: string, start: number, open = '(', close = ')'): string {
 	let depth = 0
 	for (let index = start; index < text.length; index++) {
-		if (text[index] === '(') depth++
-		else if (text[index] === ')' && --depth === 0) return text.slice(start, index + 1)
+		if (text[index] === open) depth++
+		else if (text[index] === close && --depth === 0) return text.slice(start, index + 1)
 	}
 	return text.slice(start)
 }
 
-function literalsInValue(value: string): { offset: number; value: string }[] {
-	const found: { offset: number; value: string }[] = []
-	for (const match of value.matchAll(COLOR_FUNCTION))
-		found.push({ offset: match.index, value: balancedCall(value, match.index) })
-	for (const match of value.matchAll(HEX)) found.push({ offset: match.index, value: match[0] })
-	for (const match of value.matchAll(IDENTIFIER))
-		if (NAMED_COLORS.has(match[0].toLowerCase()))
-			found.push({ offset: match.index, value: match[0] })
-	return found.sort((a, b) => a.offset - b.offset)
+type Found = { offset: number; value: string }
+
+function hexAndFunctions(text: string): Found[] {
+	const found: Found[] = []
+	for (const match of text.matchAll(COLOR_FUNCTION))
+		found.push({ offset: match.index, value: balanced(text, match.index) })
+	for (const match of text.matchAll(HEX)) found.push({ offset: match.index, value: match[0] })
+	return found
 }
+
+const namedColors = (text: string): Found[] =>
+	[...text.replace(/url\([^)]*\)/gi, blank).matchAll(IDENTIFIER)]
+		.filter((match) => NAMED_COLORS.has(match[0].toLowerCase()))
+		.map((match) => ({ offset: match.index, value: match[0] }))
+
+const literalsInValue = (value: string): Found[] =>
+	[...hexAndFunctions(value), ...namedColors(value)].sort((a, b) => a.offset - b.offset)
 
 export function findColorLiterals(css: string, firstLine = 1): ColorLiteral[] {
 	const text = stripNonColorTokens(css)
@@ -116,17 +124,40 @@ export function findAstroColorLiterals(source: string): ColorLiteral[] {
 		found.push(...findColorLiterals(body, lineOf(source, bodyStart)))
 	}
 	const outside = source.replace(STYLE_BLOCK, blank)
-	for (const match of outside.matchAll(COLOR_FUNCTION))
-		found.push({
-			line: lineOf(outside, match.index),
-			value: balancedCall(outside, match.index),
-		})
-	for (const match of outside.matchAll(HEX))
-		found.push({ line: lineOf(outside, match.index), value: match[0] })
+	for (const { offset, value } of hexAndFunctions(outside))
+		found.push({ line: lineOf(outside, offset), value })
 	return found.sort((a, b) => a.line - b.line)
 }
 
-// `.css` and `.astro` sources, paths relative to one base; `exempt` holds the site's theme file and layout tokens
+// `style="…"` or the opening brace of `style={…}`
+const STYLE_ATTRIBUTE = /(?<![\w-])style\s*=\s*(?:"([^"]*)"|'([^']*)'|\{)/g
+const STRING_LITERAL = /'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|`(?:\\[\s\S]|[^`\\])*`/g
+
+// a `.tsx`/`.jsx` component builds its inline styles in code, so a hex color or color function anywhere
+// in it is a literal. A named color is one only in a `style` value, the strings of a `style={…}`
+// expression, as elsewhere it is ordinary text or an identifier
+export function findTsxColorLiterals(source: string): ColorLiteral[] {
+	const found = hexAndFunctions(source)
+	for (const match of source.matchAll(STYLE_ATTRIBUTE)) {
+		const quoted = match[1] ?? match[2]
+		if (quoted !== undefined) {
+			const start = match.index + match[0].length - 1 - quoted.length
+			for (const named of namedColors(quoted))
+				found.push({ offset: start + named.offset, value: named.value })
+			continue
+		}
+		const open = match.index + match[0].length - 1
+		for (const string of balanced(source, open, '{', '}').matchAll(STRING_LITERAL))
+			for (const named of namedColors(string[0]))
+				found.push({ offset: open + string.index + named.offset, value: named.value })
+	}
+	return found
+		.sort((a, b) => a.offset - b.offset)
+		.map(({ offset, value }) => ({ line: lineOf(source, offset), value }))
+}
+
+// `.css`, `.astro`, `.tsx` and `.jsx` sources, paths relative to one base; `exempt` holds the site's
+// theme file and layout tokens
 export function findColorLiteralViolations(
 	files: readonly SourceFile[],
 	exempt: ReadonlySet<string>,
@@ -137,7 +168,9 @@ export function findColorLiteralViolations(
 			? findAstroColorLiterals(source)
 			: file.endsWith('.css')
 				? findColorLiterals(source)
-				: []
+				: /\.[jt]sx$/.test(file)
+					? findTsxColorLiterals(source)
+					: []
 		return found.map((literal) => ({ file, ...literal }))
 	})
 }

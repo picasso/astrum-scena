@@ -7,6 +7,23 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.17] - 2026-12-03
+
+### Added
+
+- `astrum-scena images activate --redigest` moves a release descriptor cut under digest version 1 of the same image config to the current digest without re-encoding, and refuses, naming both digests, a descriptor cut from another config.
+- `astrum-scena install` writes the contact form's `functions/api/contact.ts` and `_middleware.ts` wrappers when a site with the form module lacks them.
+- The `pages` e2e project loads one page of every core and module route under the site's CSP and expects no violation; an unknown path returns 404 with the site-wide `_headers`. The packed demo checks that unlisted pages stay out of its sitemap, `robots.txt` and root redirect.
+- `check:code-comments` rejects story and epic numbers in comments (`story 6.12`, `(6.4, part D)`), while versions and durations pass.
+
+### Changed
+
+- **Breaking:** A site build fails when `astro.config` sets `site` or `i18n`, naming the `site.yaml` field that sets them, and when any built page carries an inline `<script type="module">`, naming the pages; the core no longer replaces those fields silently, and the site's `vite.build.assetsInlineLimit` applies to assets other than scripts and fonts.
+- **Breaking:** A token a core utility is built on (`--color-background`, `--color-foreground`, `--color-menulink`, `--color-menulink-hover`) must be declared inside `@theme`, not only in `:root`, or the build fails naming the file and the tokens; the API snapshot marks these tokens `theme` by compiling the core's utilities with Tailwind.
+- **Breaking:** `check color-literals` also reads `.tsx` and `.jsx` components: hex and color functions anywhere, named colors in `style` values.
+- **Breaking:** The `configDigest` of the image manifest hashes version 2 of the core's projection of the `images` section of `site.yaml` (`IMAGE_DIGEST_VERSION` 2), which holds only the fields encoding reads, so changing `publicOrigin`, `publicPath` or `archive.ignoreDirs` no longer makes a release stale. Every site's digest changes once and its descriptor moves with `images activate --redigest`.
+- The publication ledger records a sync of the same release to another `publicOrigin` as a new publication.
+
 ## [1.6.16] - 2026-12-02
 
 ### Added

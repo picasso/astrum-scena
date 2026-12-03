@@ -5,8 +5,8 @@ import { CST, Lexer } from 'yaml'
 
 import { NON_COLOR_TOKEN } from '../../packages/core/src/cli/color-literals.ts'
 
-// pure part of `pnpm check:code-comments`: code comments are English and carry no milestone or
-// planning-id references. Only comments are read, so strings, test names, regexes and YAML data stay
+// pure part of `pnpm check:code-comments`: code comments are English and carry no milestone,
+// planning-id or story references. Only comments are read, so strings, test names, regexes and YAML data stay
 // free.
 
 export type Comment = { line: number; text: string }
@@ -38,10 +38,14 @@ const HASH_DOTFILES = new Set([
 const CYRILLIC = /\p{Script=Cyrillic}/u
 // roadmap milestone ids, except the one that is also the name of the object storage API
 const STAGE_REFERENCE = /\b(?:S(?:[0-24-9]|1[0-4])|EH-\d+|AD-\d+)\b/
+// the word story, stories or epic with its number, and a story number with a part in parentheses
+const PLANNING_REFERENCE =
+	/\b(?:stor(?:y|ies)|epics?)\s+\d+(?:\.\d+)?[a-z]?\b|\(\d+\.\d+[a-z]?,\s*part\s+[A-Z\d]+\)/i
 
 const COMMENT_RULES: readonly { rule: string; pattern: RegExp }[] = [
 	{ rule: 'Cyrillic in a comment', pattern: CYRILLIC },
 	{ rule: 'milestone reference in a comment', pattern: STAGE_REFERENCE },
+	{ rule: 'planning reference in a comment', pattern: PLANNING_REFERENCE },
 ]
 
 function lexerFor(file: string): LexerKind | null {

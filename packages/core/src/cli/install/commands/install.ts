@@ -1,16 +1,21 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { type CliContext, label } from '../../context.ts'
 import { AGENTS_FILE, renderBlock, withBlock } from '../agents-md.ts'
 import { readCoreBundle } from '../bundle.ts'
-import { planConfigs } from '../configs.ts'
+import { planConfigs, type PresetConfig } from '../configs.ts'
 import { inspect, siteItems, writeItem } from '../site-items.ts'
 
-// installs the core's skills and agents with its version stamp, the managed block of AGENTS.md and the
-// configs that extend its presets. Everything is checked before the first write: a site file under a
-// name of the core stops the run with nothing written. A file already equal to the core's copy is not
-// rewritten, so a second run changes nothing
+const foreignReason = (config: PresetConfig, packageName: string): string =>
+	config.kind === 'preset'
+		? `does not extend the core's ${config.tool} preset ${packageName}/${config.entry}`
+		: `does not import the core's ${config.tool} from ${packageName}/${config.entry}`
+
+// installs the core's skills and agents with its version stamp, the managed block of AGENTS.md, the
+// configs that extend its presets and the Pages Function wrappers of its contact handler. Everything
+// is checked before the first write: a site file under a name of the core stops the run with nothing
+// written. A file already equal to the core's copy is not rewritten, so a second run changes nothing
 export function install(context: CliContext): number {
 	const bundle = readCoreBundle(context.coreRoot)
 	const items = siteItems(context.root, bundle).map((item) => ({ item, state: inspect(item) }))
@@ -41,12 +46,14 @@ export function install(context: CliContext): number {
 	}
 	for (const plan of configs) {
 		if (plan.action === 'write') {
-			writeFileSync(path.join(context.root, plan.config.file), plan.content)
+			const file = path.join(context.root, plan.config.file)
+			mkdirSync(path.dirname(file), { recursive: true })
+			writeFileSync(file, plan.content)
 			written.push(plan.config.file)
 		} else
 			for (const file of plan.foreign)
 				context.err(
-					`install WARN: ${label(context, path.join(context.root, file))} does not extend the core's ${plan.config.tool} preset ${bundle.name}/${plan.config.entry}; it is kept as it is`,
+					`install WARN: ${label(context, path.join(context.root, file))} ${foreignReason(plan.config, bundle.name)}; it is kept as it is`,
 				)
 	}
 	for (const file of written)

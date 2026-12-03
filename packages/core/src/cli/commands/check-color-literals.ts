@@ -4,9 +4,9 @@ import { exemptFiles, findColorLiteralViolations, THEME_FILE } from '../color-li
 import { type CliContext, coreSrcDir, label, sourceFiles, trees } from '../context.ts'
 import { sitePath } from '../trees.ts'
 
-// a site changes its colors in the theme file alone, so no CSS outside it may carry a color literal —
-// core rules reference theme tokens instead. Scans the installed core's sources and the site's `src/`
-const SCANNED = /\.(?:css|astro)$/
+// a site changes its colors in the theme file alone, so no CSS or inline style outside it may carry a
+// color literal — core rules reference theme tokens instead. Scans the installed core's sources and the site's `src/`
+const SCANNED = /\.(?:css|astro|[jt]sx)$/
 
 export function checkColorLiterals(context: CliContext): number {
 	const { siteRoot } = trees(context)

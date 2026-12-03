@@ -126,6 +126,23 @@ describe('findCommentViolations', () => {
 		expect(rules('a.ts', '// ES2022 target, ADR-0012 ruling, S15 rows\n')).toEqual([])
 	})
 
+	it('flags a numbered story, epic or story part but not versions or durations', () => {
+		expect(rules('a.ts', '// story 6.12\n/* (6.4, part D) */\n')).toEqual([
+			'1: planning reference in a comment',
+			'2: planning reference in a comment',
+		])
+		expect(rules('a.ts', '// Stories 6.4-6.5, then epic 9\n')).toEqual([
+			'1: planning reference in a comment',
+		])
+		expect(rules('a.ts', '// epic 9\n')).toEqual(['1: planning reference in a comment'])
+		expect(rules('a.ts', '// (6.4, part of the interval)\n')).toEqual([])
+		expect(rules('a.css', '/* since story 6.17c */\n')).toEqual([
+			'1: planning reference in a comment',
+		])
+		expect(rules('a.ts', '// ES2022, 0.6.17, 1.5s, TS 6, the story of a site\n')).toEqual([])
+		expect(rules('a.test.ts', "it('story 6.12 (6.4, part D)', () => {})\n")).toEqual([])
+	})
+
 	it('leaves test names alone', () => {
 		expect(rules('a.test.ts', "it('пустая строка', () => {})\n")).toEqual([])
 	})

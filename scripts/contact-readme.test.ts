@@ -3,10 +3,16 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { PRESET_CONFIGS } from '../packages/core/src/cli/install/configs.ts'
 import { CONSUMER_ENV } from '../packages/core/src/consumer-env.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const README = readFileSync(join(ROOT, 'packages', 'core', 'README.md'), 'utf8')
+const CORE = (
+	JSON.parse(readFileSync(join(ROOT, 'packages', 'core', 'package.json'), 'utf8')) as {
+		name: string
+	}
+).name
 
 function contactSection(): string {
 	const start = README.indexOf('\n## Contact form\n')
@@ -15,7 +21,7 @@ function contactSection(): string {
 	return README.slice(start, end < 0 ? undefined : end)
 }
 
-// each `ts` block of the section opens with a comment naming the demo file it quotes
+// each `ts` block of the section opens with a comment naming the file it quotes
 function quotedBlocks(section: string): { file: string; code: string }[] {
 	return [...section.matchAll(/```ts\n\/\/ (\S+)\n([\s\S]*?)```/g)].map((block) => ({
 		file: block[1]!,
@@ -24,14 +30,15 @@ function quotedBlocks(section: string): { file: string; code: string }[] {
 }
 
 describe('the Contact form section of the core README', () => {
-	it('quotes both Pages Function wrappers of the demo as they are, once each', () => {
+	it('quotes the wrappers install writes, once each, as the demo has them', () => {
+		const wrappers = PRESET_CONFIGS.filter((config) => config.kind === 'wrapper')
 		const quoted = quotedBlocks(contactSection())
-		expect(quoted.map(({ file }) => file)).toEqual([
-			'functions/api/contact.ts',
-			'functions/api/_middleware.ts',
-		])
-		for (const { file, code } of quoted)
-			expect(code, file).toBe(readFileSync(join(ROOT, 'demo', file), 'utf8'))
+		expect(quoted.map(({ file }) => file)).toEqual(wrappers.map((config) => config.file))
+		for (const config of wrappers) {
+			const code = quoted.find(({ file }) => file === config.file)!.code
+			expect(code, config.file).toBe(config.content(CORE))
+			expect(readFileSync(join(ROOT, 'demo', config.file), 'utf8'), config.file).toBe(code)
+		}
 	})
 
 	it('names exactly the public contact variables of consumer-env', () => {

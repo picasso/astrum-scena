@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { digestTranslationSource } from '../content/translation-freshness.ts'
 import {
 	computeConfigDigest,
+	computeLegacyV1Digest,
 	deriveImageRights,
 	IMAGE_DIGEST_VERSION,
 	imageConfigSchema,
@@ -82,13 +83,21 @@ const CONFIG = {
 }
 
 // CONFIG writes both rights fields that the core derives from the origin, so deriving changes nothing
-const configDigest = () => {
-	const config = imageConfigSchema.parse(CONFIG)
-	return computeConfigDigest({
-		...config,
-		rights: deriveImageRights(config.rights, 'https://demo.example.com'),
-	})
+const effectiveConfig = (input: unknown = CONFIG) => {
+	const config = imageConfigSchema.parse(input)
+	return { ...config, rights: deriveImageRights(config.rights, 'https://demo.example.com') }
 }
+
+// a site that serves its derivatives from another origin and skips an archive directory: the fields
+// version 1 hashed and version 2 leaves out
+const EXTERNAL_CONFIG = {
+	...CONFIG,
+	publicPath: undefined,
+	publicOrigin: 'https://media.example.com',
+	archive: { ignoreDirs: ['_trash'] },
+}
+
+const configDigest = () => computeConfigDigest(effectiveConfig())
 
 const DERIVATIVE_BYTES = Buffer.from('a derivative after resize, watermark, encode and rights')
 const DERIVATIVE_SHA = '0abba498a4f9ac3253df877e545736cf9db52388951caa3c89c5980800c450c3'
@@ -126,9 +135,19 @@ const manifestWithKey = (objectKey: string) =>
 
 describe('byte contract of hashes and addresses (AD-7)', () => {
 	it('keeps the configDigest of the image config', () => {
-		expect(IMAGE_DIGEST_VERSION).toBe(1)
+		expect(IMAGE_DIGEST_VERSION).toBe(2)
 		expect(configDigest()).toBe(
+			'1e0f570229c573b514a7af82a4519b83c288e5893eb7adf6bedb7a5352e02045',
+		)
+	})
+
+	// the digest `images activate --redigest` accepts as the previous version of the same config
+	it('keeps the version 1 configDigest of the image config', () => {
+		expect(computeLegacyV1Digest(effectiveConfig())).toBe(
 			'80d0daa239c753f896b3e49edacd4623c13dff407478eb9458844b18f65710e7',
+		)
+		expect(computeLegacyV1Digest(effectiveConfig(EXTERNAL_CONFIG))).toBe(
+			'7c4e193155a49adb26168c85d666e81180b726d559e03e9ff776e2c5268a4ab3',
 		)
 	})
 

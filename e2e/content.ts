@@ -98,6 +98,7 @@ export const draftCourseSlugs: string[] = snapshot.courses
 
 export type DemoAlbum = {
 	id: string
+	unlisted: boolean
 	href: (lang: Lang) => string
 	photos: { id: string; data: PhotoData; href: (lang: Lang) => string }[]
 }
@@ -106,6 +107,7 @@ const photosById = indexById(snapshot.photos)
 
 export const albums: DemoAlbum[] = getPublishedAlbums(snapshot.albums).map((album) => ({
 	id: album.id,
+	unlisted: album.data.unlisted === true,
 	href: (lang) => albumHref(album.id, lang),
 	photos: resolveAlbumPhotos(album, photosById).map((photo) => ({
 		id: photo.id,

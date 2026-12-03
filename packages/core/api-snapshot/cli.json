@@ -60,6 +60,7 @@
 	"astrum-scena content translation-marker confirm --write",
 	"astrum-scena images activate",
 	"astrum-scena images activate --recover",
+	"astrum-scena images activate --redigest",
 	"astrum-scena images activate --release <id>",
 	"astrum-scena images activate --root <dir>",
 	"astrum-scena images build",

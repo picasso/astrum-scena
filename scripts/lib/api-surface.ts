@@ -78,6 +78,7 @@ import { REPLACEMENT_POINTS } from '../../packages/core/src/overrides/points.ts'
 import {
 	declaredTokens,
 	layoutTokens,
+	TOKEN_USES,
 	type TokenUse,
 } from '../../packages/core/src/theme/tokens.ts'
 
@@ -552,12 +553,60 @@ function tailwindThemeTokens(coreDir: string): string[] {
 	return declaredTokens(readFileSync(require.resolve('tailwindcss/theme.css'), 'utf8'))
 }
 
-export function extractTokens(coreDir = CORE_DIR): Record<string, TokenUse> {
+type TailwindCompile = (css: string) => Promise<{ build(candidates: string[]): string }>
+
+// the runs of characters a class name can be made of, as Tailwind's scanner would offer them: whole
+// (`[&:is(:hover,:focus)]:bg-card`) and split further at the punctuation of code around a class name;
+// a candidate that is no utility compiles to nothing
+const CANDIDATES = [/[^\s"'`{}<>;\\]+/g, /[^\s"'`{}<>;,()=\\]+/g]
+const VAR_NAME = /var\(\s*(--[\w-]+)/g
+
+// the tokens the utilities Tailwind generates from the core's sources are built on, with every token
+// of the contract declared in `@theme`: Tailwind generates such a utility only from a token declared
+// there, so for a site these tokens belong inside its `@theme`
+export async function themeUtilityTokens(
+	sources: readonly SourceFile[],
+	contract: Iterable<string>,
+	coreDir = CORE_DIR,
+): Promise<Set<string>> {
+	const tailwind = createRequire(path.join(coreDir, 'package.json'))('tailwindcss') as {
+		compile?: TailwindCompile
+		default?: { compile: TailwindCompile }
+	}
+	const compile = tailwind.compile ?? tailwind.default!.compile
+	const candidates = [
+		...new Set(
+			sources.flatMap(({ source }) =>
+				CANDIDATES.flatMap((pattern) => source.match(pattern) ?? []),
+			),
+		),
+	]
+	const reads = async (theme: string): Promise<Set<string>> => {
+		const css = (await compile(`@theme { ${theme} } @tailwind utilities;`)).build(candidates)
+		return new Set([...css.matchAll(VAR_NAME)].map(([, name]) => name!))
+	}
+	// an arbitrary value (`duration-[var(--x)]`) reads its token without the theme declaring it
+	const withoutTheme = await reads('')
+	const withTheme = await reads([...contract].map((name) => `${name}: probe;`).join(' '))
+	return new Set([...withTheme].filter((name) => !withoutTheme.has(name)))
+}
+
+// a token a core utility is built on is `theme`, however the core reads it otherwise; one Tailwind
+// defines stays optional, its utility exists without the site
+export async function extractTokens(coreDir = CORE_DIR): Promise<Record<string, TokenUse>> {
+	const tailwind = new Set(tailwindThemeTokens(coreDir))
 	const tokens = contractTokens(
 		coreSources(/\.(?:css|astro)$/, coreDir),
 		coreSources(/\.tsx?$/, coreDir),
-		tailwindThemeTokens(coreDir),
+		tailwind,
 	)
+	const utilities = await themeUtilityTokens(
+		coreSources(/\.(?:css|astro|[jt]sx?)$/, coreDir),
+		Object.keys(tokens),
+		coreDir,
+	)
+	for (const name of Object.keys(tokens))
+		if (utilities.has(name) && !tailwind.has(name)) tokens[name] = 'theme'
 	for (const name of layoutTokens()) tokens[name] = 'required'
 	return sortKeys(tokens) as Record<string, TokenUse>
 }
@@ -689,7 +738,7 @@ export const extractModules = (): Record<string, ModuleEntry> =>
 
 // --- the whole snapshot
 
-export function extractSnapshot(coreDir = CORE_DIR): Snapshot {
+export async function extractSnapshot(coreDir = CORE_DIR): Promise<Snapshot> {
 	const en = JSON.parse(readFileSync(path.join(coreDir, 'src/i18n/en.json'), 'utf8')) as Record<
 		string,
 		string
@@ -707,7 +756,7 @@ export function extractSnapshot(coreDir = CORE_DIR): Snapshot {
 			Object.entries(MDX_COMPONENT_PROPS).map(([name, schema]) => [name, jsonSchema(schema)]),
 		),
 		directives: extractDirectives(),
-		tokens: extractTokens(coreDir),
+		tokens: await extractTokens(coreDir),
 		// the core's keys and those of every module, each in its namespace
 		i18n: [...Object.keys(en), ...MODULES.flatMap(moduleKeys)].sort(),
 		env: publicEnv(),
@@ -893,7 +942,7 @@ function compareTokens(before: Json, after: Json): Change[] {
 			changes.push({
 				surface,
 				name,
-				breaking: now[name] === 'required',
+				breaking: TOKEN_USES.indexOf(now[name]) > TOKEN_USES.indexOf(use),
 				detail: `now ${now[name]}`,
 			})
 	}
@@ -901,8 +950,13 @@ function compareTokens(before: Json, after: Json): Change[] {
 		changes.push({
 			surface,
 			name,
-			breaking: use === 'required',
-			detail: use === 'required' ? 'added, the theme must define it' : 'added (optional)',
+			breaking: use !== 'optional',
+			detail:
+				use === 'optional'
+					? 'added (optional)'
+					: use === 'theme'
+						? 'added, the theme must define it inside @theme'
+						: 'added, the theme must define it',
 		})
 	return changes
 }
