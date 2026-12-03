@@ -768,17 +768,17 @@ Objective:
       `astro.config`, переносит их в `site.yaml`.
 - [x] Упакованное демо проверяет исключение unlisted-страниц из sitemap, `_redirects` и `robots.txt` из
       `siteFiles` (deferred-work: spec-6-2-a2-port-core-code.md).
-- [ ] Проверка темы требует, чтобы токен, на котором строится утилита ядра (например
+- [x] Проверка темы требует, чтобы токен, на котором строится утилита ядра (например
       `--color-menulink`), был объявлен в `@theme`, а не только в `:root`; список токенов в снапшоте
       различает токены утилит и `var()`-токены (deferred-work: spec-6-5b-theme-tokens.md).
-- [ ] Гейт `color-literals` проверяет и inline-стили TSX-компонентов сайта
+- [x] Гейт `color-literals` проверяет и inline-стили TSX-компонентов сайта
       (deferred-work: spec-6-7a-core-cli-skeleton.md).
 - [ ] Хэш конфига изображений — `digestVersion: 2`: проекция без полей, не влияющих на деривативы
       (`publicOrigin`, `publicPath`, `archive.ignoreDirs`, версия файла); смена домена или каталогов
       архива не объявляет релиз устаревшим; писатель перезаписывает дескриптор без перекодирования, а
       секция `UPGRADING.md` 0.6.17 описывает переход (deferred-work:
       spec-6-4a-image-config-digest-fields.md).
-- [ ] Гейт `code-comments` ловит номера историй в комментариях («story 6.12», «(6.4, part D)»), а
+- [x] Гейт `code-comments` ловит номера историй в комментариях («story 6.12», «(6.4, part D)»), а
       найденные сейчас в тестах ядра убраны (deferred-work: epic-6-retro-2026-11-30.md).
 - [x] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает, либо
       падает с сообщением, почему значение ядра обязательно; юнит-тест (deferred-work:

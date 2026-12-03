@@ -424,3 +424,18 @@
   partial_by: spec-6-2-c1-demo-locales-and-text-content.md (статьи и страницы двух локалей собираются из tarball, проверка — страницы `privacy`, статьи и курса), spec-6-2-c2b-demo-images.md (страницы альбомов и фото обеих локалей, `<picture>` с AVIF/WebP `srcset` на `/media/`, файлы всех `/media/…` в `dist`, слайдер главной); unlisted в sitemap и `_redirects`/robots/CSP не проверены
   target: story 6-17-site-guards
   closed_by: spec-6-17b-csp-and-packed-demo-checks.md -- упакованное демо сверяет sitemap с разбиением маршрутов ядра на unlisted-статье и unlisted-альбоме демо, `robots.txt` и корневое правило `_redirects` с конфигом (`assertSiteFiles`), а e2e CSP открывает страницу каждого маршрута
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-5b-theme-tokens.md`
+  summary: Токен, на котором строится утилита ядра (`--color-menulink` для `text-menulink` в `theme-toggle.astro`), должен быть зарегистрирован в `@theme` темы; объявленный только в `:root`, он проходит проверку темы, а Tailwind не генерирует утилиту, и элемент ядра молча теряет цвет.
+  evidence: Codex-ревью 6.5B (blind): `themeTokenProblems` проверяет только имена, `tokens.json` не различает токены утилит и `var()`-токены; исправление — отдельный вид записи в публичном списке (например `theme`) и проверка области `@theme`, то есть изменение снапшота API. До 6.5B проверки тоже не было; вероятное место — 6.5C (точки замены опираются на контракт токенов).
+  target: story 6-17-site-guards
+  closed_by: spec-6-17c-theme-color-and-comment-gates.md -- `tokens.json` помечает `theme` токены, на которых Tailwind строит утилиты из исходников ядра, а проверка темы требует их объявления внутри `@theme`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7a-core-cli-skeleton.md`
+  summary: Гейт `color-literals` сканирует только CSS и Astro, поэтому литерал цвета во inline-стиле TSX-компонента сайта проходит незамеченным (`packages/core/src/cli/commands/check-color-literals.ts:9`).
+  evidence: Codex-ревью 6.7A; набор расширений перенесён из `scripts/check-color-literals.ts` без изменений, так что пробел давний, но теперь гейт работает на сайтах, где TSX-компоненты правдоподобны.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17c-theme-color-and-comment-gates.md -- гейт читает `.tsx` и `.jsx`: hex и цветовые функции в любом месте, именованные цвета в значениях `style`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: гейт комментариев не ловит номера историй: `STAGE_REFERENCE` знает только `S\d`, `EH-*` и `AD-*`, а в тестах уже есть «story 6.12» и «(6.4, part D)».
+  evidence: ретро эпика 6, A8: `scripts/lib/code-comments.ts:40`; `loader.test.ts:322`; `lock.test.ts:364`.
+  target: story 6-17-site-guards
+  closed_by: spec-6-17c-theme-color-and-comment-gates.md -- правило `planning reference in a comment` (номер истории или эпика, форма `(6.4, part D)`), комментарии в тестах ядра переписаны

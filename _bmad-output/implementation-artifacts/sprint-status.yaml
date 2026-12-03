@@ -101,7 +101,7 @@ development_status:
   6-17-site-guards: in-progress
   6-17a-loud-site-failures: done
   6-17b-csp-and-packed-demo-checks: done
-  6-17c-theme-color-and-comment-gates: backlog
+  6-17c-theme-color-and-comment-gates: done
   6-17d-image-config-digest-v2: backlog
   6-18-shell-and-gallery-ui-fixes: backlog
   6-19-content-skills-and-dev-loop: backlog

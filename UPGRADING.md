@@ -104,6 +104,71 @@ into a file, or the site loads it by `src`:
 
 **Verify:** `astro build` passes.
 
+### `--color-background`, `--color-foreground`, `--color-menulink`, `--color-menulink-hover`
+
+**Before:** A token a utility class of the core is built on (`text-menulink`, `bg-background`, …) is
+declared in the site's theme only in `:root` or another rule. The build passed, but Tailwind
+generates such a utility only from a token declared inside `@theme`, so the element silently lost
+its color:
+
+```css
+/* src/theme/theme.css (excerpt) */
+:root {
+	--color-menulink: rgba(255, 255, 255, 0.7);
+}
+```
+
+**After:** The core's `api-snapshot/tokens.json` marks these tokens `theme`, and the build and
+`astro dev` fail with `src/theme/theme.css: tokens a core utility is built on must be declared inside
+@theme { … }, not only in :root or another rule: …` until each is declared at least once inside
+`@theme`. An override in `[data-theme='light']` or `:root` stays allowed beside a plain `@theme`
+declaration; `@theme inline` must not be used for a token the site overrides, since Tailwind then
+writes the value into the utility and the override has no effect:
+
+```css
+/* src/theme/theme.css (excerpt) */
+@theme {
+	--color-menulink: rgba(255, 255, 255, 0.7);
+}
+[data-theme='light'] {
+	--color-menulink: #1b1b1f;
+}
+```
+
+**Order:** Before the first build with this release, in any order with the other entries.
+
+**Writers:** none
+
+**Verify:** `astro build` passes, and the menu link, theme toggle and page colors look as before.
+
+### color literals in `.tsx` and `.jsx` components
+
+**Before:** `astrum-scena check color-literals` read only `.css` and `.astro` files, so a site's
+React component carried a color literal in its inline style unnoticed:
+
+```tsx
+// src/components/badge.tsx (excerpt)
+export const Badge = () => <b style={{ color: '#fff', borderColor: 'red' }} />
+```
+
+**After:** The check also reads `.tsx` and `.jsx`: a hex color or color function anywhere in the
+file, and a named color in a `style` value, fail it with `file:line: value`. The component reads a
+token the theme declares (one of the core's `api-snapshot/tokens.json`) with `var()` instead:
+
+```tsx
+// src/components/badge.tsx (excerpt)
+export const Badge = () => (
+	<b style={{ color: 'var(--color-contrast)', borderColor: 'var(--color-accent)' }} />
+)
+```
+
+**Order:** Before the first `astrum-scena check color-literals` with this release, in any order with
+the other entries.
+
+**Writers:** none
+
+**Verify:** `astrum-scena check color-literals` reports OK.
+
 ## [0.6.11]
 
 ### `site.content.taxonomy`, `src/content/config/categories.yaml`, `places` of `src/content/config/places.yaml`
