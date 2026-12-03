@@ -1,4 +1,4 @@
-import { GALLERY_MIN_TILE_PX } from '../blocks/gallery/geometry.ts'
+import { GALLERY_MIN_TILE_PX, galleryCropScale } from '../blocks/gallery/geometry.ts'
 import type { ResolvedAlbumLayout } from './album-layout.ts'
 import { type PortfolioSurface, SURFACE_MEDIA } from './surface.ts'
 
@@ -33,12 +33,12 @@ export const SURFACE_SIZES: Record<
 	photoPrimary: '(max-width: 1200px) 100vw, 1200px',
 }
 
-// the Wrap Around block: `--container-prose:680px` includes two 16px page paddings, so the real
-// column is 648px. The container query stacks the float at prose <=480px, i.e. viewport <=512px;
-// between 512 and 680 the media is widthPercent of `(100vw - 32px)`, above 680 of the fixed 648px
+// the Wrap Around block: the site's `layout.prose` (680px by default) includes two 16px page
+// paddings, so the real column is 648px. The container query stacks the float at prose <=480px, i.e.
+// viewport <=512px; between 512 and the prose width the media is widthPercent of `(100vw - 32px)`,
+// above it of the fixed inner column
 const PROSE_OUTER_WIDTH_PX = 680
 const PROSE_INLINE_PADDING_PX = 32
-const PROSE_INNER_WIDTH_PX = PROSE_OUTER_WIDTH_PX - PROSE_INLINE_PADDING_PX
 const WRAP_STACK_CONTAINER_WIDTH_PX = 480
 const WRAP_STACK_VIEWPORT_WIDTH_PX = WRAP_STACK_CONTAINER_WIDTH_PX + PROSE_INLINE_PADDING_PX
 const WRAP_SAFE_SLOT_PERCENT = 50
@@ -47,18 +47,28 @@ function roundLayoutValue(value: number): number {
 	return Math.round(value * 100) / 100
 }
 
+// up to two decimals, never below the value: a cropped cell must not ask for a smaller file
+function ceilLayoutValue(value: number): number {
+	return Math.ceil(value * 100 - 1e-9) / 100
+}
+
 function fluidProseSize(percent: number): string {
 	const inlineInset = roundLayoutValue((PROSE_INLINE_PADDING_PX * percent) / 100)
 	return `calc(${percent}vw - ${inlineInset}px)`
 }
 
-export function wrapAroundSizes(widthPercent: number, outsidePercent = 0): string {
+export function wrapAroundSizes(
+	widthPercent: number,
+	outsidePercent = 0,
+	proseOuterWidth = PROSE_OUTER_WIDTH_PX,
+): string {
+	const proseInnerWidth = proseOuterWidth - PROSE_INLINE_PADDING_PX
 	const inlineInset = Math.round(((PROSE_INLINE_PADDING_PX * widthPercent) / 100) * 100) / 100
-	const maxWidth = Math.round((PROSE_INNER_WIDTH_PX * widthPercent) / 100)
+	const maxWidth = Math.round((proseInnerWidth * widthPercent) / 100)
 	const ordinarySizes =
 		`(max-width: ${WRAP_STACK_VIEWPORT_WIDTH_PX}px) ` +
 		`calc(100vw - ${PROSE_INLINE_PADDING_PX}px), ` +
-		`(max-width: ${PROSE_OUTER_WIDTH_PX}px) calc(${widthPercent}vw - ${inlineInset}px), ` +
+		`(max-width: ${proseOuterWidth}px) calc(${widthPercent}vw - ${inlineInset}px), ` +
 		`${maxWidth}px`
 
 	// without outside there is no safe-collapse mode. With outside, the float slot may grow only to
@@ -69,11 +79,11 @@ export function wrapAroundSizes(widthPercent: number, outsidePercent = 0): strin
 	)
 	if (outsidePercent <= 0 || collapsedPercent >= widthPercent) return ordinarySizes
 
-	const collapsedPx = (PROSE_INNER_WIDTH_PX * collapsedPercent) / 100
+	const collapsedPx = (proseInnerWidth * collapsedPercent) / 100
 	const transitionEnd = roundLayoutValue(
-		PROSE_OUTER_WIDTH_PX + (2 * PROSE_INNER_WIDTH_PX * (widthPercent - collapsedPercent)) / 100,
+		proseOuterWidth + (2 * proseInnerWidth * (widthPercent - collapsedPercent)) / 100,
 	)
-	const halfViewportOffset = roundLayoutValue(collapsedPx - PROSE_OUTER_WIDTH_PX / 2)
+	const halfViewportOffset = roundLayoutValue(collapsedPx - proseOuterWidth / 2)
 	const transitionSize =
 		halfViewportOffset === 0
 			? '50vw'
@@ -81,7 +91,7 @@ export function wrapAroundSizes(widthPercent: number, outsidePercent = 0): strin
 
 	return (
 		`(max-width: ${WRAP_STACK_VIEWPORT_WIDTH_PX}px) calc(100vw - ${PROSE_INLINE_PADDING_PX}px), ` +
-		`(max-width: ${PROSE_OUTER_WIDTH_PX}px) ${fluidProseSize(collapsedPercent)}, ` +
+		`(max-width: ${proseOuterWidth}px) ${fluidProseSize(collapsedPercent)}, ` +
 		`(max-width: ${transitionEnd}px) ${transitionSize}, ` +
 		`${maxWidth}px`
 	)
@@ -117,8 +127,10 @@ export function contactsAsideSizes(widthPercent: number, cropScale = 1): string 
 // (below a 480px prose the breakout is zero, which the fluid branch already covers). The grid shows
 // min(columns, W / 240) columns. A justified row is sized so the gallery's average frame takes W /
 // columns, so a cell scales that share by its frame's aspect against the average, never more than W;
-// a generous blanket estimate would hand small cells the watermarked derivatives. The prose width is
-// the site's `layout.prose`, its outer width with the page padding
+// a generous blanket estimate would hand small cells the watermarked derivatives. A rect or square
+// cell crops with `object-fit: cover`, so a photo wider than the frame renders wider than the cell by
+// `photo / frame` and its share is scaled by that. The prose width is the site's `layout.prose`, its
+// outer width with the page padding
 export type GallerySizesOptions = {
 	outsidePercent?: number
 	// the cell's frame and the mean over the gallery's pool, width / height
@@ -137,12 +149,13 @@ export function gallerySizes(
 		proseOuterWidth = PROSE_OUTER_WIDTH_PX,
 	}: GallerySizesOptions = {},
 ): string {
+	const cropScale = galleryCropScale(layout, aspect)
 	const share = (count: number) =>
 		layout === 'justified' && count > 1
 			? Math.min(1, aspect / averageAspect / count)
-			: 1 / count
+			: cropScale / count
 	const fluid = (count: number) => {
-		const ratio = roundLayoutValue(share(count))
+		const ratio = cropScale > 1 ? ceilLayoutValue(share(count)) : roundLayoutValue(share(count))
 		return ratio === 1
 			? `calc(100vw - ${PROSE_INLINE_PADDING_PX}px)`
 			: `calc((100vw - ${PROSE_INLINE_PADDING_PX}px) * ${ratio})`
@@ -167,7 +180,7 @@ export function gallerySizes(
 	}
 	return [
 		...ranges.map((range) => `(max-width: ${range.until}px) ${range.size}`),
-		`${Math.round(fullWidth * share(widest))}px`,
+		`${cropScale > 1 ? Math.ceil(fullWidth * share(widest) - 1e-9) : Math.round(fullWidth * share(widest))}px`,
 	].join(', ')
 }
 

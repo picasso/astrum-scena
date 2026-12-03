@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	averageAspectRatio,
 	flattenJustifiedOrder,
+	galleryCropScale,
 	isMobileContainer,
 	isRectCandidate,
 	resolveActualColumns,
@@ -22,6 +23,20 @@ describe('resolveActualColumns', () => {
 		// very narrow container -> 1
 		expect(resolveActualColumns(3, 200, 8)).toBe(1)
 		expect(resolveActualColumns(3, 0, 8)).toBe(1)
+	})
+})
+
+describe('galleryCropScale', () => {
+	it('scales a photo wider than its cover frame and leaves the rest at 1', () => {
+		expect(galleryCropScale('square', 3)).toBe(3)
+		expect(galleryCropScale('rect', 3)).toBe(2)
+		expect(galleryCropScale('rect', 2 / 3)).toBe(1)
+		expect(galleryCropScale('justified', 3)).toBe(1)
+	})
+
+	it('treats whole-pixel rounding of a derivative as no crop', () => {
+		expect(galleryCropScale('rect', 800 / 533)).toBe(1)
+		expect(galleryCropScale('square', 1.02)).toBe(1.02)
 	})
 })
 

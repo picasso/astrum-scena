@@ -62,6 +62,8 @@ export type WrapAroundContext = {
 	photosById: ReadonlyMap<string, PhotoEntry>
 	places: readonly Place[]
 	locale: Locale
+	// the site's `layout.prose`, which bounds the block; the core default when absent
+	proseOuterWidth?: number
 }
 
 function pickAction(image: ImageAction | undefined, block: ImageAction): ImageAction {
@@ -145,7 +147,7 @@ export function resolveWrapAround(
 		return { width: media.width, height: media.height }
 	})
 	const width = resolveWrapWidth(aspects, props.width)
-	const sizes = wrapAroundSizes(width, props.outside)
+	const sizes = wrapAroundSizes(width, props.outside, ctx.proseOuterWidth)
 
 	const items: ResolvedWrapImage[] = props.images.map((image) => {
 		// catalog alt/caption per ADR-0009; the viewer derivative stays in the lightbox payload and

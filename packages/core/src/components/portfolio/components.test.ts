@@ -11,7 +11,12 @@ import type { AlbumData, PhotoData } from '../../lib/content/schemas.ts'
 import type { ImageCatalog } from '../../lib/images/catalog.ts'
 import { parseManifest } from '../../lib/images/manifest.ts'
 import { buildPictureModel } from '../../lib/images/media.ts'
-import { descriptionParagraphs, mosaicLayout } from '../../lib/portfolio/album-intro.ts'
+import {
+	descriptionParagraphs,
+	mosaicLayout,
+	TEXT_MIN_WIDTH_PX,
+	textOnlyWidth,
+} from '../../lib/portfolio/album-intro.ts'
 import type { AlbumEntry, PhotoEntry } from '../../lib/portfolio/publication.ts'
 import { resolveAlbumPhotos } from '../../lib/portfolio/publication.ts'
 import { SURFACE_SIZES } from '../../lib/portfolio/sizes.ts'
@@ -329,7 +334,7 @@ describe('AlbumIntro', () => {
 	// one short paragraph: the mosaic tile follows the estimated text height
 	const tileOf = async () => {
 		const html = await container.renderToString(AlbumIntro, {
-			props: { catalog, album, photosById, description: 'x'.repeat(120), locale: 'en' },
+			props: { catalog, album, photosById, description: 'x'.repeat(200), locale: 'en' },
 		})
 		return /--mosaic-tile:(\d+)px/.exec(html)?.[1]
 	}
@@ -367,11 +372,33 @@ describe('AlbumIntro', () => {
 		expect(html).toContain('album-intro__mosaic')
 	})
 
+	it('hides the mosaic below its own header width threshold', async () => {
+		const description = 'x'.repeat(600)
+		const layout = layoutFor(description)!
+		const threshold = layout.minContainerWidth
+		const html = await renderIntro(description)
+		expect(html).toContain(`data-mosaic-min="${threshold}"`)
+		expect(html).toContain(
+			`@container (width < calc(${layout.width + TEXT_MIN_WIDTH_PX}px + 2rem))`,
+		)
+		const scoped = `.album-intro[data-mosaic-min="${threshold}"]`
+		// a hidden mosaic alone would leave the text in the narrower track beside an empty one
+		expect(html).toContain(
+			`${scoped} .album-intro__row { grid-template-columns: minmax(0, 1fr); }`,
+		)
+		expect(html).toContain(`${scoped} .album-intro__mosaic { display: none; }`)
+		expect(html).toContain(`${scoped} .album-intro__text { max-width: none; }`)
+	})
+
 	it('shows a text too short for a mosaic alone', async () => {
 		expect(layoutFor('x'.repeat(20))).toBeUndefined()
 		const html = await renderIntro('x'.repeat(20))
 		expect(html).toContain('album-intro--text-only')
 		expect(html).not.toContain('album-intro__mosaic')
-		expect(html).not.toContain('--album-intro-text-max')
+		const width = textOnlyWidth(
+			descriptionParagraphs('x'.repeat(20)),
+			localeEntry(config.site.content.catalog, 'en').charWidthPx,
+		)
+		expect(html).toContain(`--album-intro-text-max:${width}px;`)
 	})
 })

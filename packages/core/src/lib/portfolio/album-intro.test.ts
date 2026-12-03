@@ -12,6 +12,7 @@ import {
 	mosaicLayout,
 	mosaicRadius,
 	TEXT_MIN_WIDTH_PX,
+	textOnlyWidth,
 } from './album-intro.ts'
 
 const EN = DEFAULT_LOCALE_CATALOG.en.charWidthPx
@@ -31,7 +32,14 @@ const withMosaic = (layout: MosaicLayout | undefined): MosaicLayout => {
 describe('mosaicLayout', () => {
 	it('keeps the owner-calibrated 88px square-ish mosaic next to a long text', () => {
 		const layout = mosaicLayout(8, text(660, 173, 87, 15), EN)
-		expect(layout).toEqual({ columns: 3, tile: MOSAIC_TILE_MAX_PX, gap: 10, radius: 6 })
+		expect(layout).toEqual({
+			columns: 3,
+			tile: MOSAIC_TILE_MAX_PX,
+			gap: 10,
+			radius: 6,
+			width: 284,
+			minContainerWidth: 284 + 32 + TEXT_MIN_WIDTH_PX,
+		})
 	})
 
 	it('shrinks the tiles so many photos stay within a short text', () => {
@@ -44,10 +52,80 @@ describe('mosaicLayout', () => {
 		expect(mosaicHeight(20, layout)).toBeLessThanOrEqual(textHeight)
 	})
 
-	it('falls back to the minimum tile in a compact block when the text is too short', () => {
-		const layout = withMosaic(mosaicLayout(20, text(230), EN))
-		expect(layout.tile).toBe(MOSAIC_TILE_MIN_PX)
-		expect(layout.columns).toBeLessThan(10)
+	it('keeps a mosaic one row taller than the narrowest text beside it', () => {
+		const paragraphs = text(4 * 40)
+		expect(estimateTextHeight(paragraphs, TEXT_MIN_WIDTH_PX, EN)).toBe(4 * 24)
+		const layout = withMosaic(mosaicLayout(8, paragraphs, EN))
+		expect(layout.textMaxWidth).toBe(TEXT_MIN_WIDTH_PX)
+		expect(mosaicHeight(8, layout)).toBeGreaterThan(4 * 24)
+		expect(mosaicHeight(8, layout)).toBeLessThanOrEqual(4 * 24 + layout.tile + layout.gap)
+	})
+
+	it('drops a mosaic more than a row taller than the narrowest text', () => {
+		const paragraphs = text(3 * 40)
+		expect(estimateTextHeight(paragraphs, TEXT_MIN_WIDTH_PX, EN)).toBe(3 * 24)
+		const rows = 3
+		const minimum = rows * MOSAIC_TILE_MIN_PX + (rows - 1) * mosaicGap(MOSAIC_TILE_MIN_PX)
+		expect(minimum - 3 * 24).toBeGreaterThan(MOSAIC_TILE_MIN_PX + mosaicGap(MOSAIC_TILE_MIN_PX))
+		expect(mosaicLayout(12, paragraphs, EN)).toBeUndefined()
+	})
+
+	it('stands above the estimated text beside it by at most one row of its tiles', () => {
+		let checked = 0
+		for (const count of [1, 2, 3, 5, 6, 8, 12, 20, 40, 80]) {
+			for (const paragraphs of [
+				text(120),
+				text(160),
+				text(230),
+				text(300),
+				text(900),
+				text(900, 400),
+			]) {
+				for (const { charWidthPx } of Object.values(DEFAULT_LOCALE_CATALOG)) {
+					const layout = mosaicLayout(count, paragraphs, charWidthPx)
+					if (!layout) continue
+					const textWidth = layout.textMaxWidth ?? 1024 - 32 - mosaicWidth(layout)
+					expect(mosaicHeight(count, layout)).toBeLessThanOrEqual(
+						estimateTextHeight(paragraphs, textWidth, charWidthPx) +
+							layout.tile +
+							layout.gap,
+					)
+					checked += 1
+				}
+			}
+		}
+		expect(checked).toBeGreaterThan(0)
+	})
+
+	it('keeps a header without a mosaic at three lines or more, never narrower than the floor', () => {
+		for (const paragraphs of [
+			text(40),
+			text(136),
+			text(3 * 40),
+			text(230),
+			text(900),
+			text(60, 60),
+		]) {
+			for (const { charWidthPx } of Object.values(DEFAULT_LOCALE_CATALOG)) {
+				const width = textOnlyWidth(paragraphs, charWidthPx)
+				expect(width).toBeGreaterThanOrEqual(TEXT_MIN_WIDTH_PX)
+				expect(width).toBeLessThanOrEqual(1024)
+				if (width > TEXT_MIN_WIDTH_PX)
+					expect(
+						estimateTextHeight(paragraphs, width, charWidthPx),
+					).toBeGreaterThanOrEqual(MOSAIC_MIN_TEXT_LINES * 24)
+			}
+		}
+		// a short text that would run as one line across the header wraps into a narrow column
+		expect(textOnlyWidth(text(136), EN)).toBeLessThan(1024 / 2)
+		expect(textOnlyWidth(text(40), EN)).toBe(TEXT_MIN_WIDTH_PX)
+	})
+
+	it('hides the mosaic below the header width that keeps 320px of text beside it', () => {
+		for (const count of [1, 8, 20]) {
+			const layout = withMosaic(mosaicLayout(count, text(900, 400), EN))
+			expect(layout.minContainerWidth).toBe(mosaicWidth(layout) + 32 + TEXT_MIN_WIDTH_PX)
+		}
 	})
 
 	it('stays within the tile range, half the header and a 2.5:1 shape', () => {

@@ -1,7 +1,8 @@
 @import '../../styles/layers.css';
 
 @layer components {
-	/* The header is its own container: below 640px the mosaic hides. Tile size, gap, radius and columns
+	/* The header is its own container: below 640px the mosaic hides, and below its own threshold
+	 * (mosaic + gap + 320px text, a rule album-intro.astro writes per mosaic) as well. Tile size, gap, radius and columns
 	 * come inline from mosaicLayout at build time; the values below are fallbacks. Saturation is cut to 15 %
 	 * (owner decision) so the mosaic does not compete with the colored grid; the filter is CSS-only. */
 	.album-intro {
@@ -56,7 +57,8 @@
 	}
 
 	/* Denser than the page text (owner calibration). A short text wraps within
-	 * `--album-intro-text-max`, set by mosaicLayout, to match the mosaic height. */
+	 * `--album-intro-text-max`: beside a mosaic to match its height (mosaicLayout), without one to keep
+	 * at least three lines (textOnlyWidth). */
 	.album-intro__text {
 		max-width: var(--album-intro-text-max, none);
 		font-size: 1rem;

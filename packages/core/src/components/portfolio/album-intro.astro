@@ -6,7 +6,12 @@ import { site } from '../../config/site.ts'
 import type { Locale } from '../../lib/content/schemas.ts'
 import type { ImageCatalog } from '../../lib/images/catalog.ts'
 import { buildPictureModel } from '../../lib/images/media.ts'
-import { descriptionParagraphs, mosaicLayout } from '../../lib/portfolio/album-intro.ts'
+import {
+	descriptionParagraphs,
+	mosaicLayout,
+	TEXT_MIN_WIDTH_PX,
+	textOnlyWidth,
+} from '../../lib/portfolio/album-intro.ts'
 import { resolveAlbumLayout } from '../../lib/portfolio/album-layout.ts'
 import type { AlbumEntry, PhotoEntry } from '../../lib/portfolio/publication.ts'
 import { resolveAlbumPhotos } from '../../lib/portfolio/publication.ts'
@@ -16,8 +21,8 @@ import ResponsivePicture from './responsive-picture.astro'
 
 // album description header: a decorative mosaic of every photo beside the text, rendered only when
 // there is a description. Tiles reuse the grid cell's srcset and sizes, so the browser picks the same
-// file from cache and the mosaic costs no new downloads; in a narrow column it is hidden and its lazy
-// images never load
+// file from cache and the mosaic costs no new downloads; in a header too narrow to keep the text at
+// TEXT_MIN_WIDTH_PX beside it, the mosaic is hidden and its lazy images never load
 type Props = {
 	catalog: ImageCatalog
 	album: AlbumEntry
@@ -30,16 +35,11 @@ const { catalog, album, photosById, description, locale } = Astro.props
 const paragraphs = descriptionParagraphs(description)
 const sizes = albumGridSizes(resolveAlbumLayout(site.album, album.data.layout))
 const photos = paragraphs.length > 0 ? resolveAlbumPhotos(album, photosById) : []
-// tile size follows the text length to keep the mosaic within the text height; a text too short for
-// it gets no mosaic, and a short one a narrower column
-const layout =
-	photos.length > 0
-		? mosaicLayout(
-				photos.length,
-				paragraphs,
-				localeEntry(site.content.catalog, locale).charWidthPx,
-			)
-		: undefined
+// tile size follows the text length to keep the mosaic near the text height; a text too short for
+// it, or one that even minimum tiles would overtop by more than a row, gets no mosaic and a column
+// of at least three lines, and a short one beside a mosaic a narrower column
+const charWidthPx = localeEntry(site.content.catalog, locale).charWidthPx
+const layout = photos.length > 0 ? mosaicLayout(photos.length, paragraphs, charWidthPx) : undefined
 const tiles = layout
 	? photos.map((photo) => {
 			const focal = photo.data.focalPoint ?? { x: 50, y: 50 }
@@ -64,12 +64,28 @@ const introStyle = layout
 				? ''
 				: ` --album-intro-text-max:${layout.textMaxWidth}px;`,
 		].join('')
+	: paragraphs.length > 0
+		? `--album-intro-text-max:${textOnlyWidth(paragraphs, charWidthPx)}px;`
+		: undefined
+// container queries take no custom properties, so each mosaic's own hide threshold comes as a rule
+// keyed by its value; the number is computed at build time, never content. The query adds the
+// grid's own `2rem` gap, so a larger root font size moves the threshold with the gap
+const hideRule = layout
+	? `@container (width < calc(${layout.width + TEXT_MIN_WIDTH_PX}px + 2rem)) {` +
+		` .album-intro[data-mosaic-min="${layout.minContainerWidth}"] .album-intro__row { grid-template-columns: minmax(0, 1fr); }` +
+		` .album-intro[data-mosaic-min="${layout.minContainerWidth}"] .album-intro__mosaic { display: none; }` +
+		` .album-intro[data-mosaic-min="${layout.minContainerWidth}"] .album-intro__text { max-width: none; } }`
 	: undefined
 ---
 
 {
 	paragraphs.length > 0 && (
-		<div class:list={['album-intro', { 'album-intro--text-only': !layout }]} style={introStyle}>
+		<div
+			class:list={['album-intro', { 'album-intro--text-only': !layout }]}
+			style={introStyle}
+			data-mosaic-min={layout?.minContainerWidth}
+		>
+			{hideRule && <style is:inline set:html={hideRule} />}
 			<div class="album-intro__row">
 				{layout && (
 					<div
