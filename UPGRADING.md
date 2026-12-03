@@ -38,6 +38,39 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `@picasso-ai/astrum-scena/mdx`
+
+**Before:** The core's MDX components (`Gallery`, `WrapAround`, `PrivacyController`) have no types
+in the site: the editor offers no props for them in `.mdx` and does not flag a wrong one, which only
+the build reports.
+
+**After:** No edit is required for a site whose `tsconfig.json` includes `.astro/types.d.ts`, as
+Astro's starter and the demo's do: the integration adds a reference to the new entry point
+`@picasso-ai/astrum-scena/mdx` there, which declares the global `MDXProvidedComponents` with the
+props of each component's schema. A site whose `tsconfig.json` leaves the file out adds it. The MDX
+language server reports a wrong prop in an `.mdx` body only with `"mdx": { "checkMdx": true }` in the
+site's `tsconfig.json`, which the core's preset does not set; without it the editor still completes
+the props:
+
+```json
+{
+	"extends": "@picasso-ai/astrum-scena/tsconfig.json",
+	"include": [".astro/types.d.ts", "**/*"],
+	"exclude": ["dist"],
+	"mdx": { "checkMdx": true }
+}
+```
+
+**Order:** Any time after moving to this release, before the next `astro check`.
+
+**Writers:** `astro sync`, `astro check` or `astro dev` of this release regenerate `.astro/types.d.ts`
+and the integration's `mdx.d.ts` under `.astro/integrations/`; both stay out of version control.
+
+**Verify:** `pnpm typecheck` passes, and `.astro/types.d.ts` references the integration's `mdx.d.ts`,
+which holds `/// <reference types="@picasso-ai/astrum-scena/mdx" />`; with `checkMdx` on, the editor
+reports `position="wrong"` on a `<WrapAround>` of an `.mdx` body as an error (`astro check` does not
+check `.mdx` bodies; the build rejects the prop).
+
 ## [0.6.18]
 
 ### `site.theme.favicon.file`

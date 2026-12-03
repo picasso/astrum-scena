@@ -31,6 +31,9 @@
 			"types": "./dist/eslint.d.ts",
 			"default": "./dist/eslint.js"
 		},
+		"./mdx": {
+			"types": "./src/components/content/mdx-authoring.d.ts"
+		},
 		"./prettier": "./presets/prettier.mjs",
 		"./tsconfig.json": "./presets/tsconfig.json",
 		"./markdownlint.json": "./presets/markdownlint.json"

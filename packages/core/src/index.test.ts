@@ -19,7 +19,7 @@ import { parse } from 'yaml'
 import { buildSiteConfig, contentConfig } from './config/fixtures/site-config.ts'
 import { writeSiteFiles } from './config/fixtures/site-files.ts'
 import { loadSiteSection, SITE_LOCK_ENV } from './config/loader.ts'
-import { SITE_LOCK_PATH } from './config/lock.ts'
+import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from './config/lock.ts'
 import { siteRoot } from './config/site-root.ts'
 import { CORE_ROOT } from './core-root.ts'
 import { CORE_DICTIONARIES } from './i18n/dictionaries.ts'
@@ -66,8 +66,11 @@ async function setUp(
 ) {
 	const routes: InjectedRoute[] = []
 	const updates: AstroUserConfig[] = []
-	const hook = astrumScena().hooks['astro:config:setup'] as SetupHook
+	const watched: string[] = []
+	const integration = astrumScena()
+	const hook = integration.hooks['astro:config:setup'] as SetupHook
 	await hook({
+		addWatchFile: (file: string) => watched.push(file),
 		config: {
 			publicDir: pathToFileURL(`${root}/public/`),
 			...siteConfig,
@@ -78,7 +81,7 @@ async function setUp(
 	} as unknown as Parameters<SetupHook>[0])
 	const config = updates[0]!
 	const plugins = (config.vite?.plugins ?? []).flat() as Plugin[]
-	return { routes, config, plugins }
+	return { routes, config, plugins, watched, integration }
 }
 
 const scratch: string[] = []
@@ -154,40 +157,98 @@ describe('astrumScena integration', () => {
 		expect(module.load!(resolved)).toBe(`export const siteRoot = ${JSON.stringify(siteRoot)}`)
 	})
 
-	it('watches the resolved lock from the config modules, not site.yaml', async () => {
-		const { plugins } = await setUp(siteRoot)
-		const plugin = plugins.find(
-			(candidate) => candidate.name === 'astrum-scena:config-yaml-dependency',
-		)!
-		const addWatchFile = vi.fn()
-		const transform = plugin.transform as unknown as (
-			this: { addWatchFile: (id: string) => void },
-			code: string,
-			id: string,
-		) => void
-		transform.call({ addWatchFile }, '', path.join(CORE_ROOT, 'src', 'config', 'site.ts'))
-
-		expect(addWatchFile.mock.calls).toEqual([[path.resolve(siteRoot, SITE_LOCK_PATH)]])
+	it("restarts the setup on the lock, the image config and every locale's dictionary, not site.yaml", async () => {
+		const { watched } = await setUp(siteRoot)
+		expect(watched).toEqual([
+			path.resolve(siteRoot, SITE_LOCK_PATH),
+			path.resolve(siteRoot, IMAGES_PUBLIC_RELATIVE_PATH),
+			...loadSiteSection(siteRoot, 'content').locales.map((locale) =>
+				path.resolve(siteRoot, siteDictionaryPath(locale)),
+			),
+		])
 	})
 
-	it("watches the lock and the site's dictionary of every locale it builds from the i18n module", async () => {
-		const { plugins } = await setUp(siteRoot)
-		const plugin = plugins.find(
-			(candidate) => candidate.name === 'astrum-scena:config-yaml-dependency',
-		)!
-		const addWatchFile = vi.fn()
-		const transform = plugin.transform as unknown as (
-			this: { addWatchFile: (id: string) => void },
-			code: string,
-			id: string,
-		) => void
-		transform.call({ addWatchFile }, '', path.join(CORE_ROOT, 'src', 'i18n', 'ui.ts'))
+	it('watches the lock that SITE_LOCK_PATH names', async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'astrum-scena-lock-'))
+		scratch.push(dir)
+		const lock = path.join(dir, 'other.lock.yaml')
+		cpSync(path.join(siteRoot, SITE_LOCK_PATH), lock)
+		vi.stubEnv(SITE_LOCK_ENV, lock)
+		try {
+			const { watched } = await setUp(siteRoot)
+			expect(watched[0]).toBe(lock)
+			expect(watched).not.toContain(path.resolve(siteRoot, SITE_LOCK_PATH))
+		} finally {
+			vi.unstubAllEnvs()
+		}
+	})
 
-		expect(addWatchFile.mock.calls).toEqual([
-			[path.resolve(siteRoot, SITE_LOCK_PATH)],
-			...loadSiteSection(siteRoot, 'content').locales.map((locale) => [
-				path.resolve(siteRoot, siteDictionaryPath(locale)),
-			]),
+	it("injects the reference to the package's MDX component types", () => {
+		const injected: { filename: string; content: string }[] = []
+		const done = astrumScena().hooks['astro:config:done'] as unknown as (
+			options: object,
+		) => void
+		done({ injectTypes: (type: { filename: string; content: string }) => injected.push(type) })
+		expect(injected).toEqual([
+			{
+				filename: 'mdx.d.ts',
+				content: '/// <reference types="@picasso-ai/astrum-scena/mdx" />',
+			},
+		])
+	})
+
+	// the dev server's setup hook against a stand-in of Vite's watcher
+	function serverSetUp(integration: AstroIntegration) {
+		const added: string[] = []
+		const listeners = new Map<string, ((file: string) => void)[]>()
+		const warn = vi.fn()
+		const serverSetup = integration.hooks['astro:server:setup'] as unknown as (
+			options: object,
+		) => void
+		serverSetup({
+			server: {
+				watcher: {
+					add: (files: string | string[]) => added.push(...[files].flat()),
+					on: (event: string, listener: (file: string) => void) =>
+						listeners.set(event, [...(listeners.get(event) ?? []), listener]),
+				},
+			},
+			logger: { warn },
+		})
+		const emit = (event: string, file: string) => {
+			for (const listener of listeners.get(event) ?? []) listener(file)
+		}
+		return { added, emit, warn }
+	}
+
+	it("adds every setup watch file and site.yaml to Vite's watcher, a lock outside the site too", async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'astrum-scena-outside-lock-'))
+		scratch.push(dir)
+		const lock = path.join(dir, 'other.lock.yaml')
+		cpSync(path.join(siteRoot, SITE_LOCK_PATH), lock)
+		vi.stubEnv(SITE_LOCK_ENV, lock)
+		try {
+			const { integration, watched } = await setUp(siteRoot)
+			const { added } = serverSetUp(integration)
+			expect(added).toEqual([...watched, path.resolve(siteRoot, SITE_CONFIG_PATH)])
+			expect(added).toContain(lock)
+		} finally {
+			vi.unstubAllEnvs()
+		}
+	})
+
+	it('tells the author to resolve the config when site.yaml changes or is replaced in dev', async () => {
+		const { integration } = await setUp(siteRoot)
+		const { emit, warn } = serverSetUp(integration)
+		const siteConfig = path.resolve(siteRoot, SITE_CONFIG_PATH)
+		emit('change', path.resolve(siteRoot, SITE_LOCK_PATH))
+		emit('add', path.resolve(siteRoot, SITE_LOCK_PATH))
+		expect(warn).not.toHaveBeenCalled()
+		emit('change', siteConfig)
+		emit('add', siteConfig)
+		expect(warn.mock.calls).toEqual([
+			['site.yaml changed; run astrum-scena config resolve'],
+			['site.yaml changed; run astrum-scena config resolve'],
 		])
 	})
 

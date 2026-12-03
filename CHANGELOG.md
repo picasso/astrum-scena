@@ -7,6 +7,15 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- The core's MDX components are typed in the site: the integration references the new entry point `@picasso-ai/astrum-scena/mdx` from `.astro/types.d.ts`, so the editor offers the props of `Gallery`, `WrapAround` and `PrivacyController` in `.mdx` and, with `"mdx": { "checkMdx": true }` in the site's `tsconfig.json`, flags a wrong one; `astro check` rejects one in TypeScript.
+- `astro dev` warns `site.yaml changed; run astrum-scena config resolve` when `site.yaml` changes, since only the lock reaches the site.
+
+### Fixed
+
+- An edit of `site.lock.yaml`, `src/generated/images-public.json` or a site dictionary in a running `astro dev` restarts the integration's setup, so the origin, the locales, the favicon check and the titles of the `note` and `links` blocks follow it without a manual restart; an invalid lock reports its schema error and the server keeps the previous configuration until the next edit.
+
 ## [1.6.18] - 2026-12-03
 
 ### Added

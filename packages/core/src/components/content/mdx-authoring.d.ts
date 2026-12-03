@@ -13,3 +13,6 @@ declare global {
 		PrivacyController: MdxComponent<Record<string, never>>
 	}
 }
+
+// a declaration file exports its top-level types implicitly; the global is the only contract
+export {}
