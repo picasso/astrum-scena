@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.6.19]
+
 ### `@picasso-ai/astrum-scena/mdx`
 
 **Before:** The core's MDX components (`Gallery`, `WrapAround`, `PrivacyController`) have no types
