@@ -494,3 +494,39 @@
   evidence: ревью 6.10a (blind #8); так было и до 6.10a (`localizedTextSchema` — `z.string()` без `min(1)`); исправление — `required: true` у этих полей в `lib/content/schemas.ts` с проверкой демо и реального сайта.
   target: story 6-18-shell-and-gallery-ui-fixes
   closed_by: spec-6-18c-data-labels-and-language-e2e.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Типы MDX-компонентов (`MDXProvidedComponents` в `packages/core/src/components/content/mdx-authoring.d.ts`) не доходят до сайта — вывести их через публичную точку пакета (например, `/// <reference>` из типов `exports` или отдельный `./mdx` в `exports`) и проверить автодополнение и ошибки пропсов в `.mdx` сайта; естественное место — 6.3 (MDX-компоненты — публичный API).
+  evidence: ревью A2 Codex (CB1): в исходнике `tsconfig.json` включал `**/*` вместе с `src/`, в пакете ни `exports`, ни `dist/index.d.ts` на файл не ссылаются, а `tsconfig` демо включает только свои файлы; тест `mdx-authoring.test.ts` подключает файл явно и разрыв не видит.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19b-dev-loop.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Интеграция читает `site.yaml` в `astro:config:setup` без `addWatchFile`, поэтому правка `origin` или `content.locales` в dev не перезапускает настройку Astro — зарегистрировать файл конфига сайта через `addWatchFile`.
+  evidence: ревью A2 Codex (CB2, CE2): `packages/core/src/index.ts:112-113`; так же было в исходнике (`astro.config.mjs` читал секции на верхнем уровне), поэтому не регрессия A2.
+  target: story 6-19-content-skills-and-dev-loop
+  seen_again: spec-6-18a-shell-menu-and-favicon.md -- проверка `theme.favicon.file` в `astro:config:setup` тоже не повторяется при правке лока в запущенном dev-сервере (ревью 6.18a, E4)
+  closed_by: spec-6-19b-dev-loop.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
+  summary: Перезагрузка `site.yaml`/`seo.yaml` в dev (`configYamlDependency` в `packages/core/src/index.ts:90`) ничем не проверена — в части D добавить проверку с запущенным dev-сервером: правка YAML меняет ответ без перезапуска.
+  evidence: ревью A2 Codex (CB8, CV4): `rg configYamlDependency` находит только определение; подмена ключа модуля на путь сайта прошла бы все проверки.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19b-dev-loop.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
+  summary: Skill `factcheck` первым шагом Phase 0 запускает пишущий `astrum-scena content factcheck extract` до чекпоинта владельца, хотя общие правила (`astrum-scena-shared/safety.md`) требуют явного «да» перед изменением файлов; оценка — low.
+  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck/SKILL.md:82`; шаг перенесён из исходного skill'а, где `extract` тоже идёт первым; решить, считать ли синхронизацию леджера служебной записью или вынести её за чекпоинт.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
+  summary: Skill `factcheck-apply` после остановки между правкой эталонной локали и зеркалированием в переводы при повторном запуске пропускает находку целиком, и переводы остаются без исправления; оценка — low.
+  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:108` — шаг 1 пропускает уже применённую в эталоне находку, шаг 5 (зеркало) не достигается; поведение исходного skill'а.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
+  summary: Skill `factcheck-apply` не убирает из контента end note, чьё решение после применения сменилось на отклонённое или отложенное, если у документа не осталось принятых end notes; оценка — low.
+  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:96` — Phase 0 выбирает только документы с принятыми actionable-находками; поведение исходного skill'а; исправление — включать в сверку документы с управляемым регионом end notes.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-19a-factcheck-skills.md`
+  summary: `editMarkdownLinkDestination` переносит автоссылку `<https://…>` на относительную замену как `</path>`, что разбирается как разметка, и ссылка пропадает; затронут `self-link-rewrite` бывшего своего хоста на путь сайта; оценка — medium.
+  evidence: Codex-ревью 6.19a (blind B4, edge E1); `packages/core/src/lib/content/errata-edit.ts:97-101` оборачивает любую замену автоссылки в `<…>`; хелпер из 6.7D, спека 6.19a запрещала менять `errata-edit.ts`; исправление — для замены без схемы писать `[<replacement>](<replacement>)` и тест на автоссылку.
+  target: triage
+  closed_by: spec-6-19a-factcheck-skills.md

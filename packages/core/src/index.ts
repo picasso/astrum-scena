@@ -11,14 +11,13 @@ import type { AstroIntegration } from 'astro'
 
 import { loadSiteConfig, siteLockPath } from './config/loader.ts'
 import type { Locale } from './config/locale-schema.ts'
-import { siteConfigError } from './config/lock.ts'
+import { RESOLVE_HINT, SITE_CONFIG_PATH, siteConfigError } from './config/lock.ts'
 import { dimensionIconIssues, lucideIconsDir } from './config/lucide-icons.ts'
 import { defaultLocale, type SiteConfig } from './config/site-schema.ts'
 import { CORE_ROOT } from './core-root.ts'
 import { loadDictionaries } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import {
-	CORE_SRC,
 	coreRoutes,
 	coreSegments,
 	GLOBAL_CSS,
@@ -37,7 +36,11 @@ import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
-import { externalImageOrigin, loadImagePublicConfig } from './lib/images/public-config.ts'
+import {
+	externalImageOrigin,
+	IMAGES_PUBLIC_RELATIVE_PATH,
+	loadImagePublicConfig,
+} from './lib/images/public-config.ts'
 import { buildRedirectRouteSets } from './lib/redirects/contract.ts'
 import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
@@ -58,6 +61,8 @@ export type {
 	ReplacementPointProps,
 } from './overrides/points.ts'
 
+const MDX_TYPES_FILE = 'mdx.d.ts'
+const MDX_TYPES_REFERENCE = '/// <reference types="@picasso-ai/astrum-scena/mdx" />'
 const RESOLVED_SITE_ROOT_MODULE = `\0${SITE_ROOT_MODULE}`
 const RESOLVED_OVERRIDES_MODULE = `\0${OVERRIDES_MODULE}`
 const RESOLVED_LUCIDE_ICONS_MODULE = `\0${LUCIDE_ICONS_MODULE}`
@@ -108,26 +113,16 @@ function siteSources(siteRoot: string) {
 	}
 }
 
-// the config modules read site.lock.yaml from disk, which Vite cannot see. Registering it as a watch
-// file of each module restores the dependency `?raw` gave, so a resolved lock takes Vite's normal HMR
-// path; an edit of site.yaml reaches the site only through `astrum-scena config resolve`. The
-// dictionaries module reads the site's `src/i18n/<locale>.yaml` the same way, one per locale of
-// `content.locales`; a file for another locale fails the build when it starts
-function configYamlDependency(siteRoot: string, locales: readonly Locale[]) {
-	const lock = path.resolve(siteRoot, siteLockPath())
-	const dictionaries = locales.map((locale) => path.resolve(siteRoot, siteDictionaryPath(locale)))
-	const watched = new Map([
-		[path.join(CORE_SRC, 'config', 'site.ts'), [lock]],
-		[path.join(CORE_SRC, 'config', 'seo.ts'), [lock]],
-		[path.join(CORE_SRC, 'i18n', 'ui.ts'), [lock, ...dictionaries]],
-	])
-	return {
-		name: 'astrum-scena:config-yaml-dependency',
-		transform(this: { addWatchFile(id: string): void }, _code: string, id: string) {
-			for (const file of watched.get(path.resolve(id.split('?')[0]!)) ?? [])
-				this.addWatchFile(file)
-		},
-	}
+// the site files astro:config:setup reads; an edit of one in `astro dev` restarts the setup, which
+// also reloads the config and i18n modules that read the same files from disk where Vite cannot see
+// it. A dictionary is watched for every locale of `content.locales`, so adding one restarts as well;
+// site.yaml is not among them: it reaches the site only through `astrum-scena config resolve`
+function setupWatchFiles(siteRoot: string, locales: readonly Locale[]): string[] {
+	return [
+		siteLockPath(),
+		IMAGES_PUBLIC_RELATIVE_PATH,
+		...locales.map((locale) => siteDictionaryPath(locale)),
+	].map((file) => path.resolve(siteRoot, file))
 }
 
 // content of a module the site has not enabled, and a moreDocs target of such a module, would be
@@ -205,17 +200,22 @@ function assertFaviconFile(site: SiteConfig, siteRoot: string, publicDir: URL) {
 // the React renderer is a peer: Astro resolves it from the site root, so a copy bundled with the core
 // would break the build (ADR-0016)
 export default function astrumScena(): AstroIntegration {
+	let siteConfigFile: string | undefined
+	let watchFiles: string[] = []
 	return {
 		name: INTEGRATION_NAME,
 		hooks: {
-			'astro:config:setup': async ({ config, injectRoute, updateConfig }) => {
+			'astro:config:setup': async ({ addWatchFile, config, injectRoute, updateConfig }) => {
 				assertNoCoreOwnedConfig(config)
 				const siteRoot = fileURLToPath(config.root)
+				siteConfigFile = path.resolve(siteRoot, SITE_CONFIG_PATH)
 				// the only gate of point names: an unknown point or a file that is not a component fails
 				// the build and `astro dev` before anything compiles
 				const replacements = siteReplacements(siteRoot)
 				const site = loadSiteConfig(siteRoot)
 				const { content, origin } = site
+				watchFiles = setupWatchFiles(siteRoot, content.locales)
+				for (const file of watchFiles) addWatchFile(file)
 				const imagesOrigin = externalImageOrigin(loadImagePublicConfig(siteRoot).config)
 				// the lock may name an icon the installed core no longer has
 				const iconIssues = dimensionIconIssues(content.taxonomy.dimensions)
@@ -300,7 +300,6 @@ export default function astrumScena(): AstroIntegration {
 							siteSources(siteRoot),
 							themeTokensPlugin(siteRoot, Object.keys(content.taxonomy.dimensions)),
 							tailwindcss(),
-							configYamlDependency(siteRoot, content.locales),
 							variantCssPlugin({
 								coreRoot: CORE_ROOT,
 								siteRoot,
@@ -326,6 +325,25 @@ export default function astrumScena(): AstroIntegration {
 				for (const route of coreRoutes()) injectRoute(route)
 				for (const module of modules)
 					for (const route of coreRoutes(module.pagesDir)) injectRoute(route)
+			},
+			// the global MDX component types reach the site's tsconfig through .astro/types.d.ts
+			'astro:config:done': ({ injectTypes }) => {
+				injectTypes({ filename: MDX_TYPES_FILE, content: MDX_TYPES_REFERENCE })
+			},
+			// astro restarts on a watch file only when Vite's watcher reports it, and Vite watches the site
+			// root alone, so a lock outside it (SITE_LOCK_PATH) is added explicitly. site.yaml only gets a
+			// hint: the setup reads the lock, which only the author's command writes; a save that replaces
+			// site.yaml arrives as `add` rather than `change`
+			'astro:server:setup': ({ server, logger }) => {
+				const siteConfig = siteConfigFile
+				if (siteConfig === undefined) return
+				server.watcher.add([...watchFiles, siteConfig])
+				const hint = (file: string) => {
+					if (path.resolve(file) === siteConfig)
+						logger.warn(`${SITE_CONFIG_PATH} changed; ${RESOLVE_HINT}`)
+				}
+				server.watcher.on('change', hint)
+				server.watcher.on('add', hint)
 			},
 		},
 	}

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 10-08-2026 21:47
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 project: astrum-scena
 project_key: NOKEY
 tracking_system: file-system
@@ -107,7 +107,9 @@ development_status:
   6-18a-shell-menu-and-favicon: done
   6-18b-gallery-and-album-intro-layout: done
   6-18c-data-labels-and-language-e2e: done
-  6-19-content-skills-and-dev-loop: backlog
+  6-19-content-skills-and-dev-loop: done
+  6-19a-factcheck-skills: done
+  6-19b-dev-loop: done
   epic-6-retrospective: done
 
   epic-7: backlog

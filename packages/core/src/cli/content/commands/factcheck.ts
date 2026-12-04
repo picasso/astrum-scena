@@ -16,6 +16,7 @@ import {
 	reconcileFactcheck,
 	setFindingDecisions,
 } from '../../../lib/content/factcheck.ts'
+import { formatApplyPlan, planFactcheckApply } from '../../../lib/content/factcheck-apply-plan.ts'
 import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../../../lib/content/factcheck-review.ts'
 import {
 	type CliContext,
@@ -25,6 +26,7 @@ import {
 	repeatedOption,
 	stringOption,
 } from '../../context.ts'
+import { loadDocumentFiles } from '../documents.ts'
 import {
 	loadFactcheckLedger,
 	loadFactcheckSources,
@@ -48,6 +50,8 @@ import { loadPrettier } from '../prettier.ts'
 //   researched --key <k> [--date …]          stamp `researchedAt` and the current `sourceDigest`
 //   decide --key <k> --set <id=status>…      record the owner's per-finding decisions
 //   review                                   regenerate the review packet from the ledger
+//
+// `apply-plan [--key <k>]` only reads: it prints what `/factcheck-apply` still has to do
 
 const NAME = 'content factcheck'
 
@@ -232,5 +236,32 @@ export async function factcheckReview(context: CliContext): Promise<number> {
 	context.out(`${NAME} review OK`)
 	context.out(`  path:      ${FACTCHECK_REVIEW_RELATIVE_PATH}`)
 	context.out(`  documents: ${report.counts.documents}, findings: ${report.counts.findings}`)
+	return 0
+}
+
+// a stop in the plan is the skill's to report, so only a broken ledger, an unreadable document or an
+// unknown key fail the command
+export async function factcheckApplyPlan(context: CliContext): Promise<number> {
+	const key = stringOption(context, '--key')
+	const { locales, referenceLocale } = loadSiteSection(context.root, 'content')
+	const [ledger, { files }] = await Promise.all([
+		loadFactcheckLedger(context),
+		loadDocumentFiles(context.root),
+	])
+	if (
+		key !== undefined &&
+		!ledger.documents.some((document) => document.key === key) &&
+		!files.some((file) => file.translationKey === key)
+	)
+		throw new Error(`"${key}" is neither in the ledger nor a src/content document`)
+	const plans = planFactcheckApply({ ledger, referenceLocale, locales, files }).filter(
+		(plan) => key === undefined || plan.key === key,
+	)
+	for (const line of formatApplyPlan(plans)) context.out(line)
+	const pending = plans.filter((plan) => plan.hasWork && plan.stops.length === 0).length
+	const stopped = plans.filter((plan) => plan.stops.length > 0).length
+	context.out(
+		`${NAME} apply-plan OK (${plans.length} documents, ${pending} with work, ${stopped} stopped)`,
+	)
 	return 0
 }

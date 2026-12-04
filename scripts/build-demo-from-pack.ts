@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
 	cpSync,
@@ -13,6 +13,7 @@ import {
 	statSync,
 	writeFileSync,
 } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -24,11 +25,17 @@ import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { writeSiteFiles } from '../packages/core/src/config/fixtures/site-files.ts'
-import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
+import {
+	loadSiteConfig,
+	loadSiteSection,
+	siteLockPath,
+} from '../packages/core/src/config/loader.ts'
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
-import type { SiteConfig } from '../packages/core/src/config/site-schema.ts'
+import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
+import { loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
+import { siteDictionaryPath } from '../packages/core/src/i18n/site-dictionary-path.ts'
 import {
 	collectPublishedDocuments,
 	documentIn,
@@ -263,8 +270,23 @@ export const exportTargets = (value: unknown): string[] =>
 			? Object.values(value).flatMap(exportTargets)
 			: []
 
-// every declared entry point resolves inside the installed package to a file it ships, every target
-// of `exports` (types included) is in the package, and an internal path is refused by `exports`
+// an entry point with only a `types` condition (`./mdx`) has nothing to import at runtime, so Node
+// refuses it; its declaration file is checked as a target of `exports`
+export const typesOnlySpecifiers = (manifest: CoreManifest): Set<string> =>
+	new Set(
+		Object.entries(manifest.exports)
+			.filter(
+				([, target]) =>
+					typeof target === 'object' &&
+					target !== null &&
+					Object.keys(target).join() === 'types',
+			)
+			.map(([key]) => (key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`)),
+	)
+
+// every declared entry point but a types-only one resolves inside the installed package to a file it
+// ships, every target of `exports` (types included) is in the package, and an internal path is
+// refused by `exports`
 export function packageExportProblems(
 	packageDir: string,
 	manifest: CoreManifest,
@@ -275,7 +297,9 @@ export function packageExportProblems(
 		if (!isFile(join(packageDir, target)))
 			problems.push(`exports target ${target} is not a file in the package`)
 	const bySpecifier = new Map(resolutions.map((entry) => [entry.specifier, entry]))
+	const typesOnly = typesOnlySpecifiers(manifest)
 	for (const specifier of declaredSpecifiers(manifest)) {
+		if (typesOnly.has(specifier)) continue
 		const resolution = bySpecifier.get(specifier)
 		if (!resolution?.url) {
 			problems.push(`${specifier} does not resolve: ${resolution?.code ?? 'not probed'}`)
@@ -1382,6 +1406,304 @@ export function assertInstallWritesContactWrappers(site: string, runBin: BinRunn
 		throw new Error(`the contact wrappers in the packed demo:\n  ${problems.join('\n  ')}`)
 }
 
+export const MDX_PROBE = join('src', 'mdx-probe.ts')
+export const MDX_TYPES_REFERENCE = `/// <reference types="${CORE}/mdx" />`
+export const WRONG_PROP_ERROR = 'ts(2322)'
+// the MDX language server types a component of an `.mdx` body as `_components.<Name>` of the global
+// MDXProvidedComponents; `astro check` does not check an `.mdx` body itself, so a `.ts` probe does
+const MDX_PROBE_VALID = `declare const _components: MDXProvidedComponents
+
+export const valid = _components.WrapAround({ imageId: 'probe', position: 'right' })
+`
+export const MDX_PROBE_WRONG = `${MDX_PROBE_VALID}export const wrong = _components.WrapAround({ imageId: 'probe', position: 'wrong' })
+`
+const ANSI = /\u001b\[[0-9;]*m/g
+
+// the files `.astro/types.d.ts` references, as `astro check` generated them
+export function injectedTypes(site: string): string[] {
+	const types = join(site, '.astro', 'types.d.ts')
+	if (!existsSync(types)) return []
+	return [...readFileSync(types, 'utf8').matchAll(/<reference path="([^"]+)"/g)].flatMap(
+		([, file]) => {
+			const absolute = join(site, '.astro', file!)
+			return existsSync(absolute) ? [readFileSync(absolute, 'utf8')] : []
+		},
+	)
+}
+
+// the core's MDX component types reach the site through `.astro/types.d.ts`: a probe with a valid
+// WrapAround passes the site's `astro check` and one with a wrong prop fails it on that prop
+export function assertMdxComponentTypes(site: string, runTool: ToolRunner): void {
+	console.log('checking the MDX component types of the packed demo')
+	const valid = withProbe(site, MDX_PROBE, MDX_PROBE_VALID, () =>
+		runTool(site, 'astro', ['check']),
+	)
+	if (valid.status !== 0)
+		throw new Error(
+			`astro check failed on a valid MDX component probe:\n${valid.output.slice(-2000)}`,
+		)
+	if (!injectedTypes(site).some((text) => text.includes(MDX_TYPES_REFERENCE)))
+		throw new Error(`.astro/types.d.ts does not reference ${CORE}/mdx`)
+	const wrong = withProbe(site, MDX_PROBE, MDX_PROBE_WRONG, () =>
+		runTool(site, 'astro', ['check']),
+	)
+	const output = wrong.output.replace(ANSI, '')
+	const onProbe = output
+		.split('\n')
+		.some((line) => line.includes(`${MDX_PROBE}:`) && line.includes(WRONG_PROP_ERROR))
+	if (wrong.status === 0 || !onProbe)
+		throw new Error(
+			`astro check did not reject a wrong WrapAround prop with ${WRONG_PROP_ERROR}:\n${output.slice(-2000)}`,
+		)
+}
+
+export type DevServer = { origin: string; output: () => string; stop: () => Promise<void> }
+export type DevServerStarter = (site: string) => Promise<DevServer>
+// the page's HTML, or undefined while the server does not answer it
+export type PageFetcher = (url: string) => Promise<string | undefined>
+export type DevReloadTimeouts = { startMs: number; reloadMs: number; intervalMs: number }
+// a failing run (start, then three reloads) stays well inside the CI job that runs it
+export const DEV_RELOAD_TIMEOUTS: DevReloadTimeouts = {
+	startMs: 60_000,
+	reloadMs: 30_000,
+	intervalMs: 500,
+}
+export const DEV_RELOAD_TITLE = 'Dev Reload Probe'
+export const DEV_RELOAD_NOTE = 'Dev Reload Note'
+export const DEV_RELOAD_INVALID_KEY = 'devReloadProbe'
+const NOTE_KEY = 'note.title'
+const NOTE_KEY_LINE = /^note\.title:.*$/m
+// a note that takes its title from the dictionary: no `title` or `notitle` attribute
+const DEFAULT_NOTE = /^:::note(?:\{(?![^}]*\b(?:title|notitle)\b)[^}]*\})?[ \t]*$/m
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+// the first line of the loader's error for the site's lock, or undefined when the lock loads
+function lockError(site: string): string | undefined {
+	try {
+		loadSiteConfig(site)
+		return undefined
+	} catch (error) {
+		return (error as Error).message.split('\n')[0]
+	}
+}
+
+// the page of a published article of the locale with a note titled from the dictionary
+export function defaultNotePage(site: string, locale: string): string {
+	const dir = join(site, 'src', 'content', 'articles')
+	const files = existsSync(dir) ? readdirSync(dir).sort() : []
+	for (const file of files) {
+		if (!new RegExp(`\\.${locale}\\.mdx?$`).test(file)) continue
+		const text = readFileSync(join(dir, file), 'utf8')
+		const front = /^---\n([\s\S]*?)\n---\n/.exec(text)
+		const data = front ? (parseYaml(front[1]!) as { slug?: string; status?: string }) : {}
+		if (data.status === 'published' && data.slug && DEFAULT_NOTE.test(text))
+			return articleHref(data.slug, locale)
+	}
+	throw new Error(
+		`no published ${locale} article in the packed demo has a :::note without a title`,
+	)
+}
+
+export const withNoteTitle = (dictionary: string, title: string): string =>
+	NOTE_KEY_LINE.test(dictionary)
+		? dictionary.replace(NOTE_KEY_LINE, `${NOTE_KEY}: ${title}`)
+		: `${dictionary.replace(/\n?$/, '\n')}${NOTE_KEY}: ${title}\n`
+
+async function pollUntil(
+	done: () => boolean,
+	timeoutMs: number,
+	intervalMs: number,
+): Promise<boolean> {
+	const deadline = Date.now() + timeoutMs
+	for (;;) {
+		if (done()) return true
+		if (Date.now() >= deadline) return false
+		await sleep(intervalMs)
+	}
+}
+
+async function pollPage(
+	fetchPage: PageFetcher,
+	url: string,
+	timeoutMs: number,
+	intervalMs: number,
+	until: (html: string) => boolean,
+): Promise<string | undefined> {
+	const deadline = Date.now() + timeoutMs
+	let last: string | undefined
+	for (;;) {
+		last = (await fetchPage(url)) ?? last
+		if (last !== undefined && until(last)) return last
+		if (Date.now() >= deadline) return undefined
+		await sleep(intervalMs)
+	}
+}
+
+// in a running `astro dev`, without a manual restart: a lock the schema rejects is reported in the
+// log while the pages keep the previous configuration; the next edit of the site title in the lock
+// reaches the home page, and an edit of `note.title` in the site's dictionary reaches a note. The lock
+// and the dictionary are restored and the server stopped whatever happens
+export async function assertDevReloadsLock(
+	site: string,
+	startDev: DevServerStarter,
+	fetchPage: PageFetcher,
+	timeouts: DevReloadTimeouts = DEV_RELOAD_TIMEOUTS,
+): Promise<void> {
+	const lockFile = resolve(site, siteLockPath())
+	const original = readFileSync(lockFile, 'utf8')
+	const config = loadSiteConfig(site)
+	const locale = defaultLocale(config)
+	const title = config.identity.title[locale]
+	const line = `: ${title}\n`
+	if (title === undefined || original.split(line).length !== 2)
+		throw new Error(`${SITE_LOCK_PATH}: expected one line with the ${locale} title "${title}"`)
+	const dictionaryFile = join(site, siteDictionaryPath(locale))
+	const dictionary = readFileSync(dictionaryFile, 'utf8')
+	const notePath = defaultNotePage(site, locale)
+	const noteTitle = loadDictionaries(site, config.content.locales, enabledModules(config))[
+		locale
+	]?.[NOTE_KEY]
+	if (noteTitle === undefined) throw new Error(`no ${NOTE_KEY} for ${locale}`)
+	console.log('checking that astro dev of the packed demo reloads an edit of the lock')
+	const server = await startDev(site)
+	const url = `${server.origin}/${locale}/`
+	const noteUrl = `${server.origin}${notePath}`
+	const log = () => server.output().slice(-2000)
+	const reload = (target: string, until: (html: string) => boolean) =>
+		pollPage(fetchPage, target, timeouts.reloadMs, timeouts.intervalMs, until)
+	try {
+		const before = await pollPage(
+			fetchPage,
+			url,
+			timeouts.startMs,
+			timeouts.intervalMs,
+			(html) => html.includes(title),
+		)
+		if (before === undefined || before.includes(DEV_RELOAD_TITLE))
+			throw new Error(
+				`astro dev did not serve ${url} with the title "${title}" from the lock:\n${log()}`,
+			)
+		const logged = server.output().length
+		writeFileSync(lockFile, `${original}${DEV_RELOAD_INVALID_KEY}: true\n`)
+		const schemaError = lockError(site)
+		if (schemaError === undefined)
+			throw new Error(`${SITE_LOCK_PATH} with ${DEV_RELOAD_INVALID_KEY} passes the schema`)
+		const reported = await pollUntil(
+			() => server.output().slice(logged).replace(ANSI, '').includes(schemaError),
+			timeouts.reloadMs,
+			timeouts.intervalMs,
+		)
+		if (!reported)
+			throw new Error(
+				`astro dev did not report "${schemaError}" ${timeouts.reloadMs} ms after the lock became invalid:\n${log()}`,
+			)
+		const kept = await reload(url, (html) => html.includes(title))
+		if (kept === undefined)
+			throw new Error(
+				`astro dev did not keep serving ${url} with the previous title "${title}" while the lock was invalid:\n${log()}`,
+			)
+		writeFileSync(lockFile, original.replace(line, `: ${DEV_RELOAD_TITLE}\n`))
+		if ((await reload(url, (html) => html.includes(DEV_RELOAD_TITLE))) === undefined)
+			throw new Error(
+				`astro dev still serves ${url} without "${DEV_RELOAD_TITLE}" ${timeouts.reloadMs} ms after the lock changed:\n${log()}`,
+			)
+		const noteBefore = await reload(noteUrl, (html) => html.includes(noteTitle))
+		if (noteBefore === undefined || noteBefore.includes(DEV_RELOAD_NOTE))
+			throw new Error(
+				`astro dev did not serve ${noteUrl} with the note title "${noteTitle}" before the dictionary changed:\n${log()}`,
+			)
+		writeFileSync(dictionaryFile, withNoteTitle(dictionary, DEV_RELOAD_NOTE))
+		if ((await reload(noteUrl, (html) => html.includes(DEV_RELOAD_NOTE))) === undefined)
+			throw new Error(
+				`astro dev still serves ${noteUrl} without the note title "${DEV_RELOAD_NOTE}" ${timeouts.reloadMs} ms after ${siteDictionaryPath(locale)} changed:\n${log()}`,
+			)
+	} finally {
+		try {
+			writeFileSync(lockFile, original)
+			writeFileSync(dictionaryFile, dictionary)
+		} finally {
+			await server.stop()
+		}
+	}
+}
+
+const freePort = (): Promise<number> =>
+	new Promise((done, fail) => {
+		const server = createServer()
+		server.once('error', fail)
+		server.listen(0, '127.0.0.1', () => {
+			const address = server.address()
+			server.close(() =>
+				typeof address === 'object' && address
+					? done(address.port)
+					: fail(new Error('no free port')),
+			)
+		})
+	})
+
+// false once no process of the group is left
+const signalGroup = (pid: number, signal: NodeJS.Signals | 0): boolean => {
+	try {
+		process.kill(-pid, signal)
+		return true
+	} catch {
+		return false
+	}
+}
+
+const STOP_GRACE_MS = 10_000
+const STOP_KILL_MS = 5_000
+
+// `astro dev` of the site in its own process group, so stopping it stops whatever it started.
+// `--ignore-lock` keeps it in the foreground: run by an AI agent, Astro would otherwise detach the
+// server into a background process this script could not stop
+const startSiteDev: DevServerStarter = async (site) => {
+	const port = await freePort()
+	const child = spawn(
+		siteAstroBin(site),
+		['dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
+		{
+			cwd: site,
+			detached: true,
+			stdio: ['ignore', 'pipe', 'pipe'],
+		},
+	)
+	await new Promise<void>((done, fail) => {
+		child.once('spawn', done)
+		child.once('error', fail)
+	})
+	let output = ''
+	child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()))
+	child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()))
+	const pid = child.pid!
+	return {
+		origin: `http://127.0.0.1:${port}`,
+		output: () => output,
+		// the whole group, helpers included, which may still write caches into the site: SIGTERM, then
+		// SIGKILL once the grace runs out, and a bounded wait for the group to be gone
+		stop: async () => {
+			signalGroup(pid, 'SIGTERM')
+			const grace = await pollUntil(() => !signalGroup(pid, 0), STOP_GRACE_MS, 100)
+			if (grace) return
+			signalGroup(pid, 'SIGKILL')
+			if (!(await pollUntil(() => !signalGroup(pid, 0), STOP_KILL_MS, 100)))
+				throw new Error(`astro dev (process group ${pid}) did not stop`)
+		},
+	}
+}
+
+const FETCH_TIMEOUT_MS = 10_000
+
+const fetchSitePage: PageFetcher = async (url) => {
+	try {
+		const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+		return response.ok ? await response.text() : undefined
+	} catch {
+		return undefined
+	}
+}
+
 const runSiteTool: ToolRunner = (site, tool, args) => {
 	const result = spawnSync(join(site, 'node_modules', '.bin', tool), args, {
 		cwd: site,
@@ -1439,6 +1761,7 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 	assertSiteEslint(site, runSiteEslint)
 	assertSiteFormatters(site, runSiteTool)
 	assertContactExport(site, runSiteTool)
+	assertMdxComponentTypes(site, runSiteTool)
 	assertSiteGates(site, runSiteScript)
 	assertCoreVersionGate(site, runSiteBin)
 	assertImageCommands(site, runSiteBin)
@@ -1514,6 +1837,7 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 	} finally {
 		rmSync(oneLocaleOut, { recursive: true, force: true })
 	}
+	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site
 }

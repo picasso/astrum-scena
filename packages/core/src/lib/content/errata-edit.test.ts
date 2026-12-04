@@ -114,6 +114,33 @@ describe('editMarkdownLinkDestination', () => {
 		expect(result.value).toBe('[a](<https://x.test/Foo_(bar)>)')
 		expect(result.labelChanges).toEqual([])
 	})
+
+	it('keeps an autolink on an absolute replacement', () => {
+		const result = editMarkdownLinkDestination(
+			'See <https://old.test/about> here.',
+			'https://old.test/about',
+			'https://new.test/about',
+		)
+		expect(result).toEqual({
+			ok: true,
+			value: 'See <https://new.test/about> here.',
+			labelChanges: [],
+		})
+	})
+
+	it('turns an autolink rewritten to a site path into an inline link that still resolves', () => {
+		const raw = 'https://old.test/about_us'
+		const result = editMarkdownLinkDestination(`See <${raw}> here.`, raw, '/about_us/')
+		expect(result).toEqual({
+			ok: true,
+			value: 'See [/about\\_us/](/about_us/) here.',
+			labelChanges: [{ before: raw, after: '/about_us/' }],
+		})
+		if (!result.ok) return
+		expect(extractLegacyLinks(result.value).occurrences.map((o) => o.rawHref)).toEqual([
+			'/about_us/',
+		])
+	})
 })
 
 describe('replaceProseLiteral', () => {

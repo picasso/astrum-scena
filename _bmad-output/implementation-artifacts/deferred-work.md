@@ -44,19 +44,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Списки `ADAPTERS`/`COMPUTATIONS` в `eslint.config.mjs` не связаны с файлами `packages/core/src/lib/` — тест, что каждая запись существует, иначе переименование модуля молча снимает его границу импортов.
   evidence: ревью A3 (B4, V3): все 31 модуль существуют сейчас; `scripts/eslint-config.test.ts` проверяет синтетические пути и копию списка; так же было в исходнике.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
-  summary: Типы MDX-компонентов (`MDXProvidedComponents` в `packages/core/src/components/content/mdx-authoring.d.ts`) не доходят до сайта — вывести их через публичную точку пакета (например, `/// <reference>` из типов `exports` или отдельный `./mdx` в `exports`) и проверить автодополнение и ошибки пропсов в `.mdx` сайта; естественное место — 6.3 (MDX-компоненты — публичный API).
-  evidence: ревью A2 Codex (CB1): в исходнике `tsconfig.json` включал `**/*` вместе с `src/`, в пакете ни `exports`, ни `dist/index.d.ts` на файл не ссылаются, а `tsconfig` демо включает только свои файлы; тест `mdx-authoring.test.ts` подключает файл явно и разрыв не видит.
-  target: story 6-19-content-skills-and-dev-loop
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
-  summary: Интеграция читает `site.yaml` в `astro:config:setup` без `addWatchFile`, поэтому правка `origin` или `content.locales` в dev не перезапускает настройку Astro — зарегистрировать файл конфига сайта через `addWatchFile`.
-  evidence: ревью A2 Codex (CB2, CE2): `packages/core/src/index.ts:112-113`; так же было в исходнике (`astro.config.mjs` читал секции на верхнем уровне), поэтому не регрессия A2.
-  target: story 6-19-content-skills-and-dev-loop
-  seen_again: spec-6-18a-shell-menu-and-favicon.md -- проверка `theme.favicon.file` в `astro:config:setup` тоже не повторяется при правке лока в запущенном dev-сервере (ревью 6.18a, E4)
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a2-port-core-code.md`
-  summary: Перезагрузка `site.yaml`/`seo.yaml` в dev (`configYamlDependency` в `packages/core/src/index.ts:90`) ничем не проверена — в части D добавить проверку с запущенным dev-сервером: правка YAML меняет ответ без перезапуска.
-  evidence: ревью A2 Codex (CB8, CV4): `rg configYamlDependency` находит только определение; подмена ключа модуля на путь сайта прошла бы все проверки.
-  target: story 6-19-content-skills-and-dev-loop
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
   summary: Раздел «What the gates check» в `.cursor/rules/code-style.mdc` обещает больше, чем проверяет `eslint.config.mjs`: запрет литералов локалей не охватывает `demo/src`, а модули `ADAPTERS` могут импортировать синглтон конфига и загрузчик — уточнить формулировки (через `bmad-project-context`, вместе с записью про `AGENTS.md`).
   evidence: ревью A3 Codex (CE14): блоки `boundaries([...])` для `scripts/**`, `demo/astro.config.mjs`, ядра и список `ADAPTERS` в `eslint.config.mjs`; правка — файл правил агентов.
@@ -65,18 +52,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Гейт `css-layers` не распознаёт импорт порядка слоёв ядра из входного стиля тонкого сайта: спецификаторы пакета игнорируются, а путь через симлинк pnpm в `node_modules` может не совпасть с реальным путём ядра (`packages/core/src/cli/css-layers.ts:47`); не проверено, оценка — medium.
   evidence: Codex-ревью 6.7A; у демо нет своих `@import` в `demo/src` (тема подключается из `global.css` ядра), поэтому упакованное демо гейт проходит. Решит проверка, нужен ли тонкому сайту собственный входной стиль по лестнице кастомизации (AD-24), — тогда нужен публичный импорт порядка слоёв, который гейт распознаёт.
   target: epic 9
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
-  summary: Skill `factcheck` первым шагом Phase 0 запускает пишущий `astrum-scena content factcheck extract` до чекпоинта владельца, хотя общие правила (`astrum-scena-shared/safety.md`) требуют явного «да» перед изменением файлов; оценка — low.
-  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck/SKILL.md:82`; шаг перенесён из исходного skill'а, где `extract` тоже идёт первым; решить, считать ли синхронизацию леджера служебной записью или вынести её за чекпоинт.
-  target: story 6-19-content-skills-and-dev-loop
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
-  summary: Skill `factcheck-apply` после остановки между правкой эталонной локали и зеркалированием в переводы при повторном запуске пропускает находку целиком, и переводы остаются без исправления; оценка — low.
-  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:108` — шаг 1 пропускает уже применённую в эталоне находку, шаг 5 (зеркало) не достигается; поведение исходного skill'а.
-  target: story 6-19-content-skills-and-dev-loop
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
-  summary: Skill `factcheck-apply` не убирает из контента end note, чьё решение после применения сменилось на отклонённое или отложенное, если у документа не осталось принятых end notes; оценка — low.
-  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:96` — Phase 0 выбирает только документы с принятыми actionable-находками; поведение исходного skill'а; исправление — включать в сверку документы с управляемым регионом end notes.
-  target: story 6-19-content-skills-and-dev-loop
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
   summary: Заголовки записей `UPGRADING.md` и пункт `**Breaking:**` в `CHANGELOG.md` для 6.10a — списки ~60 имён снапшота (`title.(keys)`, `site.privacy.controller.name.en` …), нечитаемые для владельца сайта; нужен гейт `check:api-breaking`, принимающий префикс или шаблон (`title.*`), либо имена отдельным списком под человеческим заголовком; оценка — medium.
   evidence: ревью 6.10a (blind #6); `scripts/check-api-breaking.ts` (`unnamedBreaking`, `unannouncedBreaking`) сверяет точные имена изменений снапшота с заголовками `### <names>`, а смена `{en, ru}` на запись по локалям даёт по три-четыре имени на каждое поле.
@@ -157,4 +132,8 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-18c-data-labels-and-language-e2e.md`
   summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
   evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-19b-dev-loop.md`
+  summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
+  evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
   target: triage

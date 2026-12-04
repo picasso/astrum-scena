@@ -15,6 +15,13 @@ here instead of repeating them. Read `AGENTS.md` first, then obey the following.
 - **Plan → confirm → implement.** Report the state, propose the plan, and change files only after an
   explicit "yes" of the owner. A read-only phase never writes to the working tree, the bucket or the
   release descriptor of the images.
+- **Service writes of the fact-check ledger.** The one exception: the core's commands
+  `astrum-scena content factcheck extract`, `merge`, `researched` and `review` write
+  `data/factcheck/`, and `/factcheck` writes the researcher's scratch file
+  `.cache/factcheck/<key>-findings.json`, without a separate "yes". They never touch `src/content`
+  and never accept a finding: `merge` may reset a finding whose recommendation changed to `open`, but
+  never sets `accepted` (a decision is recorded only with `decide`, after the owner speaks), so
+  `/factcheck` runs them as part of its own phases. Every other write still waits for the owner.
 - **Run the core's commands.** Every check and every write of a derived file goes through the
   `astrum-scena` command line of the installed core, run as `pnpm exec astrum-scena …` from the site
   root; never reimplement its logic, never edit a file it owns by hand. The skill is a thin

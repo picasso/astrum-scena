@@ -664,6 +664,155 @@ describe('content factcheck review and check factcheck', () => {
 	})
 })
 
+describe('content factcheck apply-plan', () => {
+	const MOVED = {
+		raw: 'https://fresh.example.com/x',
+		kind: 'url',
+		status: 'moved',
+		evidence: 'moved to /y',
+		recommendation: { action: 'fix-in-place', replacement: 'https://fresh.example.com/y' },
+	}
+	const movedId = findingId('url', MOVED.raw)
+
+	function translationLocale(site: Site): string {
+		return loadSiteSection(site.root, 'content').locales.find(
+			(locale) => locale !== site.referenceLocale,
+		)!
+	}
+
+	function writeTranslation(site: Site, key: string, body: string): string {
+		const locale = translationLocale(site)
+		const file = path.join(site.root, 'src/content/articles', `${key}.${locale}.md`)
+		writeFileSync(
+			file,
+			`---\ntranslationKey: ${key}\nlocale: ${locale}\nslug: ${key}\ntitle: ${key}\nstatus: draft\n---\n\n${body}\n`,
+		)
+		return file
+	}
+
+	async function accepted(finding: object = MOVED, id = movedId): Promise<Site> {
+		const site = await extracted()
+		const file = writeFindings(site, [finding])
+		expect((await factcheck(site, 'merge', '--key', 'alpha', '--findings', file)).status).toBe(
+			0,
+		)
+		const set = `${id}=accepted`
+		expect((await factcheck(site, 'decide', '--key', 'alpha', '--set', set)).status).toBe(0)
+		return site
+	}
+
+	it('prints the mirror of a fix already in the reference file, writing nothing', async () => {
+		const site = await accepted()
+		writeDocument(site, 'articles', 'alpha', `See [x](${MOVED.recommendation.replacement}).`)
+		const translation = writeTranslation(site, 'alpha', `См. [x](${MOVED.raw}).`)
+		const before = [readRaw(site), readFileSync(translation, 'utf8')]
+
+		const result = await factcheck(site, 'apply-plan', '--key', 'alpha')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout.split('\n')).toEqual(
+			expect.arrayContaining([
+				'alpha (articles): work',
+				`  fix ${movedId} link ${site.referenceLocale}=applied ${translationLocale(site)}=mirror`,
+				'content factcheck apply-plan OK (1 documents, 1 with work, 0 stopped)',
+			]),
+		)
+		expect([readRaw(site), readFileSync(translation, 'utf8')]).toEqual(before)
+
+		const help = await run(site, '--help')
+		expect(help.stdout).toMatch(/^ {2}content factcheck apply-plan +--key <key>$/m)
+		const foreign = await factcheck(site, 'apply-plan', '--check')
+		expect(foreign.status).toBe(2)
+		expect(foreign.stderr).toContain('unknown option: --check')
+	})
+
+	it('lists a document whose region holds no accepted note, to drop it', async () => {
+		const site = await extracted()
+		const claim = 'url-gone:0123abcd'
+		const region = `:::note{claim="${claim}"}\nThe page is gone.\n:::`
+		writeDocument(site, 'articles', 'alpha', `Body.\n\n${region}`)
+		writeTranslation(site, 'alpha', `Тело.\n\n${region}`)
+		const result = await factcheck(site, 'apply-plan')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(
+			`alpha (articles): work\n  note ${claim} ${site.referenceLocale}=drop ${translationLocale(site)}=drop\n`,
+		)
+	})
+
+	it('prints a pending fix and its mirror, writing nothing', async () => {
+		const site = await accepted()
+		const reference = documentPath(site, 'articles', 'alpha')
+		writeDocument(site, 'articles', 'alpha', `See [x](${MOVED.raw}).`)
+		const translation = writeTranslation(site, 'alpha', `См. [x](${MOVED.raw}).`)
+		const bytes = () => [readRaw(site), readFileSync(reference), readFileSync(translation)]
+		const before = bytes()
+		expect(existsSync(reviewFile(site))).toBe(false)
+
+		const result = await factcheck(site, 'apply-plan')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(
+			`alpha (articles): work\n  fix ${movedId} link ${site.referenceLocale}=pending ${translationLocale(site)}=mirror\n`,
+		)
+		expect(bytes()).toEqual(before)
+		expect(existsSync(reviewFile(site))).toBe(false)
+	})
+
+	it('plans an accepted self-link rewrite onto a site path as a link fix', async () => {
+		const raw = `https://${FORMER_HOST}/x`
+		const id = findingId('url', raw)
+		const selfLink = {
+			raw,
+			kind: 'url',
+			status: 'self-link',
+			recommendation: { action: 'self-link-rewrite', replacement: '/about/' },
+		}
+		const site = await accepted(selfLink, id)
+		writeDocument(site, 'articles', 'alpha', `See [x](${raw}).`)
+		writeTranslation(site, 'alpha', `См. [x](${raw}).`)
+		const result = await factcheck(site, 'apply-plan', '--key', 'alpha')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(
+			`  fix ${id} link ${site.referenceLocale}=pending ${translationLocale(site)}=mirror\n`,
+		)
+	})
+
+	it('drops a stale note left only in the translation', async () => {
+		const site = await extracted()
+		const claim = 'url-gone:0123abcd'
+		writeDocument(site, 'articles', 'alpha', 'Body.')
+		writeTranslation(site, 'alpha', `Тело.\n\n:::note{claim="${claim}"}\nСтраницы нет.\n:::`)
+		const result = await factcheck(site, 'apply-plan', '--key', 'alpha')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(
+			`alpha (articles): work\n  note ${claim} ${site.referenceLocale}=none ${translationLocale(site)}=drop\n`,
+		)
+	})
+
+	it('stops, exiting 0, on a link the translation holds twice', async () => {
+		const site = await accepted()
+		writeDocument(site, 'articles', 'alpha', `See [x](${MOVED.raw}).`)
+		writeTranslation(site, 'alpha', `[a](${MOVED.raw}) и [b](${MOVED.raw}).`)
+		const result = await factcheck(site, 'apply-plan', '--key', 'alpha')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('alpha (articles): stop\n')
+		expect(result.stdout).toContain(
+			`  stop: fix ${movedId} ${translationLocale(site)}: 2 markdown links resolve to "${MOVED.raw}"\n`,
+		)
+	})
+
+	it('fails on an unknown key and on a broken ledger', async () => {
+		const site = await extracted()
+		const unknown = await factcheck(site, 'apply-plan', '--key', 'ghost')
+		expect(unknown.status).toBe(1)
+		expect(unknown.stderr).toContain(
+			'"ghost" is neither in the ledger nor a src/content document',
+		)
+		writeLedger(site, 'schemaVersion: 1\ndocuments: [{ key: 1 }]\n')
+		const broken = await factcheck(site, 'apply-plan')
+		expect(broken.status).toBe(1)
+		expect(broken.stderr).toContain(`${FACTCHECK_RELATIVE_PATH}: documents.0.`)
+	})
+})
+
 // the step of UPGRADING.md: rename `version` of the ledger to `schemaVersion`, delete the packet the
 // site's script wrote under docs/ and regenerate it beside the ledger
 describe('the upgraded ledger', () => {

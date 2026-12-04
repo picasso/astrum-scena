@@ -236,7 +236,9 @@ describe('astrumScenaStyle', () => {
 		expect(ids('// eslint-disable-next-line prefer-const\nlet a = 1\nexport { a }\n')).toEqual(
 			expect.arrayContaining(['prefer-const', INLINE]),
 		)
-	})
+		// the first load of the typescript-eslint configs takes several seconds under the parallel
+		// files of `pnpm check`
+	}, 30_000)
 
 	it('asks to install a missing optional peer', async () => {
 		for (const missing of STYLE_PEERS) {
