@@ -7,6 +7,8 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.6.19] - 2026-12-04
+
 ### Added
 
 - The core's MDX components are typed in the site: the integration references the new entry point `@picasso-ai/astrum-scena/mdx` from `.astro/types.d.ts`, so the editor offers the props of `Gallery`, `WrapAround` and `PrivacyController` in `.mdx` and, with `"mdx": { "checkMdx": true }` in the site's `tsconfig.json`, flags a wrong one; `astro check` rejects one in TypeScript.
@@ -17,7 +19,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `/factcheck-apply` follows `content factcheck apply-plan`, so a run repeated after stopping between the reference locale and the translations mirrors the fix into the translations instead of skipping the finding, and a note whose finding is no longer an accepted end note leaves every locale, even when the document has no accepted end note left.
 - `/factcheck-apply` no longer breaks an autolink `<https://…>` it rewrites to a site path or a `#` fragment: such a target cannot be an autolink, so the link becomes `[/path/](/path/)` instead of `</path/>`, which rendered as markup and dropped the link.
-- The shared safety rules of the skills and `/factcheck` agree: `content factcheck extract`, `merge`, `researched` and `review` are service writes of `data/factcheck/` that need no separate "yes" of the owner, since they never touch `src/content` and decide nothing.
+- The shared safety rules of the skills and `/factcheck` agree: `content factcheck extract`, `merge`, `researched` and `review` are service writes of `data/factcheck/` that need no separate "yes" of the owner, since they never touch `src/content` and never accept a finding (`merge` only returns a changed one to `open`).
 - An edit of `site.lock.yaml`, `src/generated/images-public.json` or a site dictionary in a running `astro dev` restarts the integration's setup, so the origin, the locales, the favicon check and the titles of the `note` and `links` blocks follow it without a manual restart; an invalid lock reports its schema error and the server keeps the previous configuration until the next edit.
 
 ## [1.6.18] - 2026-12-03
