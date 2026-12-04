@@ -101,6 +101,10 @@ function diagnosticMessages(source: string): string[] {
 		.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
 }
 
+// each case builds a language service over the core's tsconfig, which takes several seconds under
+// the parallel files of `pnpm check`
+const LANGUAGE_SERVICE_TIMEOUT_MS = 30_000
+
 describe('MDX authoring contract', () => {
 	it('keeps registry keys and schema input types aligned with the editor contract', () => {
 		true satisfies Equal<keyof typeof MDX_COMPONENTS, keyof MDXProvidedComponents>
@@ -114,38 +118,62 @@ describe('MDX authoring contract', () => {
 		])
 	})
 
-	it('rejects an invalid WrapAround position through the MDX language-server pattern', () => {
-		const source = mdxVirtualSource('<_components.WrapAround imageId="x" position="wrong" />')
-		const messages = diagnosticMessages(source)
-		expect(messages.some((message) => /wrong/.test(message) && /left/.test(message))).toBe(true)
-		expect(diagnosticCodes(source)).toContain(2322)
-	})
+	it(
+		'rejects an invalid WrapAround position through the MDX language-server pattern',
+		() => {
+			const source = mdxVirtualSource(
+				'<_components.WrapAround imageId="x" position="wrong" />',
+			)
+			const messages = diagnosticMessages(source)
+			expect(messages.some((message) => /wrong/.test(message) && /left/.test(message))).toBe(
+				true,
+			)
+			expect(diagnosticCodes(source)).toContain(2322)
+		},
+		LANGUAGE_SERVICE_TIMEOUT_MS,
+	)
 
-	it('rejects an unknown WrapAround prop through the MDX language-server pattern', () => {
-		const source = mdxVirtualSource('<_components.WrapAround imageId="x" className="nope" />')
-		const messages = diagnosticMessages(source)
-		expect(messages.some((message) => /className/.test(message))).toBe(true)
-	})
+	it(
+		'rejects an unknown WrapAround prop through the MDX language-server pattern',
+		() => {
+			const source = mdxVirtualSource(
+				'<_components.WrapAround imageId="x" className="nope" />',
+			)
+			const messages = diagnosticMessages(source)
+			expect(messages.some((message) => /className/.test(message))).toBe(true)
+		},
+		LANGUAGE_SERVICE_TIMEOUT_MS,
+	)
 
-	it('accepts a valid WrapAround through the MDX language-server pattern', () => {
-		const source = mdxVirtualSource(
-			'<_components.WrapAround imageId="x" position="right" width={70} />',
-		)
-		expect(diagnosticMessages(source)).toEqual([])
-	})
+	it(
+		'accepts a valid WrapAround through the MDX language-server pattern',
+		() => {
+			const source = mdxVirtualSource(
+				'<_components.WrapAround imageId="x" position="right" width={70} />',
+			)
+			expect(diagnosticMessages(source)).toEqual([])
+		},
+		LANGUAGE_SERVICE_TIMEOUT_MS,
+	)
 
-	it('completes only left and right for WrapAround position', () => {
-		const source = mdxVirtualSource('<_components.WrapAround imageId="x" position="" />')
-		const offset = source.indexOf('position="') + 'position="'.length
-		const service = createLanguageService(source)
-		const completions = service.getCompletionsAtPosition(VIRTUAL_FILE, offset, {
-			includeCompletionsWithInsertText: true,
-		})
-		const names = (completions?.entries ?? []).map((entry) => entry.name.replaceAll('"', ''))
-		expect(names).toEqual(expect.arrayContaining(['left', 'right']))
-		expect(names).not.toContain('wrong')
-		expect(
-			names.filter((name) => name === 'left' || name === 'right' || name === 'center'),
-		).toEqual(['left', 'right'])
-	})
+	it(
+		'completes only left and right for WrapAround position',
+		() => {
+			const source = mdxVirtualSource('<_components.WrapAround imageId="x" position="" />')
+			const offset = source.indexOf('position="') + 'position="'.length
+			const service = createLanguageService(source)
+			const completions = service.getCompletionsAtPosition(VIRTUAL_FILE, offset, {
+				includeCompletionsWithInsertText: true,
+			})
+			const names = (completions?.entries ?? []).map((entry) =>
+				entry.name.replaceAll('"', ''),
+			)
+			expect(names).toEqual(expect.arrayContaining(['left', 'right']))
+			expect(names).not.toContain('wrong')
+			expect(
+				names.filter((name) => name === 'left' || name === 'right' || name === 'center'),
+			).toEqual(['left', 'right'])
+		},
+		LANGUAGE_SERVICE_TIMEOUT_MS,
+	)
 })

@@ -14,6 +14,7 @@ import { layoutTokens } from './commands/layout-tokens.ts'
 import { checkContent } from './content/commands/check-content.ts'
 import { checkFactcheck } from './content/commands/check-factcheck.ts'
 import {
+	factcheckApplyPlan,
 	factcheckDecide,
 	factcheckExtract,
 	factcheckMerge,
@@ -112,6 +113,7 @@ const RUNNERS: Record<string, Runner> = {
 	'content factcheck researched': factcheckResearched,
 	'content factcheck decide': factcheckDecide,
 	'content factcheck review': factcheckReview,
+	'content factcheck apply-plan': factcheckApplyPlan,
 }
 
 export type CliEnv = Omit<CliContext, 'root' | 'options'>

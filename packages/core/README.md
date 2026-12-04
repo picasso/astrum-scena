@@ -151,6 +151,10 @@ sources from the installed package:
 - `astrum-scena content factcheck review` writes the review packet `data/factcheck/review.md` from
   the ledger; the writing fact-check commands validate the whole ledger before replacing it and
   format both files with the site's prettier config;
+- `astrum-scena content factcheck apply-plan [--key <key>]` writes nothing and prints what
+  `/factcheck-apply` still has to do in each locale: the accepted fixes in place still to apply or to
+  mirror into a translation, and the end notes to add, replace or drop, including those of a document
+  with no accepted end note left; it fails only on a broken ledger or document and an unknown key;
 - `astrum-scena images build [--masters <dir>] [--archive <dir>] [--release <id>] [--photos <ids>]`
   cuts the derivatives of the photos (every photo without `--photos`) from their masters into the
   ignored `.cache/images/releases/<id>/` (the UTC time without `--release`), with the rights in their

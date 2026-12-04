@@ -55,6 +55,8 @@ function rewriteUrlLabel(replacement: string, oldLabel: string): string {
 
 export type LabelChange = { before: string; after: string }
 
+const AUTOLINK_URI = /^[A-Za-z][A-Za-z0-9+.-]{1,31}:/
+
 // --- Markdown link edit -----------------------------------------------------
 
 export type LinkEditFailure = 'not-found' | 'ambiguous' | 'unsafe-replacement'
@@ -95,11 +97,21 @@ export function editMarkdownLinkDestination(
 	const span = matching[0]!.sourceLocation
 	const link = markdown.slice(span.startOffset, span.endOffset)
 	if (matching[0]!.sourceSyntax === 'autolink') {
+		// an autolink needs an absolute URI (CommonMark), so `</about/>` would turn into markup and
+		// the link would vanish; a site path becomes an inline link labelled with its destination
+		if (AUTOLINK_URI.test(replacement)) {
+			const value =
+				markdown.slice(0, span.startOffset) +
+				`<${replacement}>` +
+				markdown.slice(span.endOffset)
+			return { ok: true, value, labelChanges: [] }
+		}
+		const destination = /[()]/.test(replacement) ? `<${replacement}>` : replacement
 		const value =
 			markdown.slice(0, span.startOffset) +
-			`<${replacement}>` +
+			`[${escapeMarkdownLabel(replacement)}](${destination})` +
 			markdown.slice(span.endOffset)
-		return { ok: true, value, labelChanges: [] }
+		return { ok: true, value, labelChanges: [{ before: raw, after: replacement }] }
 	}
 	const labelClose = link.indexOf('](')
 	if (!link.startsWith('[') || labelClose < 0) {

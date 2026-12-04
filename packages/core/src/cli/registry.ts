@@ -199,6 +199,12 @@ export const CONTENT_COMMANDS: readonly CommandSpec[] = [
 		summary: 'write the review packet data/factcheck/review.md from the ledger',
 		options: SITE_OPTIONS,
 	},
+	{
+		name: 'content factcheck apply-plan',
+		summary:
+			'print what /factcheck-apply still has to do per finding and locale; writes nothing',
+		options: [...SITE_OPTIONS, KEY_OPTION],
+	},
 ]
 
 export const COMMANDS: readonly CommandSpec[] = [
