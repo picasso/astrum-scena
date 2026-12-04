@@ -510,3 +510,23 @@
   evidence: ревью A2 Codex (CB8, CV4): `rg configYamlDependency` находит только определение; подмена ключа модуля на путь сайта прошла бы все проверки.
   target: story 6-19-content-skills-and-dev-loop
   closed_by: spec-6-19b-dev-loop.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
+  summary: Skill `factcheck` первым шагом Phase 0 запускает пишущий `astrum-scena content factcheck extract` до чекпоинта владельца, хотя общие правила (`astrum-scena-shared/safety.md`) требуют явного «да» перед изменением файлов; оценка — low.
+  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck/SKILL.md:82`; шаг перенесён из исходного skill'а, где `extract` тоже идёт первым; решить, считать ли синхронизацию леджера служебной записью или вынести её за чекпоинт.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
+  summary: Skill `factcheck-apply` после остановки между правкой эталонной локали и зеркалированием в переводы при повторном запуске пропускает находку целиком, и переводы остаются без исправления; оценка — low.
+  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:108` — шаг 1 пропускает уже применённую в эталоне находку, шаг 5 (зеркало) не достигается; поведение исходного skill'а.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-7d-site-skills-and-presets.md`
+  summary: Skill `factcheck-apply` не убирает из контента end note, чьё решение после применения сменилось на отклонённое или отложенное, если у документа не осталось принятых end notes; оценка — low.
+  evidence: ревью 6.7D, пакет 1 (Codex blind); `packages/core/skills/factcheck-apply/SKILL.md:96` — Phase 0 выбирает только документы с принятыми actionable-находками; поведение исходного skill'а; исправление — включать в сверку документы с управляемым регионом end notes.
+  target: story 6-19-content-skills-and-dev-loop
+  closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-19a-factcheck-skills.md`
+  summary: `editMarkdownLinkDestination` переносит автоссылку `<https://…>` на относительную замену как `</path>`, что разбирается как разметка, и ссылка пропадает; затронут `self-link-rewrite` бывшего своего хоста на путь сайта; оценка — medium.
+  evidence: Codex-ревью 6.19a (blind B4, edge E1); `packages/core/src/lib/content/errata-edit.ts:97-101` оборачивает любую замену автоссылки в `<…>`; хелпер из 6.7D, спека 6.19a запрещала менять `errata-edit.ts`; исправление — для замены без схемы писать `[<replacement>](<replacement>)` и тест на автоссылку.
+  target: triage
+  closed_by: spec-6-19a-factcheck-skills.md
