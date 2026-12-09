@@ -112,3 +112,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: перезапуск dev не следит за `src/overrides/`, снимком контента модулей и файлом `theme.favicon.file`: новая точка замены или иконка подхватываются только ручным перезапуском.
   evidence: ретро-2 эпика 6, R2: `packages/core/src/index.ts:116-126`; `overrides/points.ts:65`; `index.ts:186-197,228-236`.
   target: story 7-1-core-documentation
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1b-site-init-command.md`
+  summary: светлая тема демо (и шаблона темы `init`, скопированного из неё) даёт текст на белом 2.71:1, ссылки 2.45:1 и текст подвала 2.32:1 — ниже 4.5:1.
+  evidence: ревью 7.1b (Codex blind B15b, edge E19): `packages/core/templates/site/src/theme/theme.css:220-231`, та же палитра в `demo/src/theme/theme.css`; палитра появилась до 7.1b, шаблон её только скопировал.
+  target: triage
