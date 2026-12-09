@@ -29,13 +29,13 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 10-08-2026 21:47
-last_updated: 2026-12-04
+last_updated: 12-09-2026 18:24
 project: astrum-scena
 project_key: NOKEY
 tracking_system: file-system
 story_location: _bmad-output/implementation-artifacts
 development_status:
-  epic-6: in-progress
+  epic-6: done
   6-1-package-delivery-spike: done
   6-1b-tailwind-source-boundary: done
   6-2-core-repo-and-demo-site: done
@@ -130,42 +130,42 @@ action_items:
       several merges queue, and run check:api-breaking on push to main too (retro
       R1)"
     owner: "dev"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-2-gate-a-core-change-that-keeps-the-core-n"
     epic: 6
     action: "Gate a core change that keeps the core npm version, including work outside
       a story, and define how such changes are released (retro R2)"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-3-ad-6-fail-the-integration-when-astro-con"
     epic: 6
     action: "AD-6: fail the integration when astro.config sets site or i18n, or relax
       AD-6 in the spine (retro S1)"
     owner: "owner"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-4-scan-pr-titles-and-bodies-with-the-ident"
     epic: 6
     action: "Scan PR titles and bodies with the identity and leak gate in CI (retro
       S2)"
     owner: "dev"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-5-check-inline-module-scripts-in-the-site"
     epic: 6
     action: "Check inline module scripts in the site build hook, not only the demo,
       and run CSP violation e2e on every route type (retro R3, R4)"
     owner: "dev"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-6-workflow-move-a-merged-story-to-done-and"
     epic: 6
     action: "Workflow: move a merged story to done and roll up its parent, check spec
       frontmatter against sprint-status, fix STORY_RE for keys like 6-4b2 (retro P1)"
     owner: "owner"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-7-reconcile-epics-md-rewrite-6-3-ac6-6-9-a"
     epic: 6
@@ -194,14 +194,14 @@ action_items:
       with a positive control; trial-build findings block publication or are accepted
       explicitly (retro P2, P3)"
     owner: "owner"
-    status: done
+    status: open
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-11-one-release-checklist-ver-build-core-upg"
     epic: 6
     action: "One release checklist: /ver, build(core), UPGRADING and the full gate
       set with the real secret on the branch before the release PR (retro P5)"
     owner: "owner"
-    status: open
+    status: in-progress
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-12-preflight-check-for-the-_bmad-user-toml"
     epic: 6
@@ -215,7 +215,7 @@ action_items:
     action: "Make the code-comment gate reject story numbers and remove the existing
       ones (retro A8)"
     owner: "dev"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
   - id: "epic-6-retro-item-14-split-build-demo-from-pack-ts-and-api-su"
     epic: 6
@@ -224,3 +224,61 @@ action_items:
     owner: "dev"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md"
+  - id: "epic-6-retro-item-15-give-the-scripts-tests-that-copy-the-dem"
+    epic: 6
+    action: "Give the scripts tests that copy the demo or build explicit timeouts
+      (or a shared testTimeout) and record the cause of the red main CI of 2026-12-02
+      (retro-2 X1, X2)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-16-fail-a-post-merge-step-build-chain-relea"
+    epic: 6
+    action: "Fail a post-merge step (Build chain, release:check or a main CI job)
+      when the core version on main is missing from npm, and note in the core CHANGELOG/README
+      that 0.6.16 does not exist (retro-2 X1, P1)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-17-add-pr-text-to-the-required-checks-of-th"
+    epic: 6
+    action: "Add pr-text to the required checks of the main ruleset (retro-2, item
+      4 gap)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-18-rewrite-6-17-ac10-6-18-ac9-6-19-ac5-in-e"
+    epic: 6
+    action: "Rewrite 6.17 AC10, 6.18 AC9, 6.19 AC5 in epics.md to the spec decisions
+      and 6.17 AC4 to the 0.6.17 UPGRADING entry (retro-2 S1-S4)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-19-add-to-the-0-6-17-upgrading-entry-that-i"
+    epic: 6
+    action: "Add to the 0.6.17 UPGRADING entry that images sync rejects a cache release
+      with the version 1 digest (retro-2 R1)"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-20-story-close-marks-the-action_items-and-e"
+    epic: 6
+    action: "Story close marks the action_items and epics.md criteria the story fulfils;
+      an owner-review criterion is ticked only on its own answer (retro-2 P2, P6)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-21-triage-the-7-target-triage-entries-and-d"
+    epic: 6
+    action: "Triage the 7 target: triage entries and deferred-work.md:64-67, and add
+      entries for retro-2 S9, R2, R3, R7"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
+  - id: "epic-6-retro-item-22-review-prompt-drop-or-lower-the-minimum"
+    epic: 6
+    action: "Review prompt: drop or lower the minimum finding count; the implementer
+      breaks every assertion, not every check (retro-2 P3, P4)"
+    owner: "owner"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md"
