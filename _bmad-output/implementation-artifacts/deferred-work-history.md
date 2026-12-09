@@ -538,3 +538,27 @@
   summary: `AGENTS.md` (блок `bmad:context`) описывает `pnpm check` как «typecheck, unit tests, format, markdown lint and both gates» и называет `code-style.mdc` «Style rules no linter enforces yet» — дописать `pnpm lint`, пять гейтов A3 и `pnpm layout:tokens` через `bmad-project-context`.
   evidence: ревью A3 (B1): после A3 в `pnpm check` идут `lint`, `check:{color-literals,css-layers,code-comments,pages,layout-tokens}`; правка — файл контекста агентов, вне diff истории.
   closed_by: epic-6-retro-2026-12-09.md -- строки `pnpm check` и `code-style.mdc` в `AGENTS.md` переписаны
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
+  summary: Списки `ADAPTERS`/`COMPUTATIONS` в `eslint.config.mjs` не связаны с файлами `packages/core/src/lib/` — тест, что каждая запись существует, иначе переименование модуля молча снимает его границу импортов.
+  evidence: ревью A3 (B4, V3): все 31 модуль существуют сейчас; `scripts/eslint-config.test.ts` проверяет синтетические пути и копию списка; так же было в исходнике.
+  closed_by: epic-6-retro-2026-12-09.md -- `eslint.config.mjs` падает при загрузке, если модуля из `ADAPTERS`/`COMPUTATIONS` нет в `lib/`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
+  summary: Раздел «What the gates check» в `.cursor/rules/code-style.mdc` обещает больше, чем проверяет `eslint.config.mjs`: запрет литералов локалей не охватывает `demo/src`, а модули `ADAPTERS` могут импортировать синглтон конфига и загрузчик — уточнить формулировки (через `bmad-project-context`, вместе с записью про `AGENTS.md`).
+  evidence: ревью A3 Codex (CE14): блоки `boundaries([...])` для `scripts/**`, `demo/astro.config.mjs`, ядра и список `ADAPTERS` в `eslint.config.mjs`; правка — файл правил агентов.
+  closed_by: epic-6-retro-2026-12-09.md -- `code-style.mdc` называет охват запрета локалей и исключение адаптеров из границы `lib`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
+  summary: Заголовки записей `UPGRADING.md` и пункт `**Breaking:**` в `CHANGELOG.md` для 6.10a — списки ~60 имён снапшота (`title.(keys)`, `site.privacy.controller.name.en` …), нечитаемые для владельца сайта; нужен гейт `check:api-breaking`, принимающий префикс или шаблон (`title.*`), либо имена отдельным списком под человеческим заголовком; оценка — medium.
+  evidence: ревью 6.10a (blind #6); `scripts/check-api-breaking.ts` (`unnamedBreaking`, `unannouncedBreaking`) сверяет точные имена изменений снапшота с заголовками `### <names>`, а смена `{en, ru}` на запись по локалям даёт по три-четыре имени на каждое поле.
+  target: wontfix: версия выпущена давно, ядро ставит один владелец, переписывать историю выпусков незачем
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: Контекст эпика 6 (`epic-6-context.md`) расходится с решениями истории 6.12 о фото демо.
+  evidence: Строки о фото демо требуют ручной генерации владельцем, запрещают узнаваемые места, ждут даты из EXIF и понижения максимального размера, а 6.12 генерирует кадры агентом с утверждением владельца, допускает сходство с известными местами, оставляет дату в yaml и использует ограниченный апскейл; файл — контекст агентов, поэтому отложено.
+  closed_by: epic-6-retro-2026-12-09.md -- строк о фото демо в `epic-6-context.md` уже нет (пункт 8 первой ретро)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `scripts/build-demo-from-pack.ts` разрастается в god-file: упаковка, сборка для e2e и CI, ~30 приёмочных `assert*` и негативные сценарии в одном файле; блок `try/buildInto/finally rmSync` скопирован шесть раз.
+  evidence: ретро эпика 6, A1: 1265 строк, тест — 1568; `scripts/build-demo-from-pack.ts:1174-1248`, `:1195-1244`.
+  target: wontfix: копии блока сборки убраны (ретро-2), а разбиение файла даёт цикл импортов с общими помощниками
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `scripts/lib/api-surface.ts` смешивает извлечение поверхности, диф схем, разбор аргументов и разбор CHANGELOG; `upgrading.ts` тянет его ради одного markdown-хелпера.
+  evidence: ретро эпика 6, A2: 1390 строк; `scripts/lib/api-surface.ts:198-306,953-1115,1327-1390`; `scripts/lib/upgrading.ts:1`.
+  target: wontfix: внутренний модуль гейта, работает; разбиение не окупается без изменения поведения

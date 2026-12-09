@@ -903,9 +903,17 @@ Objective:
 - [ ] Проверка «с нуля»: агент в изолированной папке только с документацией и установленным пакетом
       создаёт сайт через `core init`, меняет конфиг, тему и одну разрешённую визуальную часть и
       собирает его; лог проверки сохранён.
-- [ ] Мелочи ядра, отложенные ретро до первого выпуска 7.1: размеры `moreDocumentsSizes` без жёстких
-      680 px, перезапуск dev при изменении `src/overrides/`, контента модулей и файла favicon
-      (deferred-work: epic-6-retro-2026-12-09.md); необязательное чтение YAML через `readYaml`
+- [ ] Документация называет то, что сайт иначе узнаёт только по сбою: пресет Prettier подключается
+      только через `prettier.config.mjs`, а `useTabs`/`endOfLine` сайта переписывают файлы ядра
+      (deferred-work: spec-6-13-core-written-files-and-the-site-formatter.md); `z.config({ jitless:
+      true })` глобален для zod сайта (deferred-work: epic-6-retro-2026-11-30.md); после правки
+      словаря заголовки `:::note`/`:::links` в dev обновляет только сброс кэша контента
+      (deferred-work: spec-6-19b-dev-loop.md).
+- [ ] Мелочи ядра, отложенные ретро до выпуска 7.1: `sizes` без жёстких 680 px у `moreDocumentsSizes`
+      и с учётом промежутка сетки, `mobileFirstOnly`, минимума Wrap Around и ширины шапки мозаики
+      (deferred-work: spec-6-18b-gallery-and-album-intro-layout.md); перезапуск dev при изменении
+      `src/overrides/`, контента модулей и файла favicon (deferred-work: epic-6-retro-2026-12-09.md);
+      необязательное чтение YAML через `readYaml` и один формат ошибок схемы
       (deferred-work: epic-6-retro-2026-11-30.md).
 
 ### Story 7.2: Core extension procedure
@@ -953,6 +961,28 @@ Objective:
 - [ ] Уточнения сайта лежат в `docs/` сайта по-русски и ссылаются на гайд ядра, не повторяя его.
 - [ ] Уточнения из `docs/RUNBOOK.md` исходного репо, относящиеся к сайту, перенесены в репо сайта со
       ссылкой на версию гайда в ядре; исходный репо не меняется.
+
+### Story 7.4: Core debt after epic 6
+
+_Долги ядра, которые эпик 6 оставил без истории: страница 404, снимок API, слои и фикстуры, сборка
+с одним языком_
+
+Objective:
+
+- Delivery context: владелец ядра перед переводом первого сайта (9.3).
+- Primary outcome: ни одна запись `deferred-work.md` из эпика 6 не остаётся без истории.
+- Why it matters: ретро эпика 7 иначе снова найдёт их недоделками эпика 6.
+
+**Acceptance Criteria:**
+
+- [ ] Неизвестный путь сайта отвечает страницей 404 ядра в оболочке сайта, с его навигацией и языком
+      (deferred-work: spec-6-17b-csp-and-packed-demo-checks.md).
+- [ ] Снимок API различает `localizedText(locales)` и `localizedText(locales, { required: true })`,
+      сужение до непустых текстов `check:api-breaking` видит
+      (deferred-work: spec-6-18c-data-labels-and-language-e2e.md).
+- [ ] Импорт `siteSchema` не тянет `node:fs`; у фикстур тестов ядра одно соглашение, и `files` пакета
+      исключает его одним правилом; демо из тарбола собирается и с одним языком не-`en`
+      (deferred-work: epic-6-retro-2026-11-30.md).
 
 ## Epic 8: Миграция для новых сайтов
 
