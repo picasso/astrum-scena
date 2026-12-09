@@ -37,10 +37,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   partial_by: spec-6-2-c3-epic-5-debt.md -- в ядре подтверждено и удалено: `language.ts` (`containsRussian`, `countRussianLetters` — вызывающие только в `migration/` исходника) и `editHtmlAnchorHref` с `locateAnchorParts` (вызывающих нет ни в ядре, ни в исходнике, skill `factcheck-apply` его не называет); остальные экспорты `errata-edit.ts` живые (skill `factcheck-apply`, `translation-freshness.ts`) и покрыты перенесённым тестом. Осталось для 8.1: `stripPresentation` (`importer.ts`), `translations` из `checkFullCandidate`, `DecisionInventory.masterExcluded`, скрипты `content:translations:draft`/`refresh-digest` — код миграции в ядро не переносится.
   target: story 8-1-migrate-wp-package
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
-  summary: `AGENTS.md` (блок `bmad:context`) описывает `pnpm check` как «typecheck, unit tests, format, markdown lint and both gates» и называет `code-style.mdc` «Style rules no linter enforces yet» — дописать `pnpm lint`, пять гейтов A3 и `pnpm layout:tokens` через `bmad-project-context`.
-  evidence: ревью A3 (B1): после A3 в `pnpm check` идут `lint`, `check:{color-literals,css-layers,code-comments,pages,layout-tokens}`; правка — файл контекста агентов, вне diff истории.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
   summary: Списки `ADAPTERS`/`COMPUTATIONS` в `eslint.config.mjs` не связаны с файлами `packages/core/src/lib/` — тест, что каждая запись существует, иначе переименование модуля молча снимает его границу импортов.
   evidence: ревью A3 (B4, V3): все 31 модуль существуют сейчас; `scripts/eslint-config.test.ts` проверяет синтетические пути и копию списка; так же было в исходнике.
   target: epic 7
@@ -94,13 +90,9 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: ретро эпика 6, A2: 1390 строк; `scripts/lib/api-surface.ts:198-306,953-1115,1327-1390`; `scripts/lib/upgrading.ts:1`.
   target: epic 7
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: дублирование в `scripts/`: `repositoryFiles()` скопирован в четыре гейта, парсер флага-значения — в пять скриптов и ведёт себя иначе, чем парсер CLI ядра; три обёртки `git`; guard главного модуля — в ~10 скриптах.
-  evidence: ретро эпика 6, A3: `check-identity.ts:21`, `check-local-paths.ts:15`, `check-code-comments.ts:24`, `check-taxonomy-readers.ts:43`; `api-surface.ts:748`, `check-api-breaking.ts:37`, `build-demo-from-pack.ts:1165`, `lib/site-root.ts:9`, `write-demo-masters.ts:18`; `cli/run.ts:148`.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: необязательное чтение файла сайта написано руками трижды в обход `readYaml`, без пути файла в ошибке.
+  summary: необязательное чтение файла сайта написано руками в обход `readYaml`, без пути файла в ошибке (было три места, ретро-2 A3 нашла четвёртое: `lib/content/factcheck-io.ts:40`).
   evidence: ретро эпика 6, A4: `lib/featured.ts:38-48`; `lib/blocks/gallery/image-sets.ts:94-103`; `cli/images/place-gps-bounds.ts:80-91`; `config/yaml-file.ts:9`.
-  target: epic 7
+  target: story 7-1-core-documentation
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: три формата ошибок схемы: `validate()`, ручное форматирование в `place-gps-bounds.ts` и сырой `error.message`.
   evidence: ретро эпика 6, A5: `cli/images/place-gps-bounds.ts:63-69`; `lib/variant-css.ts:75-76`.
@@ -137,3 +129,11 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
   evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
   target: triage
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
+  summary: `moreDocumentsSizes` держит жёсткие 680 px, которые 6.18 AC3 убрал у Gallery и Wrap Around.
+  evidence: ретро-2 эпика 6, S9: `packages/core/src/lib/portfolio/sizes.ts:199`.
+  target: story 7-1-core-documentation
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
+  summary: перезапуск dev не следит за `src/overrides/`, снимком контента модулей и файлом `theme.favicon.file`: новая точка замены или иконка подхватываются только ручным перезапуском.
+  evidence: ретро-2 эпика 6, R2: `packages/core/src/index.ts:116-126`; `overrides/points.ts:65`; `index.ts:186-197,228-236`.
+  target: story 7-1-core-documentation

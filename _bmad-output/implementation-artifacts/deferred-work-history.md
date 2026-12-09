@@ -530,3 +530,11 @@
   evidence: Codex-ревью 6.19a (blind B4, edge E1); `packages/core/src/lib/content/errata-edit.ts:97-101` оборачивает любую замену автоссылки в `<…>`; хелпер из 6.7D, спека 6.19a запрещала менять `errata-edit.ts`; исправление — для замены без схемы писать `[<replacement>](<replacement>)` и тест на автоссылку.
   target: triage
   closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: дублирование в `scripts/`: `repositoryFiles()` скопирован в четыре гейта, парсер флага-значения — в пять скриптов и ведёт себя иначе, чем парсер CLI ядра; три обёртки `git`; guard главного модуля — в ~10 скриптах.
+  evidence: ретро эпика 6, A3: `check-identity.ts:21`, `check-local-paths.ts:15`, `check-code-comments.ts:24`, `check-taxonomy-readers.ts:43`; `api-surface.ts:748`, `check-api-breaking.ts:37`, `build-demo-from-pack.ts:1165`, `lib/site-root.ts:9`, `write-demo-masters.ts:18`; `cli/run.ts:148`.
+  closed_by: epic-6-retro-2026-12-09.md -- `scripts/lib/cli.ts` (`isMain`, `git`, `repositoryFiles`, `flagValue`); парсер CLI ядра не трогали
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
+  summary: `AGENTS.md` (блок `bmad:context`) описывает `pnpm check` как «typecheck, unit tests, format, markdown lint and both gates» и называет `code-style.mdc` «Style rules no linter enforces yet» — дописать `pnpm lint`, пять гейтов A3 и `pnpm layout:tokens` через `bmad-project-context`.
+  evidence: ревью A3 (B1): после A3 в `pnpm check` идут `lint`, `check:{color-literals,css-layers,code-comments,pages,layout-tokens}`; правка — файл контекста агентов, вне diff истории.
+  closed_by: epic-6-retro-2026-12-09.md -- строки `pnpm check` и `code-style.mdc` в `AGENTS.md` переписаны

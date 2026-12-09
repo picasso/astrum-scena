@@ -81,10 +81,11 @@ spine and `EH-*` are items from the streamline catalog.
 
 ## Running and verifying
 
-- `pnpm check` runs typecheck, unit tests, format, markdown lint and both gates. Typecheck builds
-  the core's `dist/` (the demo's `astro check` loads the integration), then runs `astro check` on
-  the demo and on the core, whose collection types come from the demo's generated `.astro/`. Also
-  run `pnpm build` (core, then the demo against the workspace core) before calling a change done.
+- `pnpm check` runs typecheck, unit tests, lint, format, markdown lint and the repository gates
+  (the groups in `scripts/check.ts`). Typecheck builds the core's `dist/` (the demo's `astro check`
+  loads the integration), then runs `astro check` on the demo and on the core, whose collection
+  types come from the demo's generated `.astro/`. Also run `pnpm build` (core, then the demo
+  against the workspace core) before calling a change done.
 - `pnpm check` also runs the planning gates: `check:sprint-status` (each `spec-<key>.md` status
   matches its key in `sprint-status.yaml`, a parent story is `done` exactly when all its children
   are, an epic is not `done` while a story of it is open) and `check:deferred-work` (each open entry
@@ -159,6 +160,6 @@ spine and `EH-*` are items from the streamline catalog.
 
 - Comment only what the code cannot say (why, not what); never comment line by line — simplify the
   code instead.
-- Style rules no linter enforces yet: [`.cursor/rules/code-style.mdc`](.cursor/rules/code-style.mdc).
+- Style rules, and which of them the gates enforce: [`.cursor/rules/code-style.mdc`](.cursor/rules/code-style.mdc).
 
 <!-- /bmad:context -->
