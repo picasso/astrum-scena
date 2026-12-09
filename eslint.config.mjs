@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'eslint/config'
 import astro from 'eslint-plugin-astro'
@@ -157,6 +159,14 @@ const COMPUTATIONS = [
 	].map((name) => `portfolio/${name}`),
 	...['geometry', 'source', 'order'].map((name) => `blocks/gallery/${name}`),
 ]
+// a renamed or moved module would silently drop out of its boundary, so a stale name fails the config
+const unknownBoundaryModules = [...ADAPTERS, ...COMPUTATIONS].filter(
+	(name) => !existsSync(fileURLToPath(new URL(`${CORE}/lib/${name}.ts`, import.meta.url))),
+)
+if (unknownBoundaryModules.length > 0)
+	throw new Error(
+		`eslint.config.mjs: no module ${CORE}/lib/<name>.ts for ${unknownBoundaryModules.join(', ')}`,
+	)
 const ioImport = {
 	regex: '^(node:)?fs(/|$)|^astro:content$|^astro/loaders$',
 	message:
