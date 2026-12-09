@@ -270,7 +270,7 @@ of the current config. A descriptor cut from another config is left unchanged, a
 naming both digests; that release is rebuilt the usual way: `images build`, then `images sync` (or
 the site's own copy of the derivatives into its media directory), then `images activate --release`.
 A cache release under `.cache/images/releases/` built before the move keeps the version 1 digest:
-`images activate --release` rejects it, and `images check-derivatives` can no longer verify it
+`images sync` and `images activate --release` reject it, and `images check-derivatives` can no longer verify it
 against the current config, so checking the derivatives offline after the move needs a rebuild.
 
 ```json

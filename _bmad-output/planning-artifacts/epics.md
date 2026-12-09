@@ -765,7 +765,7 @@ Objective:
       неизвестный путь проверяется на ответ 404 с заголовками общего правила `_headers` (решение
       владельца 2026-12-02).
 - [x] Ядро выпускается как `0.6.17` с секцией `UPGRADING.md`: сайт, задающий `site` или `i18n` в
-      `astro.config`, переносит их в `site.yaml`.
+      `astro.config`, удаляет их оттуда: значения уже берутся из `site.yaml`.
 - [x] Упакованное демо проверяет исключение unlisted-страниц из sitemap, `_redirects` и `robots.txt` из
       `siteFiles` (deferred-work: spec-6-2-a2-port-core-code.md).
 - [x] Проверка темы требует, чтобы токен, на котором строится утилита ядра (например
@@ -780,8 +780,9 @@ Objective:
       spec-6-4a-image-config-digest-fields.md).
 - [x] Гейт `code-comments` ловит номера историй в комментариях («story 6.12», «(6.4, part D)»), а
       найденные сейчас в тестах ядра убраны (deferred-work: epic-6-retro-2026-11-30.md).
-- [x] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает, либо
-      падает с сообщением, почему значение ядра обязательно; юнит-тест (deferred-work:
+- [x] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает: он
+      действует для всех ассетов, кроме скриптов и шрифтов, которые ядро всегда выносит в файлы ради
+      CSP (решение спеки 6.17a); юнит-тест (deferred-work:
       epic-6-retro-2026-11-30.md).
 - [x] `astrum-scena install` ставит обёртки `functions/api/contact.ts` и `_middleware.ts` сайта (или
       сборка сайта с модулем формы падает без них с понятным сообщением); негативный сценарий
@@ -826,7 +827,7 @@ Objective:
 - [x] Подписи модуля курсов согласованы между собой и нейтральны: `courses.moreDocuments.*` не
       расходится с `courses.title` и не несёт формулировок исходного сайта (deferred-work:
       spec-6-5a-i18n-dictionaries.md).
-- [x] Сайт задаёт свой favicon файлом в `public/` или полем `site.yaml`; без него ядро отдаёт
+- [x] Сайт задаёт свой favicon полем `theme.favicon.file` в `site.yaml` (файл в `public/`); без него ядро отдаёт
       нейтральный значок, а заглушка `TODO(favicon)` убрана (deferred-work:
       epic-6-retro-2026-11-30.md).
 - [x] Изменённые эталонные снимки перерисованы в образе Playwright и просмотрены владельцем.
@@ -862,8 +863,10 @@ Objective:
       проба с неверным пропсом компонента даёт ошибку `astro check` (тело `.mdx` он не проверяет —
       решение владельца 2026-12-03, spec-6-19b-dev-loop.md) (deferred-work:
       spec-6-2-a2-port-core-code.md).
-- [x] Правка конфига сайта в dev перезапускает настройку Astro или доходит до страниц без ручного
-      перезапуска (deferred-work: spec-6-2-a2-port-core-code.md).
+- [x] Правка лока, `images.public.yaml` или словаря в dev перезапускает настройку Astro без ручного
+      перезапуска; правка `site.yaml` только пишет в лог подсказку запустить `config resolve`
+      (решение владельца 2026-12-03, spec-6-19b-dev-loop.md) (deferred-work:
+      spec-6-2-a2-port-core-code.md).
 - [x] Проверка с запущенным dev-сервером: правка YAML конфига меняет ответ без перезапуска, и
       подмена пути в зависимости конфига эту проверку роняет (deferred-work:
       spec-6-2-a2-port-core-code.md).
