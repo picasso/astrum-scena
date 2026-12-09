@@ -11,7 +11,7 @@ export const NOTICE_SCOPES: readonly NoticeScope[] = [
 	{
 		notices: 'packages/core/THIRD_PARTY_NOTICES.md',
 		base: 'packages/core',
-		roots: ['src/assets'],
+		roots: ['src/assets', 'templates/site/public', 'templates/site/src/assets'],
 	},
 	{ notices: 'THIRD_PARTY_NOTICES.md', base: '.', roots: ['demo/public/fonts'] },
 ]

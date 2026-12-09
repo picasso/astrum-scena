@@ -20,6 +20,11 @@ import { fileURLToPath } from 'node:url'
 
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
+import {
+	BUILD_COMMIT_FILE,
+	CI_WORKFLOW,
+	SITE_PEERS,
+} from '../packages/core/src/cli/commands/init.ts'
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
@@ -1204,6 +1209,145 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 		throw new Error(`${BIN} install in the packed demo:\n  ${problems.join('\n  ')}`)
 }
 
+// the site a new owner starts from the tarball
+export const INIT_SITE = 'init-site'
+// pnpm add fails on the build scripts it ignored; the workspace file init writes allows them
+export const IGNORED_BUILDS = 'ERR_PNPM_IGNORED_BUILDS'
+
+export type PnpmRunner = (
+	cwd: string,
+	args: readonly string[],
+	env?: Readonly<Record<string, string>>,
+) => BuildResult
+export type InitSiteRunners = { pnpm: PnpmRunner; build: (site: string) => BuildResult }
+
+// the `pnpm add` the README gives a new site: the core from its tarball and the peers at the demo's
+// ranges, every one pinned exactly
+export function initSiteAddArgs(tarball: string, demo: SiteManifest): string[] {
+	const peers = SITE_PEERS.map((name) => {
+		const range = demo.dependencies[name]
+		if (range === undefined) throw new Error(`the demo does not depend on ${name}`)
+		return `${name}@${range}`
+	})
+	return ['add', '--save-exact', `./${tarball}`, ...peers]
+}
+
+const PACKAGE_MANAGER = /^pnpm@\d+\.\d+\.\d+/
+const FONT_FILE = /\.woff2$/
+const TEMPLATE_FONTS = join('templates', 'site', 'public', 'fonts', 'ubuntu')
+
+// a new site as its owner starts it: a directory with a package.json and nothing else, `pnpm add` of
+// the core and its peers, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with
+// CI=true and `astro build`, with no edit between them. The installed core records `commit`, the
+// commit it was built from; init writes the site's packageManager, a workflow that runs site.yml of
+// that commit and the contact wrappers, and the build serves the skeleton's fonts
+export function assertInitSite(
+	site: string,
+	tarball: string,
+	demo: SiteManifest,
+	commit: string,
+	runners: InitSiteRunners,
+): void {
+	const step = (what: string, result: BuildResult, ok = result.status === 0) => {
+		if (!ok) throw new Error(`${what} in the site from init:\n${result.output.slice(-2000)}`)
+		return result
+	}
+	const added = runners.pnpm(site, initSiteAddArgs(tarball, demo))
+	step('pnpm add', added, added.status === 0 || added.output.includes(IGNORED_BUILDS))
+	const installed = join(site, 'node_modules', ...CORE.split('/'))
+	const recorded = readIfFile(join(installed, BUILD_COMMIT_FILE))?.trim()
+	if (recorded !== commit)
+		throw new Error(
+			`the packed ${CORE} records ${recorded ?? 'no'} ${BUILD_COMMIT_FILE}, not the commit ${commit} it was built from`,
+		)
+	const init = step(`${BIN} init`, runners.pnpm(site, ['exec', BIN, 'init']))
+	if (init.output.includes('init WARN'))
+		throw new Error(`${BIN} init warned in the site from init:\n${init.output.slice(-2000)}`)
+	const { packageManager } = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')) as {
+		packageManager?: string
+	}
+	if (!PACKAGE_MANAGER.test(packageManager ?? ''))
+		throw new Error(
+			`${BIN} init wrote no pnpm packageManager into package.json: ${packageManager}`,
+		)
+	const { repository, version } = installedRepository(site)
+	const expected = `${repository}/.github/workflows/site.yml@${commit} # v${version}`
+	const uses = (readIfFile(join(site, CI_WORKFLOW)) ?? '')
+		.split('\n')
+		.map((line) => /^\s*uses:\s*(.*?)\s*$/.exec(line)?.[1])
+		.filter((value) => value !== undefined)
+	if (uses.length !== 1 || uses[0] !== expected)
+		throw new Error(
+			`${CI_WORKFLOW} of the site from init runs ${uses.join(', ') || 'nothing'}, not ${expected}`,
+		)
+	const wrappers = CONTACT_WRAPPERS.filter((file) => !existsSync(join(site, file)))
+	if (wrappers.length > 0)
+		throw new Error(`${BIN} init wrote no contact wrapper ${wrappers.join(', ')}`)
+	step('pnpm install', runners.pnpm(site, ['install']))
+	const check = step(
+		`pnpm ${SITE_GATES_SCRIPT}`,
+		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
+	)
+	const silent = GATES.filter((gate) => !check.output.includes(`check ${gate} OK`))
+	if (silent.length > 0)
+		throw new Error(
+			`${BIN} check in the site from init reported no OK for ${silent.join(', ')}`,
+		)
+	step('astro build', runners.build(site))
+	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
+		FONT_FILE.test(file),
+	)
+	const missing = [
+		...SERVICE_PAGES.map((page) => join('dist', page, 'index.html')),
+		...fonts.map((font) => join('dist', 'fonts', 'ubuntu', font)),
+	].filter((file) => !existsSync(join(site, file)))
+	if (fonts.length === 0 || missing.length > 0)
+		throw new Error(
+			`astro build of the site from init wrote no ${missing.join(', ') || 'font'}`,
+		)
+}
+
+// the output of a spawned tool, with the reason it could not start
+const spawnOutput = (result: ReturnType<typeof spawnSync>): string =>
+	`${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${String(result.error)}` : ''}`
+
+const runPnpm: PnpmRunner = (cwd, args, env = {}) => {
+	const result = spawnSync('pnpm', args, {
+		cwd,
+		encoding: 'utf8',
+		env: { ...process.env, ...env },
+	})
+	return { status: result.status, output: spawnOutput(result) }
+}
+
+const buildSite = (site: string): BuildResult => {
+	const result = spawnSync(siteAstroBin(site), ['build'], { cwd: site, encoding: 'utf8' })
+	return { status: result.status, output: spawnOutput(result) }
+}
+
+// in a temp directory outside the repository, since pnpm would take a directory under it for a
+// package of the repository's workspace until init writes the site's own pnpm-workspace.yaml
+function buildInitSite(site: string): void {
+	console.log('building a site from astrum-scena init on the packed core')
+	const initSite = realpathSync(mkdtempSync(join(tmpdir(), `astrum-scena-${INIT_SITE}-`)))
+	try {
+		const tarball = readdirSync(site).find((file) => file.endsWith('.tgz'))!
+		cpSync(join(site, tarball), join(initSite, tarball))
+		const manifest = { name: INIT_SITE, private: true }
+		writeFileSync(join(initSite, 'package.json'), `${JSON.stringify(manifest, null, '\t')}\n`)
+		const demo = JSON.parse(
+			readFileSync(join(ROOT, 'demo', 'package.json'), 'utf8'),
+		) as SiteManifest
+		const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+			cwd: ROOT,
+			encoding: 'utf8',
+		}).trim()
+		assertInitSite(initSite, tarball, demo, commit, { pnpm: runPnpm, build: buildSite })
+	} finally {
+		rmSync(initSite, { recursive: true, force: true })
+	}
+}
+
 export const ESLINT_PROBE = join('src', 'eslint-probe.ts')
 export const INLINE_CONFIG_RULE = 'astrum-scena/no-inline-config'
 const ESLINT_PROBE_CODE =
@@ -1820,6 +1964,7 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 		expectBuilt(withOneLocale(site, build), 'the packed demo with one locale')
 		assertOneLocaleBuild(outDir, site)
 	})
+	buildInitSite(site)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site

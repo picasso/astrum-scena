@@ -15,6 +15,13 @@ import { dirname, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import {
+	BUILD_COMMIT_FILE,
+	CI_WORKFLOW,
+	SITE_PEERS,
+	TEMPLATE_DIR,
+	WORKSPACE_FILE,
+} from '../packages/core/src/cli/commands/init.ts'
 import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
@@ -43,6 +50,7 @@ import {
 	assertDevReloadsLock,
 	assertFactcheckCommands,
 	assertImageCommands,
+	assertInitSite,
 	assertInstall,
 	assertInstallWritesContactWrappers,
 	assertMdxComponentTypes,
@@ -76,6 +84,10 @@ import {
 	expectedCorePages,
 	expectedDemoPages,
 	exportTargets,
+	IGNORED_BUILDS,
+	INIT_SITE,
+	initSiteAddArgs,
+	type InitSiteRunners,
 	INLINE_CONFIG_RULE,
 	INLINE_MODULE_ERROR,
 	INLINE_MODULE_FILE,
@@ -104,6 +116,7 @@ import {
 	SITE_LINT_PACKAGES,
 	siteCoreBin,
 	siteLintDevDependencies,
+	type SiteManifest,
 	type SiteRoutes,
 	SLUG_COLLISION_ERROR,
 	SLUG_COLLISION_PAGE,
@@ -728,6 +741,14 @@ describe('allowBuildsSection', () => {
 		const yaml =
 			'packages:\n    - demo\nallowBuilds:\n    esbuild: true\n    sharp: true\nother: 1\n'
 		expect(allowBuildsSection(yaml)).toBe('allowBuilds:\n    esbuild: true\n    sharp: true\n')
+	})
+
+	it("gives the skeleton of init the repository's allowBuilds", () => {
+		expect(
+			allowBuildsSection(
+				readFileSync(join('packages/core', TEMPLATE_DIR, WORKSPACE_FILE), 'utf8'),
+			),
+		).toBe(allowBuildsSection(readFileSync('pnpm-workspace.yaml', 'utf8')))
 	})
 
 	it('reads the real pnpm-workspace.yaml and fails without the block', () => {
@@ -2244,4 +2265,154 @@ describe('assertDevReloadsLock', () => {
 			expect(stopped).toEqual(['stopped'])
 		})
 	})
+})
+
+describe('assertInitSite', () => {
+	const COMMIT = 'c'.repeat(40)
+	const VERSION = '0.7.1'
+	const REPOSITORY = 'owner/core'
+	const TARBALL = 'core.tgz'
+	const FONTS = ['ubuntu-v9-latin-regular.woff2', 'ubuntu-v9-latin-700.woff2']
+	const DEMO: SiteManifest = {
+		dependencies: Object.fromEntries(SITE_PEERS.map((name) => [name, '^1.0.0'])),
+	}
+	const ok = (output = '') => ({ status: 0, output })
+	const workflow = (uses: string) => `jobs:\n  site:\n    uses: ${uses}\n    permissions: {}\n`
+	const expectedUses = (commit: string) =>
+		`${REPOSITORY}/.github/workflows/site.yml@${commit} # v${VERSION}`
+
+	type Fake = {
+		recorded?: string
+		addFails?: string
+		initOutput?: string
+		uses?: string
+		packageManager?: string | null
+		wrappers?: readonly string[]
+		failGate?: string
+		fonts?: readonly string[]
+	}
+	const write = (file: string, text = '') => {
+		mkdirSync(dirname(file), { recursive: true })
+		writeFileSync(file, text)
+	}
+	// the owner's steps on a temp site: pnpm add installs the core, init writes the manifest, the
+	// workflow and the wrappers, the build writes dist
+	const runFake = (
+		fake: Fake,
+		check: (site: string, runners: InitSiteRunners, calls: string[]) => void,
+	) => {
+		const site = mkdtempSync(join(tmpdir(), `${INIT_SITE}-`))
+		write(join(site, 'package.json'), '{}')
+		const calls: string[] = []
+		const runners: InitSiteRunners = {
+			pnpm: (_cwd, args, env) => {
+				calls.push(`pnpm ${args.join(' ')}${env ? ` ${JSON.stringify(env)}` : ''}`)
+				if (args[0] === 'add') {
+					const core = join(site, 'node_modules', '@picasso-ai/astrum-scena')
+					write(
+						join(core, 'package.json'),
+						JSON.stringify({
+							version: VERSION,
+							repository: { url: `git+https://github.com/${REPOSITORY}.git` },
+						}),
+					)
+					for (const font of FONTS)
+						write(join(core, 'templates/site/public/fonts/ubuntu', font))
+					if (fake.recorded !== undefined)
+						write(join(core, BUILD_COMMIT_FILE), `${fake.recorded}\n`)
+					return fake.addFails === undefined ? ok() : { status: 1, output: fake.addFails }
+				}
+				if (args[0] === 'exec') {
+					const packageManager =
+						fake.packageManager === undefined ? 'pnpm@11.14.0' : fake.packageManager
+					write(
+						join(site, 'package.json'),
+						JSON.stringify(packageManager === null ? {} : { packageManager }),
+					)
+					write(join(site, CI_WORKFLOW), workflow(fake.uses ?? expectedUses(COMMIT)))
+					for (const file of fake.wrappers ?? CONTACT_WRAPPERS) write(join(site, file))
+					return ok(fake.initOutput ?? 'init OK')
+				}
+				if (args[0] === 'run')
+					return ok(
+						GATES.filter((gate) => gate !== fake.failGate)
+							.map((gate) => `check ${gate} OK`)
+							.join('\n'),
+					)
+				return ok()
+			},
+			build: () => {
+				calls.push('build')
+				for (const page of ['rights', 'status'])
+					write(join(site, 'dist', page, 'index.html'))
+				for (const font of fake.fonts ?? FONTS) write(join(site, 'dist/fonts/ubuntu', font))
+				return ok()
+			},
+		}
+		try {
+			check(site, runners, calls)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+	const rejects = (fake: Fake, message: string) =>
+		runFake({ recorded: COMMIT, ...fake }, (site, runners) =>
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, runners)).toThrow(message),
+		)
+
+	it('pins the core from the tarball and the peers at the demo ranges', () => {
+		expect(initSiteAddArgs(TARBALL, DEMO)).toEqual([
+			'add',
+			'--save-exact',
+			`./${TARBALL}`,
+			...SITE_PEERS.map((name) => `${name}@^1.0.0`),
+		])
+		expect(() => initSiteAddArgs(TARBALL, { dependencies: {} })).toThrow(
+			'does not depend on astro',
+		)
+	})
+
+	it('runs add, init, install, check:site in CI and the build, tolerating the ignored builds', () =>
+		runFake({ recorded: COMMIT, addFails: IGNORED_BUILDS }, (site, runners, calls) => {
+			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
+			expect(calls).toEqual([
+				`pnpm ${initSiteAddArgs(TARBALL, DEMO).join(' ')}`,
+				'pnpm exec astrum-scena init',
+				'pnpm install',
+				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
+				'build',
+			])
+		}))
+
+	it('fails on another failure of pnpm add', () =>
+		rejects({ addFails: 'ERR_PNPM_FETCH_404' }, 'pnpm add'))
+
+	it('fails when the packed core records no build commit or another one', () => {
+		runFake({}, (site, runners) =>
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, runners)).toThrow(
+				BUILD_COMMIT_FILE,
+			),
+		)
+		rejects({ recorded: 'd'.repeat(40) }, BUILD_COMMIT_FILE)
+	})
+
+	it('fails when init warns or writes no pnpm packageManager', () => {
+		rejects({ initOutput: 'init WARN: no commit' }, 'init warned')
+		rejects({ packageManager: null }, 'packageManager')
+		rejects({ packageManager: 'npm@11.0.0' }, 'packageManager')
+	})
+
+	it('fails unless the workflow runs site.yml of the commit at the version, in full', () => {
+		rejects({ uses: expectedUses('e'.repeat(40)) }, CI_WORKFLOW)
+		rejects({ uses: `${expectedUses(COMMIT)}.1` }, CI_WORKFLOW)
+		rejects({ uses: `other/${expectedUses(COMMIT)}` }, CI_WORKFLOW)
+	})
+
+	it('fails without the contact wrappers', () =>
+		rejects({ wrappers: CONTACT_WRAPPERS.slice(1) }, CONTACT_WRAPPERS[0]))
+
+	it('fails when a gate reports no OK', () => rejects({ failGate: 'content' }, 'content'))
+
+	it('fails when the build serves no font of the skeleton', () =>
+		rejects({ fonts: FONTS.slice(1) }, FONTS[0]!))
 })

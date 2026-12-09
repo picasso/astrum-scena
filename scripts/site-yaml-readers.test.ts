@@ -17,6 +17,9 @@ describe('readers of site.yaml', () => {
 		'packages/core/src/config/fixtures/site-files.ts',
 		// the CLI dispatcher takes a directory for a site root only when it holds site.yaml
 		'packages/core/src/cli/run.ts',
+		// init refuses a root that holds site.yaml, and its test reads the template init copies
+		'packages/core/src/cli/commands/init.ts',
+		'packages/core/src/cli/commands/init.test.ts',
 		// the integration watches site.yaml in `astro dev` only to tell the author to resolve it
 		'packages/core/src/index.ts',
 		'packages/core/src/index.test.ts',
@@ -28,7 +31,7 @@ describe('readers of site.yaml', () => {
 	// a string literal or the constant; comments name the file in backticks
 	const NAMES_SITE_YAML = /(['"])site\.yaml\1|\bSITE_CONFIG_PATH\b/
 
-	it('is named in code only by resolve, its tests, the CLI root check, the dev hint and the API snapshot', () => {
+	it('is named in code only by resolve, its tests, the CLI root check, init, the dev hint and the API snapshot', () => {
 		const files = execFileSync(
 			'git',
 			[
