@@ -354,10 +354,11 @@ describe('astrumScena integration', () => {
 		})
 		const lock = path.join(root, SITE_LOCK_PATH)
 		const text = readFileSync(lock, 'utf8')
-		expect(text).toMatch(/\n {8}favicon:\n/)
+		// the demo's own icon, pointed at a file it does not have
+		expect(text).toMatch(/\n {8}favicon:\n {12}file: favicon\.svg\n/)
 		writeFileSync(
 			lock,
-			text.replace(/\n( {8})favicon:\n/, '\n$1favicon:\n$1    file: icons/site.svg\n'),
+			text.replace(/(\n {12})file: favicon\.svg\n/, '$1file: icons/site.svg\n'),
 		)
 		await expect(setUp(root)).rejects.toThrow(
 			`site.yaml: theme.favicon.file: "icons/site.svg" is not in the site's public directory (${path.join('public', 'icons', 'site.svg')})`,

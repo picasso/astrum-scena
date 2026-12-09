@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { expect, type Page, test } from '@playwright/test'
 
+import { faviconType } from '../packages/core/src/config/site-schema.ts'
 import { coreRoutes, coreSegments } from '../packages/core/src/integration-parts.ts'
 import { RIGHTS_PATH, STATUS_PATH } from '../packages/core/src/lib/content/routes.ts'
 import {
@@ -145,6 +146,19 @@ test('pages carry every header of the site-wide rule', async ({ request }) => {
 		expect(response.status(), path).toBe(200)
 		expectSiteWideHeaders(path, response.headers())
 	}
+})
+
+// the demo sets `theme.favicon.file`, so pages link that file from public/ in place of the core's
+// inline icon, and the file is served
+test('pages link the site favicon file and it is served', async ({ page, request }) => {
+	const file = demoConfig.theme.favicon.file!
+	await page.goto(href(lang, ''))
+	const link = page.locator('link[rel="icon"]')
+	await expect(link).toHaveAttribute('href', `/${file}`)
+	await expect(link).toHaveAttribute('type', faviconType(file))
+	const response = await request.get(`/${file}`)
+	expect(response.status()).toBe(200)
+	expect(response.headers()['content-type']).toContain(faviconType(file))
 })
 
 // a hashed script and a font the home page loads: cached for a year, and still under the site-wide
