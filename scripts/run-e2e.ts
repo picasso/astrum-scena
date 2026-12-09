@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 import {
 	buildPackedDemo,
@@ -10,6 +9,7 @@ import {
 	siteAstroBin,
 	siteWranglerBin,
 } from './build-demo-from-pack.ts'
+import { isMain } from './lib/cli.ts'
 
 // `pnpm test:e2e`: builds the demo from the packed core into PACKED_DEMO_DIR, then runs Playwright
 // against `astro preview` of that build and, for the `pages` project, `wrangler pages dev` of it.
@@ -49,4 +49,4 @@ async function main(): Promise<void> {
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 
 import { identityViolations } from './check-commit-msg.ts'
+import { isMain } from './lib/cli.ts'
 import {
 	checkFingerprint,
 	type Denylist,
@@ -89,4 +89,4 @@ async function main(): Promise<void> {
 	process.exitCode = 1
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

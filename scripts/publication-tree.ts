@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
+import { isMain } from './lib/cli.ts'
 import {
 	DENYLIST_ENV,
 	MISSING_DENYLIST_HINT,
@@ -233,4 +233,4 @@ async function main(): Promise<void> {
 	})
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

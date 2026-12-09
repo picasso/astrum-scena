@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process'
 import { lstat } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 
+import { isMain, repositoryFiles } from './lib/cli.ts'
 import {
 	checkFingerprint,
 	describeLeak,
@@ -24,15 +23,6 @@ import { isBinary, readScannedFile } from './lib/local-paths.ts'
 // generic patterns still apply, and CI, where the list is a secret, keeps failing without it, except
 // in a pull request from a fork. `--require-list` fails without the list anywhere, for the owner's
 // checks before a merge or a release. A list whose fingerprint differs from the committed one fails.
-
-function repositoryFiles(): string[] {
-	const output = execFileSync(
-		'git',
-		['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-		{ encoding: 'utf8' },
-	)
-	return output.split('\0').filter((file) => file !== '')
-}
 
 async function main(): Promise<void> {
 	const requireList = process.argv.slice(2).includes('--require-list')
@@ -117,4 +107,4 @@ async function main(): Promise<void> {
 	)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

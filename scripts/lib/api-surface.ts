@@ -81,6 +81,7 @@ import {
 	TOKEN_USES,
 	type TokenUse,
 } from '../../packages/core/src/theme/tokens.ts'
+import { flagValue } from './cli.ts'
 
 // the consumer API of the core as plain JSON, one file per surface, each derived from the source
 // the core itself reads; and the classifier that splits a change of it into compatible and breaking.
@@ -822,11 +823,7 @@ export const serializeSurface = (value: unknown): string =>
 // `tokens.json`, which the integration checks a site's theme against.
 // `--snapshot-dir <dir>` points the scripts elsewhere, relative to the working directory
 export function snapshotDirArg(argv: readonly string[] = process.argv.slice(2)): string {
-	const index = argv.indexOf('--snapshot-dir')
-	if (index === -1) return path.resolve(SNAPSHOT_DIR)
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--snapshot-dir needs a directory')
-	return path.resolve(value)
+	return path.resolve(flagValue(argv, '--snapshot-dir', 'a directory') ?? SNAPSHOT_DIR)
 }
 
 export const surfaceFile = (surface: Surface): string => `${surface}.json`

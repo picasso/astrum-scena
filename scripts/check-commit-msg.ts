@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 
+import { git, isMain } from './lib/cli.ts'
 import {
 	checkFingerprint,
 	type Denylist,
@@ -161,8 +160,6 @@ function messageViolations(
 	return { leaks: false, violations: checkCommitMessage(message, rules, { cleanup }) }
 }
 
-const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' })
-
 function rangeMessages(range: string): { commit: string; message: string }[] {
 	const ends = range.split('..')
 	if (ends.length !== 2 || ends.some((end) => !/^[^\s.][^\s]*$/.test(end)))
@@ -210,4 +207,4 @@ async function main(): Promise<void> {
 	process.exitCode = 1
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 import {
@@ -12,6 +11,7 @@ import {
 	unannouncedBreaking,
 	unnamedBreaking,
 } from './lib/api-surface.ts'
+import { flagValue, git } from './lib/cli.ts'
 import {
 	removedEntries,
 	sectionHeadings,
@@ -36,15 +36,8 @@ const CORE_PACKAGE = `${CORE_DIR}/package.json`
 const REPO_PACKAGE = 'package.json'
 
 function baseRef(argv: readonly string[] = process.argv.slice(2)): string {
-	const index = argv.indexOf('--base')
-	if (index === -1) return 'origin/main'
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--base needs a git ref')
-	return value
+	return flagValue(argv, '--base', 'a git ref') ?? 'origin/main'
 }
-
-const git = (...args: string[]): string =>
-	execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 function showAt(commit: string, file: string): string | undefined {
 	try {

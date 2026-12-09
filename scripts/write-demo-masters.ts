@@ -4,6 +4,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 
 import { endExifTool, writeTags } from '../packages/core/src/cli/images/exiftool.ts'
+import { flagValue } from './lib/cli.ts'
 import { demoMasterFile, exifDateTime, loadDemoMasters } from './lib/demo-masters.ts'
 import { siteRootArg } from './lib/site-root.ts'
 
@@ -16,11 +17,7 @@ import { siteRootArg } from './lib/site-root.ts'
 const JPEG_QUALITY = 95
 
 function framesArg(argv: readonly string[] = process.argv.slice(2)): string {
-	const index = argv.indexOf('--frames')
-	if (index === -1) return '.cache/approved-frames'
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--frames needs a directory')
-	return value
+	return flagValue(argv, '--frames', 'a directory') ?? '.cache/approved-frames'
 }
 
 async function main(): Promise<void> {

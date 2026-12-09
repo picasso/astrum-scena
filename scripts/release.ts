@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+
+import { isMain } from './lib/cli.ts'
 
 // publishes every non-private workspace package of `packages/*` from its `pnpm pack` tarball, the
 // artifact the demo installs: pnpm has already rewritten `workspace:` ranges there, which `npm publish`
@@ -160,4 +162,4 @@ function main(): void {
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (isMain(import.meta.url)) main()

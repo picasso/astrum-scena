@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process'
 import { lstat, readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 
+import { isMain, repositoryFiles } from './lib/cli.ts'
 import { CORE_SRC } from './lib/site-root.ts'
 
 // gate: the taxonomy files of a site are read only by their loaders in the core (one loader, schema and
@@ -40,18 +39,9 @@ export function findTaxonomyReaders(
 	)
 }
 
-function repositoryFiles(): string[] {
-	const output = execFileSync(
-		'git',
-		['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...SCANNED_TREES],
-		{ encoding: 'utf8' },
-	)
-	return output.split('\0').filter(Boolean)
-}
-
 async function main(): Promise<void> {
 	const offenders: string[] = []
-	for (const file of repositoryFiles().filter(isScanned)) {
+	for (const file of repositoryFiles(SCANNED_TREES).filter(isScanned)) {
 		const stats = await lstat(file).catch(() => null)
 		if (stats?.isSymbolicLink()) continue
 		// a file deleted in the working tree has nothing to scan; any other read error fails the gate
@@ -73,4 +63,4 @@ async function main(): Promise<void> {
 	console.log('check:taxonomy-readers OK')
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()
