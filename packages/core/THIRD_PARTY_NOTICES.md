@@ -1,8 +1,8 @@
 # Third-party notices
 
 The Astrum Scena core is licensed under the MIT License (see `LICENSE`). This file lists every asset
-the package ships under `src/assets/` and the icons built into its code, with the source and licence
-of each. An asset whose source is "original" belongs to the core and is covered by its MIT License.
+the package ships under `src/assets/` and in the site skeleton, and the icons built into its code, with
+the source and licence of each. An asset whose source is "original" belongs to the core and is covered by its MIT License.
 
 Dependencies installed from npm (PhotoSwipe 5, Swiper and the others in `package.json`) are not
 listed: they carry their own licences, and the core only imports their code and CSS.
@@ -32,6 +32,20 @@ The callout icons in `src/lib/blocks/callout/icons.ts` are original (MIT), excep
 The icon of a taxonomy dimension (`site.yaml` `content.taxonomy.dimensions.<id>.icon`) is not shipped
 in `src/`: the core reads it at build time from its `lucide-static` dependency and embeds the SVG in
 the photo page of the site, so the site's output carries it under the Lucide licence below.
+
+## Site skeleton
+
+`astrum-scena init` copies the skeleton of a new site from `templates/site/`. Its watermark
+`templates/site/src/assets/images/watermarks/astrum-scena-mark.png` is the original Astrum Scena mark
+(MIT). Its fonts are a copy of the Ubuntu font, Copyright 2010-2011 Canonical Ltd., licensed under
+the Ubuntu Font Licence 1.0, whose text is `templates/site/public/fonts/ubuntu/UFL.txt` and travels
+with them into the site:
+
+- `templates/site/public/fonts/ubuntu/UFL.txt`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-700.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-regular.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-700.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-regular.woff2`
 
 ## Lucide
 

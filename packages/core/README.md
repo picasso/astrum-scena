@@ -100,6 +100,17 @@ with no build step. Every command works on one site, whose root `--root <dir>` n
 directory by default; a directory without `site.yaml` fails with its path), and reads the core's own
 sources from the installed package:
 
+- `astrum-scena init`, the one command whose root needs no `site.yaml`, only to exist, writes the
+  skeleton of a new site after `pnpm add` of the core and its peers (see Installation): one `en`
+  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, `.env.example`,
+  `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and `.github/workflows/ci.yml` pinned to the commit
+  the installed core was built from (`<sha>` and a warning when it records none), then runs
+  `config resolve`, `layout-tokens`, `images public-init`, writes the empty release descriptor and
+  runs `install`; after `pnpm install`, `astrum-scena check` and `astro build` pass (`check` once a
+  `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it,
+  or a warning) and scripts to `package.json`, merges the build scripts it allows into the
+  `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every other file of the
+  skeleton that already exists, writing nothing;
 - `astrum-scena config resolve` writes `site.lock.yaml` from `site.yaml` (see The lock);
 - `astrum-scena install` puts the core's content skills into `.agents/skills/` and `.claude/skills/`
   (once when one links to the other), their agents into `.claude/agents/` and `.codex/agents/`, the

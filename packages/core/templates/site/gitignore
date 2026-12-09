@@ -1,0 +1,16 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+.astro/
+
+# image releases and the locks of the image commands
+.cache/
+
+# local paths and secrets
+.env
+.env.*
+!.env.example
+
+.DS_Store

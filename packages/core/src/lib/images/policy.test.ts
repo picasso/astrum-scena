@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildEmptyManifest, type ManifestV3 } from './manifest.ts'
-import { evaluatePolicy } from './policy.ts'
+import { evaluatePolicy, pinsDerivatives } from './policy.ts'
 
 const DIGEST = 'a'.repeat(64)
 
@@ -36,5 +36,14 @@ describe('evaluatePolicy — truth table', () => {
 
 	it('active + empty manifest fails', () => {
 		expect(evaluatePolicy(true, buildEmptyManifest(DIGEST)).ok).toBe(false)
+	})
+})
+
+describe('pinsDerivatives', () => {
+	it('is false only for an inactive descriptor without photos', () => {
+		expect(pinsDerivatives(false, buildEmptyManifest(DIGEST))).toBe(false)
+		expect(pinsDerivatives(true, buildEmptyManifest(DIGEST))).toBe(true)
+		expect(pinsDerivatives(false, manifestWith(['photo']))).toBe(true)
+		expect(pinsDerivatives(true, manifestWith(['photo']))).toBe(true)
 	})
 })

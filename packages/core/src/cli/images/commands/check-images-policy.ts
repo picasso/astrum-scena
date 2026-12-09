@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { computeConfigDigest, loadImageConfig } from '../../../lib/images/build/config.ts'
 import { canonicalStringifyPretty } from '../../../lib/images/canonical.ts'
-import { evaluatePolicy } from '../../../lib/images/policy.ts'
+import { evaluatePolicy, pinsDerivatives } from '../../../lib/images/policy.ts'
 import { loadReleaseDescriptor, releaseDescriptorPath } from '../../../lib/images/release.ts'
 import { type CliContext, command, label } from '../../context.ts'
 import { JOURNAL_PREFIX } from '../activate.ts'
@@ -11,8 +11,8 @@ import { imagesCacheDir } from '../cache-path.ts'
 import { validateLadderManifest } from '../ladder-policy.ts'
 
 // the release descriptor is the only tracked source of truth of a site's images, so its schema, its
-// canonical bytes, its configDigest against the current config (active or not), the policy and the
-// width ladder are all checked here
+// canonical bytes, its configDigest against the current config (unless it pins no derivatives), the
+// policy and the width ladder are all checked here
 
 const activationInProgress = (root: string): boolean =>
 	existsSync(imagesCacheDir(root)) &&
@@ -50,7 +50,10 @@ export function checkImagesPolicy(context: CliContext): number {
 
 	const config = loadImageConfig(context.root)
 	const digest = computeConfigDigest(config)
-	if (descriptor.configDigest !== digest)
+	if (
+		pinsDerivatives(descriptor.active, descriptor.manifest) &&
+		descriptor.configDigest !== digest
+	)
 		return fail(
 			`descriptor configDigest does not match the images section of the site config: expected ${digest}, ` +
 				`the descriptor has ${descriptor.configDigest}. Build a release under the current config ` +

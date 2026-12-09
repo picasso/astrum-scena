@@ -18,7 +18,7 @@ const USES = /(?:^|[{,])\s*(?:-\s+)?(['"]?)uses\1\s*:\s*(['"]?)([^\s'"#,{}]+)\2/
 const COMMENT = /\s#\s*(.*?)\s*$/
 const GITHUB_REPOSITORY = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i
 
-type CoreManifest = {
+export type CoreManifest = {
 	name: string
 	version: string
 	repository?: string | { url?: string }
@@ -31,7 +31,7 @@ type SiteManifest = Partial<
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 
 // `<owner>/<repo>` of the core's GitHub repository, from its package.json
-function coreRepository(manifest: CoreManifest): string {
+export function coreRepository(manifest: CoreManifest): string {
 	const url =
 		typeof manifest.repository === 'string' ? manifest.repository : manifest.repository?.url
 	const repository = url === undefined ? undefined : GITHUB_REPOSITORY.exec(url)?.[1]

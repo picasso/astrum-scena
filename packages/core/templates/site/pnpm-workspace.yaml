@@ -1,0 +1,5 @@
+# only trusted packages may run build scripts
+allowBuilds:
+    esbuild: true
+    sharp: true
+    workerd: true

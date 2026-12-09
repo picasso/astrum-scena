@@ -38,6 +38,8 @@ export const CONSUMER_ENV = {
 	GITHUB_ACTIONS: 'internal',
 	// set by CI services: the gate core-version then requires the core installed from the lockfile
 	CI: 'internal',
+	// set by the package manager that runs the bin: init takes the site's `packageManager` from it
+	npm_config_user_agent: 'internal',
 } as const satisfies Record<string, 'public' | 'internal'>
 
 export type ConsumerEnvName = keyof typeof CONSUMER_ENV

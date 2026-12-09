@@ -7,6 +7,15 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- `astrum-scena init` writes the skeleton of a new site into a directory where `pnpm add` installed the core and its peers: one `en` locale with example values in `site.yaml`, the theme with every required token, the taxonomy and legal files, the Ubuntu fonts and a watermark, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and a CI workflow pinned to the commit the core was built from; it then writes the lock, the layout tokens, the public images config and an empty release descriptor and runs `install`, so after `pnpm install` `astrum-scena check` and `astro build` pass without an edit. It adds only the missing `type`, `version`, `packageManager` and scripts to `package.json`, merges its `allowBuilds` into the `pnpm-workspace.yaml` that `pnpm add` wrote, and any other existing file of the skeleton stops it with nothing written.
+- The core's build records the commit it was built from in `dist/build-commit`, which the package ships.
+
+### Changed
+
+- `check images-policy`, `check image-files` and `images check-live` no longer compare the `configDigest` of an inactive release descriptor without photos with the config, so a site edits its `origin` or `images` section freely until its first release.
+
 ## [1.6.19] - 2026-12-04
 
 ### Added

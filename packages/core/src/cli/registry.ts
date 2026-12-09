@@ -1,6 +1,6 @@
 // the commands of the `astrum-scena` bin, a public API of the core: the API snapshot lists each with
 // its options (`pnpm api:snapshot`), so removing one is a breaking change. Every command works on one
-// site, whose root `--root` names (the current directory by default).
+// site, whose root `--root` names (the current directory by default); `init` creates that site.
 
 export const BIN = 'astrum-scena'
 
@@ -207,7 +207,16 @@ export const CONTENT_COMMANDS: readonly CommandSpec[] = [
 	},
 ]
 
+// the one command that runs on a root without site.yaml
+export const INIT = 'init'
+
 export const COMMANDS: readonly CommandSpec[] = [
+	{
+		name: INIT,
+		summary:
+			'write the skeleton of a new site into a root without site.yaml, then the files the other commands generate',
+		options: SITE_OPTIONS,
+	},
 	{
 		name: 'config resolve',
 		summary: 'write site.lock.yaml from the site config and the core defaults',

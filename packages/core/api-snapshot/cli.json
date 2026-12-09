@@ -96,6 +96,8 @@
 	"astrum-scena images sync --dry-run",
 	"astrum-scena images sync --release <id>",
 	"astrum-scena images sync --root <dir>",
+	"astrum-scena init",
+	"astrum-scena init --root <dir>",
 	"astrum-scena install",
 	"astrum-scena install --root <dir>",
 	"astrum-scena layout-tokens",

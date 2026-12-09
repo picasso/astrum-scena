@@ -25,3 +25,9 @@ export function evaluatePolicy(active: boolean, manifest: Manifest): PolicyEvalu
 
 	return { ok: true }
 }
+
+// an inactive descriptor without photos pins no derivatives, so its configDigest binds nothing: the
+// gates do not compare it with the config, and a site edits its images section freely until the
+// first release
+export const pinsDerivatives = (active: boolean, manifest: Manifest): boolean =>
+	active || Object.keys(manifest.photos).length > 0

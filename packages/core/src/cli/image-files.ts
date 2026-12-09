@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { computeConfigDigest, loadImageConfig } from '../lib/images/build/config.ts'
+import { pinsDerivatives } from '../lib/images/policy.ts'
 import { loadImagePublicConfig } from '../lib/images/public-config.ts'
 import { loadReleaseDescriptor } from '../lib/images/release.ts'
 
@@ -50,7 +51,9 @@ export function verifyImageFiles(siteRoot: string): ImageFilesReport {
 	const directory = mediaDirectory(siteRoot, config.publicPath!)
 	const { descriptor } = loadReleaseDescriptor(siteRoot)
 	const { manifest } = descriptor
-	const stale = descriptor.configDigest !== computeConfigDigest(loadImageConfig(siteRoot))
+	const stale =
+		pinsDerivatives(descriptor.active, manifest) &&
+		descriptor.configDigest !== computeConfigDigest(loadImageConfig(siteRoot))
 	const derivatives = Object.values(manifest.photos).flatMap((photo) => photo.derivatives)
 	const expected = new Set(derivatives.map((derivative) => derivative.objectKey))
 	const missing: string[] = []

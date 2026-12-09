@@ -49,6 +49,7 @@
 		"presets",
 		"skills",
 		"src",
+		"templates",
 		"THIRD_PARTY_NOTICES.md",
 		"!src/**/*.test.ts",
 		"!src/**/*.test.tsx",
@@ -64,7 +65,7 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"build": "rm -rf dist && tsc -p tsconfig.build.json",
+		"build": "rm -rf dist && tsc -p tsconfig.build.json && (git rev-parse HEAD > dist/build-commit 2>/dev/null || rm dist/build-commit)",
 		"typecheck": "astro check"
 	},
 	"dependencies": {

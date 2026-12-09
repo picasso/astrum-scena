@@ -88,8 +88,14 @@ describe('decideLiveGate', () => {
 	it('fails an inactive full or an active empty manifest, and a digest mismatch first', () => {
 		expect(decideLiveGate(false, full, DIGEST).kind).toBe('fail')
 		expect(decideLiveGate(true, empty, DIGEST).kind).toBe('fail')
-		const decision = decideLiveGate(false, empty, 'f'.repeat(64))
+		const decision = decideLiveGate(true, full, 'f'.repeat(64))
 		expect(decision.kind === 'fail' && decision.reason).toContain('configDigest')
+	})
+
+	it('ignores the digest of an inactive empty manifest, which pins no derivatives', () => {
+		expect(decideLiveGate(false, empty, 'f'.repeat(64))).toEqual({
+			kind: 'pass-inactive-empty',
+		})
 	})
 })
 

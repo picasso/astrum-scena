@@ -1,0 +1,366 @@
+import { createHash } from 'node:crypto'
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { afterAll, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+
+import { SITE_CONFIG_PATH } from '../../config/lock.ts'
+import { CONSUMER_ENV } from '../../consumer-env.ts'
+import { CORE_ROOT } from '../../core-root.ts'
+import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
+import { loadReleaseDescriptor } from '../../lib/images/release.ts'
+import {
+	declaredTokens,
+	layoutTokens,
+	parseTokenList,
+	THEME_FILE,
+	themeTokenProblems,
+} from '../../theme/tokens.ts'
+import { CORE_TOKENS_FILE } from '../../theme/tokens-plugin.ts'
+import { GATES } from '../registry.ts'
+import { runAstrumScena } from '../test-fixtures.ts'
+import { type CoreManifest, coreRepository } from './check-core-version.ts'
+import {
+	BUILD_COMMIT_FILE,
+	CI_WORKFLOW,
+	GENERATED_FILES,
+	mergeManifest,
+	mergeWorkspace,
+	pnpmFromUserAgent,
+	SHA_PLACEHOLDER,
+	SITE_SCRIPTS,
+	SITE_VERSION,
+	skeletonFiles,
+	TEMPLATE_DIR,
+	templateFiles,
+	WORKSPACE_FILE,
+} from './init.ts'
+
+const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-init-'))
+afterAll(() => rmSync(scratch, { recursive: true, force: true }))
+
+const COMMIT = 'a'.repeat(40)
+const core = JSON.parse(readFileSync(path.join(CORE_ROOT, 'package.json'), 'utf8')) as CoreManifest
+const template = (file: string): string =>
+	readFileSync(path.join(CORE_ROOT, TEMPLATE_DIR, file), 'utf8')
+
+// this checkout as an installed core whose build recorded `commit`, or none
+function coreBuiltFrom(commit: string | undefined): string {
+	const root = path.join(scratch, `core-${commit ?? 'none'}`)
+	mkdirSync(path.join(root, 'dist'), { recursive: true })
+	for (const entry of readdirSync(CORE_ROOT))
+		if (entry !== 'dist') symlinkSync(path.join(CORE_ROOT, entry), path.join(root, entry))
+	if (commit !== undefined) writeFileSync(path.join(root, BUILD_COMMIT_FILE), `${commit}\n`)
+	return root
+}
+const builtCore = coreBuiltFrom(COMMIT)
+
+let sites = 0
+function makeRoot(manifest: string | null = '{ "name": "site", "private": true }\n'): string {
+	const root = path.join(scratch, `site-${++sites}`)
+	mkdirSync(root)
+	if (manifest !== null) writeFileSync(path.join(root, 'package.json'), manifest)
+	return root
+}
+
+const PNPM_AGENT = 'pnpm/11.14.0 npm/? node/v24.13.0 darwin arm64'
+const init = (
+	root: string,
+	coreRoot = builtCore,
+	env: Record<string, string> = { npm_config_user_agent: PNPM_AGENT },
+) => runAstrumScena(root, ['init'], { coreRoot, env })
+const check = (root: string) => runAstrumScena(root, ['check'], { coreRoot: builtCore })
+
+// the reusable workflow the skeleton's ci.yml calls, as this repository ships it
+const siteWorkflow = parse(
+	readFileSync(path.join(CORE_ROOT, '..', '..', '.github', 'workflows', 'site.yml'), 'utf8'),
+) as { on: { workflow_call: { inputs: object; secrets: object } } }
+
+type Watermarked = { images: { watermark: { assets: { file: string; sha256: string }[] } } }
+
+// every file of the tree by its path, to tell whether a run changed any byte
+const snapshot = (root: string): Map<string, string> =>
+	new Map(
+		readdirSync(root, { recursive: true, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => path.join(entry.parentPath, entry.name))
+			.map((file) => [path.relative(root, file), readFileSync(file, 'base64')]),
+	)
+
+describe('astrum-scena init', () => {
+	it('writes the skeleton, on which every gate passes', async () => {
+		const root = makeRoot()
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).toBe('')
+		for (const file of skeletonFiles(builtCore))
+			expect(readdirSync(path.join(root, path.dirname(file)))).toContain(path.basename(file))
+		for (const { target } of templateFiles(builtCore))
+			expect(result.stdout).toContain(`  wrote ${target}\n`)
+		expect(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))).toEqual({
+			name: 'site',
+			private: true,
+			type: 'module',
+			version: '0.1.0',
+			packageManager: 'pnpm@11.14.0',
+			scripts: {
+				dev: 'astro dev',
+				build: 'astro build',
+				'check:site': 'astrum-scena check',
+				'config:resolve': 'astrum-scena config resolve',
+				'layout:tokens': 'astrum-scena layout-tokens',
+			},
+		})
+
+		const config = parse(readFileSync(path.join(root, SITE_CONFIG_PATH), 'utf8')) as Watermarked
+		for (const asset of config.images.watermark.assets) {
+			const bytes = readFileSync(path.join(root, asset.file))
+			expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
+		}
+
+		const gates = await check(root)
+		expect(gates.status, `${gates.stdout}${gates.stderr}`).toBe(0)
+		for (const gate of GATES) expect(gates.stdout).toContain(`check ${gate} OK`)
+		expect(gates.stdout).toContain('the workflows run site.yml')
+	})
+
+	it('writes a ci.yml whose caller job runs site.yml with what site.yml declares', async () => {
+		const root = makeRoot()
+		expect((await init(root)).status).toBe(0)
+		const workflow = parse(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')) as {
+			jobs: {
+				site: {
+					uses: string
+					permissions: object
+					with?: object
+					secrets?: object
+				}
+			}
+		}
+		const { site } = workflow.jobs
+		expect(site.uses).toBe(`${coreRepository(core)}/.github/workflows/site.yml@${COMMIT}`)
+		expect(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')).toContain(
+			`site.yml@${COMMIT} # v${core.version}\n`,
+		)
+		expect(site.permissions).toEqual({ contents: 'read', deployments: 'write' })
+		const { inputs, secrets } = siteWorkflow.on.workflow_call
+		for (const key of Object.keys(site.with ?? {})) expect(Object.keys(inputs)).toContain(key)
+		for (const key of Object.keys(site.secrets ?? {}))
+			expect(Object.keys(secrets)).toContain(key)
+	})
+
+	it('keeps every gate green after an edit of origin and config resolve', async () => {
+		const root = makeRoot()
+		expect((await init(root)).status).toBe(0)
+		const config = path.join(root, SITE_CONFIG_PATH)
+		writeFileSync(
+			config,
+			readFileSync(config, 'utf8').replace(
+				'origin: https://example.com',
+				'origin: https://photos.example.org',
+			),
+		)
+		const resolved = await runAstrumScena(root, ['config', 'resolve'], { coreRoot: builtCore })
+		expect(resolved.status, resolved.stderr).toBe(0)
+		expect(loadReleaseDescriptor(root).descriptor.configDigest).not.toBe(
+			computeConfigDigest(loadImageConfig(root)),
+		)
+		const result = await check(root)
+		expect(result.status, `${result.stdout}${result.stderr}`).toBe(0)
+		for (const gate of GATES) expect(result.stdout).toContain(`check ${gate} OK`)
+	})
+
+	it("fails on the site's own skill under a name of the core's and changes nothing", async () => {
+		const root = makeRoot()
+		const skill = path.join(root, '.claude', 'skills', 'validate')
+		mkdirSync(skill, { recursive: true })
+		writeFileSync(path.join(skill, 'SKILL.md'), '# my own validate\n')
+		const before = snapshot(root)
+		const result = await init(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain("names of the core's skills and agents")
+		expect(result.stderr).toContain('  .claude/skills/validate\n')
+		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('adds no packageManager and warns when init does not run under pnpm', async () => {
+		const root = makeRoot()
+		const result = await init(root, builtCore, { npm_config_user_agent: 'npm/11.0.0 node/v24' })
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).toContain('init WARN: package.json: no "packageManager" written')
+		const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as object
+		expect(manifest).not.toHaveProperty('packageManager')
+		const bare = await init(makeRoot(), builtCore, {})
+		expect(bare.stderr).toContain('no "packageManager" written')
+	})
+
+	it('keeps the packageManager the site has', async () => {
+		const root = makeRoot('{ "name": "site", "packageManager": "pnpm@10.0.0" }\n')
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).toBe('')
+		const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as object
+		expect(manifest).toHaveProperty('packageManager', 'pnpm@10.0.0')
+	})
+
+	it('fails on a root that is a site already and changes nothing', async () => {
+		const root = makeRoot()
+		expect((await init(root)).status).toBe(0)
+		const before = snapshot(root)
+		const again = await init(root)
+		expect(again.status).toBe(1)
+		expect(again.stderr).toContain('init FAIL: site.yaml already exists')
+		for (const file of skeletonFiles(builtCore)) expect(again.stderr).toContain(`  ${file}\n`)
+		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('fails on a file of the skeleton and writes nothing', async () => {
+		const root = makeRoot()
+		mkdirSync(path.join(root, path.dirname(THEME_FILE)), { recursive: true })
+		writeFileSync(path.join(root, THEME_FILE), ':root {}\n')
+		const before = snapshot(root)
+		const result = await init(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toBe(
+			`init FAIL: files of the skeleton already exist:\n  ${THEME_FILE}\nNothing was written.\n`,
+		)
+		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('asks for the core and its peers on a root without package.json', async () => {
+		const root = makeRoot(null)
+		const result = await init(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('package.json: missing')
+		expect(result.stderr).toContain(
+			`pnpm add --save-exact ${core.name}@${core.version} astro react react-dom @astrojs/react`,
+		)
+		expect(readdirSync(root)).toEqual([])
+	})
+
+	it('needs an existing root', async () => {
+		const result = await runAstrumScena(scratch, ['init', '--root', 'missing'])
+		expect(result.status).toBe(2)
+		expect(result.stderr).toContain('missing: not a directory')
+	})
+
+	it('writes a placeholder SHA and warns when the core records no build commit', async () => {
+		const root = makeRoot()
+		const result = await init(root, coreBuiltFrom(undefined))
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).toMatch(
+			/^init WARN: \.github\/workflows\/ci\.yml: .* records no build commit/,
+		)
+		expect(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')).toContain(
+			`/.github/workflows/site.yml@${SHA_PLACEHOLDER} # v${core.version}\n`,
+		)
+	})
+
+	it('merges the allowBuilds of the template into the workspace file pnpm add wrote', async () => {
+		const root = makeRoot()
+		writeFileSync(
+			path.join(root, WORKSPACE_FILE),
+			'allowBuilds:\n  esbuild: set this to true or false\n',
+		)
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		const allow = (parse(template(WORKSPACE_FILE)) as { allowBuilds: object }).allowBuilds
+		expect(parse(readFileSync(path.join(root, WORKSPACE_FILE), 'utf8'))).toEqual({
+			allowBuilds: allow,
+		})
+	})
+})
+
+describe('mergeManifest', () => {
+	it('adds only the missing keys and scripts', () => {
+		const text = '{\n  "name": "site",\n  "type": "module",\n  "scripts": { "build": "x" }\n}\n'
+		const { text: merged, added } = mergeManifest(text, 'pnpm@11.14.0')
+		expect(added).toEqual([
+			`"version": "${SITE_VERSION}"`,
+			'"packageManager": "pnpm@11.14.0"',
+			'script dev',
+			'script check:site',
+			'script config:resolve',
+			'script layout:tokens',
+		])
+		expect(merged).toMatch(/^\{\n {2}"name"/)
+		expect((JSON.parse(merged) as { scripts: object }).scripts).toMatchObject({ build: 'x' })
+	})
+
+	it('leaves a complete manifest as it is', () => {
+		const text = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			packageManager: 'pnpm@9.0.0',
+			scripts: SITE_SCRIPTS,
+		})
+		expect(mergeManifest(text, 'pnpm@11.14.0')).toEqual({ text, added: [] })
+	})
+
+	it('adds no packageManager when the pnpm running init is unknown', () => {
+		const text = JSON.stringify({ type: 'module', version: '1.0.0', scripts: SITE_SCRIPTS })
+		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+	})
+})
+
+describe('pnpmFromUserAgent', () => {
+	it('reads the version of pnpm only', () => {
+		expect(pnpmFromUserAgent(PNPM_AGENT)).toBe('pnpm@11.14.0')
+		expect(pnpmFromUserAgent('npm/11.0.0 node/v24.13.0 darwin arm64')).toBeUndefined()
+		expect(pnpmFromUserAgent('yarn/4.0.0 npm/? node/v24')).toBeUndefined()
+		expect(pnpmFromUserAgent(undefined)).toBeUndefined()
+	})
+})
+
+describe('mergeWorkspace', () => {
+	it('keeps a decided value', () => {
+		const text = 'allowBuilds:\n  esbuild: false\n  sharp: true\n  workerd: true\n'
+		expect(mergeWorkspace(text, template(WORKSPACE_FILE))).toEqual({ text, added: [] })
+	})
+})
+
+describe('the site templates', () => {
+	it('define every required and theme token of the theme contract', () => {
+		const tokens = parseTokenList(readFileSync(CORE_TOKENS_FILE, 'utf8'), CORE_TOKENS_FILE)
+		expect(themeTokenProblems(template(THEME_FILE), tokens, layoutTokens())).toEqual([])
+		expect(
+			declaredTokens(template(THEME_FILE)).some((name) =>
+				name.startsWith('--color-dimension-'),
+			),
+		).toBe(false)
+	})
+
+	it('pin the watermark of site.yaml by the sha256 of its file', () => {
+		const config = parse(template('site.yaml')) as Watermarked
+		for (const asset of config.images.watermark.assets) {
+			const bytes = readFileSync(path.join(CORE_ROOT, TEMPLATE_DIR, asset.file))
+			expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
+		}
+	})
+
+	it('list the public environment variables of the core in .env.example', () => {
+		const names = [...template('.env.example').matchAll(/^(?:# )?([A-Z][A-Z0-9_]+)=/gm)].map(
+			([, name]) => name,
+		)
+		const publicNames = Object.entries(CONSUMER_ENV)
+			.filter(([, use]) => use === 'public')
+			.map(([name]) => name)
+		expect(names.sort()).toEqual(publicNames.sort())
+	})
+
+	it('are named apart from the generated files', () => {
+		const targets = templateFiles(CORE_ROOT).map(({ target }) => target)
+		expect(targets).toContain('.gitignore')
+		for (const file of GENERATED_FILES) expect(targets).not.toContain(file)
+	})
+})

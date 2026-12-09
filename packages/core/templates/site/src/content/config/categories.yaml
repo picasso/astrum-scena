@@ -1,0 +1,9 @@
+# a label for each album category of content.taxonomy.categories (the core's default list)
+schemaVersion: 2
+categories:
+    - id: series
+      label:
+          en: Series
+    - id: places
+      label:
+          en: Places

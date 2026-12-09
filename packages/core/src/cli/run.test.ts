@@ -12,6 +12,7 @@ import {
 	CONTRACTS,
 	GATES,
 	IMAGE_COMMANDS,
+	INIT,
 	optionForm,
 	optionName,
 	OWNER,
@@ -148,7 +149,10 @@ describe('astrum-scena dispatcher', () => {
 	it('runs every registered command: none falls through to unknown', async () => {
 		for (const { name } of COMMANDS) {
 			const result = await runAstrumScena(scratch, [...name.split(' '), '--root', 'nowhere'])
-			expect(result.stderr, name).toContain('nowhere/site.yaml: missing')
+			expect(result.status, name).toBe(2)
+			expect(result.stderr, name).toContain(
+				name === INIT ? 'nowhere: not a directory' : 'nowhere/site.yaml: missing',
+			)
 		}
 	})
 })
