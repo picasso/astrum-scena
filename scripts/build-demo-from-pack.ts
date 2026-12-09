@@ -16,7 +16,7 @@ import {
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
@@ -60,6 +60,7 @@ import {
 	type RedirectRouteSets,
 } from '../packages/core/src/lib/redirects/contract.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
+import { flagValue, isMain } from './lib/cli.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
 // outside any workspace (ADR-0016). `astro build --root <site>` runs with cwd at the work dir, an
@@ -1739,13 +1740,30 @@ function buildInto(site: string, work: string, outDir: string): BuildResult {
 	return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
+// a build into `outDir`, removed after `check` whatever it did, so a failed run cannot touch the
+// demo's dist or leave a stale one for the next scenario
+function withScratchBuild(
+	site: string,
+	work: string,
+	outDir: string,
+	check: (build: () => BuildResult, outDir: string) => void,
+): void {
+	try {
+		check(() => buildInto(site, work, outDir), outDir)
+	} finally {
+		rmSync(outDir, { recursive: true, force: true })
+	}
+}
+
+function expectBuilt(result: BuildResult, what: string): void {
+	if (result.status !== 0)
+		throw new Error(`${what} failed to build:\n${result.output.slice(-2000)}`)
+}
+
 // the value of `--out`, resolved against cwd; undefined without the flag
 export function outArg(argv: readonly string[]): string | undefined {
-	const index = argv.indexOf('--out')
-	if (index < 0) return undefined
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--out needs a directory')
-	return resolve(value)
+	const value = flagValue(argv, '--out', 'a directory')
+	return value === undefined ? undefined : resolve(value)
 }
 
 // before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay
@@ -1771,72 +1789,37 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
 	await assertBuiltFromTarball(site)
 	assertBuildIgnoredByFormatter(site, runSiteTool)
-	const badThemeOut = join(work, 'bad-theme-dist')
-	try {
-		assertBuildRejectsBadTheme(site, () => buildInto(site, work, badThemeOut))
-	} finally {
-		rmSync(badThemeOut, { recursive: true, force: true })
-	}
-	const astroConfigOut = join(work, 'astro-config-dist')
-	try {
-		assertBuildRejectsAstroConfigFields(site, () => buildInto(site, work, astroConfigOut))
-	} finally {
-		rmSync(astroConfigOut, { recursive: true, force: true })
-	}
-	// inside the site: this build passes the prerender step and fails only in the build hook
-	const inlineModuleOut = join(site, 'inline-module-dist')
-	try {
-		assertBuildRejectsInlineModuleScript(site, join(site, 'dist'), () =>
-			buildInto(site, work, inlineModuleOut),
+	const scratch = (
+		parent: string,
+		name: string,
+		check: (build: () => BuildResult, outDir: string) => void,
+	) => withScratchBuild(site, work, join(parent, name), check)
+	for (const [name, assertRejects] of [
+		['bad-theme-dist', assertBuildRejectsBadTheme],
+		['astro-config-dist', assertBuildRejectsAstroConfigFields],
+		['unknown-point-dist', assertBuildRejectsUnknownPoint],
+		['module-content-dist', assertBuildRejectsDisabledModuleContent],
+		['slug-collision-dist', assertBuildRejectsSlugCollision],
+	] as const)
+		scratch(work, name, (build) => assertRejects(site, build))
+	// the builds below go inside the site: this one passes the prerender step and fails only in the
+	// build hook, and the prerender step of the passing ones imports the site's packages from the
+	// outDir, which resolves them only below the site's node_modules
+	scratch(site, 'inline-module-dist', (build) =>
+		assertBuildRejectsInlineModuleScript(site, join(site, 'dist'), build),
+	)
+	scratch(site, 'without-module-dist', (build, outDir) => {
+		expectBuilt(
+			withoutCoursesModule(site, { keepContent: false }, build),
+			'the packed demo without the courses module',
 		)
-	} finally {
-		rmSync(inlineModuleOut, { recursive: true, force: true })
-	}
-	const unknownPointOut = join(work, 'unknown-point-dist')
-	try {
-		assertBuildRejectsUnknownPoint(site, () => buildInto(site, work, unknownPointOut))
-	} finally {
-		rmSync(unknownPointOut, { recursive: true, force: true })
-	}
-	const moduleContentOut = join(work, 'module-content-dist')
-	try {
-		assertBuildRejectsDisabledModuleContent(site, () => buildInto(site, work, moduleContentOut))
-	} finally {
-		rmSync(moduleContentOut, { recursive: true, force: true })
-	}
-	const slugCollisionOut = join(work, 'slug-collision-dist')
-	try {
-		assertBuildRejectsSlugCollision(site, () => buildInto(site, work, slugCollisionOut))
-	} finally {
-		rmSync(slugCollisionOut, { recursive: true, force: true })
-	}
-	// inside the site, unlike the failing builds: the prerender step imports the site's packages from
-	// the outDir, which resolves them only below the site's node_modules
-	const withoutModuleOut = join(site, 'without-module-dist')
-	try {
-		const result = withoutCoursesModule(site, { keepContent: false }, () =>
-			buildInto(site, work, withoutModuleOut),
-		)
-		if (result.status !== 0)
-			throw new Error(
-				`the packed demo without the courses module failed to build:\n${result.output.slice(-2000)}`,
-			)
-		assertNoCourses(withoutModuleOut, loadSiteSection(site, 'content').locales)
-	} finally {
-		rmSync(withoutModuleOut, { recursive: true, force: true })
-	}
-	const oneLocaleOut = join(site, 'one-locale-dist')
-	try {
+		assertNoCourses(outDir, loadSiteSection(site, 'content').locales)
+	})
+	scratch(site, 'one-locale-dist', (build, outDir) => {
 		console.log('building the packed demo with one locale')
-		const result = withOneLocale(site, () => buildInto(site, work, oneLocaleOut))
-		if (result.status !== 0)
-			throw new Error(
-				`the packed demo with one locale failed to build:\n${result.output.slice(-2000)}`,
-			)
-		assertOneLocaleBuild(oneLocaleOut, site)
-	} finally {
-		rmSync(oneLocaleOut, { recursive: true, force: true })
-	}
+		expectBuilt(withOneLocale(site, build), 'the packed demo with one locale')
+		assertOneLocaleBuild(outDir, site)
+	})
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site
@@ -1857,4 +1840,4 @@ async function main(): Promise<void> {
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()
