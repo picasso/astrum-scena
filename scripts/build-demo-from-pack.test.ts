@@ -80,6 +80,7 @@ import {
 	DEV_RELOAD_TITLE,
 	type DevServerStarter,
 	DISABLED_MODULE_CONTENT_ERROR,
+	docsFiles,
 	ESLINT_PROBE,
 	expectedCorePages,
 	expectedDemoPages,
@@ -103,6 +104,7 @@ import {
 	MDX_PROBE,
 	MDX_PROBE_WRONG,
 	MDX_TYPES_REFERENCE,
+	missingDocs,
 	missingLegalFiles,
 	outArg,
 	packageExportProblems,
@@ -1967,6 +1969,27 @@ describe('missingLegalFiles', () => {
 			'LICENSE is not in the package',
 			'THIRD_PARTY_NOTICES.md is not in the package',
 		])
+	})
+})
+
+describe('missingDocs', () => {
+	it('lists the contents page and every reference page', () => {
+		expect(docsFiles()).toEqual(
+			expect.arrayContaining(['docs/README.md', 'docs/reference/site-yaml.md']),
+		)
+	})
+
+	it('names each documentation file the package lacks', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'docs-files-'))
+		try {
+			mkdirSync(join(dir, 'docs', 'reference'), { recursive: true })
+			writeFileSync(join(dir, 'docs', 'README.md'), '')
+			expect(missingDocs(dir, ['docs/README.md', 'docs/reference/cli.md'])).toEqual([
+				'docs/reference/cli.md is not in the package',
+			])
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
 	})
 })
 

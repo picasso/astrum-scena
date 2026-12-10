@@ -245,6 +245,7 @@ describe('extraction from the core sources', () => {
 			expect(schema.properties?.schemaVersion, file).toEqual({
 				const: expect.any(Number),
 				type: 'number',
+				description: expect.any(String),
 			})
 		}
 		for (const [file, schema] of files.filter(([name]) => isCollection(name)))
@@ -253,7 +254,7 @@ describe('extraction from the core sources', () => {
 
 	it('lists only the public env names, and the core reads no undeclared one', () => {
 		const internal = Object.entries(CONSUMER_ENV)
-			.filter(([, scope]) => scope === 'internal')
+			.filter(([, { scope }]) => scope === 'internal')
 			.map(([name]) => name)
 		expect(internal.length).toBeGreaterThan(0)
 		for (const name of internal) expect(snapshot.env).not.toContain(name)
@@ -397,10 +398,10 @@ describe('env', () => {
 
 	it('fails a name the core reads but does not declare', () => {
 		const reads = envReads([{ file: 'src/x.ts', source: 'process.env.NEW_FLAG' }])
-		expect(undeclaredEnv(reads, { OLD: 'public' })).toEqual([
+		expect(undeclaredEnv(reads, { OLD: { scope: 'public' } })).toEqual([
 			{ name: 'NEW_FLAG', file: 'src/x.ts', line: 1 },
 		])
-		expect(undeclaredEnv(reads, { NEW_FLAG: 'internal' })).toEqual([])
+		expect(undeclaredEnv(reads, { NEW_FLAG: { scope: 'internal' } })).toEqual([])
 	})
 })
 
@@ -632,6 +633,20 @@ describe('classification', () => {
 		// two spellings of "anything" are no change at all
 		expect(compareSchemas({}, true)).toEqual([])
 		expect(compareSchemas(true, {})).toEqual([])
+		// a description is documentation, never a change of what a site may write
+		expect(compareSchemas({}, { description: 'doc' })).toEqual([])
+		expect(
+			compareSchemas(
+				{ oneOf: [text, { type: 'number' }] },
+				{ oneOf: [{ ...text, description: 'doc' }, { type: 'number' }] },
+			),
+		).toEqual([])
+		expect(
+			compareSchemas(
+				{ type: 'object', properties: { description: text } },
+				{ type: 'object', properties: {} },
+			).some((change) => change.breaking),
+		).toBe(true)
 		for (const [before, after, breaking] of cases) {
 			const changes = compareSchemas(before, after)
 			if (breaking)

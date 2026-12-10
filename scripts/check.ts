@@ -12,6 +12,7 @@ export const CHECK_GROUPS = [
 		'check:code-comments',
 		'check:taxonomy-readers',
 		'check:api-snapshot',
+		'check:api-docs',
 		'check:upgrading',
 		'check:notices',
 		'check:sprint-status',

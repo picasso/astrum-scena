@@ -20,6 +20,7 @@ const ALL_CHECKS = [
 	'check:code-comments',
 	'check:taxonomy-readers',
 	'check:api-snapshot',
+	'check:api-docs',
 	'check:upgrading',
 	'check:notices',
 	'check:sprint-status',

@@ -26,6 +26,9 @@ describe('readers of site.yaml', () => {
 		// the API snapshot keys the schema of site.yaml by the file's name
 		'scripts/lib/api-surface.ts',
 		'scripts/lib/api-surface.test.ts',
+		// the reference generator gives site.yaml a page of its own, and its test edits that schema
+		'scripts/lib/api-docs.ts',
+		'scripts/check-api-docs.test.ts',
 	])
 	const CODE_FILE = /\.(?:[cm]?[jt]sx?|astro)$/
 	// a string literal or the constant; comments name the file in backticks

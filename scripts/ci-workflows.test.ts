@@ -46,7 +46,7 @@ const steps = (job: string): Step[] => site.jobs[job]!.steps!
 
 const CLOUDFLARE_SECRETS = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']
 const PUBLIC_BUILD_ENV = Object.entries(CONSUMER_ENV)
-	.filter(([name, kind]) => kind === 'public' && name.startsWith('PUBLIC_'))
+	.filter(([name, { scope }]) => scope === 'public' && name.startsWith('PUBLIC_'))
 	.map(([name]) => name)
 
 const PINNED = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/

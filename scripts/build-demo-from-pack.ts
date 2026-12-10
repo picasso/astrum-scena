@@ -334,6 +334,22 @@ export function missingLegalFiles(packageDir: string): string[] {
 	)
 }
 
+// the documentation ships for the version a site installs: its contents page and every reference page
+// the generator writes, which `check:api-docs` keeps equal to the repository's
+export const docsFiles = (): string[] => [
+	'docs/README.md',
+	...readdirSync(join(ROOT, 'packages', 'core', 'docs', 'reference'))
+		.filter((file) => file.endsWith('.md'))
+		.sort()
+		.map((file) => `docs/reference/${file}`),
+]
+
+export function missingDocs(packageDir: string, files: readonly string[] = docsFiles()): string[] {
+	return files
+		.filter((file) => !isFile(join(packageDir, file)))
+		.map((file) => `${file} is not in the package`)
+}
+
 function assertPackageExports(site: string): void {
 	const packageDir = installedCore(site)
 	const manifest = JSON.parse(
@@ -344,6 +360,7 @@ function assertPackageExports(site: string): void {
 		...packageExportProblems(packageDir, manifest, resolveFromSite(site, specifiers)),
 		...presetProblems(manifest, presetVerdicts(site, specifiers)),
 		...missingLegalFiles(packageDir),
+		...missingDocs(packageDir),
 	]
 	if (problems.length > 0) throw new Error(`packed ${CORE} exports:\n  ${problems.join('\n  ')}`)
 }

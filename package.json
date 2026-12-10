@@ -43,6 +43,8 @@
 		"api:snapshot": "node --experimental-strip-types scripts/api-snapshot.ts --update",
 		"check:api-snapshot": "node --experimental-strip-types scripts/check-api-snapshot.ts",
 		"check:api-breaking": "node --experimental-strip-types scripts/check-api-breaking.ts",
+		"check:api-docs": "node --experimental-strip-types scripts/check-api-docs.ts",
+		"docs:reference": "node --experimental-strip-types scripts/docs-reference.ts",
 		"check:upgrading": "node --experimental-strip-types scripts/check-upgrading.ts",
 		"check:notices": "node --experimental-strip-types scripts/check-notices.ts",
 		"check:sprint-status": "node --experimental-strip-types scripts/check-sprint-status.ts",

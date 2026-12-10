@@ -132,7 +132,7 @@ function main(): void {
 		report(
 			`the core version ${fromVersion} → ${toVersion}`,
 			bump,
-			'See the version policy in packages/core/README.md.',
+			'See the version policy in packages/core/docs/versions.md.',
 		)
 	// -z keeps non-ASCII paths unquoted; --no-renames reports the source of a move as well
 	const changedInCore = git(
@@ -157,7 +157,7 @@ function main(): void {
 		report(
 			'a core change without a core release',
 			unreleased,
-			'See the version policy in packages/core/README.md.',
+			'See the version policy in packages/core/docs/versions.md.',
 		)
 	if (!process.exitCode) console.log('check:api-breaking OK')
 }
