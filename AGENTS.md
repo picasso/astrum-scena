@@ -147,11 +147,13 @@ spine and `EH-*` are items from the streamline catalog.
   `packages/core/docs/versions.md`; every breaking release gets a section in `UPGRADING.md`,
   which `pnpm check:upgrading` validates. A story that changes the core releases it in its own pull
   request, never in a separate one: next to the `/ver` commit, a `build(core)` commit sets
-  `packages/core/package.json` to `0.<epic>.<story>` and opens its `UPGRADING.md` section above the
-  `[Unreleased]` transitions; merging to `main` publishes it once CI on `main` passes. Any change to
-  a file the core ships (its `files`, plus `package.json`, `README.md`, `LICENSE`) is such a story
-  with its own number and release, and `check:api-breaking` fails one without a new core version;
-  work outside a story touches no shipped file (core tests and fixtures are not shipped).
+  `packages/core/package.json` to `0.<epic>.<story>`, opens its `UPGRADING.md` section above the
+  `[Unreleased]` transitions and carries the README badges `pnpm badges` regenerates from that
+  manifest (`check:badges` fails on stale ones); merging to `main` publishes it once CI on `main`
+  passes. Any change to a file the core ships (its `files`, plus `package.json`, `README.md`,
+  `LICENSE`) is such a story with its own number and release, and `check:api-breaking` fails one
+  without a new core version; work outside a story touches no shipped file (core tests and fixtures
+  are not shipped).
 - A story whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
   `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a story also releases
   the core.
