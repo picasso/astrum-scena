@@ -44,14 +44,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: решение владельца 2026-11-26 при закрытии 6.11: проверка на реальном сайте — при его переводе на ядро.
   deferred_to: Story 9.3 — пробная сборка сайта на ядре: таксономия из умолчаний, без `dimensions`, вывод страниц и хеш изображений прежние.
   target: epic 9
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
-  summary: пресет Prettier ядра, подключённый строкой (`.prettierrc.json` или ключ `prettier` в `package.json`), не применяется вовсе, хотя `install` принимает такую ссылку как расширяющую пресет.
-  evidence: `presets/prettier.mjs` экспортирует только `astrumScenaPrettier` без default, а Prettier берёт shared config по строке из default-экспорта; `configs.ts` считает конфиг своим, если текст содержит спецификатор.
-  target: story 7-1-core-documentation
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
-  summary: сайт, который расширяет пресет и задаёт `useTabs: false` или `endOfLine: 'crlf'`, получает переписанные `prettier --write .` дескриптор релиза и CSS токенов раскладки, после чего падают гейты `images-policy` и `layout-tokens`.
-  evidence: эти файлы писатели выдают в форме пресета, но пресет их не закрепляет; находка ревью Codex 6.13 (B6), существовала до истории.
-  target: story 7-1-core-documentation
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-16-release-gates.md`
   summary: файл с утечкой, добавленный и удалённый внутри PR, попадает в историю `main` merge-коммитом, а `check:identity` и `check:local-paths` видят только итоговое дерево.
   evidence: ruleset разрешает только merge-коммит, поэтому все коммиты ветки входят в `main`; гейты дерева сканируют `git ls-files`, а `check:publication-tree` — только сирот-снимок; так было и до 6.16 для любого PR (ревью Codex 6.16, пакет B, B6 и C18).
@@ -60,10 +52,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: одноязычный вариант проверяется CLI только с опорной `en`; сайт с одним `ru` или `de` (где `/status/` показывает служебный английский) не собирается ни разу.
   evidence: ретро эпика 6, R5 (CONFIRMED, пробел покрытия, 6.10 × 6.11 × CLI): `build-demo-from-pack.ts:641,1234-1244`; `config/locale-schema.ts:61-64`.
   target: story 7-4-core-debt-after-epic-6
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: `z.config({ jitless: true })` глобален для экземпляра zod, который сайт получает из `astro/zod`, и нигде не задокументирован.
-  evidence: ретро эпика 6, R6 (CONFIRMED, 6.15 × схемы сайта): `packages/core/src/config/zod-jitless.ts:7`; решение ретро — задокументировать.
-  target: story 7-1-core-documentation
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: необязательное чтение файла сайта написано руками в обход `readYaml`, без пути файла в ошибке (было три места, ретро-2 A3 нашла четвёртое: `lib/content/factcheck-io.ts:40`).
   evidence: ретро эпика 6, A4: `lib/featured.ts:38-48`; `lib/blocks/gallery/image-sets.ts:94-103`; `cli/images/place-gps-bounds.ts:80-91`; `config/yaml-file.ts:9`.
@@ -100,10 +88,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
   evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
   target: story 7-4-core-debt-after-epic-6
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-19b-dev-loop.md`
-  summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
-  evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
-  target: story 7-1-core-documentation
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
   summary: `moreDocumentsSizes` держит жёсткие 680 px, которые 6.18 AC3 убрал у Gallery и Wrap Around.
   evidence: ретро-2 эпика 6, S9: `packages/core/src/lib/portfolio/sizes.ts:199`.
@@ -116,3 +100,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: светлая тема демо (и шаблона темы `init`, скопированного из неё) даёт текст на белом 2.71:1, ссылки 2.45:1 и текст подвала 2.32:1 — ниже 4.5:1.
   evidence: ревью 7.1b (Codex blind B15b, edge E19): `packages/core/templates/site/src/theme/theme.css:220-231`, та же палитра в `demo/src/theme/theme.css`; палитра появилась до 7.1b, шаблон её только скопировал.
   target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1a-core-docs-and-api-gate.md`
+  summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
+  evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
+  target: epic 7

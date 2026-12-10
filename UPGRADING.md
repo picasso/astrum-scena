@@ -2,7 +2,7 @@
 
 How a site moves from one release of `@picasso-ai/astrum-scena` to the next, when the move needs
 more than a new version: every change that requires editing the site's config, content or code, or
-re-encoding its image derivatives. The [version policy](packages/core/README.md#versions) says which
+re-encoding its image derivatives. The [version policy](packages/core/docs/versions.md#versions) says which
 releases those are.
 
 Sections are keyed by the npm version of the core, the version a site pins, not by the repository
@@ -781,7 +781,7 @@ three old files: the core fails while any of them is left, naming it, for exampl
 `schemaVersion: 1` fails with `site.yaml: schemaVersion 1 is not supported; supported: 2; see UPGRADING.md`, and an
 unknown key anywhere in the file fails with its full path, such as
 `site.yaml: images.ladder.widthz: unrecognized key`. Every field outside the site's own data has a
-core default (Site config in `packages/core/README.md`), so values equal to it may be dropped, but
+core default (the site config of `packages/core/docs/customization.md`), so values equal to it may be dropped, but
 need not be.
 
 ```yaml

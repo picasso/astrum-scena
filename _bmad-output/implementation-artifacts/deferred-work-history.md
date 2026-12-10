@@ -562,3 +562,19 @@
   summary: `scripts/lib/api-surface.ts` смешивает извлечение поверхности, диф схем, разбор аргументов и разбор CHANGELOG; `upgrading.ts` тянет его ради одного markdown-хелпера.
   evidence: ретро эпика 6, A2: 1390 строк; `scripts/lib/api-surface.ts:198-306,953-1115,1327-1390`; `scripts/lib/upgrading.ts:1`.
   target: wontfix: внутренний модуль гейта, работает; разбиение не окупается без изменения поведения
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
+  summary: пресет Prettier ядра, подключённый строкой (`.prettierrc.json` или ключ `prettier` в `package.json`), не применяется вовсе, хотя `install` принимает такую ссылку как расширяющую пресет.
+  evidence: `presets/prettier.mjs` экспортирует только `astrumScenaPrettier` без default, а Prettier берёт shared config по строке из default-экспорта; `configs.ts` считает конфиг своим, если текст содержит спецификатор.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- docs/troubleshooting.md и docs/tooling.md: пресет действует только через `prettier.config.mjs`; строковая ссылка проверена пробой — Prettier пишет `Ignored unknown option` и форматирует своими умолчаниями
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
+  summary: сайт, который расширяет пресет и задаёт `useTabs: false` или `endOfLine: 'crlf'`, получает переписанные `prettier --write .` дескриптор релиза и CSS токенов раскладки, после чего падают гейты `images-policy` и `layout-tokens`.
+  evidence: эти файлы писатели выдают в форме пресета, но пресет их не закрепляет; находка ревью Codex 6.13 (B6), существовала до истории.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- docs/troubleshooting.md: свои `useTabs`/`endOfLine` переписывают дескриптор релиза и токены раскладки и роняют `images-policy` и `layout-tokens`; выход — оставить значения пресета или `.prettierignore`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `z.config({ jitless: true })` глобален для экземпляра zod, который сайт получает из `astro/zod`, и нигде не задокументирован.
+  evidence: ретро эпика 6, R6 (CONFIRMED, 6.15 × схемы сайта): `packages/core/src/config/zod-jitless.ts:7`; решение ретро — задокументировать.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- docs/troubleshooting.md: `jitless` глобален для zod сайта из `astro/zod`; сайт не выключает его
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-19b-dev-loop.md`
+  summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
+  evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- dev-проба 7.1a подтвердила: `.mdx` обновляется сразу, `.md` остаётся старым и после перезапуска `astro dev`, обновляется правкой документа или удалением `.astro/data-store.json`; описано в docs/troubleshooting.md

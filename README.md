@@ -15,9 +15,9 @@ the core and is updated by changing its version.
 
 ## Installing the core in a site
 
-The steps are in [Installation](packages/core/README.md#installation) of the core's README: the peer
-dependencies, the integration in `astro.config`, the collections in `src/content.config.ts`, the
-`site.yaml` config and `astrum-scena install`. The package is published to npm as
+The steps are in [getting started](packages/core/docs/getting-started.md) of the core's
+[documentation](packages/core/docs/README.md): the peer dependencies and `astrum-scena init`, or the
+same setup by hand. The package is published to npm as
 [`@picasso-ai/astrum-scena`](https://www.npmjs.com/package/@picasso-ai/astrum-scena).
 
 ## Development
