@@ -37,7 +37,10 @@ export const newRegistryRowSchema = z
 
 export const registryRowSchema = z.union([legacyRegistryRowSchema, newRegistryRowSchema])
 
-export const mastersRegistryFileSchema = jsonlFileSchema(registryRowSchema)
+export const mastersRegistryFileSchema = jsonlFileSchema(registryRowSchema).meta({
+	description:
+		'The registry of the photo masters, one row per master: a migrated one by its `legacyId`, a new one by the sha256 of its bytes. The image commands write it.',
+})
 
 export type RegistryRow = z.infer<typeof registryRowSchema>
 export type LegacyRegistryRow = z.infer<typeof legacyRegistryRowSchema>

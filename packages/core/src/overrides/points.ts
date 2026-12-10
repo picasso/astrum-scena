@@ -7,6 +7,7 @@ import type { Locale } from '../config/locale-schema.ts'
 // core renders that component in place of its own visual part, while the element around it, its
 // links, classes and scripts stay the core's
 
+// the props the core passes to `src/overrides/logo.astro`
 export type LogoReplacementProps = {
 	// the header's logo slot, or the banner corner that shows the logo below the menu breakpoint
 	placement: 'header' | 'banner'
@@ -15,6 +16,7 @@ export type LogoReplacementProps = {
 	title: string
 }
 
+// the props the core passes to `src/overrides/footer-copyright.astro`
 export type FooterCopyrightReplacementProps = {
 	lang: Locale
 	// `identity.copyright.since` and the year of the build
@@ -26,6 +28,7 @@ export type FooterCopyrightReplacementProps = {
 	rights: string
 }
 
+// the props of each replacement point by its name, the file name under `src/overrides/`
 export type ReplacementPointProps = {
 	logo: LogoReplacementProps
 	'footer-copyright': FooterCopyrightReplacementProps
@@ -33,8 +36,13 @@ export type ReplacementPointProps = {
 
 export type ReplacementPoint = keyof ReplacementPointProps
 
-// a Record, so a point added to the props map cannot be left out of the list
-const POINTS: Record<ReplacementPoint, true> = { logo: true, 'footer-copyright': true }
+// what each point replaces, for the API reference; a Record, so a point added to the props map cannot
+// be left out of the list
+export const POINTS: Record<ReplacementPoint, string> = {
+	logo: "The site's mark in the header's logo slot and in the banner corner below the menu breakpoint. It renders inside the core's home link, which keeps its label, pinning and the swap with the section icon, so it holds no interactive element; `menu.logoSize` and `menu.topLogoSize` scale only an `<svg>` inside it.",
+	'footer-copyright':
+		'The copyright line of the footer. It renders inside the core\'s `<p class="site-footer__copyright">`, so it is phrasing content (`<span>`, `<em>`, text), never a `<div>` or `<p>`.',
+}
 
 export const REPLACEMENT_POINTS = (Object.keys(POINTS) as ReplacementPoint[]).sort()
 

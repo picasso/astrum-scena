@@ -1,0 +1,310 @@
+# Commands, CI and tooling
+
+## Commands
+
+The package installs the `astrum-scena` bin, compiled JavaScript that Node runs from `node_modules`
+with no build step. Every command works on one site, whose root `--root <dir>` names (the current
+directory by default; a directory without `site.yaml` fails with its path), and reads the core's own
+sources from the installed package:
+
+- `astrum-scena init`, the one command whose root needs no `site.yaml`, only to exist, writes the
+  skeleton of a new site after `pnpm add` of the core and its peers ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)): one `en`
+  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, `.env.example`,
+  `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and `.github/workflows/ci.yml` pinned to the commit
+  the installed core was built from (`<sha>` and a warning when it records none), then runs
+  `config resolve`, `layout-tokens`, `images public-init`, writes the empty release descriptor and
+  runs `install`; after `pnpm install`, `astrum-scena check` and `astro build` pass (`check` once a
+  `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it,
+  or a warning) and scripts to `package.json`, merges the build scripts it allows into the
+  `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every other file of the
+  skeleton that already exists, writing nothing;
+- `astrum-scena config resolve` writes `site.lock.yaml` from `site.yaml` ([the lock](customization.md#the-lock));
+- `astrum-scena install` puts the core's content skills into `.agents/skills/` and `.claude/skills/`
+  (once when one links to the other), their agents into `.claude/agents/` and `.codex/agents/`, the
+  managed block of `AGENTS.md` and the configs that extend the presets ([skills and presets](#skills-and-presets));
+- `astrum-scena layout-tokens` writes `src/generated/layout-tokens.css` from `layout.*`;
+- `astrum-scena check` runs every gate of the site files in turn and fails if any fails, and
+  `astrum-scena check <gate>` runs one: `config-lock` (the lock is a fresh resolve of `site.yaml`),
+  `layout-tokens` (the generated tokens match `layout.*`), `color-literals` (no color literal
+  outside the site's theme file), `css-layers` (every rule in a cascade layer, every entry stylesheet
+  declaring the order first), `pages` (no test file under the core's, a module's or the site's
+  `src/pages/`), `image-files` (the derivatives a site serves itself match its release),
+  `images-policy` (the release descriptor is canonical, current with the `images` section and
+  within the width ladder), `images-public-config` (`src/generated/images-public.json` is a fresh
+  projection of it), `place-gps-bounds` (the optional place zones name only existing places),
+  `content` (the content parses against its schemas and holds together: references, the locales of
+  the lock, the legal texts, no `class` in a text and no content of a module the lock leaves
+  disabled; an integrity failure names its error code and the entry, the others name the file) and
+  `factcheck` (the optional fact-check ledger parses, has an entry only for a reference-locale
+  document and no blocking issue, and `data/factcheck/review.md` is its projection; a stale digest
+  or a document without an entry only warns), `skills` (the core's skills and agents in the site
+  are the copies of the installed core with its version stamp; a site without any passes) and
+  `core-version` (every `uses:` of the site's `.github/workflows/*.yml` that runs the core's
+  `site.yml` is pinned to a 40-hex commit SHA with a `# v<version>` comment naming the installed
+  core, and with `CI=true` the core is installed under the site's `node_modules`, not linked from
+  outside it by `pnpm link`, unless `package.json` takes it from a `workspace:`; a site without
+  such a reference passes the first half). The SHA is not matched against the tag, and the skills
+  stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
+  pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
+- `astrum-scena content translation-marker check` reports each translation of `articles`, `pages`
+  and the document collections of the enabled modules as `current` or `needs-review` against the
+  `translatedFromDigest` it carries; it is advisory and always exits 0 once the documents parse;
+- `astrum-scena content translation-marker confirm (--document <collection>/<key>… | --all)
+[--write]` plans the markers of the selected translations and, with `--write`, inserts or
+  refreshes them and formats the file with the site's prettier config, so the body of a
+  prettier-clean file stays as it was; `--document` may be given more than once;
+- `astrum-scena content translation-marker compute --key <key>` prints the digest of the
+  reference-locale body of one document;
+- `astrum-scena content factcheck extract` seeds the fact-check ledger `data/factcheck/ledger.yaml`
+  with every reference-locale document of `articles`, `pages` and the enabled modules and every URL
+  of its body, keeping what the ledger holds (a link to the origin or to a host of
+  `factcheck.ownHosts` is a self-link); `--check` writes nothing and lists the gaps as warnings;
+- `astrum-scena content factcheck merge --key <key> --findings <file> [--date <yyyy-mm-dd>]` merges
+  a researcher's JSON array of findings (a path from the current directory) into one document,
+  reopening a finding whose recommendation changed; `--date` is today by default;
+- `astrum-scena content factcheck researched --key <key> [--date <yyyy-mm-dd>]` stamps a document as
+  researched against its current text;
+- `astrum-scena content factcheck decide --key <key> --set <id=status>…` records the owner's
+  decisions (`open`, `accepted`, `rejected`, `deferred`);
+- `astrum-scena content factcheck review` writes the review packet `data/factcheck/review.md` from
+  the ledger; the writing fact-check commands validate the whole ledger before replacing it and
+  format both files with the site's prettier config;
+- `astrum-scena content factcheck apply-plan [--key <key>]` writes nothing and prints what
+  `/factcheck-apply` still has to do in each locale: the accepted fixes in place still to apply or to
+  mirror into a translation, and the end notes to add, replace or drop, including those of a document
+  with no accepted end note left; it fails only on a broken ledger or document and an unknown key;
+- `astrum-scena images build [--masters <dir>] [--archive <dir>] [--release <id>] [--photos <ids>]`
+  cuts the derivatives of the photos (every photo without `--photos`) from their masters into the
+  ignored `.cache/images/releases/<id>/` (the UTC time without `--release`), with the rights in their
+  XMP, and warns when the GPS of a master proposes another place than the photo's `placeId`;
+- `astrum-scena images check-derivatives [--release <id>]` checks the files of a release against its
+  manifest, their rights and privacy metadata included (without `--release`, the release the active
+  descriptor was taken from);
+- `astrum-scena images activate --release <id>` switches `src/generated/images-release.json` to a
+  checked release, `--recover` finishes or rolls back an interrupted activation, and `--redigest`
+  rewrites the descriptor's `configDigest` cut under the previous digest version of the same config
+  to the current one without re-encoding; it writes only the descriptor;
+- `astrum-scena images colormode [--masters <dir>] [--archive <dir>]` writes the `colorMode`
+  detected from each master into a photo that has none;
+- `astrum-scena images ladder-report --release <id> [--compare <id>] [--pixels]` reports the width
+  ladder of a release, compares it with another and, with `--pixels`, replays every derivative from
+  its master;
+- `astrum-scena images public-init` writes `src/generated/images-public.json`;
+- `astrum-scena images sync --release <id> [--dry-run]` uploads the derivatives of a checked release
+  that the bucket lacks, verifies every object and appends the release to
+  `data/images/publication-ledger.jsonl`; every local check runs before the first request, an object
+  already in the bucket with other bytes aborts the run, and `--dry-run` stops at the upload plan;
+- `astrum-scena images prune [--release <id>]` lists the bucket and reports the objects that neither
+  the release descriptor nor, with `--release`, that release references; it deletes nothing;
+- `astrum-scena images check-live [--release <id>]` checks every object of the active release
+  descriptor (or of a release before its activation) in the bucket and through `publicOrigin`, with
+  immutable caching; an inactive descriptor with an empty manifest passes without reading a secret;
+- `astrum-scena --help` lists them with their options.
+
+Every command, its options and the gates are also in the [command reference](reference/cli.md); the
+image commands are described in [content](content.md#photos-and-the-image-pipeline).
+
+The content commands that write (`content translation-marker confirm --write` and every
+`content factcheck` command but `extract --check`) format the file with the prettier config that
+applies to it in the site, and the gate `factcheck` formats the review packet it compares the same
+way. They need `prettier`, an optional peer of the core that the site adds itself
+(`pnpm add -D prettier`); without it they fail asking for it (the gate only when the site has a
+ledger), and no other command loads it.
+
+A site calls them from its package scripts (`"check:site": "astrum-scena check"`), as the demo does.
+A failure names the file and the command that fixes it; an unknown command exits with 2 and the list
+of commands, an unknown option with 2 and the options of its command.
+
+## CI
+
+The core ships the CI of a site as the reusable workflow `.github/workflows/site.yml` of its
+repository (the one `repository.url` of the package names). A site calls it from its own workflow,
+pinned to the commit of the release its lockfile installs, with the version as a comment, and passes
+each secret by name:
+
+```yaml
+# .github/workflows/ci.yml of the site
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        permissions:
+            contents: read
+            deployments: write
+        with:
+            deploy: true
+            public-env: |
+                PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+        secrets:
+            CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+            CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+            R2_IMAGES_ACCOUNT_ID: ${{ secrets.R2_IMAGES_ACCOUNT_ID }}
+            R2_IMAGES_ACCESS_KEY_ID: ${{ secrets.R2_IMAGES_ACCESS_KEY_ID }}
+            R2_IMAGES_SECRET_ACCESS_KEY: ${{ secrets.R2_IMAGES_SECRET_ACCESS_KEY }}
+            R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
+```
+
+`astrum-scena check core-version` fails when the reference is not a 40-hex SHA or its comment names
+another version than the installed core, so a site bumps the core and the reference together. The
+workflow takes `secrets: inherit` nowhere: every secret is declared by name and optional. The caller
+grants `deployments: write` even without deploying, since GitHub checks the permissions of every job
+of the called workflow.
+
+- `gates` reads `public-env`, `KEY=value` lines of the `PUBLIC_*` build variables the core reads
+  (`PUBLIC_TURNSTILE_SITE_KEY`); another name or an empty value fails the job before the install.
+  It then runs `pnpm install --frozen-lockfile`, the site's `lint` and `typecheck` scripts if it has
+  them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails) and
+  `astro build`, and keeps `dist` as an artifact. It needs no secret.
+- `live` runs the read-only `astrum-scena images check-live` with the `R2_IMAGES_*` secrets, which
+  should be a read-only token of the bucket; nothing in the workflow syncs, prunes or activates a
+  release. `live-checks: false` turns it off.
+- `deploy` runs only on a push to `main` with `deploy: true`, after the gates and the live check, one
+  at a time in the `production-deploy` queue and never cancelled. It first checks that the run's
+  commit is still the head of `main` (a stale run publishes nothing; an API error fails it), then
+  registers a GitHub deployment and runs `wrangler pages deploy --branch=main` on the `dist` of the
+  gates job. Wrangler comes from the site's lockfile (`pnpm add -D wrangler`), and the Pages project
+  and `pages_build_output_dir = "dist"` from its `wrangler.toml`.
+
+A job whose secret is not available, as on a pull request from a fork, skips its work with a notice
+naming the secret; a job the inputs or the event leave out is named in a notice of `gates`. The
+workflow needs the site's `package.json` to name pnpm in `packageManager`, and its Node version in
+`.nvmrc` (`node-version-file` names another file). Every action it uses is pinned to a commit SHA.
+
+## Imports and the ESLint preset
+
+A site imports the core only through the entry points of its `package.json` `exports`:
+`@picasso-ai/astrum-scena`, `@picasso-ai/astrum-scena/collections`,
+`@picasso-ai/astrum-scena/contact` ([contact form](contact-form.md)), `@picasso-ai/astrum-scena/eslint` and the
+presets ([below](#skills-and-presets)). Anything under `src/` or `dist/` is internal and changes in any
+release. The preset in `./eslint` reports any other specifier of the package, including a path
+through `node_modules`, in static imports, `export … from` and dynamic `import()`. It reads the
+allowed list from the installed `package.json`, so a new entry point needs no change in the site:
+
+```js
+// eslint.config.mjs
+import { astrumScenaEslint } from '@picasso-ai/astrum-scena/eslint'
+
+export default [
+	// …the site's own configs
+	...astrumScenaEslint(),
+]
+```
+
+The preset is plain flat-config data on the built-in `no-restricted-imports` and
+`no-restricted-syntax` rules; the core does not depend on `eslint`. A later config object that sets
+one of these rules replaces its whole list, so a site that has its own `no-restricted-syntax`
+selectors passes them in (`astrumScenaEslint({ files, syntax })`), or builds its objects from
+`deepImportRules()`, which returns the import patterns and the selectors.
+
+The objects of `astrumScenaEslint()` also set `linterOptions.noInlineConfig` and the rule
+`astrum-scena/no-inline-config`: ESLint ignores every inline config comment (`eslint-disable…`,
+`/* eslint … */`, `/* global … */`) and reports each as an error, so nothing can be suppressed.
+
+ESLint does not read `.mdx`, so the build applies the same rule to ESM `import` and `export … from`
+in a site's MDX and fails on an internal path.
+
+## Skills and presets
+
+`astrum-scena install` installs, with the version stamp of the core in every file:
+
+- the skills, with `astrum-scena-shared`, the rules they share, into `.agents/skills/` (Codex and
+  other agents) and `.claude/skills/` (Claude Code); each runs only `pnpm exec astrum-scena …` commands
+  of the installed core and is invoked explicitly (`/name` in Claude Code, `$name` in Codex):
+    - `validate` checks the content the owner edited, records the translation markers the owner confirms
+      and builds; `fixcontent` applies one targeted correction; `sync-mdx` aligns the MDX block structure
+      of a document's locales;
+    - `factcheck` researches and reviews the external claims of a document into the fact-check ledger,
+      and `factcheck-apply` applies the findings the owner accepted;
+    - `translate` translates one document into another locale with two independent reviews;
+    - `add-album` creates an album from local masters, and `process-images` runs the image pipeline
+      from a build to the active release;
+    - `front-audit` audits the changed frontend surface against the site's rules and a catalog of Astro
+      traps, which a site extends in a catalog of its own;
+- the agents `factcheck-researcher` and `factcheck-reviewer` of `/factcheck`, and `translator` and
+  `translation-reviewer` of `/translate` and `/factcheck-apply`, into `.claude/agents/` and
+  `.codex/agents/`;
+- the block of `AGENTS.md` between `<!-- astrum-scena:begin -->` and `<!-- astrum-scena:end -->`,
+  the rules every site of the core shares; the text outside the markers is never touched, and a site
+  without `AGENTS.md` gets one with the block;
+- a config for each preset the site has none of: `eslint.config.mjs`, `prettier.config.mjs`,
+  `tsconfig.json` and `.markdownlint.json`. An existing config is never overwritten; install warns when
+  it does not name the core's preset;
+- the Pages Function wrappers of the contact form the site has none of, `functions/api/contact.ts` and
+  `functions/api/_middleware.ts` ([contact form](contact-form.md)), on the same terms.
+
+The names of the core's skills and agents are reserved: install stops, writing nothing, on a site
+file under one of them without the stamp, and the gate `skills` fails on any of them that is not the
+installed core's copy (edited, of another core version, or the site's own). A skill of the site takes
+a name of its own. After upgrading the core, run `astrum-scena install` again: a run with the same
+version changes nothing.
+
+The presets are entry points of the package, so the site's lockfile pins them with the core:
+
+- `@picasso-ai/astrum-scena/eslint`: `astrumScenaEslint()` (above) and `astrumScenaStyle()`, the code
+  style of the core: typescript-eslint's recommended rules, sorted imports and exports, no `any`, enum,
+  interface, JSDoc, `@ts-ignore` or default export outside `*.config.*`, lowercase comments and
+  `prefer-const`. The style needs `typescript-eslint` and `eslint-plugin-simple-import-sort`, optional
+  peers of the core it imports only when called; without them it fails asking for them;
+- `@picasso-ai/astrum-scena/prettier`: `astrumScenaPrettier`, with `prettier-plugin-astro`, an
+  optional peer, when the site has it. The preset leaves the files the core's commands write and its
+  gates compare byte for byte as they are, so `prettier --write .` keeps the gates passing: it formats
+  `site.lock.yaml`, `pnpm-lock.yaml` and the core's skills and Claude Code agents under
+  `.agents/skills/`, `.claude/skills/` and `.claude/agents/` only with a `@format` pragma they never
+  carry (a skill of the site is formatted), and prints `src/generated/images-public.json` as
+  `JSON.stringify` does, as its writer does. A site config that does not extend the preset gets none
+  of this, and the preset reaches a site only through `prettier.config.mjs`
+  ([Prettier](#prettier));
+- `@picasso-ai/astrum-scena/tsconfig.json`: Astro's strict config with the React JSX settings;
+- `@picasso-ai/astrum-scena/markdownlint.json`: the markdownlint rules.
+
+The config install writes for ESLint:
+
+```js
+// eslint.config.mjs
+import {
+	astrumScenaEslint,
+	astrumScenaStyle,
+	enumDeclaration,
+} from '@picasso-ai/astrum-scena/eslint'
+
+export default [
+	{ ignores: ['dist/', '.astro/'] },
+	...(await astrumScenaStyle()),
+	...astrumScenaEslint({ syntax: [enumDeclaration] }),
+]
+```
+
+### Prettier
+
+The config `install` writes is the one way the preset applies:
+
+```js
+// prettier.config.mjs
+import { astrumScenaPrettier } from '@picasso-ai/astrum-scena/prettier'
+
+export default astrumScenaPrettier
+```
+
+A site that changes an option spreads the preset into its own object in that file
+(`export default { ...astrumScenaPrettier, printWidth: 120 }`). Two settings break things, both
+described in [troubleshooting](troubleshooting.md):
+
+- the preset named by a string (`.prettierrc.json`, the `prettier` key of `package.json`) does not
+  apply at all, although `install` accepts such a config as extending the preset;
+- `useTabs` and `endOfLine` of the site's own replace the preset's on the files the core writes, so
+  `prettier --write .` rewrites them and the gates `images-policy` and `layout-tokens` fail.
+
+## How the package is built
+
+`dist/` holds only the code Node runs while Astro loads the config and the CLI, compiled by `tsc`;
+Vite compiles the rest from `src/`, which the package ships as source. `bin/astrum-scena.js` only
+loads `dist/cli/index.js`: a committed launcher, so the package manager links the bin even in a
+workspace where `dist/` is not built yet.

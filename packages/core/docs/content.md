@@ -1,0 +1,115 @@
+# Content
+
+The content of a site lives in `src/content/` and is checked against the core's schemas whenever the
+site builds, runs `astro dev` or runs [`astrum-scena check content`](reference/cli.md#check-content).
+Every file, field, type and default is in the [site file reference](reference/site-files.md); the
+demo's `src/content/` has an example of each.
+
+## Collections
+
+`src/content.config.ts` declares them with one call, `defineCoreCollections()`
+([reference](reference/exports.md#collections-defineCoreCollections)); the collections of an enabled
+[module](modules.md) join without an edit of the file.
+
+- **Photos**, `src/content/photos/<id>.yaml`
+  ([fields](reference/site-files.md#srccontentphotosyamlyml)): the texts of a photo per locale, its
+  place, tags and dimensions, and the identity of its master.
+- **Albums**, `src/content/albums/<id>.yaml`
+  ([fields](reference/site-files.md#srccontentalbumsyamlyml)): an ordered list of photos with a
+  cover, a category and texts per locale.
+- **Articles** and **pages**, `src/content/{articles,pages}/<translation-key>.<locale>.md` or `.mdx`
+  ([article fields](reference/site-files.md#srccontentarticlesmdmdx-frontmatter),
+  [page fields](reference/site-files.md#srccontentpagesmdmdx-frontmatter)): one file per locale. The
+  fields shared by every translation (`coverId`, `publishedAt`, `unlisted`, the source of a
+  document) sit on the reference locale (`content.referenceLocale`) only. A page is served at
+  `/{locale}/<slug>/`, and its slug may not take a route segment of the core or of an enabled
+  module.
+- **Legal texts**, `src/content/legal/<key>.<locale>.md`
+  ([fields](reference/site-files.md#srccontentlegalmdmdx-frontmatter)), such as the `/rights/` page.
+- **Featured slides**, `src/content/featured/home.yaml`
+  ([fields](reference/site-files.md#srccontentfeaturedhomeyaml)): the slider of the home page.
+
+## Taxonomy
+
+[`content.taxonomy`](reference/site-yaml.md#content-taxonomy) of `site.yaml` declares the
+enumerations of the photo taxonomy, each a non-empty list of distinct kebab-case ids that replaces
+the default whole: `categories`, the album categories (default `series`, `places`), whose labels
+`src/content/config/categories.yaml` holds for exactly these ids; `placeKinds`, the place kinds from
+the root of the hierarchy down (default `country`, `region`, `locality`), a kind's rank being its
+position and the first kind having no parent; and `tagKinds` (default `subject`, `condition`,
+`motif`, `moment`, `technique`). The lock holds the effective lists, which the content schemas,
+`astrum-scena check content` and the `/add-album` helpers read; a value outside a list fails with the
+file, the field and the list.
+
+Its `dimensions` (default none) declare flat taxonomies beside the places and tags, such as events or
+people: `dimensions.<id>` has a `label` in every locale and an optional `icon`, the name of a
+[Lucide](https://lucide.dev/icons) icon the core embeds from its `lucide-static` (an unknown name
+fails with `site.yaml: content.taxonomy.dimensions.<id>.icon`). The id is kebab-case and not the name
+of another file of `src/content/config/` (`categories`, `places`, `tags`, `image-sets`,
+`place-gps-bounds`). Its values are the flat dictionary `src/content/config/<id>.yaml`
+([fields](reference/site-files.md#srccontentconfigdimensionyaml)), a photo refers to them with
+`dimensions: { <id>: [<value ids>] }`, `astrum-scena check content` rejects an unknown dimension or
+value, and the photo page shows them as chips after the tags, colored by the theme's
+`--color-dimension-<id>`.
+
+The places, tags and categories are `src/content/config/{places,tags,categories}.yaml`; the optional
+`src/content/config/place-gps-bounds.yaml` gives a place GPS zones, against which
+`astrum-scena images build` warns when a master was taken elsewhere, and the optional
+`src/content/config/image-sets.yaml` names pools of photos for a gallery.
+
+## MDX components and directives
+
+A `.mdx` document uses the global components `<Gallery>`, `<WrapAround>` and `<PrivacyController>`
+without an import ([props](reference/mdx-components.md)); a `.md` or `.mdx` document uses the
+container directives `:::callout`, `:::links` and `:::note`
+([attributes](reference/directives.md)). An unknown prop, attribute or value fails the build instead
+of falling back to a default.
+
+For type hints in `.mdx`, the entry point `@picasso-ai/astrum-scena/mdx`
+([reference](reference/exports.md#mdx-MDXProvidedComponents)) gives the props to the MDX language
+server. ESLint does not read `.mdx`, so the build applies the import rule of the core's ESLint preset
+to ESM `import` and `export … from` in a site's MDX and fails on an internal path.
+
+## Translations
+
+A translation carries `translatedFromDigest`, the digest of the reference body it was translated
+from. [`content translation-marker check`](reference/cli.md#content-translation-marker-check)
+reports each translation as `current` or `needs-review` against it, and
+[`content translation-marker confirm`](reference/cli.md#content-translation-marker-confirm) records
+the marker of a translation the owner confirmed. The content skills `/translate` and `/validate`
+([skills](tooling.md#skills-and-presets)) run these commands.
+
+## Fact-check
+
+The optional fact-check ledger `data/factcheck/ledger.yaml`
+([fields](reference/site-files.md#datafactcheckledgeryaml)) records the external claims of each
+reference-locale document, the findings of the research and the decisions of the owner. The
+`content factcheck` commands ([reference](reference/cli.md#content-factcheck-extract)) seed it,
+merge findings, record decisions and write the review packet `data/factcheck/review.md`; the skills
+`/factcheck` and `/factcheck-apply` drive them, and the gate
+[`check factcheck`](reference/cli.md#check-factcheck) keeps the ledger and its packet consistent.
+
+## Photos and the image pipeline
+
+The image commands ([reference](reference/cli.md#images-build)) cut the derivatives of the photos
+from their masters, check them, activate a release and publish it.
+
+The masters and the year-organized archive live outside the site: an option names them, or
+[`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
+[`IMAGES_ARCHIVE_ROOT`](reference/env.md#images-archive-root) in the environment or in the site's
+gitignored `.env` (read from the site root, the process environment first). The master registry is
+`data/images/masters.jsonl`, whose first line is `{"schemaVersion":1}`, followed by one row per
+master; the image commands share a lock under `.cache/images/`. `exiftool-vendored`, a dependency of
+the core, writes and reads the XMP and runs on Perl, which macOS and Linux have.
+
+The bucket commands (`sync`, `prune`, `check-live`) work on a site whose `images.publicOrigin` serves
+the derivatives from a Cloudflare R2 bucket. They read `R2_IMAGES_ACCOUNT_ID`,
+`R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` and `R2_IMAGES_BUCKET`
+([reference](reference/env.md)) the same way as the roots, never print their values and fail naming
+the ones missing; `prune` and `check-live` open the bucket read-only. They need
+`@aws-sdk/client-s3`, an optional peer of the core that a site installing them adds itself
+(`pnpm add -D @aws-sdk/client-s3`); without it they fail asking for it, and no other command loads
+it.
+
+The skills `/add-album` and `/process-images` run the pipeline from local masters to the active
+release.

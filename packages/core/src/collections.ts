@@ -18,6 +18,8 @@ import {
 import type { courseSchema } from './modules/courses/schema.ts'
 import { enabledModules, moduleCollections } from './modules/registry.ts'
 
+// the content collections of the core, as the site's `src/content.config.ts` gets them from
+// `defineCoreCollections`
 export type CoreCollections = {
 	albums: CollectionConfig<AlbumSchema>
 	articles: CollectionConfig<typeof articleSchema>

@@ -10,6 +10,7 @@
 		},
 		"config": {
 			"additionalProperties": false,
+			"description": "Courses: a collection of course pages with an `archive` or `current` status, served at `/{locale}/courses/` with their index. The texts are the `courses.*` keys.",
 			"properties": {
 				"banner": {
 					"anyOf": [
@@ -22,10 +23,12 @@
 							"type": "string"
 						}
 					],
-					"default": "off"
+					"default": "off",
+					"description": "The banner photo of the courses index, or `off`."
 				},
 				"currentFirst": {
 					"default": "on",
+					"description": "Whether the index lists the `current` courses before the archive.",
 					"enum": [
 						"off",
 						"on"
@@ -46,8 +49,10 @@
 						"source": "siblings",
 						"width": "medium"
 					},
+					"description": "The more-documents block under a course, written whole like a `moreDocs.<kind>` block; courses have no `newest` order.",
 					"properties": {
 						"card": {
+							"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 							"enum": [
 								"details",
 								"title-slide",
@@ -56,11 +61,13 @@
 							"type": "string"
 						},
 						"columns": {
+							"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 							"exclusiveMinimum": 0,
 							"maximum": 9007199254740991,
 							"type": "integer"
 						},
 						"excerpt": {
+							"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 							"enum": [
 								"off",
 								"on"
@@ -68,11 +75,13 @@
 							"type": "string"
 						},
 						"gap": {
+							"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 							"maximum": 64,
 							"minimum": 0,
 							"type": "integer"
 						},
 						"heading": {
+							"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 							"enum": [
 								"off",
 								"on"
@@ -80,6 +89,7 @@
 							"type": "string"
 						},
 						"layout": {
+							"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 							"enum": [
 								"grid",
 								"list",
@@ -98,9 +108,11 @@
 									"const": "all",
 									"type": "string"
 								}
-							]
+							],
+							"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 						},
 						"media": {
+							"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 							"enum": [
 								"off",
 								"on"
@@ -108,6 +120,7 @@
 							"type": "string"
 						},
 						"order": {
+							"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 							"enum": [
 								"newest",
 								"title"
@@ -115,6 +128,7 @@
 							"type": "string"
 						},
 						"ratio": {
+							"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 							"enum": [
 								"landscape",
 								"original",
@@ -126,6 +140,7 @@
 							"type": "string"
 						},
 						"source": {
+							"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 							"enum": [
 								"off",
 								"siblings"
@@ -133,6 +148,7 @@
 							"type": "string"
 						},
 						"width": {
+							"description": "The width of the block: the reading column, the document width or the wide layout.",
 							"enum": [
 								"medium",
 								"prose",
@@ -157,6 +173,7 @@
 				},
 				"order": {
 					"default": "title",
+					"description": "The order of the courses index.",
 					"enum": [
 						"newest",
 						"title"
@@ -166,9 +183,11 @@
 				"surface": {
 					"additionalProperties": false,
 					"default": {},
+					"description": "The width and layout of the courses index.",
 					"properties": {
 						"kind": {
 							"default": "list",
+							"description": "How the index lays out its cards: a `grid`, a `masonry` (needs `ratio: original`) or a `list`.",
 							"enum": [
 								"grid",
 								"list",
@@ -178,6 +197,7 @@
 						},
 						"ratio": {
 							"default": "vista",
+							"description": "The frame of a card cover: a fixed aspect for `grid` and `list`, `original` for `masonry` only.",
 							"enum": [
 								"landscape",
 								"original",
@@ -190,6 +210,7 @@
 						},
 						"width": {
 							"default": "standard",
+							"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 							"enum": [
 								"gallery",
 								"medium",

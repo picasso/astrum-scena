@@ -1,0 +1,214 @@
+# Customization
+
+A site changes the core only through its public API, on five levels. Each level is tried before the
+next one: what the config can say needs no theme, and what the theme can say needs no component.
+
+1. [Config](#1-config-siteyaml): `site.yaml`.
+2. [Theme](#2-theme-tokens-fonts-logo-and-watermark): tokens, fonts, logo and watermark.
+3. [Content, dictionaries and legal texts](#3-content-dictionaries-and-legal-texts).
+4. [Replacement points](#4-replacement-points): named visual parts a site draws itself.
+5. [The site's own pages and features](#5-the-sites-own-pages-and-features).
+
+A site imports the core only through the entry points of its `package.json` `exports`
+([reference](reference/exports.md)); anything under `src/` or `dist/` is internal and changes in any
+release, and the core's ESLint preset reports such an import ([imports](tooling.md#imports-and-the-eslint-preset)).
+
+## 1. Config: `site.yaml`
+
+`site.yaml` requires only the site's own data: `schemaVersion`, `origin`, `identity`, `content`,
+`privacy.controller`, `menu.items`, `social`, `seo.description`, `images.rights` and
+`images.watermark`. Every other field has a default in the core, so a site writes only where it
+differs, and the effective config is the defaults with those overrides merged in. Every field, its
+type, default and values are in the [`site.yaml` reference](reference/site-yaml.md).
+
+- a section or object left out takes its defaults, and one written in part keeps the defaults of the
+  keys it leaves out (`viewer: { counter: on }` changes only the counter);
+- a written scalar or array replaces the default whole, so
+  [`images.privacy.deniedFields`](reference/site-yaml.md#images-privacy-deniedfields) repeats every
+  tag it keeps;
+- a [`moreDocs.<kind>`](reference/site-yaml.md#moredocs) block is written whole, since its fields
+  constrain each other: a written block gets no defaults;
+- [`images.publicPath`](reference/site-yaml.md#images-publicpath) defaults to `/media` unless
+  `images.publicOrigin` is set;
+- [`images.rights.source`](reference/site-yaml.md#images-rights-source) and
+  [`images.rights.webStatement`](reference/site-yaml.md#images-rights-webstatement), which the image
+  pipeline embeds in the XMP of every derivative, are derived from `origin`: `source` is its host and
+  `webStatement` the URL of the `/rights/` page on it, so the domain is written once. A written value
+  overrides the derivation: a site that moves to another domain may keep the old values in the XMP
+  instead of re-encoding its derivatives, since a changed value changes `configDigest`; the old URL
+  must then keep serving the rights page or redirect to it;
+- [`content.catalog`](reference/site-yaml.md#content-catalog) describes each locale: its font
+  `script` (`latin` or `cyrillic`, the scripts the core has fonts for), `ogLocale`, the Intl tag
+  `intl` of its dates and `charWidthPx`, the mean glyph width that sizes the album header. The core
+  has entries for `en` and `ru`, which a site overrides field by field
+  (`catalog: { en: { ogLocale: en_GB } }`); a locale of `content.locales` (two or three lowercase
+  letters) without an entry fails with its path, and a new code needs every field. The lock holds
+  the entries of the site's locales and of `en`, the language of `/status/`. The core ships UI texts
+  and language names for `en` and `ru` only;
+- [`content.taxonomy`](reference/site-yaml.md#content-taxonomy) declares the enumerations of the
+  photo taxonomy ([taxonomy](content.md#taxonomy)).
+
+A default left in place is checked by the same cross-field rules as a written value, so changing one
+side of a coupled pair means writing the other too: `surfaces.articlesIndex: { kind: grid }` keeps the
+default `ratio: original` and fails, and `footer.recentWorks: { count: 1 }` keeps `favorites: 2`.
+
+A key the schema does not know fails at any depth with its path (`site.yaml: theme.defualt:
+unrecognized key`) instead of falling back to a default, and a file that writes every field stays
+valid. The defaults are part of the public API: the snapshot of the `site.yaml` schema records them.
+
+### The lock
+
+The core does not merge `site.yaml` with its defaults while it builds.
+[`astrum-scena config resolve`](reference/cli.md#config-resolve) writes the effective config into
+`site.lock.yaml` next to it, and the site commits both, so a new default of the core reaches the
+site as a diff of its lock, never silently.
+
+- The lock holds its own `schemaVersion: 1`, the version of each content collection under
+  `collections` and the effective config under `site`, every branch written out with its keys in
+  schema order ([reference](reference/site-files.md#sitelockyaml)). A rerun on the same `site.yaml`
+  and core is byte-identical. Resolve keeps the collection versions the lock already has and writes
+  the core's current one only for a collection it lacks; an upgrade step of `UPGRADING.md` raises a
+  version.
+- The build, `astro dev`, the commands and the gates read only the lock, through one loader, and do
+  not compare it with `site.yaml`: after editing `site.yaml`, run `astrum-scena config resolve`.
+  The lock is strict and gets no defaults: a missing lock
+  (`site.lock.yaml: missing; run astrum-scena config resolve`), a missing branch
+  (`site.lock.yaml: site.viewer.counter: missing`), an unknown key and a collection version the
+  core does not read each fail.
+- [`astrum-scena check config-lock`](reference/cli.md#check-config-lock), part of
+  `astrum-scena check`, fails when the lock differs byte for byte from a fresh resolve
+  (`site.lock.yaml is stale; run astrum-scena config resolve`), which catches a forgotten resolve
+  and a hand edit alike. A `site.yaml` that fails resolve leaves the lock as it was.
+
+## 2. Theme: tokens, fonts, logo and watermark
+
+The theme `src/theme/theme.css` declares the CSS custom properties the core reads but does not
+define, and only those: the [token reference](reference/tokens.md) lists them with their kind. The
+theme defines every `required` and `theme` one, and may override an `optional` one, which the core
+reads with a fallback or Tailwind defines (`--font-sans`, `--font-weight-*`, `--ease-out`,
+`--text-base`…). The layout tokens (`--container-prose` and the other widths) come from the
+generated `src/generated/layout-tokens.css`, which
+[`astrum-scena layout-tokens`](reference/cli.md#layout-tokens) writes from
+[`layout`](reference/site-yaml.md#layout), never from the theme, and the core's own primitives
+(`--container-max`) are not listed.
+
+The integration checks the theme whenever the site builds or runs `astro dev`: an unknown token, a
+layout token and a missing required one each fail with the file and the names
+(`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values. A
+`theme` token is required and is one a utility class of the core is built on (`text-menulink` reads
+`--color-menulink`); Tailwind generates such a utility only from a token declared in `@theme`, so the
+theme declares it at least once inside `@theme { … }` (an override in `[data-theme='light']` or
+`:root` may follow, beside a plain `@theme`, not `@theme inline`), and a theme that declares it only
+elsewhere fails with
+`src/theme/theme.css: tokens a core utility is built on must be declared inside @theme { … }, not only in :root or another rule: --color-menulink`.
+
+Beside the list, each dimension of `content.taxonomy.dimensions` requires the token
+`--color-dimension-<id>`, the color of its chips, with no fallback to the tags' color; a
+`--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags take
+the optional `--color-tag`, else the faded link color.
+
+The gate [`check color-literals`](reference/cli.md#check-color-literals) keeps every color literal of
+the site in its theme file.
+
+**Fonts.** The theme declares the font faces and `--font-sans`. The core preloads the regular and
+bold faces of `/fonts/ubuntu/` for the script of each locale
+([`content.catalog.*.script`](reference/site-yaml.md#content-catalog-script)), so a site serves those
+files from `public/fonts/`, as the demo does.
+
+**Logo.** Without a `logo` [replacement](#4-replacement-points) the core draws the site's brand
+files: `src/assets/brand/menu-logo.svg` in the header (or `brand-logo.svg` when it is missing) and
+`brand-logo.svg` in the banner. The file must be one root `<svg>` with a `viewBox`, and every element
+right under the root that has an `id` is a layer: the core draws it with
+`<use href="<file>#<id>">` in document order, so a layer keeps `fill="currentColor"` to follow the
+theme or a fill of its own. A file without a `viewBox` or without any top-level `id` fails the build
+with its path. [`menu.logoSize`](reference/site-yaml.md#menu-logosize) and
+[`menu.topLogoSize`](reference/site-yaml.md#menu-toplogosize) size it.
+
+**Watermark.** The image pipeline stamps the derivatives with
+[`images.watermark`](reference/site-yaml.md#images-watermark); a change of it changes
+`configDigest`, so the derivatives are cut again ([versions](versions.md#byte-stable-values)).
+
+## 3. Content, dictionaries and legal texts
+
+The content is the site's: its collections, taxonomy, featured slides and MDX blocks are described
+in [content](content.md), and the legal texts `src/content/legal/<key>.<locale>.md`
+([reference](reference/site-files.md#srccontentlegalmdmdx-frontmatter)) render on routes of their
+own, such as `/rights/`.
+
+### UI texts
+
+The core ships a full dictionary of UI texts for every locale it supports. A site overrides any of
+them in `src/i18n/<locale>.yaml`, one file per locale of `content.locales`, with a required
+`schemaVersion: 1` and the keys it changes ([every key with its English text](reference/i18n.md)):
+
+```yaml
+# src/i18n/en.yaml
+schemaVersion: 1
+footer.quote: Notice where the light falls.
+```
+
+For each locale of `content.locales` the build lays the site's file over the core's dictionary and
+those of the enabled modules; a locale without a file keeps the core's texts. A module's keys sit in
+its namespace (`courses.title`), and a site may override them only while the module is enabled. The
+site's own copy, such as `footer.quote` and `contacts.intro`, has a neutral default in the core for a
+site to replace. A key the core does not know (`src/i18n/en.yaml: nav.hom: unrecognized key`), a
+blank text, a missing or unsupported `schemaVersion` and any entry of `src/i18n/` other than
+`<locale>.yaml` for a locale of `content.locales` (a file for another locale, `en.yml`) each fail the
+build with the file. A key that neither the core nor the site gives a locale fails the build too
+(`i18n (ru): missing keys: footer.quote`): a text never falls back to another locale.
+
+A changed `note.title` or `links.title` reaches a `.md` document in `astro dev` only after a reset
+of the content cache ([troubleshooting](troubleshooting.md#a-dictionary-edit-leaves-old-note-and-links-headings-in-md)).
+
+## 4. Replacement points
+
+A site changes a visual part of the core by putting a component for a named replacement point in
+`src/overrides/<point>.astro`; `astro.config` stays one `astrumScena()` call. The core renders that
+component in place of its own part, while the element around it, its links, labels, classes and
+scripts stay the core's, so the behaviour keeps working through core updates. The points and their
+props are in the [replacement point reference](reference/replacement-points.md):
+
+| Point              | Where                                                 | Props                             | The core keeps                                                                                                         |
+| ------------------ | ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `logo`             | the header's logo slot and the banner logo on a phone | `LogoReplacementProps`            | the home link and its label, pinning, the swap with the section icon; `menu.logoSize` scales only an `<svg>` inside it |
+| `footer-copyright` | the copyright line of the footer                      | `FooterCopyrightReplacementProps` | the `.site-footer__copyright` element                                                                                  |
+
+The props types come from the package root:
+
+```astro
+---
+// src/overrides/logo.astro
+import type { LogoReplacementProps } from '@picasso-ai/astrum-scena'
+
+type Props = LogoReplacementProps
+const { placement, title } = Astro.props // placement: 'header' | 'banner'
+---
+
+<span class="flex items-center gap-3">…</span>
+```
+
+[`LogoReplacementProps`](reference/exports.md#LogoReplacementProps) gives `placement`, `lang` and the
+localized `identity.title`;
+[`FooterCopyrightReplacementProps`](reference/exports.md#FooterCopyrightReplacementProps) gives
+`lang`, `since` (`identity.copyright.since`), `year` (the build year), the localized `holder` and the
+`rights` text of the locale. An `<svg>` inside the logo takes the height of the logo slot
+(`menu.logoSize`, `menu.topLogoSize`); text and other content keep their own size. A block-level root
+keeps the header from growing by a line's descender. The `logo` replacement renders inside the
+core's home link, so it must contain no interactive elements (links, buttons, form controls); the
+`footer-copyright` replacement renders inside the core's `<p>`, so it must be phrasing content
+(`<span>`, `<em>`, text), never a `<div>` or `<p>`. With a `logo` replacement the slot shows even
+without a brand SVG. A file for a point the core does not know
+(`src/overrides/footer.astro: unknown replacement point "footer"; known: footer-copyright, logo`) and
+anything but an `.astro` component in `src/overrides/` fail the build and `astro dev`. The
+integration reads `src/overrides/` when it starts, so a file added or removed while `astro dev` runs
+takes effect after a restart; an edit of an existing replacement reloads as usual.
+
+## 5. The site's own pages and features
+
+What none of the levels above can say is a draft of the site: its own pages and features, written in
+the site on the public API alone, under names of its own (`site-*` for its collections, route
+segments and dictionary keys), so that they never collide with a name the core takes later. A need
+for an internal of the core is a request to extend the API, not a deep import. When a draft is
+needed by a second site it may move into the core as a [module](modules.md); the release that moves
+it describes in `UPGRADING.md` how the draft's data moves, and the site then deletes its draft. The
+core does not check the `site-*` names yet.

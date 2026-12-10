@@ -46,6 +46,7 @@
 		"api-snapshot/tokens.json",
 		"bin",
 		"dist",
+		"docs",
 		"presets",
 		"skills",
 		"src",

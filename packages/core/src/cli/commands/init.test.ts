@@ -353,7 +353,7 @@ describe('the site templates', () => {
 			([, name]) => name,
 		)
 		const publicNames = Object.entries(CONSUMER_ENV)
-			.filter(([, use]) => use === 'public')
+			.filter(([, { scope }]) => scope === 'public')
 			.map(([name]) => name)
 		expect(names.sort()).toEqual(publicNames.sort())
 	})

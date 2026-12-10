@@ -21,10 +21,17 @@ export type PlaceGpsBound = { placeId: string; box: GpsBox }
 
 const boxSchema = z
 	.object({
-		south: z.number().min(-90).max(90),
-		west: z.number().min(-180).max(180),
-		north: z.number().min(-90).max(90),
-		east: z.number().min(-180).max(180),
+		south: z
+			.number()
+			.min(-90)
+			.max(90)
+			.meta({ description: 'The southern latitude, below `north`.' }),
+		west: z.number().min(-180).max(180).meta({
+			description:
+				'The western longitude, below `east`; a zone across the antimeridian is two boxes.',
+		}),
+		north: z.number().min(-90).max(90).meta({ description: 'The northern latitude.' }),
+		east: z.number().min(-180).max(180).meta({ description: 'The eastern longitude.' }),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -46,13 +53,29 @@ const boxSchema = z
 	})
 
 const boundSchema = z
-	.object({ placeId: z.string().regex(KEBAB_CASE_PATTERN), box: boxSchema })
+	.object({
+		placeId: z
+			.string()
+			.regex(KEBAB_CASE_PATTERN)
+			.meta({ description: 'The id of a place of the taxonomy; it may repeat.' }),
+		box: boxSchema.meta({ description: 'The zone, a box of GPS coordinates.' }),
+	})
 	.strict()
 
 // a placeId may repeat (antimeridian zones); the cross-reference with the places is in the parser
 export const placeGpsBoundsSchema = z
-	.object({ schemaVersion: z.literal(1), bounds: z.array(boundSchema) })
+	.object({
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
+		bounds: z.array(boundSchema).meta({ description: 'The zones.' }),
+	})
 	.strict()
+	.meta({
+		description:
+			'Optional GPS zones of the places: `astrum-scena images build` warns when the GPS of a master proposes another place than the photo names.',
+	})
 
 export function parsePlaceGpsBounds(
 	raw: unknown,

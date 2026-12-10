@@ -170,8 +170,14 @@ const documentSchema = z
 
 export const factcheckSchema = z
 	.object({
-		schemaVersion: z.literal(1),
-		documents: z.array(documentSchema),
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
+		documents: z.array(documentSchema).meta({
+			description:
+				'A record per reference-locale document: its external claims, their findings and the decisions of the owner.',
+		}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -184,6 +190,11 @@ export const factcheckSchema = z
 				path: ['documents'],
 			})
 		}
+	})
+
+	.meta({
+		description:
+			'The fact-check ledger: the external claims of each reference-locale document, the findings of the research and the decisions of the owner. Optional; the `content factcheck` commands write it.',
 	})
 
 export type FindingKind = z.infer<typeof findingKindSchema>

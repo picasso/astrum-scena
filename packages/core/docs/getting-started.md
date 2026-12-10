@@ -1,0 +1,140 @@
+# Getting started
+
+## What the core is
+
+The Astrum Scena core is an Astro integration for photography sites: albums, a portfolio viewer,
+articles, an image pipeline and the content tooling around them. A site enables it with one call in
+`astro.config`:
+
+```js
+import { defineConfig } from 'astro/config'
+import astrumScena from '@picasso-ai/astrum-scena'
+
+export default defineConfig({ integrations: [astrumScena()] })
+```
+
+and with one line in `src/content.config.ts`:
+
+```ts
+import { defineCoreCollections } from '@picasso-ai/astrum-scena/collections'
+
+export const collections = defineCoreCollections()
+```
+
+The integration adds the routes, content collections, MDX, Markdown directives, sitemap, site files,
+Vite plugins and CSS. The site declares the peer dependencies itself: `astro`, `react`, `react-dom`
+and `@astrojs/react`.
+
+Two roots: the core's routes, components and styles resolve from the installed package; the site's
+files resolve from the Astro root (`config.root`), never from the working directory:
+
+- `site.yaml`, the one config tree, with its `seo` and `images` sections, and `site.lock.yaml`, the
+  effective config resolved from it ([reference](reference/site-yaml.md));
+- `src/content/**` (collections, `config/` taxonomy, image sets and place zones,
+  `featured/home.yaml`; [reference](reference/site-files.md));
+- `data/images/` (the master registry and the publication ledger, read by the image commands);
+- `src/generated/` (image release, public image config, layout tokens);
+- `src/theme/theme.css`, `src/assets/brand/*.svg`, `public/` (fonts, social image);
+- `package.json` (the version on `/status/`).
+
+A site keeps only these files; everything else comes from the core and changes with its version.
+The `demo/` site of the core's repository is a complete example of each of them.
+
+## A new site with `astrum-scena init`
+
+A site is an Astro project (`"type": "module"`, Node 24 or later) that installs the core from npm
+with its peer dependencies; while the core is `0.x`, a site pins the exact version
+([versions](versions.md)), where `0.y.z` stands for the current release of the core:
+
+```sh
+pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astrojs/react
+pnpm exec astrum-scena init
+```
+
+[`astrum-scena init`](reference/cli.md#init), the one command whose root needs no `site.yaml`, only to
+exist, writes the skeleton of a new site: one `en` locale, example values in `site.yaml`, the theme,
+the taxonomy and legal files, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and
+`.github/workflows/ci.yml` pinned to the commit the installed core was built from (`<sha>` and a
+warning when it records none), then runs `config resolve`, `layout-tokens`, `images public-init`,
+writes the empty release descriptor and runs `install`; after `pnpm install`, `astrum-scena check`
+and `astro build` pass (`check` once a `<sha>` is replaced). It adds the missing `type`, `version`,
+`packageManager` (the pnpm running it, or a warning) and scripts to `package.json`, merges the build
+scripts it allows into the `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every
+other file of the skeleton that already exists, writing nothing.
+
+From there, replace the example values of `site.yaml` with the site's own and go on with
+[customization](customization.md).
+
+## Setting up a site by hand
+
+The same result without `init`, step by step, after the `pnpm add` above:
+
+1. Enable the integration in `astro.config.mjs`. The integration owns `site` and `i18n`, which come
+   from `site.yaml`, so the Astro config sets neither; the build fails when it does. A site's
+   `vite.build.assetsInlineLimit` applies to every asset but a script or a font, which stay files for
+   the CSP; a built page with an inline `<script type="module">` (`is:inline`) fails the build, naming
+   the page:
+
+    ```js
+    import astrumScena from '@picasso-ai/astrum-scena'
+    import { defineConfig } from 'astro/config'
+
+    export default defineConfig({ integrations: [astrumScena()] })
+    ```
+
+2. Declare the content collections in `src/content.config.ts` with one call:
+
+    ```ts
+    import { defineCoreCollections } from '@picasso-ai/astrum-scena/collections'
+
+    export const collections = defineCoreCollections()
+    ```
+
+3. Write `site.yaml` at the site root with the site's own data ([site config](customization.md#1-config-siteyaml);
+   the demo's `site.yaml` is a complete example), then resolve it into `site.lock.yaml`, which the
+   build reads, and commit both:
+
+    ```sh
+    pnpm exec astrum-scena config resolve
+    ```
+
+4. Install the core's content skills, their agents, the managed block of `AGENTS.md`, the configs
+   that extend the presets and the contact form's Pages Function wrappers
+   ([skills and presets](tooling.md#skills-and-presets)); rerun it after every upgrade of the core:
+
+    ```sh
+    pnpm exec astrum-scena install
+    ```
+
+5. Create the theme `src/theme/theme.css`, which defines every `required` and `theme` token of the
+   [token reference](reference/tokens.md), each `theme` one at least once inside `@theme`
+   ([the theme](customization.md#2-theme-tokens-fonts-logo-and-watermark)), and write the layout
+   tokens `src/generated/layout-tokens.css` from `layout.*`; the core's global stylesheet imports
+   both, so the build fails without them:
+
+    ```sh
+    pnpm exec astrum-scena layout-tokens
+    ```
+
+6. Write the public image config `src/generated/images-public.json` from the `images` section, and
+   give the site its release descriptor `src/generated/images-release.json`; the build reads both.
+   A site without photos takes the empty descriptor `astrum-scena init` writes; a site with photos
+   cuts a release with [`images build`](reference/cli.md#images-build) and activates it with
+   [`images activate --release <id>`](reference/cli.md#images-activate)
+   ([the image pipeline](content.md#photos-and-the-image-pipeline)):
+
+    ```sh
+    pnpm exec astrum-scena images public-init
+    ```
+
+7. Alias the commands the site uses in its package scripts (`"check:site": "astrum-scena check"`),
+   then build with `astro build`. The optional peers (`prettier`, `@aws-sdk/client-s3` and the ESLint
+   plugins) are added only by a site that runs the commands needing them.
+
+## Next
+
+- [Customization](customization.md): what a site may change, from config to its own pages.
+- [Content](content.md): collections, taxonomy, MDX blocks, translations and the image pipeline.
+- [Commands, CI and tooling](tooling.md): the `astrum-scena` bin, the reusable CI workflow, ESLint,
+  Prettier, skills and presets.
+- [Troubleshooting](troubleshooting.md): the traps a site meets only when something fails.

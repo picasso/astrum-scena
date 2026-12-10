@@ -36,13 +36,44 @@ export class LinksValidationError extends Error {
 }
 
 export const LINKS_ATTRIBUTES = {
-	title: { required: false },
-	notitle: { required: false },
-	size: { required: false, values: LINKS_SIZES },
-	gap: { required: false, values: CONTENT_GAPS },
-	width: { required: false, values: LINKS_WIDTHS },
-	align: { required: false, values: LINKS_ALIGNS },
-	icon: { required: false, values: LINKS_ICONS },
+	title: {
+		required: false,
+		description:
+			"The heading of the list, a non-empty string rendered as escaped text; the locale's `links.title` by default. Excludes `notitle`.",
+	},
+	notitle: {
+		required: false,
+		description: 'A bare flag that drops the heading; excludes `title`.',
+	},
+	size: {
+		required: false,
+		values: LINKS_SIZES,
+		description: 'The font size of the links, not of the heading; `sm` by default.',
+	},
+	gap: {
+		required: false,
+		values: CONTENT_GAPS,
+		description:
+			'The vertical gap between the links, on the shared spacing scale of the content blocks; `tiny` by default.',
+	},
+	width: {
+		required: false,
+		values: LINKS_WIDTHS,
+		description:
+			'`content` shrinks to the widest link (with a cap), `compact` takes about 60 % of the container and `full` all of it; `content` by default.',
+	},
+	align: {
+		required: false,
+		values: LINKS_ALIGNS,
+		description:
+			'The alignment of the block when it is narrower than the container, ignored with `width=full`; `right` by default.',
+	},
+	icon: {
+		required: false,
+		values: LINKS_ICONS,
+		description:
+			'Where the decorative icon goes: before every link, before the heading (the default) or nowhere.',
+	},
 } as const satisfies DirectiveAttributeSpec
 
 const ALLOWED_KEYS = Object.keys(LINKS_ATTRIBUTES)

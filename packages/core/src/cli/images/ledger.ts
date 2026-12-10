@@ -29,7 +29,10 @@ export const ledgerEntrySchema = z
 	})
 	.strict()
 
-export const publicationLedgerFileSchema = jsonlFileSchema(ledgerEntrySchema)
+export const publicationLedgerFileSchema = jsonlFileSchema(ledgerEntrySchema).meta({
+	description:
+		'The publication ledger, one row per release `astrum-scena images sync` published, appended after a fully successful sync.',
+})
 
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>
 

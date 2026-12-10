@@ -59,16 +59,34 @@ const socialHrefSchema = z
 
 const socialSchema = z
 	.object({
-		id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
-			message: 'expected an id such as `telegram`',
+		id: z
+			.string()
+			.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+				message: 'expected an id such as `telegram`',
+			})
+			.meta({
+				description:
+					'The id of the link, unique in the list; it names the `social-icon--<id>` style modifier.',
+			}),
+		href: socialHrefSchema.meta({
+			description:
+				'An https URL, opened in a new tab, or a `/{lang}/…` route template of the site, resolved per locale.',
 		}),
-		href: socialHrefSchema,
-		label: localizedLabelSchema,
-		icon: iconNameSchema,
+		label: localizedLabelSchema.meta({
+			description: 'The accessible name of the link in each locale.',
+		}),
+		icon: iconNameSchema.meta({
+			description: 'The icon, a file name of `src/assets/icons/social/` without `.svg`.',
+		}),
 		// a hex colour only: the value lands in an inline style attribute
-		hover: z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, {
-			message: 'expected a hex colour such as #229ed9',
-		}),
+		hover: z
+			.string()
+			.regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, {
+				message: 'expected a hex colour such as #229ed9',
+			})
+			.meta({
+				description: 'The brand color of the icon circle under the pointer, a hex color.',
+			}),
 	})
 	.strict()
 
@@ -107,18 +125,21 @@ const faviconFileSchema = z
 		},
 	)
 
-const socialListSchema = z.array(socialSchema).superRefine((links, context) => {
-	const seen = new Set<string>()
-	links.forEach((link, index) => {
-		if (seen.has(link.id))
-			context.addIssue({
-				code: 'custom',
-				path: [index, 'id'],
-				message: `duplicate social id "${link.id}"`,
-			})
-		seen.add(link.id)
+const socialListSchema = z
+	.array(socialSchema)
+	.superRefine((links, context) => {
+		const seen = new Set<string>()
+		links.forEach((link, index) => {
+			if (seen.has(link.id))
+				context.addIssue({
+					code: 'custom',
+					path: [index, 'id'],
+					message: `duplicate social id "${link.id}"`,
+				})
+			seen.add(link.id)
+		})
 	})
-})
+	.meta({ description: 'The social links of the footer and the home overlay, in this order.' })
 
 // topSection and footer.curve port the legacy theme's banner and curve options (`images.php`
 // add_banner_section, `_section.scss`, `curve.php`): every legacy pick-one-of-many option is a config
@@ -148,12 +169,31 @@ const topSectionBlurSchema = z.enum(['off', 'on', 'small'])
 // Opacities are integer percents, 1..99
 const topSectionShadeSchema = z
 	.object({
-		mode: z.enum(['off', 'mono', 'tint']).default('mono'),
-		monoOpacity: z.number().int().min(1).max(99).default(30),
-		tintOpacity: z.number().int().min(1).max(99).default(45),
+		mode: z.enum(['off', 'mono', 'tint']).default('mono').meta({
+			description:
+				"The dark overlay over the banner photo: none, black (`mono`) or a tint of the photo's dominant color.",
+		}),
+		monoOpacity: z
+			.number()
+			.int()
+			.min(1)
+			.max(99)
+			.default(30)
+			.meta({ description: 'The opacity of the `mono` overlay in percent.' }),
+		tintOpacity: z
+			.number()
+			.int()
+			.min(1)
+			.max(99)
+			.default(45)
+			.meta({ description: 'The opacity of the `tint` overlay in percent.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({
+		description:
+			'The overlay that keeps the banner heading readable; each mode keeps its own opacity, so switching needs no number change.',
+	})
 
 // the banner split-heading accent: yellow `accent` or red `alt`. It is separate from
 // `hero.galleryAccent`, which drives the home slider: the legacy theme kept the yellow tail on the photo
@@ -162,11 +202,19 @@ const bannerAccentSchema = z.enum(['accent', 'alt'])
 
 const topSectionAccentSchema = z
 	.object({
-		album: bannerAccentSchema.default('accent'),
-		section: bannerAccentSchema.default('alt'),
+		album: bannerAccentSchema.default('accent').meta({
+			description: 'The accent of the split heading of an album banner: `accent` or `alt`.',
+		}),
+		section: bannerAccentSchema
+			.default('alt')
+			.meta({ description: 'The accent of the split heading of a section banner.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({
+		description:
+			'The accent color of the banner split heading; the home slider has `hero.galleryAccent`.',
+	})
 
 // how the H1 arrives over the photo. Every variant starts after the image reveal (a CSS delay), so the
 // heading always comes second; only the entrance differs:
@@ -179,16 +227,33 @@ const topSectionTitleRevealSchema = z.enum(['slide', 'fade', 'off'])
 
 const topSectionSchema = z
 	.object({
-		parallax: z.boolean().default(true),
-		shadow: z.boolean().default(true),
-		blur: topSectionBlurSchema.default('off'),
-		pattern: topSectionPatternSchema.default('off'),
+		parallax: z
+			.boolean()
+			.default(true)
+			.meta({ description: 'Whether the banner photo moves slower than the page.' }),
+		shadow: z
+			.boolean()
+			.default(true)
+			.meta({ description: 'Whether the banner heading casts a shadow.' }),
+		blur: topSectionBlurSchema.default('off').meta({
+			description: 'Blurs the banner photo: `on` (8px, 3px over a pattern) or `small` (3px).',
+		}),
+		pattern: topSectionPatternSchema
+			.default('off')
+			.meta({ description: 'A decorative pattern over the banner photo.' }),
 		shade: topSectionShadeSchema,
 		accent: topSectionAccentSchema,
-		titleReveal: topSectionTitleRevealSchema.default('fade'),
+		titleReveal: topSectionTitleRevealSchema.default('fade').meta({
+			description:
+				'How the banner heading arrives after the photo: it slides up from under a mask, fades in, or appears at once (`off`).',
+		}),
 	})
 	.strict()
 	.prefault({})
+	.meta({
+		description:
+			'The banner at the top of an album, a section or a document: its photo effects and heading.',
+	})
 
 // the decorative upper edge of the inner-page footer: off or one of the seven legacy shapes with a
 // height. An absent curve is the shape object with its defaults
@@ -197,12 +262,25 @@ const footerCurveSchema = z
 		z.literal('off'),
 		z
 			.object({
-				shape: z.enum(FOOTER_CURVE_SHAPES).default('downright'),
-				height: z.number().int().min(20).max(200).default(100),
+				shape: z
+					.enum(FOOTER_CURVE_SHAPES)
+					.default('downright')
+					.meta({ description: 'The shape of the curve.' }),
+				height: z
+					.number()
+					.int()
+					.min(20)
+					.max(200)
+					.default(100)
+					.meta({ description: 'The height of the curve in px.' }),
 			})
 			.strict(),
 	])
 	.prefault({})
+	.meta({
+		description:
+			'The decorative upper edge of the footer on inner pages: `off` or a shape with its height.',
+	})
 
 // legacy `footer_columns` (`_footer.scss` `.columns-2/3/4`, theme default 2). It only changes the
 // layout and is an upper bound: a column with nothing visible is not rendered and the grid shrinks to
@@ -231,9 +309,21 @@ const footerRecentWorksSchema = z
 		z.literal('off'),
 		z
 			.object({
-				count: z.number().int().min(1).max(12).default(6),
-				favorites: z.number().int().min(0).max(12).default(2),
-				freshness: z.number().min(1).max(1000).default(10),
+				count: z
+					.number()
+					.int()
+					.min(1)
+					.max(12)
+					.default(6)
+					.meta({ description: 'The number of photos of the grid.' }),
+				favorites: z.number().int().min(0).max(12).default(2).meta({
+					description:
+						'How many of them are reserved for `favorite` photos, at most `count`; 0 sets no quota.',
+				}),
+				freshness: z.number().min(1).max(1000).default(10).meta({
+					description:
+						'How many times rarer the oldest photo appears than the newest; 1 ignores age.',
+				}),
 			})
 			.strict()
 			.refine((value) => value.favorites <= value.count, {
@@ -242,42 +332,57 @@ const footerRecentWorksSchema = z
 			}),
 	])
 	.prefault({})
+	.meta({
+		description:
+			'The footer grid of photos the page has not shown yet, other albums first, a deterministic set per page; `off` leaves it out.',
+	})
 
 const articlesSchema = z
-	.object({ order: articlesOrderSchema.default('newest') })
+	.object({
+		order: articlesOrderSchema
+			.default('newest')
+			.meta({ description: 'The order of the articles index.' }),
+	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The articles section.' })
 
 // the fields of a kind's block constrain each other, so an override writes the block whole: an
 // absent block is the core's, a written one gets no defaults
 const moreDocsSchema = z
 	.object({
-		article: moreDocsConfigSchema.default({
-			source: 'siblings',
-			layout: 'grid',
-			width: 'medium',
-			heading: 'on',
-			media: 'on',
-			excerpt: 'on',
-			card: 'details',
-			ratio: 'vista',
-			columns: 3,
-			gap: 16,
-			order: 'newest',
-			limit: 'all',
-		}),
-		page: moreDocsConfigSchema.default({
-			source: 'off',
-			layout: 'grid',
-			width: 'wide',
-			heading: 'on',
-			media: 'on',
-			excerpt: 'off',
-			card: 'title-slide',
-			ratio: 'vista',
-			columns: 3,
-			gap: 16,
-		}),
+		article: moreDocsConfigSchema
+			.default({
+				source: 'siblings',
+				layout: 'grid',
+				width: 'medium',
+				heading: 'on',
+				media: 'on',
+				excerpt: 'on',
+				card: 'details',
+				ratio: 'vista',
+				columns: 3,
+				gap: 16,
+				order: 'newest',
+				limit: 'all',
+			})
+			.meta({ description: 'The more-documents block under an article.' }),
+		page: moreDocsConfigSchema
+			.default({
+				source: 'off',
+				layout: 'grid',
+				width: 'wide',
+				heading: 'on',
+				media: 'on',
+				excerpt: 'off',
+				card: 'title-slide',
+				ratio: 'vista',
+				columns: 3,
+				gap: 16,
+			})
+			.meta({
+				description: 'The more-documents block under a page; pages have no `newest` order.',
+			}),
 	})
 	.strict()
 	.prefault({})
@@ -288,6 +393,10 @@ const moreDocsSchema = z
 				path: ['page', 'order'],
 				message: 'page does not support newest order',
 			})
+	})
+	.meta({
+		description:
+			'The more-documents block under a document, by kind. Its fields constrain each other, so a block is written whole: a written block gets no defaults. A document names its own targets in its `moreDocs`.',
 	})
 
 // card and list rules shared by every collection (albums, articles, the courses archive), as the
@@ -304,11 +413,18 @@ const excerptHiddenBelowSchema = z.union([
 
 const listingSchema = z
 	.object({
-		excerptHiddenBelow: excerptHiddenBelowSchema.default(768),
-		moreLink: z.enum(['off', 'on']).default('off'),
+		excerptHiddenBelow: excerptHiddenBelowSchema.default(768).meta({
+			description:
+				'Below which viewport width in px a card hides its excerpt, or `off` to always show it.',
+		}),
+		moreLink: z
+			.enum(['off', 'on'])
+			.default('off')
+			.meta({ description: 'Whether a card shows a read-more link.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'Card rules shared by every collection index.' })
 
 // the album page and the Portfolio index keep only a width here: `album.layout` and `portfolio.layout`
 // are the only mode selectors, so two sources of truth cannot drift apart
@@ -316,6 +432,10 @@ const widthOnlySurfaceSchema = z
 	.object({ width: surfaceWidthSchema.default('gallery') })
 	.strict()
 	.prefault({})
+	.meta({
+		description:
+			'The width of the surface; its layout is `portfolio.layout` or `album.layout`.',
+	})
 
 const surfacesSchema = z
 	.object({
@@ -325,10 +445,11 @@ const surfacesSchema = z
 			width: 'standard',
 			kind: 'masonry',
 			ratio: 'original',
-		}),
+		}).meta({ description: 'The articles index.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The width and layout of each index surface.' })
 
 // gallery layout settings, tuned to the 1440 container and the [400, 800] grid derivatives; the
 // numeric bounds are fail-closed. portfolio.layout and album.layout list the implemented modes
@@ -336,43 +457,101 @@ const surfacesSchema = z
 const masonryLayoutSchema = (defaults: { gap: number }) =>
 	z
 		.object({
-			minColumnWidth: z.number().int().min(160).max(640).default(300),
-			gap: z.number().int().min(0).max(64).default(defaults.gap),
-			maxColumns: z.number().int().min(1).max(8).default(5),
+			minColumnWidth: z.number().int().min(160).max(640).default(300).meta({
+				description:
+					'The narrowest column in px; the masonry fits as many columns as this allows.',
+			}),
+			gap: z
+				.number()
+				.int()
+				.min(0)
+				.max(64)
+				.default(defaults.gap)
+				.meta({ description: 'The gap between tiles in px.' }),
+			maxColumns: z
+				.number()
+				.int()
+				.min(1)
+				.max(8)
+				.default(5)
+				.meta({ description: 'The most columns on a wide container.' }),
 		})
 		.strict()
 		.prefault({})
+		.meta({
+			description: 'The settings of the `masonry` layout: columns of natural-height tiles.',
+		})
 
 const justifiedLayoutSchema = z
 	.object({
-		targetRowHeight: z.number().int().min(80).max(640).default(160),
-		gap: z.number().int().min(0).max(64).default(12),
-		tolerance: z.number().min(0).max(1).default(0.25),
+		targetRowHeight: z
+			.number()
+			.int()
+			.min(80)
+			.max(640)
+			.default(160)
+			.meta({ description: 'The row height in px the layout aims for.' }),
+		gap: z
+			.number()
+			.int()
+			.min(0)
+			.max(64)
+			.default(12)
+			.meta({ description: 'The gap between tiles in px.' }),
+		tolerance: z.number().min(0).max(1).default(0.25).meta({
+			description: 'How far a row may deviate from the target height, as a share of it.',
+		}),
 	})
 	.strict()
 	.prefault({})
+	.meta({
+		description:
+			'The settings of the `justified` layout: rows of equal height that fill the width.',
+	})
 
 // an even card grid: `columns` is exact once the grid is at least 720px wide (narrower, it auto-fits
 // cards of at least 220px), `ratio` is the preview frame (the moreDocs grid set, without original)
 const cardGridLayoutSchema = z
 	.object({
-		columns: z.number().int().min(1).max(6).default(3),
-		gap: z.number().int().min(0).max(64).default(16),
-		ratio: z.enum(CARD_GRID_RATIOS).default('vista'),
+		columns: z.number().int().min(1).max(6).default(3).meta({
+			description:
+				'The number of columns once the grid is at least 720px wide; narrower, it fits cards of at least 220px.',
+		}),
+		gap: z
+			.number()
+			.int()
+			.min(0)
+			.max(64)
+			.default(16)
+			.meta({ description: 'The gap between cards in px.' }),
+		ratio: z
+			.enum(CARD_GRID_RATIOS)
+			.default('vista')
+			.meta({ description: 'The frame of a card cover.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The settings of the `grid` layout: an even grid of cards.' })
 
 // a mode selector plus the settings of every implemented mode (lib/portfolio/portfolio-layout.ts), on the
 // same principle as album: the inactive block is kept and validated
 const portfolioLayoutSchema = z
 	.object({
-		layout: z.enum(PORTFOLIO_LAYOUTS).default('masonry'),
+		layout: z.enum(PORTFOLIO_LAYOUTS).default('masonry').meta({
+			description:
+				'The layout of the album cards; the block of each layout keeps its settings, validated even while inactive.',
+		}),
 		// the album card look (variants.ts), in both modes
-		card: z.enum(CARD_PRESENTATIONS).default('details'),
+		card: z.enum(CARD_PRESENTATIONS).default('details').meta({
+			description:
+				'The album card look: `details` (title and text under the cover), `title-strip` or `title-slide`.',
+		}),
 		// the `details` card text: the album excerpt, else whole sentences of the description. As in
 		// moreDocs, the compact looks show no text and so require `off`
-		excerpt: z.enum(['on', 'off']).default('on'),
+		excerpt: z.enum(['on', 'off']).default('on').meta({
+			description:
+				'Whether a `details` card shows the album excerpt, else whole sentences of its description; a compact card needs `off`.',
+		}),
 		masonry: masonryLayoutSchema({ gap: 16 }),
 		grid: cardGridLayoutSchema,
 	})
@@ -382,6 +561,7 @@ const portfolioLayoutSchema = z
 		path: ['excerpt'],
 	})
 	.prefault({})
+	.meta({ description: 'The Portfolio index: how the album cards are laid out.' })
 
 // album: a mode selector plus the settings of every implemented mode (lib/portfolio/album-layout.ts).
 // Every block is always validated, active or not, so a typo surfaces now rather than at a
@@ -390,9 +570,21 @@ const portfolioLayoutSchema = z
 // 240px
 const cropGridLayoutSchema = z
 	.object({
-		columns: z.number().int().min(1).max(6).default(4),
-		gap: z.number().int().min(0).max(64).default(12),
-		minColumns: z.union([z.literal(1), z.literal(2)]).default(2),
+		columns: z.number().int().min(1).max(6).default(4).meta({
+			description:
+				'The most columns; between `minColumns` and this, a tile is never narrower than 240px.',
+		}),
+		gap: z
+			.number()
+			.int()
+			.min(0)
+			.max(64)
+			.default(12)
+			.meta({ description: 'The gap between tiles in px.' }),
+		minColumns: z
+			.union([z.literal(1), z.literal(2)])
+			.default(2)
+			.meta({ description: 'The columns on a narrow container, at most `columns`.' }),
 	})
 	.strict()
 	.refine((value) => value.minColumns <= value.columns, {
@@ -400,39 +592,56 @@ const cropGridLayoutSchema = z
 		path: ['minColumns'],
 	})
 	.prefault({})
+	.meta({ description: 'The settings of a crop grid of equal tiles.' })
 
 const albumLayoutSchema = z
 	.object({
-		layout: z.enum(ALBUM_LAYOUTS).default('justified'),
-		justified: justifiedLayoutSchema,
-		// the same bounds as portfolio.masonry, with independent values
+		layout: z.enum(ALBUM_LAYOUTS).default('justified').meta({
+			description:
+				'The layout of the photos of an album; every block is validated, active or not.',
+		}),
+		justified: justifiedLayoutSchema, // the same bounds as portfolio.masonry, with independent values
 		masonry: masonryLayoutSchema({ gap: 12 }),
-		square: cropGridLayoutSchema,
-		rect: cropGridLayoutSchema,
+		square: cropGridLayoutSchema.meta({
+			description: 'The settings of the `square` crop grid.',
+		}),
+		rect: cropGridLayoutSchema.meta({ description: 'The settings of the `rect` crop grid.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The album page: how its photos are laid out.' })
 
 // photo page toggles:
 //   • dominantStrip — a dominantColor strip above the menu instead of the empty legacy `.empty` banner;
 //   • showRelated — a thumbnail grid of the album's other photos under the text
 const photoDisplaySchema = z
 	.object({
-		dominantStrip: z.enum(['off', 'on']).default('on'),
-		showRelated: z.enum(['off', 'on']).default('on'),
+		dominantStrip: z
+			.enum(['off', 'on'])
+			.default('on')
+			.meta({ description: "A strip in the photo's dominant color above the menu." }),
+		showRelated: z
+			.enum(['off', 'on'])
+			.default('on')
+			.meta({ description: "A grid of the album's other photos under the text." }),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The photo page.' })
 
 // the album list in the left column of Portfolio and album pages. On narrow screens (< 1024) a list
 // of `collapseFrom` or more albums folds into an "Albums (N) · current" disclosure; desktop needs no
 // threshold, since the column is capped at the viewport height and scrolls when the list overflows
 const albumListSchema = z
 	.object({
-		collapseFrom: z.number().int().min(2).max(100).default(8),
+		collapseFrom: z.number().int().min(2).max(100).default(8).meta({
+			description:
+				'Below 1024px, a list of this many albums or more folds into a disclosure.',
+		}),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The album list in the side column of the Portfolio and album pages.' })
 
 // contacts keeps the legacy image + form layout. `aside` sets the decorative, non-clickable left image:
 // `image` is a photo id (`off` drops it and the form takes the full width); `width` an integer percent
@@ -448,22 +657,38 @@ const contactsSchema = z
 			.object({
 				image: z
 					.union([z.literal('off'), z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)])
-					.default('off'),
+					.default('off')
+					.meta({
+						description:
+							'The photo id of the decorative image beside the form, or `off` to give the form the full width.',
+					}),
 				width: z
 					.number()
 					.int()
 					.min(CONTACTS_ASIDE_WIDTH.min)
 					.max(CONTACTS_ASIDE_WIDTH.max)
-					.default(34),
-				ratio: z.enum(CONTACTS_ASIDE_RATIOS).default('original'),
-				frame: z.enum(['none', 'thin', 'medium', 'thick']).default('thick'),
-				frameColor: z.enum(['default', 'alt']).default('alt'),
+					.default(34)
+					.meta({ description: 'The width of the image in percent of the container.' }),
+				ratio: z.enum(CONTACTS_ASIDE_RATIOS).default('original').meta({
+					description:
+						"A portrait frame of the image, cropped at the photo's `focalPoint`, or `original`.",
+				}),
+				frame: z
+					.enum(['none', 'thin', 'medium', 'thick'])
+					.default('thick')
+					.meta({ description: 'The width of the frame around the image.' }),
+				frameColor: z
+					.enum(['default', 'alt'])
+					.default('alt')
+					.meta({ description: 'The color of the frame.' }),
 			})
 			.strict()
-			.prefault({}),
+			.prefault({})
+			.meta({ description: 'The image beside the contact form.' }),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The Contacts page.' })
 
 // PhotoSwipe viewer options ported from the legacy theme (`scripts/frontend/gallery/lightbox.js`,
 // `jquery.photoswipe.js`) and mapped onto PhotoSwipeLightbox v5: showHideAnimationType 'zoom' is the
@@ -471,27 +696,82 @@ const contactsSchema = z
 // 800ms and loop defaulted to true. The island reads the values from a data attribute on its container
 const viewerSchema = z
 	.object({
-		showHideAnimationType: z.enum(['zoom', 'fade', 'none']).default('zoom'),
-		showAnimationDuration: z.number().int().min(0).max(5000).default(800),
-		hideAnimationDuration: z.number().int().min(0).max(5000).default(800),
-		zoomAnimationDuration: z.number().int().min(0).max(5000).default(800),
-		loop: z.boolean().default(true),
-		bgOpacity: z.number().min(0).max(1).default(1),
-		easing: z.string().min(1).default('cubic-bezier(0.4, 0, 0.22, 1)'),
+		showHideAnimationType: z.enum(['zoom', 'fade', 'none']).default('zoom').meta({
+			description:
+				'How the viewer opens and closes: zooming from the thumbnail, fading or at once.',
+		}),
+		showAnimationDuration: z
+			.number()
+			.int()
+			.min(0)
+			.max(5000)
+			.default(800)
+			.meta({ description: 'The opening animation in ms.' }),
+		hideAnimationDuration: z
+			.number()
+			.int()
+			.min(0)
+			.max(5000)
+			.default(800)
+			.meta({ description: 'The closing animation in ms.' }),
+		zoomAnimationDuration: z
+			.number()
+			.int()
+			.min(0)
+			.max(5000)
+			.default(800)
+			.meta({ description: 'The zoom animation in ms.' }),
+		loop: z
+			.boolean()
+			.default(true)
+			.meta({ description: 'Whether the last photo leads back to the first.' }),
+		bgOpacity: z
+			.number()
+			.min(0)
+			.max(1)
+			.default(1)
+			.meta({ description: 'The opacity of the backdrop.' }),
+		easing: z
+			.string()
+			.min(1)
+			.default('cubic-bezier(0.4, 0, 0.22, 1)')
+			.meta({ description: 'The CSS easing of the animations.' }),
 		// viewer chrome and behaviour: `counter` is the "1 / N" counter, `fullscreen` the fullscreen
 		// button, `moreInfo` the "More info →" link to the photo page, `copyright` the copyright line in
 		// the bottom bar; `idle` is how many ms without mouse movement pass before the top bar and arrows
 		// fade (off keeps them); `slideSpring` is the arrow/keyboard transition softness (lower is slower,
 		// off is instant)
-		counter: z.enum(['on', 'off']).default('off'),
-		fullscreen: z.enum(['on', 'off']).default('on'),
-		moreInfo: z.enum(['on', 'off']).default('on'),
-		copyright: z.enum(['on', 'off']).default('on'),
-		idle: z.union([z.literal('off'), z.number().int().min(500).max(60000)]).default(4000),
-		slideSpring: z.union([z.literal('off'), z.number().int().min(5).max(60)]).default(20),
+		counter: z.enum(['on', 'off']).default('off').meta({ description: 'The `1 / N` counter.' }),
+		fullscreen: z
+			.enum(['on', 'off'])
+			.default('on')
+			.meta({ description: 'The fullscreen button.' }),
+		moreInfo: z
+			.enum(['on', 'off'])
+			.default('on')
+			.meta({ description: 'The link to the photo page.' }),
+		copyright: z
+			.enum(['on', 'off'])
+			.default('on')
+			.meta({ description: 'The copyright line of the bottom bar.' }),
+		idle: z
+			.union([z.literal('off'), z.number().int().min(500).max(60000)])
+			.default(4000)
+			.meta({
+				description:
+					'The ms without pointer movement before the top bar and arrows fade, or `off` to keep them.',
+			}),
+		slideSpring: z
+			.union([z.literal('off'), z.number().int().min(5).max(60)])
+			.default(20)
+			.meta({
+				description:
+					'The softness of the slide transition of the arrows and keys, lower being slower, or `off` for none.',
+			}),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The full-screen photo viewer.' })
 
 // `locales` lists the site's locales; its order is the language switcher order and its first entry the
 // default locale (x-default, Astro `defaultLocale`). The reference locale (ADR-0013) is the only source
@@ -506,9 +786,27 @@ const contentConfigSchema = z
 			.tuple([localeCodeSchema], localeCodeSchema)
 			.refine((locales) => new Set(locales).size === locales.length, {
 				message: 'content.locales must not repeat a locale',
+			})
+			.meta({
+				description:
+					'The locale codes of the site, each two or three lowercase letters: their order is the order of the language switcher, and the first is the default locale.',
 			}),
-		referenceLocale: localeCodeSchema,
-		catalog: z.record(localeCodeSchema, localeCatalogEntrySchema.partial()).default({}),
+		referenceLocale: localeCodeSchema.meta({
+			description:
+				'The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `source`, `kind`).',
+		}),
+		catalog: z
+			.record(
+				localeCodeSchema,
+				localeCatalogEntrySchema.partial().meta({
+					description: "The entry of one locale code, field by field over the core's.",
+				}),
+			)
+			.default({})
+			.meta({
+				description:
+					'What the core knows of each locale. The core has entries for `en` and `ru`, which a site overrides field by field; a new code needs every field.',
+			}),
 		taxonomy: taxonomyConfigSchema,
 	})
 	.strict()
@@ -523,6 +821,7 @@ const contentConfigSchema = z
 		...value,
 		catalog: effectiveCatalog(value.locales, catalog),
 	}))
+	.meta({ description: 'The locales of the content and its taxonomy.' })
 
 // the canonical production origin (`site`, canonical URLs, sitemap, robots.txt): an https origin with
 // nothing after the host, so `new URL(path, origin)` never drops or doubles a segment
@@ -545,26 +844,47 @@ const hostSchema = z
 // the `www.` variants are derived; `ownHosts` lists only the other (former) hosts.
 const factcheckConfigSchema = z
 	.object({
-		ownHosts: z.array(hostSchema).default([]),
+		ownHosts: z.array(hostSchema).default([]).meta({
+			description:
+				'Former hosts of the site whose links are self-links rather than claims to check; the host of `origin` and its `www.` variant count without being listed.',
+		}),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The fact-check of the documents.' })
 
 // who the site belongs to, per locale: the site name (page titles, logo and slider labels), the alt
 // text of a featured slide with neither title nor description, and the copyright line of the home
 // overlay and the footer (`Copyright © <since>-<current year> <holder>.`)
 const identitySchema = z
 	.object({
-		title: localizedLabelSchema,
-		photoAlt: localizedLabelSchema,
+		title: localizedLabelSchema.meta({
+			description:
+				'The name of the site in each locale: page titles, the logo and the slider labels.',
+		}),
+		photoAlt: localizedLabelSchema.meta({
+			description: 'The alt text of a featured slide with neither title nor description.',
+		}),
 		copyright: z
 			.object({
-				holder: localizedLabelSchema,
-				since: z.number().int().min(1900).max(2100),
+				holder: localizedLabelSchema.meta({
+					description: 'The copyright holder in each locale.',
+				}),
+				since: z
+					.number()
+					.int()
+					.min(1900)
+					.max(2100)
+					.meta({ description: 'The first year of the copyright range.' }),
 			})
-			.strict(),
+			.strict()
+			.meta({
+				description:
+					'The copyright line of the footer and the home overlay, `Copyright © <since>-<year> <holder>.`',
+			}),
 	})
 	.strict()
+	.meta({ description: 'Who the site belongs to, per locale.' })
 
 export type IdentityConfig = z.infer<typeof identitySchema>
 
@@ -588,6 +908,10 @@ const modulesSchema = z
 				})
 	})
 	.prefault({})
+	.meta({
+		description:
+			'The enabled modules: a section per module, checked by its own schema; `{}` enables a module with its defaults, and a module left out is disabled.',
+	})
 
 // the image rights derived from `origin` need the root, which no section default can see
 function withDerivedRights<
@@ -605,8 +929,14 @@ function withDerivedRights<
 // array or scalar replaces the default whole; a `moreDocs.<kind>` block is written whole)
 export const siteSchema = z
 	.object({
-		schemaVersion: z.literal(4),
-		origin: originSchema,
+		schemaVersion: z.literal(4).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
+		origin: originSchema.meta({
+			description:
+				'The canonical production origin, an https origin with nothing after the host: canonical URLs, the sitemap, robots.txt and the derived image rights.',
+		}),
 		identity: identitySchema,
 		content: contentConfigSchema,
 		factcheck: factcheckConfigSchema,
@@ -615,49 +945,92 @@ export const siteSchema = z
 			.object({
 				// dark|light is a hard default that ignores the system; auto follows prefers-color-scheme,
 				// else dark. A saved user choice always wins
-				default: z.enum(['dark', 'light', 'auto']).default('dark'),
-				toggleVisible: z.boolean().default(true),
+				default: z.enum(['dark', 'light', 'auto']).default('dark').meta({
+					description:
+						"The theme of a first visit: `dark` or `light` whatever the system, or `auto` to follow its preference; a visitor's saved choice wins.",
+				}),
+				toggleVisible: z
+					.boolean()
+					.default(true)
+					.meta({ description: 'Whether the site shows a theme toggle at all.' }),
 				// the site's own icon from `file`; without it, the core's neutral icon, a rounded square
 				// with a disc in `background` and `foreground`
 				favicon: z
 					.object({
-						file: faviconFileSchema.optional(),
-						background: cssColorSchema.default('#1b1b1f'),
-						foreground: cssColorSchema.default('#fcbf00'),
+						file: faviconFileSchema.optional().meta({
+							description:
+								"The site's own icon, a path inside `public/` ending in `.svg`, `.png` or `.ico`; without it the core draws its neutral icon.",
+						}),
+						background: cssColorSchema.default('#1b1b1f').meta({
+							description:
+								"The background of the core's icon, a hex color or a color function.",
+						}),
+						foreground: cssColorSchema
+							.default('#fcbf00')
+							.meta({ description: "The disc of the core's icon." }),
 					})
 					.strict()
-					.prefault({}),
+					.prefault({})
+					.meta({ description: 'The favicon.' }),
 			})
 			.strict()
-			.prefault({}),
+			.prefault({})
+			.meta({ description: 'The color theme.' }),
 		hero: z
 			.object({
-				galleryAccent: z.enum(['accent', 'alt']).default('accent'),
+				galleryAccent: z
+					.enum(['accent', 'alt'])
+					.default('accent')
+					.meta({ description: 'The accent of the home slider headings.' }),
 			})
 			.strict()
-			.prefault({}),
+			.prefault({})
+			.meta({ description: 'The home page slider.' }),
 		menu: menuSchema,
 		slider: z
 			.object({
-				speed: z.number().int().positive().default(1000),
-				autoplayDelay: z.number().int().positive().default(15000),
-				truncateBudget: z.number().int().positive().default(400),
+				speed: z
+					.number()
+					.int()
+					.positive()
+					.default(1000)
+					.meta({ description: 'The slide transition in ms.' }),
+				autoplayDelay: z
+					.number()
+					.int()
+					.positive()
+					.default(15000)
+					.meta({ description: 'The ms a slide stays before the next.' }),
+				truncateBudget: z.number().int().positive().default(400).meta({
+					description: 'The characters of a slide description before it is cut.',
+				}),
 			})
 			.strict()
-			.prefault({}),
+			.prefault({})
+			.meta({ description: 'The home slider of the featured photos.' }),
 		social: socialListSchema,
 		topSection: topSectionSchema,
 		footer: z
 			.object({
-				columns: footerColumnsSchema.default(3),
+				columns: footerColumnsSchema.default(3).meta({
+					description:
+						'The most footer columns; a column with nothing visible is left out and the grid shrinks.',
+				}),
 				curve: footerCurveSchema,
-				quote: footerQuoteSchema.default('on'),
-				lang: footerLangSchema.default('code'),
-				social: footerSocialSchema.default('on'),
+				quote: footerQuoteSchema
+					.default('on')
+					.meta({ description: 'Whether the footer shows the `footer.quote` text.' }),
+				lang: footerLangSchema.default('code').meta({
+					description: 'How the footer language switcher names the languages, or `off`.',
+				}),
+				social: footerSocialSchema
+					.default('on')
+					.meta({ description: 'Whether the footer shows the `social` icons.' }),
 				recentWorks: footerRecentWorksSchema,
 			})
 			.strict()
-			.prefault({}),
+			.prefault({})
+			.meta({ description: 'The footer.' }),
 		articles: articlesSchema,
 		modules: modulesSchema,
 		moreDocs: moreDocsSchema,
@@ -708,6 +1081,10 @@ export const siteSchema = z
 			context.addIssue({ code: 'custom', ...issue })
 	})
 	.transform(withDerivedRights)
+	.meta({
+		description:
+			"The one config tree of the site: its own data is required, every other section has the core's defaults. A written object merges into its defaults key by key, a written scalar or array replaces the default whole, and an unknown key fails at any depth.",
+	})
 
 export type SiteConfig = z.infer<typeof siteSchema>
 

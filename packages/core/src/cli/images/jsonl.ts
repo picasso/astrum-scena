@@ -5,11 +5,19 @@ import { assertSchemaVersion } from '../../config/schema-version.ts'
 // the image data files of a site (`data/images/*.jsonl`) hold one JSON value per line under a first
 // line that only declares the version, so a row is appended without rewriting the file
 
-export const jsonlHeaderSchema = z.object({ schemaVersion: z.literal(1) }).strict()
+export const jsonlHeaderSchema = z
+	.object({
+		schemaVersion: z
+			.literal(1)
+			.meta({ description: 'The version of the file, the only field of its first line.' }),
+	})
+	.strict()
 
 // a whole file as one value, for the API snapshot: the version of its first line and its rows
 export const jsonlFileSchema = <Row extends z.ZodType>(row: Row) =>
-	jsonlHeaderSchema.extend({ rows: z.array(row) })
+	jsonlHeaderSchema.extend({
+		rows: z.array(row).meta({ description: 'The lines after the first, one JSON value each.' }),
+	})
 
 export const JSONL_HEADER = `${JSON.stringify({ schemaVersion: 1 })}\n`
 

@@ -36,10 +36,22 @@ function uniqueList(context: z.RefinementCtx, ids: string[] | undefined, field: 
 
 export const imageSetSchema = z
 	.object({
-		albumIds: z.array(kebabIdSchema).optional(),
-		photoIds: z.array(kebabIdSchema).optional(),
-		priorityPhotoIds: z.array(kebabIdSchema).optional(),
-		order: imageSetOrderSchema.optional(),
+		albumIds: z.array(kebabIdSchema).optional().meta({
+			description:
+				'Albums whose photos join the set, each once; the set needs albums or photos.',
+		}),
+		photoIds: z
+			.array(kebabIdSchema)
+			.optional()
+			.meta({ description: 'Photos that join the set, each once.' }),
+		priorityPhotoIds: z
+			.array(kebabIdSchema)
+			.optional()
+			.meta({ description: 'Photos of the set that come first, each once.' }),
+		order: imageSetOrderSchema.optional().meta({
+			description:
+				'The order of the photos: as listed (`source`), favorites first, or by publication or capture date.',
+		}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -63,8 +75,17 @@ export type ImageSetsConfig = Record<string, ImageSet>
 
 // the sets sit at the top level of the file, keyed by their IDs, beside its schemaVersion
 export const imageSetsFileSchema = z
-	.object({ schemaVersion: z.literal(1) })
-	.catchall(imageSetSchema)
+	.object({
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
+	})
+	.catchall(
+		imageSetSchema.meta({
+			description: 'A named pool of photos for a `<Gallery>`, keyed by its kebab-case id.',
+		}),
+	)
 	.superRefine((value, context) => {
 		for (const id of Object.keys(value)) {
 			if (id !== SCHEMA_VERSION_KEY && !kebabIdSchema.safeParse(id).success) {
@@ -75,6 +96,10 @@ export const imageSetsFileSchema = z
 				})
 			}
 		}
+	})
+	.meta({
+		description:
+			'The named image sets a `<Gallery>` draws from: internal pools of photos, without a page, title or cover. Optional.',
 	})
 
 export const IMAGE_SETS_CONFIG_PATH = 'src/content/config/image-sets.yaml'

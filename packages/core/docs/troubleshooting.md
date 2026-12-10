@@ -1,0 +1,54 @@
+# Troubleshooting
+
+The traps a site meets only when something fails, with the way out of each.
+
+## The Prettier preset does not apply
+
+The preset applies only through `prettier.config.mjs`, which default-exports it
+([Prettier](tooling.md#prettier)). Named by a string, in `.prettierrc.json` or the `prettier` key of
+`package.json` (`"@picasso-ai/astrum-scena/prettier"`), it does not apply at all: the entry point
+has no default export, so Prettier warns `Ignored unknown option { astrumScenaPrettier: … }` and
+formats with its own defaults. `astrum-scena install` accepts such a config as extending the preset
+and does not replace it, so the site replaces it with the `prettier.config.mjs` that install writes.
+
+## `prettier --write .` breaks `images-policy` and `layout-tokens`
+
+The release descriptor `src/generated/images-release.json` and the layout tokens
+`src/generated/layout-tokens.css` are written by the core in the preset's form (tabs, `\n` line
+ends), and the gates [`check images-policy`](reference/cli.md#check-images-policy) and
+[`check layout-tokens`](reference/cli.md#check-layout-tokens) compare them byte for byte. A site
+whose `prettier.config.mjs` sets `useTabs: false` or `endOfLine: 'crlf'` over the preset gets both
+files rewritten by `prettier --write .`, and both gates fail.
+
+Keep the preset's `useTabs` and `endOfLine`, or list the two files in the site's `.prettierignore`.
+To repair the files, restore the descriptor from Git and rerun `astrum-scena layout-tokens`.
+
+## The site's zod schemas run without JIT
+
+The core calls `z.config({ jitless: true })` before it builds a schema: a zod object schema otherwise
+probes `Function` to pick a compiled parser, and the CSP of a site's pages has no `'unsafe-eval'`.
+The setting is global to the zod instance, and a site that imports `z` from `astro/zod` shares it,
+so the site's own schemas parse without JIT too: they behave the same and may be slower on large
+inputs. A site must not set `jitless: false`, which would make the core's schemas probe `Function`
+on its pages again.
+
+## A dictionary edit leaves old `:::note` and `:::links` headings in `.md`
+
+The default heading of [`:::note`](reference/directives.md#note) and
+[`:::links`](reference/directives.md#links) is the `note.title` and `links.title` text of the site's
+dictionary. After an edit of `src/i18n/<locale>.yaml`, `astro dev` restarts its setup and a `.mdx`
+document shows the new heading at once, but a `.md` document keeps the old one, even across a stop
+and start of `astro dev`: Astro caches the rendered HTML of a `.md` entry until the entry itself
+changes. Either edit the document, or stop `astro dev`, delete the content cache
+`.astro/data-store.json` and start it again. A build in a fresh checkout, as in CI, has no cache.
+
+## A change `astro dev` does not pick up
+
+The integration reads some files only when the dev server starts, so after these changes restart
+`astro dev`:
+
+- a [replacement](customization.md#4-replacement-points) added to or removed from `src/overrides/`
+  (an edit of an existing one reloads as usual);
+- a change of the enabled [modules](modules.md), whose routes are added at start;
+- an edit of `site.yaml`, which the dev server only reports: run
+  [`astrum-scena config resolve`](reference/cli.md#config-resolve), and the edited lock restarts it.
