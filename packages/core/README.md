@@ -1,9 +1,17 @@
 # @picasso-ai/astrum-scena
 
+[![CI](https://img.shields.io/github/actions/workflow/status/picasso/astrum-scena/ci.yml?branch=main&label=CI&style=for-the-badge)](https://github.com/picasso/astrum-scena/actions/workflows/ci.yml)
+[![npm](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-npm.svg)](https://www.npmjs.com/package/@picasso-ai/astrum-scena)
+![Node](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-node.svg)
+![Astro](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-astro.svg)
+[![License](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-license.svg)](https://github.com/picasso/astrum-scena/blob/main/LICENSE)
+
 The Astrum Scena core: an Astro integration for photography sites. Albums, a portfolio viewer,
 articles, an image pipeline and the content tooling around them come in one package that a site
 enables with one call in `astro.config`; the site keeps only its config, content, theme and images,
 and everything else changes with the version of the core.
+
+![Astrum Scena: three framed landscape photographs on a lit stage under a starry sky](https://github.com/picasso/astrum-scena/raw/main/.github/assets/astrum-scena-readme-banner.webp)
 
 ## Installation
 
