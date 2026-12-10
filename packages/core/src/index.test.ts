@@ -18,7 +18,7 @@ import { parse } from 'yaml'
 
 import { buildSiteConfig, contentConfig } from './config/fixtures/site-config.ts'
 import { writeSiteFiles } from './config/fixtures/site-files.ts'
-import { loadSiteSection, SITE_LOCK_ENV } from './config/loader.ts'
+import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV } from './config/loader.ts'
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from './config/lock.ts'
 import { siteRoot } from './config/site-root.ts'
 import { CORE_ROOT } from './core-root.ts'
@@ -36,11 +36,13 @@ import { calloutMdastPlugin } from './lib/blocks/callout/plugin.ts'
 import { linksMdastPlugin } from './lib/blocks/links/plugin.ts'
 import { noteMdastPlugin } from './lib/blocks/note/plugin.ts'
 import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
+import { loadContentSnapshot } from './lib/content/files.ts'
 import {
 	IMAGES_PUBLIC_RELATIVE_PATH,
 	loadImagePublicConfig,
 	serializeImagePublicConfig,
 } from './lib/images/public-config.ts'
+import { buildRedirectRouteSets } from './lib/redirects/contract.ts'
 import {
 	CSP_HEADER,
 	parseCsp,
@@ -48,7 +50,10 @@ import {
 	SECURITY_HEADERS_PATH,
 } from './lib/security-headers.ts'
 import { type AssetsInlineLimit, keepScriptsExternal } from './lib/site-files.ts'
+import { createSitemapFilter } from './lib/sitemap.ts'
 import { coursesModule } from './modules/courses/manifest.ts'
+import { draftPagesDir, loadDrafts } from './modules/drafts.ts'
+import { writeDraft } from './modules/test-fixtures.ts'
 
 type SetupHook = NonNullable<AstroIntegration['hooks']['astro:config:setup']>
 type Plugin = {
@@ -95,8 +100,8 @@ describe('astrumScena integration', () => {
 		expect(astrumScena().name).toBe(INTEGRATION_NAME)
 	})
 
-	it('exports only the integration from the package root', async () => {
-		expect(Object.keys(await import('./index.ts'))).toEqual(['default'])
+	it('exports the integration and defineDraft from the package root', async () => {
+		expect(Object.keys(await import('./index.ts')).sort()).toEqual(['default', 'defineDraft'])
 	})
 
 	it('injects every core route from the package, not from the site', async () => {
@@ -257,7 +262,7 @@ describe('astrumScena integration', () => {
 		])
 	})
 
-	it('restarts the setup when a replacement point, a content file or the favicon file comes or goes', async () => {
+	it('restarts the setup when a replacement point, a draft, a content file or the favicon file comes or goes', async () => {
 		const { integration } = await setUp(siteRoot)
 		const { added, emit, emitted } = serverSetUp(integration)
 		const lock = path.resolve(siteRoot, SITE_LOCK_PATH)
@@ -265,6 +270,8 @@ describe('astrumScena integration', () => {
 		const restarts = [
 			'src/overrides/logo.astro',
 			'src/overrides/unknown-point.astro',
+			'src/drafts/site-gear/draft.ts',
+			'src/drafts/site-gear/pages/[locale]/site-gear/index.astro',
 			'src/content/articles/new-story.en.md',
 			'src/content/photos/new-photo.yaml',
 			'src/content/legal/new-terms.en.md',
@@ -291,7 +298,12 @@ describe('astrumScena integration', () => {
 		emit('add', at('public/robots-extra.txt'))
 		emit('add', at('src/content-notes/draft.md'))
 		emit('unlink', at('src/theme/theme.css'))
+		emit('change', at('src/drafts/site-gear/pages/[locale]/site-gear/index.astro'))
+		emit('change', at('src/drafts/draft.ts'))
 		expect(emitted).not.toHaveBeenCalled()
+		// a fix of a draft whose first setup failed, so its draft.ts never became a watch file
+		emit('change', at('src/drafts/site-gear/draft.ts'))
+		expect(emitted.mock.calls).toEqual([['change', lock]])
 	})
 
 	it("restarts on the favicon file in the site's own publicDir", async () => {
@@ -877,5 +889,83 @@ describe('modules in the integration', () => {
 
 	it('builds a page under the segment of a disabled module', async () => {
 		await expect(setUp(withPage(withoutCourses(), 'courses'))).resolves.toBeDefined()
+	})
+
+	// the demo with the draft `site-gear` and its page, its segment in the menu and the lock resolved
+	// with it
+	const withDraft = async (options: { resolve?: boolean } = {}): Promise<string> => {
+		const root = writeDraft(copyDemo(), 'site-gear', { page: true })
+		const site = readSite(root)
+		site.menu.items = [...site.menu.items, { ...site.menu.items[0]!, segment: 'site-gear' }]
+		writeSiteFiles(root, site, options.resolve === false ? [] : await loadDrafts(root))
+		return root
+	}
+
+	it("injects a draft's routes from its pages and serves its menu segment", async () => {
+		const root = await withDraft()
+		const { routes, watched } = await setUp(root)
+		const pagesDir = draftPagesDir(root, 'site-gear')
+		const draftRoutes = routes.filter((route) => route.pattern.includes('site-gear'))
+		expect(draftRoutes).toEqual([
+			{
+				pattern: '/[locale]/site-gear',
+				entrypoint: path.join(pagesDir, '[locale]', 'site-gear', 'index.astro'),
+			},
+		])
+		expect(watched).toContain(path.join(root, 'src', 'drafts', 'site-gear', 'draft.ts'))
+	})
+
+	// the sitemap filter is built from the route sets the setup computes with the drafts
+	it("puts a draft's index among the published routes the sitemap keeps", async () => {
+		const root = await withDraft()
+		const { content, origin } = loadSiteConfig(root, SITE_LOCK_PATH)
+		const { published, unlisted } = buildRedirectRouteSets(
+			await loadContentSnapshot(root, [coursesModule], content.locales, content.taxonomy),
+			content,
+			await loadDrafts(root),
+		)
+		for (const locale of content.locales) expect(published).toContain(`/${locale}/site-gear/`)
+		expect(createSitemapFilter(unlisted)(`${origin}/en/site-gear/`)).toBe(true)
+	})
+
+	it('fails a lock resolved before the draft came, naming the command', async () => {
+		await expect(setUp(await withDraft({ resolve: false }))).rejects.toThrow(
+			'site.lock.yaml: drafts.site-gear: missing; run astrum-scena config resolve',
+		)
+	})
+
+	it('fails on a page whose slug is the segment of a draft', async () => {
+		await expect(setUp(withPage(await withDraft(), 'site-gear'))).rejects.toThrow(
+			'name collisions:\n  page "clash": slug "site-gear" is the route segment of draft "site-gear"',
+		)
+	})
+
+	it("fails on a draft's segment outside `site-*`, naming its file", async () => {
+		const root = await withDraft()
+		writeDraft(root, 'site-gear', { fields: { segments: "['site-gear', 'courses']" } })
+		await expect(setUp(root)).rejects.toThrow(
+			'src/drafts/site-gear/draft.ts: segment "courses" does not start with "site-"',
+		)
+	})
+
+	it("fails on a draft's collection source inside a core collection's directory", async () => {
+		const root = await withDraft()
+		writeDraft(root, 'site-gear', {
+			fields: {
+				collections: `{ 'site-gear': { source: { base: 'src/content/photos/site-gear', pattern: '*.yaml' }, schema: z.object({}) } }`,
+			},
+		})
+		await expect(setUp(root)).rejects.toThrow(
+			'name collisions:\n  draft "site-gear": collection "site-gear" source "src/content/photos/site-gear" is inside the core collection "photos"',
+		)
+	})
+
+	it("fails on a draft page outside the draft's segments, naming the file", async () => {
+		const root = await withDraft()
+		const page = path.join(draftPagesDir(root, 'site-gear'), '[locale]', 'privacy.astro')
+		writeFileSync(page, '---\n---\n')
+		await expect(setUp(root)).rejects.toThrow(
+			'src/drafts/site-gear/pages/[locale]/privacy.astro: route "/[locale]/privacy" is not under /[locale]/<segment> of a segment of draft "site-gear" (site-gear)',
+		)
 	})
 })

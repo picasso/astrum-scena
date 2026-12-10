@@ -37,7 +37,7 @@ const makeRoot = (): string => {
 }
 
 type Lock = { schemaVersion: number; collections: Record<string, unknown>; site: unknown }
-const resolved = (root: string): Lock => parse(resolveSiteLock(root)) as Lock
+const resolved = (root: string): Lock => parse(resolveSiteLock(root, [])) as Lock
 const resolveConfig = (config: object | string) => resolved(writeSiteConfig(makeRoot(), config))
 const readSiteYaml = (root: string) =>
 	parse(readFileSync(path.join(root, SITE_CONFIG_PATH), 'utf8')) as Record<string, unknown>
@@ -64,14 +64,14 @@ afterEach(() => {
 
 describe('resolveSiteLock', () => {
 	it("gives the demo's committed lock byte for byte, its site the parsed site.yaml", () => {
-		const text = resolveSiteLock(siteRoot)
+		const text = resolveSiteLock(siteRoot, [])
 
 		expect(readFileSync(path.join(siteRoot, SITE_LOCK_PATH), 'utf8')).toBe(text)
 		expect(parse(text).site).toEqual(siteSchema.parse(readSiteYaml(siteRoot)))
 	})
 
 	it('starts with the generated header and holds its version, the collections and the site', () => {
-		const text = resolveSiteLock(siteRoot)
+		const text = resolveSiteLock(siteRoot, [])
 		const lock = parse(text) as Lock
 
 		expect(text.split('\n')[0]).toBe(
@@ -88,10 +88,13 @@ describe('resolveSiteLock', () => {
 		const lock = resolveConfig(reversed)
 		const site = lock.site as Record<string, Record<string, unknown>>
 
-		expect(Object.keys(site)).toEqual(Object.keys(siteSchema.in.shape))
+		// `drafts` is written only for a site with drafts
+		expect(Object.keys(site)).toEqual(
+			Object.keys(siteSchema.in.shape).filter((key) => key !== 'drafts'),
+		)
 		expect(Object.keys(site.images!)[0]).toBe('publicPath')
-		expect(resolveSiteLock(writeSiteConfig(makeRoot(), config))).toBe(
-			resolveSiteLock(writeSiteConfig(makeRoot(), reversed)),
+		expect(resolveSiteLock(writeSiteConfig(makeRoot(), config), [])).toBe(
+			resolveSiteLock(writeSiteConfig(makeRoot(), reversed), []),
 		)
 	})
 
@@ -118,7 +121,7 @@ describe('resolveSiteLock', () => {
 		const root = writeSiteFiles(makeRoot(), buildSiteConfig())
 		const first = readFileSync(path.join(root, SITE_LOCK_PATH), 'utf8')
 
-		expect(resolveSiteLock(root)).toBe(first)
+		expect(resolveSiteLock(root, [])).toBe(first)
 	})
 
 	it('keeps the collection versions of the existing lock and the current one for the rest', () => {
@@ -143,7 +146,7 @@ describe('resolveSiteLock', () => {
 		)
 		const message = `${SITE_LOCK_PATH}: collections.photos: version 99 is not supported; supported: ${COLLECTION_VERSIONS.photos!.join(', ')}; see UPGRADING.md`
 
-		expect(() => resolveSiteLock(root)).toThrow(message)
+		expect(() => resolveSiteLock(root, [])).toThrow(message)
 		expect(() => loadSiteConfig(root)).toThrow(message)
 	})
 
@@ -233,7 +236,7 @@ describe('resolveSiteLock', () => {
 			mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
 			writeFileSync(path.join(root, file), 'schemaVersion: 1\n')
 
-			expect(() => resolveSiteLock(root)).toThrow(`${file}: ${fate}; see UPGRADING.md`)
+			expect(() => resolveSiteLock(root, [])).toThrow(`${file}: ${fate}; see UPGRADING.md`)
 		},
 	)
 })
@@ -263,7 +266,10 @@ describe('core defaults of site.yaml', () => {
 
 	it('locks a site.yaml of data only with every behaviour section at its default', () => {
 		const loaded = load(dataOnly())
-		const behaviour = Object.keys(siteSchema.in.shape).filter((key) => !DATA_KEYS.has(key))
+		// `drafts` has no default: its sections come from the site's drafts
+		const behaviour = Object.keys(siteSchema.in.shape).filter(
+			(key) => !DATA_KEYS.has(key) && key !== 'drafts',
+		)
 
 		expect(behaviour.length).toBeGreaterThan(0)
 		for (const key of behaviour)
@@ -365,7 +371,7 @@ describe('upgrade to the config lock', () => {
 
 	it('loads, once resolved, the config the previous release parsed from site.yaml', () => {
 		const root = copy()
-		writeFileSync(path.join(root, SITE_LOCK_PATH), resolveSiteLock(root))
+		writeFileSync(path.join(root, SITE_LOCK_PATH), resolveSiteLock(root, []))
 		const previous = siteSchema.parse(readSiteYaml(previousRoot))
 
 		expect(loadSiteConfig(root)).toEqual(previous)
@@ -452,7 +458,7 @@ describe('image rights derived from origin', () => {
 		cpSync(path.join(import.meta.dirname, '__fixtures__', 'override-tree-site'), root, {
 			recursive: true,
 		})
-		const before = resolveSiteLock(root)
+		const before = resolveSiteLock(root, [])
 		const site = readSiteYaml(root) as { images: { rights: Rights } }
 		expect(site.images.rights).toHaveProperty('source')
 		expect(site.images.rights).toHaveProperty('webStatement')
@@ -460,6 +466,6 @@ describe('image rights derived from origin', () => {
 		delete site.images.rights.webStatement
 		writeSiteConfig(root, site)
 
-		expect(resolveSiteLock(root)).toBe(before)
+		expect(resolveSiteLock(root, [])).toBe(before)
 	})
 })

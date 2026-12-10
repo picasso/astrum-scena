@@ -2,12 +2,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { resolveSiteLock, SITE_LOCK_PATH } from '../../config/lock.ts'
+import { loadDrafts } from '../../modules/drafts.ts'
 import { type CliContext, command, label } from '../context.ts'
 
 // fails when the site's committed site.lock.yaml differs byte for byte from what resolve makes of its
-// config now, i.e. the config or a core default changed without a resolve, or the lock was edited by
-// hand
-export function checkConfigLock(context: CliContext): number {
+// config and drafts now, i.e. the config, a draft or a core default changed without a resolve, or the
+// lock was edited by hand
+export async function checkConfigLock(context: CliContext): Promise<number> {
 	const lockPath = path.join(context.root, SITE_LOCK_PATH)
 	const fail = (message: string): number => {
 		context.err(`check config-lock FAIL: ${message}`)
@@ -15,7 +16,7 @@ export function checkConfigLock(context: CliContext): number {
 	}
 	let expected: string
 	try {
-		expected = resolveSiteLock(context.root)
+		expected = resolveSiteLock(context.root, await loadDrafts(context.root))
 	} catch (error) {
 		return fail((error as Error).message)
 	}

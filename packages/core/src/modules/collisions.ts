@@ -10,9 +10,9 @@ import { parseTokenList } from '../theme/tokens.ts'
 import { CORE_TOKENS_FILE } from '../theme/tokens-plugin.ts'
 import type { ModuleManifest } from './manifest.ts'
 
-// the names a module may not take: the core's own, then those of every other module. The checks are
-// pure over manifests and an explicit set of the core's names, so a fixture module exercises each of
-// them; a second source of names (a site's drafts) is one more list of manifests
+// the names a module may not take: the core's own, then those of every other module, then those of
+// the site's drafts (drafts.ts). The checks are pure over manifests and an explicit set of the core's
+// names, so a fixture module or draft exercises each of them
 
 export type CoreNames = {
 	// each collection with the directory its loader reads, relative to the site root
@@ -39,7 +39,7 @@ export const coreNames = (): CoreNames => ({
 	namespaces: [...new Set(UI_KEYS.map(namespaceOf))],
 })
 
-// "the core" or `module "<id>"`; the possessive of either reads "the core's", `module "a"'s`
+// "the core", `module "<id>"` or `draft "<id>"`; the possessive reads "the core's", `module "a"'s`
 type Owner = { owner: string; names: ReadonlySet<string> }
 type Source = { base: string; owner: string; collection: string }
 
@@ -71,10 +71,12 @@ function sourceCollision(base: string, sources: readonly Source[]): string | und
 	return undefined
 }
 
-// every name of the given modules that the core or an earlier module already owns, one line each
+// every name of the given modules and drafts that the core or an earlier module or draft already
+// owns, one line each
 export function moduleCollisions(
 	modules: readonly ModuleManifest[],
 	core: CoreNames = coreNames(),
+	drafts: readonly ModuleManifest[] = [],
 ): string[] {
 	const errors: string[] = []
 	const seen = new Set<string>()
@@ -93,24 +95,28 @@ export function moduleCollisions(
 		collection,
 	}))
 
-	for (const module of modules) {
+	const declared = [
+		...modules.map((module) => ({ kind: 'module', module })),
+		...drafts.map((module) => ({ kind: 'draft', module })),
+	]
+	for (const { kind, module } of declared) {
 		if (seen.has(module.id)) {
-			errors.push(`module id "${module.id}" is declared twice`)
+			errors.push(`${kind} id "${module.id}" is declared twice`)
 			continue
 		}
 		seen.add(module.id)
-		const report = (what: string, owner: string | undefined) => {
-			if (owner) errors.push(`module "${module.id}": ${what} is ${owner}`)
+		const owner = `${kind} "${module.id}"`
+		const report = (what: string, found: string | undefined) => {
+			if (found) errors.push(`${owner}: ${what} is ${found}`)
 		}
 
-		const owner = `module "${module.id}"`
 		for (const [name, collection] of Object.entries(module.collections)) {
 			report(`collection "${name}"`, ownerOf(name, owners.collections))
 			const base = normalizedBase(collection.source.base)
 			const collision = sourceCollision(base, sources)
 			if (collision)
 				errors.push(
-					`module "${module.id}": collection "${name}" source "${collection.source.base}" ${collision}`,
+					`${owner}: collection "${name}" source "${collection.source.base}" ${collision}`,
 				)
 			// a later collection of the same module may not read this one's files either
 			sources.push({ base, owner, collection: name })
@@ -127,7 +133,7 @@ export function moduleCollisions(
 		// `nav.extra` puts its keys under the core's `nav.`, so the first segment is what collides
 		report(`namespace "${namespace}"`, ownerOf(namespaceOf(namespace), owners.namespaces))
 		for (const key of moduleKeys(module).filter((key) => !key.startsWith(`${namespace}.`)))
-			errors.push(`module "${module.id}": key "${key}" is outside namespace "${namespace}"`)
+			errors.push(`${owner}: key "${key}" is outside namespace "${namespace}"`)
 
 		owners.collections.push({ owner, names: new Set(Object.keys(module.collections)) })
 		owners.segments.push({ owner, names: new Set([...module.segments, ...module.menu]) })
@@ -139,16 +145,23 @@ export function moduleCollisions(
 	return errors
 }
 
-// a page the `[locale]/[slug]` route builds under a segment a static route of the core or of an
-// enabled module serves would be silently shadowed by that route; a disabled module has no route
+// a page the `[locale]/[slug]` route builds under a segment a static route of the core, of an enabled
+// module or of a draft serves would be silently shadowed by that route; a disabled module has no route
 export function slugCollisions(
 	pages: readonly { id: string; slug: string }[],
 	modules: readonly ModuleManifest[],
+	drafts: readonly ModuleManifest[] = [],
 	segments: readonly string[] = coreSegments(),
 ): string[] {
-	return pages.flatMap(({ id, slug }) => {
+	const ownerOfSegment = (slug: string): string | undefined => {
+		if (segments.includes(slug)) return CORE
 		const module = modules.find((candidate) => candidate.segments.includes(slug))
-		const owner = segments.includes(slug) ? CORE : module && `module "${module.id}"`
+		if (module) return `module "${module.id}"`
+		const draft = drafts.find((candidate) => candidate.segments.includes(slug))
+		return draft && `draft "${draft.id}"`
+	}
+	return pages.flatMap(({ id, slug }) => {
+		const owner = ownerOfSegment(slug)
 		return owner ? [`page "${id}": slug "${slug}" is the route segment of ${owner}`] : []
 	})
 }

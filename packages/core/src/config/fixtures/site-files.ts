@@ -22,10 +22,14 @@ export function editSiteConfig(root: string, edit: (source: string) => string): 
 	return root
 }
 
-// site.yaml and the lock resolve makes of it, as a site commits both; a test that needs a site config
-// builds it here instead of writing a lock by hand
-export function writeSiteFiles(root: string, config: object | string): string {
+// site.yaml and the lock resolve makes of it with the given drafts, as a site commits both; a test
+// that needs a site config builds it here instead of writing a lock by hand
+export function writeSiteFiles(
+	root: string,
+	config: object | string,
+	drafts: Parameters<typeof resolveSiteLock>[1] = [],
+): string {
 	writeSiteConfig(root, config)
-	writeFileSync(path.join(root, SITE_LOCK_PATH), resolveSiteLock(root))
+	writeFileSync(path.join(root, SITE_LOCK_PATH), resolveSiteLock(root, drafts))
 	return root
 }

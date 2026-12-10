@@ -12,6 +12,8 @@ under `node_modules/@picasso-ai/astrum-scena/docs/`, which matches the core it i
 - [Content](content.md): collections, taxonomy, MDX components and directives, translations, the
   fact-check and the image pipeline.
 - [Modules](modules.md): optional features a site enables in `site.yaml`, and the courses module.
+- [Drafts](drafts.md): the site's own features in `src/drafts/`, wired like modules under `site-*`
+  names.
 - [Commands, CI and tooling](tooling.md): the `astrum-scena` bin and its gates, the reusable CI
   workflow, ESLint, Prettier, skills and presets.
 - [Contact form](contact-form.md): the Pages Functions behind `/api/contact` and their bindings.

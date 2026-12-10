@@ -1,5 +1,13 @@
 {
 	"@picasso-ai/astrum-scena": {
+		"DraftCollection": {
+			"declaration": "{ source: { readonly base: string; readonly pattern: string; }; schema: z.ZodType; }",
+			"kind": "type"
+		},
+		"DraftManifest": {
+			"declaration": "<Id extends `site-${string}` = `site-${string}`, Config extends z.ZodType = z.ZodType>{ id: Id; collections: Readonly<Record<`site-${string}`, DraftCollection>>; segments: readonly string[]; menu: readonly string[]; config: Config; i18n: { namespace: string; dictionaries: Readonly<Partial<Record<Locale, ModuleDictionary>>>; }; }",
+			"kind": "type"
+		},
 		"FooterCopyrightReplacementProps": {
 			"declaration": "{ lang: Locale; since: number; year: number; holder: string; rights: string; }",
 			"kind": "type"
@@ -14,6 +22,10 @@
 		},
 		"default": {
 			"declaration": "() => AstroIntegration",
+			"kind": "value"
+		},
+		"defineDraft": {
+			"declaration": "<const Id extends `site-${string}`, Config extends import(\"astro/zod\").ZodType>(manifest: import(\"./modules/manifest.ts\").DraftManifest<Id, Config>) => import(\"./modules/manifest.ts\").DraftManifest<Id, Config>",
 			"kind": "value"
 		}
 	},

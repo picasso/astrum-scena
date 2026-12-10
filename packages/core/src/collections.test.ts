@@ -2,12 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+import type { z } from 'astro/zod'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 
 import { buildSiteConfig, keepLocales } from './config/fixtures/site-config.ts'
 import { writeSiteFiles } from './config/fixtures/site-files.ts'
 import { SITE_LOCK_ENV } from './config/loader.ts'
 import { SITE_LOCK_PATH } from './config/lock.ts'
+import { writeDraft } from './modules/test-fixtures.ts'
 
 // the builder reads the enabled modules from the lock, here a fixture lock that SITE_LOCK_PATH points
 // the loader at
@@ -18,6 +20,7 @@ afterAll(() => {
 afterEach(() => {
 	vi.unstubAllEnvs()
 	vi.doUnmock('astro:content')
+	vi.doUnmock('./config/site-root.ts')
 })
 
 const config = buildSiteConfig()
@@ -45,6 +48,18 @@ const CORE = ['albums', 'articles', 'legal', 'pages', 'photos']
 describe('defineCoreCollections', () => {
 	it("adds an enabled module's collection to the core's", async () => {
 		expect(await collectionsFor(config)).toEqual([...CORE, 'courses'].sort())
+	})
+
+	it("adds the collections of the site's drafts with their loader and schema", async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'core-collections-drafts-'))
+		scratch.push(root)
+		writeDraft(root, 'site-gear')
+		vi.doMock('./config/site-root.ts', () => ({ siteRoot: root }))
+		const collections = await defineFor(config)
+		expect(Object.keys(collections).sort()).toEqual([...CORE, 'courses', 'site-gear'].sort())
+		const gear = (collections as Record<string, unknown>)['site-gear'] as { schema: z.ZodType }
+		expect(gear.schema.safeParse({ name: 'Lens' }).success).toBe(true)
+		expect(gear.schema.safeParse({}).success).toBe(false)
 	})
 
 	it('defines only the core collections while the lock enables no module', async () => {

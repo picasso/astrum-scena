@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- The core reads a site's drafts: each directory `src/drafts/<id>/` with a `draft.ts` that declares it through the new `defineDraft` export of `@picasso-ai/astrum-scena` is wired like a module, with its collections, its routes from `src/drafts/<id>/pages/`, its menu segments, its dictionaries and its settings in the new optional `drafts.<id>` section of `site.yaml`, which `astrum-scena config resolve` writes into the lock with the draft's defaults. Every name of a draft must start with `site-`, which no name of the core or of its modules does, and the collision gate covers drafts with the core, the modules and the slugs of the content; a site without drafts resolves and builds as before.
+
 ## [1.7.1] - 2026-12-10
 
 ### Added

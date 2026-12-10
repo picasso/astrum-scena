@@ -1,5 +1,6 @@
 import { z } from 'astro/zod'
 
+import { DRAFT_PREFIX } from '../modules/manifest.ts'
 import {
 	dependencyIssues,
 	disabledMenuSegmentIssues,
@@ -913,6 +914,25 @@ const modulesSchema = z
 			'The enabled modules: a section per module, checked by its own schema; `{}` enables a module with its defaults, and a module left out is disabled.',
 	})
 
+// a key per draft of the site (`src/drafts/<id>/`), checked by the draft's own schema when resolve
+// reads the drafts; optional rather than defaulted, so the lock of a site without drafts has no key
+const draftsSchema = z
+	.record(z.string(), z.unknown())
+	.superRefine((value, context) => {
+		for (const key of Object.keys(value))
+			if (!key.startsWith(DRAFT_PREFIX))
+				context.addIssue({
+					code: 'custom',
+					path: [key],
+					message: `not a draft; a draft's id starts with "${DRAFT_PREFIX}"`,
+				})
+	})
+	.optional()
+	.meta({
+		description:
+			"The settings of the site's drafts: a section per directory of `src/drafts/`, checked by the schema its `draft.ts` declares; a draft without a section gets its defaults, and a section without a draft fails.",
+	})
+
 // the image rights derived from `origin` need the root, which no section default can see
 function withDerivedRights<
 	T extends { origin: string; images: { rights: Parameters<typeof deriveImageRights>[0] } },
@@ -1033,6 +1053,7 @@ export const siteSchema = z
 			.meta({ description: 'The footer.' }),
 		articles: articlesSchema,
 		modules: modulesSchema,
+		drafts: draftsSchema,
 		moreDocs: moreDocsSchema,
 		listing: listingSchema,
 		layout: layoutSchema,

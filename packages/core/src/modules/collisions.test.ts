@@ -261,6 +261,99 @@ describe('moduleCollisions', () => {
 	})
 })
 
+describe('drafts in the collision gate', () => {
+	// a draft as drafts.ts hands it over: a module with nothing but the names a draft may declare
+	const fixtureDraft = (id: string, fields: Partial<ModuleManifest> = {}) =>
+		fixtureModule(id, fields)
+	const draftCollisions = (modules: ModuleManifest[], ...drafts: ModuleManifest[]) =>
+		moduleCollisions(modules, CORE, drafts)
+
+	it('passes drafts whose names are their own', () => {
+		expect(
+			draftCollisions(
+				[fixtureModule('tours')],
+				fixtureDraft('site-gear', {
+					collections: { 'site-gear': collection('./src/content/site-gear') },
+				}),
+			),
+		).toEqual([])
+	})
+
+	it("names a draft's segment, menu segment and namespace that a module or another draft owns", () => {
+		expect(
+			draftCollisions(
+				[fixtureModule('site-tours')],
+				fixtureDraft('site-gear', { segments: ['site-tours'], menu: ['site-tours'] }),
+				fixtureDraft('site-kit', {
+					i18n: { namespace: 'site-gear', dictionaries: { en: { 'site-gear.x': 'X' } } },
+				}),
+			),
+		).toEqual([
+			'draft "site-gear": segment "site-tours" is module "site-tours"\'s',
+			'draft "site-kit": namespace "site-gear" is draft "site-gear"\'s',
+		])
+	})
+
+	it("names a draft's collection source inside or around another's", () => {
+		expect(
+			draftCollisions(
+				[
+					fixtureModule('tours', {
+						collections: { tours: collection('./src/content/tours') },
+					}),
+				],
+				fixtureDraft('site-a', {
+					collections: { 'site-a': collection('./src/content/tours/site-a') },
+				}),
+				fixtureDraft('site-b', { collections: { 'site-b': collection('./src') } }),
+				fixtureDraft('site-c', { collections: { 'site-a': collection('./content/c') } }),
+			),
+		).toEqual([
+			'draft "site-a": collection "site-a" source "./src/content/tours/site-a" is inside collection "tours" of module "tours"',
+			'draft "site-b": collection "site-b" source "./src" contains the core collection "albums"',
+			'draft "site-c": collection "site-a" is draft "site-a"\'s',
+		])
+	})
+
+	it('names a draft id declared twice', () => {
+		expect(draftCollisions([], fixtureDraft('site-x'), fixtureDraft('site-x'))).toEqual([
+			'draft id "site-x" is declared twice',
+		])
+	})
+
+	it('names a page whose slug is the segment of a draft', () => {
+		expect(
+			slugCollisions([{ id: 'kit', slug: 'site-gear' }], [], [fixtureDraft('site-gear')], []),
+		).toEqual(['page "kit": slug "site-gear" is the route segment of draft "site-gear"'])
+	})
+
+	// the `site-` namespace is the site's: a name of the core or of a module there would collide with a
+	// draft that no gate of the core's own build sees
+	it('leave every `site-` name to the site: none of the core or of its modules starts with it', () => {
+		const core = coreNames()
+		const names = [
+			...Object.keys(core.collections),
+			...core.segments,
+			...core.mdx,
+			...core.directives,
+			...core.tokens,
+			...core.namespaces,
+			...MODULES.flatMap((module) => [
+				module.id,
+				...Object.keys(module.collections),
+				...module.segments,
+				...module.menu,
+				...module.mdx,
+				...module.directives,
+				...module.tokens,
+				module.i18n.namespace,
+			]),
+		]
+		expect(names.length).toBeGreaterThan(10)
+		expect(names.filter((name) => name.startsWith('site-'))).toEqual([])
+	})
+})
+
 describe('slugCollisions', () => {
 	const pages = [
 		{ id: 'privacy', slug: 'privacy' },
@@ -269,14 +362,14 @@ describe('slugCollisions', () => {
 	]
 
 	it('names a page whose slug is the route segment of an enabled module or of the core', () => {
-		expect(slugCollisions(pages, [coursesModule], ['portfolio', 'articles'])).toEqual([
+		expect(slugCollisions(pages, [coursesModule], [], ['portfolio', 'articles'])).toEqual([
 			'page "workshops": slug "courses" is the route segment of module "courses"',
 			'page "writing": slug "articles" is the route segment of the core',
 		])
 	})
 
 	it('builds a page under the segment of a disabled module, which has no route', () => {
-		expect(slugCollisions(pages, [], ['portfolio'])).toEqual([])
+		expect(slugCollisions(pages, [], [], ['portfolio'])).toEqual([])
 	})
 
 	it("takes the core's segments from its pages by default", () => {

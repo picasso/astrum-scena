@@ -63,13 +63,16 @@ beforeAll(async () => {
 })
 
 describe('extraction from the core sources', () => {
-	it('exports the integration and the props types of the replacement points from the package root', () => {
+	it('exports the integration, the draft manifest and the props types of the replacement points from the package root', () => {
 		const exports = snapshot.exports as Record<string, Record<string, unknown>>
 		expect(Object.keys(exports['@picasso-ai/astrum-scena']!).sort()).toEqual([
+			'DraftCollection',
+			'DraftManifest',
 			'FooterCopyrightReplacementProps',
 			'LogoReplacementProps',
 			'ReplacementPointProps',
 			'default',
+			'defineDraft',
 		])
 		expect(Object.keys(exports).sort()).toEqual([
 			'@picasso-ai/astrum-scena',

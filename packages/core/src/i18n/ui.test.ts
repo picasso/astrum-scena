@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stringify } from 'yaml'
+
+import { buildSiteConfig } from '../config/fixtures/site-config.ts'
+import { writeSiteFiles } from '../config/fixtures/site-files.ts'
 import { DEFAULT_LOCALE_CATALOG } from '../config/locale-schema.ts'
+import { loadDrafts } from '../modules/drafts.ts'
+import { writeDraft } from '../modules/test-fixtures.ts'
 import en from './en.json' with { type: 'json' }
+import { siteDictionaryPath } from './site-dictionary-path.ts'
 import {
 	isActive,
 	isCurrentSection,
@@ -147,5 +157,30 @@ describe('languageName', () => {
 		expect(languageName('en', 'ru')).toBe('Russian')
 		expect(languageName('ru', 'ru')).toBe('Русский')
 		expect(languageName('ru', 'en')).toBe('English')
+	})
+})
+
+// the runtime reads the dictionaries without the drafts, which it cannot import synchronously; a key
+// of a draft the setup checked against the draft must not fail every page
+describe('useTranslations on a site with a draft', () => {
+	const roots: string[] = []
+	afterEach(() => {
+		vi.doUnmock('../config/site-root.ts')
+		for (const root of roots.splice(0)) rmSync(root, { force: true, recursive: true })
+	})
+
+	it("loads a site dictionary with a key the site's draft declares", async () => {
+		const root = writeDraft(mkdtempSync(path.join(tmpdir(), 'i18n-ui-drafts-')), 'site-gear')
+		roots.push(root)
+		writeSiteFiles(root, buildSiteConfig(), await loadDrafts(root))
+		mkdirSync(path.join(root, 'src', 'i18n'), { recursive: true })
+		writeFileSync(
+			path.join(root, siteDictionaryPath('en')),
+			stringify({ schemaVersion: 1, 'site-gear.title': 'Kit', 'footer.quote': 'Light.' }),
+		)
+		vi.doMock('../config/site-root.ts', () => ({ siteRoot: root }))
+		vi.resetModules()
+		const { useTranslations } = await import('./ui.ts')
+		expect(useTranslations('en')('footer.quote')).toBe('Light.')
 	})
 })

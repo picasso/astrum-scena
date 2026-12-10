@@ -1,12 +1,13 @@
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 
+import { draftIds, draftPagesDir } from '../../modules/drafts.ts'
 import { type CliContext, coreSrcDir, label } from '../context.ts'
 
-// no test files under the core's `src/pages/`, a module's `src/modules/<id>/pages/` or the site's
-// `src/pages/`. The integration injects every core page as a route and Astro's file-based routing
-// serves the site's own, so a colocated `foo.test.ts` turns into `/foo.test` and breaks the build.
-// Route tests live outside `src/pages/`.
+// no test files under the core's `src/pages/`, a module's `src/modules/<id>/pages/`, the site's
+// `src/pages/` or a draft's `src/drafts/<id>/pages/`. The integration injects every core page as a
+// route and Astro's file-based routing serves the site's own, so a colocated `foo.test.ts` turns into
+// `/foo.test` and breaks the build. Route tests live outside `src/pages/`.
 
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/
 
@@ -49,6 +50,7 @@ export async function checkPages(context: CliContext): Promise<number> {
 		path.join(coreSrc, 'pages'),
 		...(await modulePagesDirs(coreSrc)),
 		path.join(context.root, 'src', 'pages'),
+		...draftIds(context.root).map((id) => draftPagesDir(context.root, id)),
 	]
 	const offenders: string[] = []
 	for (const directory of pagesDirs)

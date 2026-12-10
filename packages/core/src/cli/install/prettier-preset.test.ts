@@ -74,7 +74,7 @@ async function survives(file: string, text: string, root = site): Promise<boolea
 
 describe('the Prettier preset on the files the core writes', () => {
 	it('leaves the config lock of the demo as config resolve writes it', async () => {
-		const text = resolveSiteLock(demoRoot)
+		const text = resolveSiteLock(demoRoot, [])
 		for (const root of [site, workspaceSite])
 			expect([root, await survives('site.lock.yaml', text, root)]).toEqual([root, true])
 	})
