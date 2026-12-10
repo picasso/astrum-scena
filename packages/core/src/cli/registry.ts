@@ -1,6 +1,6 @@
 // the commands of the `astrum-scena` bin, a public API of the core: the API snapshot lists each with
 // its options (`pnpm api:snapshot`), so removing one is a breaking change. Every command works on one
-// site, whose root `--root` names (the current directory by default).
+// site, whose root `--root` names (the current directory by default); `init` creates that site.
 
 export const BIN = 'astrum-scena'
 
@@ -207,7 +207,16 @@ export const CONTENT_COMMANDS: readonly CommandSpec[] = [
 	},
 ]
 
+// the one command that runs on a root without site.yaml
+export const INIT = 'init'
+
 export const COMMANDS: readonly CommandSpec[] = [
+	{
+		name: INIT,
+		summary:
+			'write the skeleton of a new site into a root without site.yaml, then the files the other commands generate',
+		options: SITE_OPTIONS,
+	},
 	{
 		name: 'config resolve',
 		summary: 'write site.lock.yaml from the site config and the core defaults',
@@ -235,6 +244,39 @@ export const COMMANDS: readonly CommandSpec[] = [
 ]
 
 export const optionName = (option: string): string => option.split(' ')[0]!
+
+// what each option means, by its name, for the API reference: one name takes one form and one
+// meaning in every command that has it
+export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
+	'--root':
+		'The site root the command works on; the current directory by default. A root without `site.yaml` fails with its path, except for `init`.',
+	'--help': 'Lists the commands with their options.',
+	'--masters':
+		"The directory of the photo masters; `IMAGES_MASTERS_ROOT` from the environment or the site's `.env` by default.",
+	'--archive':
+		'The year-organized archive searched for a master the masters directory lacks; `IMAGES_ARCHIVE_ROOT` by default.',
+	'--release':
+		'The id of a release under `.cache/images/releases/`. `images build` writes it (the UTC time by default); `images activate` (unless `--recover` or `--redigest`), `images sync` and `images ladder-report` require it; `images check-derivatives` and `images check-live` read the release of the active descriptor without it, and `images prune` then counts only the objects the descriptor references.',
+	'--photos': 'A comma-separated list of photo ids to cut; every photo by default.',
+	'--recover': 'Finishes or rolls back an interrupted activation.',
+	'--redigest':
+		"Rewrites the descriptor's `configDigest`, cut under the previous digest version of the same config, to the current one without re-encoding.",
+	'--compare': 'Another release to compare the width ladder with.',
+	'--pixels': 'Replays every derivative from its master and reports the pixel differences.',
+	'--dry-run': 'Stops at the upload plan: nothing is written to the bucket or the ledger.',
+	'--document':
+		'One translation to confirm, as `<collection>/<translation-key>`; may be given more than once.',
+	'--all': 'Selects every translation that needs a marker.',
+	'--write':
+		"Inserts or refreshes the markers and formats the files with the site's Prettier config; without it the command only plans.",
+	'--key': 'The translation key of one document of the fact-check ledger or of a collection.',
+	'--check': 'Writes nothing and lists the gaps of the ledger as warnings.',
+	'--findings':
+		"A file with the researcher's JSON array of findings, as a path from the current directory.",
+	'--date': 'The date to record, `yyyy-mm-dd`; today by default.',
+	'--set':
+		'One decision `<finding id>=<status>`, the status `open`, `accepted`, `rejected` or `deferred`; may be given more than once.',
+}
 
 export type OptionForm = 'flag' | 'value' | 'repeated'
 

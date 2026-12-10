@@ -530,3 +530,79 @@
   evidence: Codex-ревью 6.19a (blind B4, edge E1); `packages/core/src/lib/content/errata-edit.ts:97-101` оборачивает любую замену автоссылки в `<…>`; хелпер из 6.7D, спека 6.19a запрещала менять `errata-edit.ts`; исправление — для замены без схемы писать `[<replacement>](<replacement>)` и тест на автоссылку.
   target: triage
   closed_by: spec-6-19a-factcheck-skills.md
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: дублирование в `scripts/`: `repositoryFiles()` скопирован в четыре гейта, парсер флага-значения — в пять скриптов и ведёт себя иначе, чем парсер CLI ядра; три обёртки `git`; guard главного модуля — в ~10 скриптах.
+  evidence: ретро эпика 6, A3: `check-identity.ts:21`, `check-local-paths.ts:15`, `check-code-comments.ts:24`, `check-taxonomy-readers.ts:43`; `api-surface.ts:748`, `check-api-breaking.ts:37`, `build-demo-from-pack.ts:1165`, `lib/site-root.ts:9`, `write-demo-masters.ts:18`; `cli/run.ts:148`.
+  closed_by: epic-6-retro-2026-12-09.md -- `scripts/lib/cli.ts` (`isMain`, `git`, `repositoryFiles`, `flagValue`); парсер CLI ядра не трогали
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
+  summary: `AGENTS.md` (блок `bmad:context`) описывает `pnpm check` как «typecheck, unit tests, format, markdown lint and both gates» и называет `code-style.mdc` «Style rules no linter enforces yet» — дописать `pnpm lint`, пять гейтов A3 и `pnpm layout:tokens` через `bmad-project-context`.
+  evidence: ревью A3 (B1): после A3 в `pnpm check` идут `lint`, `check:{color-literals,css-layers,code-comments,pages,layout-tokens}`; правка — файл контекста агентов, вне diff истории.
+  closed_by: epic-6-retro-2026-12-09.md -- строки `pnpm check` и `code-style.mdc` в `AGENTS.md` переписаны
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
+  summary: Списки `ADAPTERS`/`COMPUTATIONS` в `eslint.config.mjs` не связаны с файлами `packages/core/src/lib/` — тест, что каждая запись существует, иначе переименование модуля молча снимает его границу импортов.
+  evidence: ревью A3 (B4, V3): все 31 модуль существуют сейчас; `scripts/eslint-config.test.ts` проверяет синтетические пути и копию списка; так же было в исходнике.
+  closed_by: epic-6-retro-2026-12-09.md -- `eslint.config.mjs` падает при загрузке, если модуля из `ADAPTERS`/`COMPUTATIONS` нет в `lib/`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
+  summary: Раздел «What the gates check» в `.cursor/rules/code-style.mdc` обещает больше, чем проверяет `eslint.config.mjs`: запрет литералов локалей не охватывает `demo/src`, а модули `ADAPTERS` могут импортировать синглтон конфига и загрузчик — уточнить формулировки (через `bmad-project-context`, вместе с записью про `AGENTS.md`).
+  evidence: ревью A3 Codex (CE14): блоки `boundaries([...])` для `scripts/**`, `demo/astro.config.mjs`, ядра и список `ADAPTERS` в `eslint.config.mjs`; правка — файл правил агентов.
+  closed_by: epic-6-retro-2026-12-09.md -- `code-style.mdc` называет охват запрета локалей и исключение адаптеров из границы `lib`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
+  summary: Заголовки записей `UPGRADING.md` и пункт `**Breaking:**` в `CHANGELOG.md` для 6.10a — списки ~60 имён снапшота (`title.(keys)`, `site.privacy.controller.name.en` …), нечитаемые для владельца сайта; нужен гейт `check:api-breaking`, принимающий префикс или шаблон (`title.*`), либо имена отдельным списком под человеческим заголовком; оценка — medium.
+  evidence: ревью 6.10a (blind #6); `scripts/check-api-breaking.ts` (`unnamedBreaking`, `unannouncedBreaking`) сверяет точные имена изменений снапшота с заголовками `### <names>`, а смена `{en, ru}` на запись по локалям даёт по три-четыре имени на каждое поле.
+  target: wontfix: версия выпущена давно, ядро ставит один владелец, переписывать историю выпусков незачем
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
+  summary: Контекст эпика 6 (`epic-6-context.md`) расходится с решениями истории 6.12 о фото демо.
+  evidence: Строки о фото демо требуют ручной генерации владельцем, запрещают узнаваемые места, ждут даты из EXIF и понижения максимального размера, а 6.12 генерирует кадры агентом с утверждением владельца, допускает сходство с известными местами, оставляет дату в yaml и использует ограниченный апскейл; файл — контекст агентов, поэтому отложено.
+  closed_by: epic-6-retro-2026-12-09.md -- строк о фото демо в `epic-6-context.md` уже нет (пункт 8 первой ретро)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `scripts/build-demo-from-pack.ts` разрастается в god-file: упаковка, сборка для e2e и CI, ~30 приёмочных `assert*` и негативные сценарии в одном файле; блок `try/buildInto/finally rmSync` скопирован шесть раз.
+  evidence: ретро эпика 6, A1: 1265 строк, тест — 1568; `scripts/build-demo-from-pack.ts:1174-1248`, `:1195-1244`.
+  target: wontfix: копии блока сборки убраны (ретро-2), а разбиение файла даёт цикл импортов с общими помощниками
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `scripts/lib/api-surface.ts` смешивает извлечение поверхности, диф схем, разбор аргументов и разбор CHANGELOG; `upgrading.ts` тянет его ради одного markdown-хелпера.
+  evidence: ретро эпика 6, A2: 1390 строк; `scripts/lib/api-surface.ts:198-306,953-1115,1327-1390`; `scripts/lib/upgrading.ts:1`.
+  target: wontfix: внутренний модуль гейта, работает; разбиение не окупается без изменения поведения
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
+  summary: пресет Prettier ядра, подключённый строкой (`.prettierrc.json` или ключ `prettier` в `package.json`), не применяется вовсе, хотя `install` принимает такую ссылку как расширяющую пресет.
+  evidence: `presets/prettier.mjs` экспортирует только `astrumScenaPrettier` без default, а Prettier берёт shared config по строке из default-экспорта; `configs.ts` считает конфиг своим, если текст содержит спецификатор.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- docs/troubleshooting.md и docs/tooling.md: пресет действует только через `prettier.config.mjs`; строковая ссылка проверена пробой — Prettier пишет `Ignored unknown option` и форматирует своими умолчаниями
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
+  summary: сайт, который расширяет пресет и задаёт `useTabs: false` или `endOfLine: 'crlf'`, получает переписанные `prettier --write .` дескриптор релиза и CSS токенов раскладки, после чего падают гейты `images-policy` и `layout-tokens`.
+  evidence: эти файлы писатели выдают в форме пресета, но пресет их не закрепляет; находка ревью Codex 6.13 (B6), существовала до истории.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- docs/troubleshooting.md: свои `useTabs`/`endOfLine` переписывают дескриптор релиза и токены раскладки и роняют `images-policy` и `layout-tokens`; выход — оставить значения пресета или `.prettierignore`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: `z.config({ jitless: true })` глобален для экземпляра zod, который сайт получает из `astro/zod`, и нигде не задокументирован.
+  evidence: ретро эпика 6, R6 (CONFIRMED, 6.15 × схемы сайта): `packages/core/src/config/zod-jitless.ts:7`; решение ретро — задокументировать.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- docs/troubleshooting.md: `jitless` глобален для zod сайта из `astro/zod`; сайт не выключает его
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-19b-dev-loop.md`
+  summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
+  evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
+  closed_by: spec-7-1a-core-docs-and-api-gate.md -- dev-проба 7.1a подтвердила: `.mdx` обновляется сразу, `.md` остаётся старым и после перезапуска `astro dev`, обновляется правкой документа или удалением `.astro/data-store.json`; описано в docs/troubleshooting.md
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: необязательное чтение файла сайта написано руками в обход `readYaml`, без пути файла в ошибке (было три места, ретро-2 A3 нашла четвёртое: `lib/content/factcheck-io.ts:40`).
+  evidence: ретро эпика 6, A4: `lib/featured.ts:38-48`; `lib/blocks/gallery/image-sets.ts:94-103`; `cli/images/place-gps-bounds.ts:80-91`; `config/yaml-file.ts:9`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `readOptionalYaml` в `config/yaml-file.ts`; featured, image-sets, place-gps-bounds и factcheck-io читают через него, ошибка называет файл; тест-гейт в `yaml-file.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: три формата ошибок схемы: `validate()`, ручное форматирование в `place-gps-bounds.ts` и сырой `error.message`.
+  evidence: ретро эпика 6, A5: `cli/images/place-gps-bounds.ts:63-69`; `lib/variant-css.ts:75-76`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- place-gps-bounds, variant-css, factcheck, записи контента (`files.ts`), реестр мастеров и леджер публикаций валидируют через `validate()`; тест-гейт в `yaml-file.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: пороги колонок в `gallerySizes` (`240·(n+1) + 32`) не учитывают промежуток сетки и `mobileFirstOnly`, поэтому около порога `sizes` обещает две колонки, пока сетка ещё в одну.
+  evidence: Codex-ревью 6.18b (blind B1, edge E4): `resolveActualColumns` в `gallery/geometry.ts` считает `floor((W + gap) / (240 + gap))`, а пороги в `sizes.ts` — без `gap`; промежуток — CSS-токен `contentGapVar`, его px при сборке не известен. Было и до 6.18b, обрезка лишь увеличила разницу.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `gallerySizes` считает колонки через `resolveActualColumns` с px промежутка из темы (`theme/content-gaps.ts`) и `mobileFirstOnly`; тест на ширинах 320–2560
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: `wrapAroundSizes` не учитывает CSS-минимум картинки Wrap Around (`--wrap-min-media: 160px`), поэтому узкая картинка обещает меньше, чем рисуется.
+  evidence: Codex-ревью 6.18b (blind B5, edge E2): `width: 20` при prose 600 даёт в `sizes` 114px, а `wrap-around.css` держит не меньше 160px; было и до 6.18b.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `wrapAroundSizes` поднимает каждый участок до 160px; тест на вьюпортах 513–2560
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: `mosaicLayout` подбирает мозаику по шапке 1024 px, а при `layout.gallery` шире 1440 шапка шире, текст ниже, и мозаика может оказаться выше текста.
+  evidence: Codex-ревью 6.18b (blind B7, edge E8): `HEADER_WIDTH_PX = 1024` в `album-intro.ts`; при шапке ~1600 px мозаика 167 px стоит рядом с текстом ~96 px по той же оценке. Демо (1440) не затронуто; допущение было и до 6.18b.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- шапка — `galleryAsideMaxWidth` контейнера страницы альбома из `layout`; сетка альбома и Portfolio тоже
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
+  summary: `moreDocumentsSizes` держит жёсткие 680 px, которые 6.18 AC3 убрал у Gallery и Wrap Around.
+  evidence: ретро-2 эпика 6, S9: `packages/core/src/lib/portfolio/sizes.ts:199`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `moreDocumentsSizes` берёт `layout.prose`/`medium`/`standard`, `wide` в CSS — `--container-standard`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
+  summary: перезапуск dev не следит за `src/overrides/`, снимком контента модулей и файлом `theme.favicon.file`: новая точка замены или иконка подхватываются только ручным перезапуском.
+  evidence: ретро-2 эпика 6, R2: `packages/core/src/index.ts:116-126`; `overrides/points.ts:65`; `index.ts:186-197,228-236`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `dev-restart.ts`: `add`/`unlink` в `src/overrides/`, каталогах контента ядра и включённых модулей и файла favicon перезапускают настройку; тест в `index.test.ts`

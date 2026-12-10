@@ -1,6 +1,7 @@
 {
 	"Gallery": {
 		"additionalProperties": false,
+		"description": "A gallery of managed photos from an image set, an album or a list: a grid or justified rows, with the viewer.",
 		"properties": {
 			"action": {
 				"anyOf": [
@@ -20,11 +21,13 @@
 						"additionalProperties": false,
 						"properties": {
 							"albumId": {
+								"description": "The id of the album to open.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"type": {
 								"const": "album",
+								"description": "`album` opens an album, `custom` follows a link.",
 								"type": "string"
 							}
 						},
@@ -38,10 +41,12 @@
 						"additionalProperties": false,
 						"properties": {
 							"href": {
+								"description": "The link: an `http(s)` URL or a path of the site.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"newTab": {
+								"description": "Whether the link opens in a new tab.",
 								"type": "boolean"
 							},
 							"type": {
@@ -56,9 +61,11 @@
 						"type": "object"
 					}
 				],
-				"default": "lightbox"
+				"default": "lightbox",
+				"description": "The click action of every image; an entry of `images` may override it."
 			},
 			"albumId": {
+				"description": "Every photo of an album; the second source.",
 				"minLength": 1,
 				"type": "string"
 			},
@@ -85,10 +92,12 @@
 						"type": "number"
 					}
 				],
-				"default": 3
+				"default": 3,
+				"description": "The most cells per row: exact for `rect` and `square`, the target for `justified`."
 			},
 			"exclude": {
 				"default": [],
+				"description": "Photo ids removed from the source before the random pick, each once.",
 				"items": {
 					"minLength": 1,
 					"type": "string"
@@ -97,6 +106,7 @@
 			},
 			"frame": {
 				"default": "thin",
+				"description": "The frame of each cell.",
 				"enum": [
 					"medium",
 					"none",
@@ -107,6 +117,7 @@
 			},
 			"frameColor": {
 				"default": "default",
+				"description": "The color of the frame, the theme's `default` or `alt`; no effect with `frame: none`.",
 				"enum": [
 					"alt",
 					"default"
@@ -115,6 +126,7 @@
 			},
 			"gap": {
 				"default": "small",
+				"description": "The gap between cells on the shared spacing scale of the content blocks.",
 				"enum": [
 					"large",
 					"medium",
@@ -125,10 +137,12 @@
 				"type": "string"
 			},
 			"imageSetId": {
+				"description": "A named set of `src/content/config/image-sets.yaml`; the source of highest priority.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"images": {
+				"description": "An explicit list of photos, each once: a plain photo id (`images={['id']}`) or an object with `imageId` and its overrides; the third source. The gallery needs at least one source and uses the first it has.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
@@ -150,11 +164,13 @@
 									"additionalProperties": false,
 									"properties": {
 										"albumId": {
+											"description": "The id of the album to open.",
 											"minLength": 1,
 											"type": "string"
 										},
 										"type": {
 											"const": "album",
+											"description": "`album` opens an album, `custom` follows a link.",
 											"type": "string"
 										}
 									},
@@ -168,10 +184,12 @@
 									"additionalProperties": false,
 									"properties": {
 										"href": {
+											"description": "The link: an `http(s)` URL or a path of the site.",
 											"minLength": 1,
 											"type": "string"
 										},
 										"newTab": {
+											"description": "Whether the link opens in a new tab.",
 											"type": "boolean"
 										},
 										"type": {
@@ -185,9 +203,11 @@
 									],
 									"type": "object"
 								}
-							]
+							],
+							"description": "The click action of this image over the gallery `action`."
 						},
 						"alt": {
+							"description": "The alt text over the photo's own; `\"\"` marks a decorative image.",
 							"type": "string"
 						},
 						"caption": {
@@ -199,17 +219,21 @@
 									"const": false,
 									"type": "boolean"
 								}
-							]
+							],
+							"description": "The caption over the photo's own; `false` drops it."
 						},
 						"focalPoint": {
 							"additionalProperties": false,
+							"description": "The crop focus over the photo's own, in percent.",
 							"properties": {
 								"x": {
+									"description": "The horizontal position of the focus in percent from the left.",
 									"maximum": 100,
 									"minimum": 0,
 									"type": "number"
 								},
 								"y": {
+									"description": "The vertical position of the focus in percent from the top.",
 									"maximum": 100,
 									"minimum": 0,
 									"type": "number"
@@ -222,6 +246,7 @@
 							"type": "object"
 						},
 						"imageId": {
+							"description": "The id of the photo.",
 							"minLength": 1,
 							"type": "string"
 						}
@@ -239,10 +264,12 @@
 			},
 			"inlineCaption": {
 				"default": false,
+				"description": "Shows the captions over the previews.",
 				"type": "boolean"
 			},
 			"layout": {
 				"default": "rect",
+				"description": "`rect` and `square` crop the photos into a grid, `justified` keeps their aspect in rows of equal height.",
 				"enum": [
 					"justified",
 					"rect",
@@ -252,10 +279,12 @@
 			},
 			"lightboxCaption": {
 				"default": true,
+				"description": "Passes the captions to the viewer.",
 				"type": "boolean"
 			},
 			"lightboxScope": {
 				"default": "page",
+				"description": "`page` joins the viewer group of the page, `block` keeps a group of its own.",
 				"enum": [
 					"block",
 					"page"
@@ -264,15 +293,18 @@
 			},
 			"mobileFirstOnly": {
 				"default": true,
+				"description": "On a phone, shows only the first photo of the chosen set.",
 				"type": "boolean"
 			},
 			"outside": {
 				"default": 0,
+				"description": "How far the gallery breaks out of the reading column on each side, in percent of its width; capped to the viewport and dropped on a phone.",
 				"maximum": 60,
 				"minimum": 0,
 				"type": "integer"
 			},
 			"randomCount": {
+				"description": "Shows this many distinct photos picked at random from the source; all of them when left out.",
 				"exclusiveMinimum": 0,
 				"maximum": 9007199254740991,
 				"type": "integer"
@@ -285,11 +317,13 @@
 	},
 	"PrivacyController": {
 		"additionalProperties": false,
+		"description": "The data controller of `privacy.controller` in `site.yaml`, rendered in the locale of the page; takes no props.",
 		"properties": {},
 		"type": "object"
 	},
 	"WrapAround": {
 		"additionalProperties": false,
+		"description": "One to a few managed photos that float beside the text, which wraps around them.",
 		"properties": {
 			"action": {
 				"anyOf": [
@@ -309,11 +343,13 @@
 						"additionalProperties": false,
 						"properties": {
 							"albumId": {
+								"description": "The id of the album to open.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"type": {
 								"const": "album",
+								"description": "`album` opens an album, `custom` follows a link.",
 								"type": "string"
 							}
 						},
@@ -327,10 +363,12 @@
 						"additionalProperties": false,
 						"properties": {
 							"href": {
+								"description": "The link: an `http(s)` URL or a path of the site.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"newTab": {
+								"description": "Whether the link opens in a new tab.",
 								"type": "boolean"
 							},
 							"type": {
@@ -345,10 +383,12 @@
 						"type": "object"
 					}
 				],
-				"default": "lightbox"
+				"default": "lightbox",
+				"description": "The click action of every image; an entry of `images` may override it."
 			},
 			"frame": {
 				"default": "thick",
+				"description": "The frame of each image.",
 				"enum": [
 					"medium",
 					"none",
@@ -359,6 +399,7 @@
 			},
 			"frameColor": {
 				"default": "default",
+				"description": "The color of the frame; no effect with `frame: none`.",
 				"enum": [
 					"alt",
 					"default"
@@ -367,6 +408,7 @@
 			},
 			"imageGap": {
 				"default": "small",
+				"description": "The vertical gap between the images.",
 				"enum": [
 					"large",
 					"medium",
@@ -377,10 +419,12 @@
 				"type": "string"
 			},
 			"imageId": {
+				"description": "One photo by its id; excludes `images`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"images": {
+				"description": "The photos with their overrides, one to four recommended; excludes `imageId`.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
@@ -402,11 +446,13 @@
 									"additionalProperties": false,
 									"properties": {
 										"albumId": {
+											"description": "The id of the album to open.",
 											"minLength": 1,
 											"type": "string"
 										},
 										"type": {
 											"const": "album",
+											"description": "`album` opens an album, `custom` follows a link.",
 											"type": "string"
 										}
 									},
@@ -420,10 +466,12 @@
 									"additionalProperties": false,
 									"properties": {
 										"href": {
+											"description": "The link: an `http(s)` URL or a path of the site.",
 											"minLength": 1,
 											"type": "string"
 										},
 										"newTab": {
+											"description": "Whether the link opens in a new tab.",
 											"type": "boolean"
 										},
 										"type": {
@@ -437,9 +485,11 @@
 									],
 									"type": "object"
 								}
-							]
+							],
+							"description": "The click action of this image over the block `action`."
 						},
 						"alt": {
+							"description": "The alt text over the photo's own; `\"\"` marks a decorative image.",
 							"type": "string"
 						},
 						"caption": {
@@ -451,9 +501,11 @@
 									"const": false,
 									"type": "boolean"
 								}
-							]
+							],
+							"description": "The caption over the photo's own; `false` drops it."
 						},
 						"imageId": {
+							"description": "The id of the photo.",
 							"minLength": 1,
 							"type": "string"
 						}
@@ -468,14 +520,17 @@
 			},
 			"inlineCaption": {
 				"default": false,
+				"description": "Shows the caption under each image.",
 				"type": "boolean"
 			},
 			"lightboxCaption": {
 				"default": true,
+				"description": "Passes the captions to the viewer.",
 				"type": "boolean"
 			},
 			"lightboxScope": {
 				"default": "page",
+				"description": "`page` joins the viewer group of the page, `block` keeps a group of its own.",
 				"enum": [
 					"block",
 					"page"
@@ -484,12 +539,14 @@
 			},
 			"outside": {
 				"default": 0,
+				"description": "How much of the width breaks out of the reading column, in percent; needs `width` and leaves at least 20 points inside.",
 				"maximum": 60,
 				"minimum": 0,
 				"type": "integer"
 			},
 			"position": {
 				"default": "left",
+				"description": "The side the images float on.",
 				"enum": [
 					"left",
 					"right"
@@ -498,6 +555,7 @@
 			},
 			"textGap": {
 				"default": "small",
+				"description": "The gap between the images and the text, on the shared spacing scale.",
 				"enum": [
 					"large",
 					"medium",
@@ -508,6 +566,7 @@
 				"type": "string"
 			},
 			"width": {
+				"description": "The width of the images in percent of the reading column; picked from their aspect when left out.",
 				"maximum": 80,
 				"minimum": 20,
 				"type": "integer"

@@ -2,7 +2,8 @@ import { serializeLayoutTokens } from '../lib/layout-tokens.ts'
 
 // the theme contract by names only: a site's theme declares the tokens the core exports in
 // `api-snapshot/tokens.json` and nothing else, a `theme` token at least once inside `@theme`. A value is
-// never parsed, so a theme stays free to write any CSS a token takes.
+// never parsed, so a theme stays free to write any CSS a token takes, except the px of each
+// `--content-gap-*` that a Gallery's `sizes` reads (content-gaps.ts).
 
 // relative to the site root
 export const THEME_FILE = 'src/theme/theme.css'
@@ -25,6 +26,15 @@ export const declaredTokens = (css: string): string[] =>
 			[...css.replace(NOT_DECLARATIONS, '').matchAll(DECLARATION)].map(([, name]) => name!),
 		),
 	].sort()
+
+// the values the theme gives a token, in source order, each trimmed and without `!important`
+export function tokenValues(css: string, name: string): string[] {
+	// a token name is `--` and word characters or dashes, none of them special in a pattern
+	const declaration = new RegExp(`(?<![\\w-])${name}\\s*:\\s*([^;{}]*)`, 'g')
+	return [...css.replace(NOT_DECLARATIONS, '').matchAll(declaration)].map(([, value]) =>
+		value!.replace(/!important\s*$/i, '').trim(),
+	)
+}
 
 // any `@theme` form (`@theme`, `@theme inline`, `@theme static`, …) up to its opening brace
 const THEME_BLOCK = /@theme(?![\w-])[^{};]*\{/g

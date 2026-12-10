@@ -79,6 +79,7 @@ site:
         default: dark
         toggleVisible: true
         favicon:
+            file: favicon.svg
             background: "#1b1b1f"
             foreground: "#fcbf00"
     hero:

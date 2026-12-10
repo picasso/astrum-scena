@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 import {
@@ -12,6 +11,7 @@ import {
 	unannouncedBreaking,
 	unnamedBreaking,
 } from './lib/api-surface.ts'
+import { flagValue, git } from './lib/cli.ts'
 import {
 	removedEntries,
 	sectionHeadings,
@@ -36,15 +36,8 @@ const CORE_PACKAGE = `${CORE_DIR}/package.json`
 const REPO_PACKAGE = 'package.json'
 
 function baseRef(argv: readonly string[] = process.argv.slice(2)): string {
-	const index = argv.indexOf('--base')
-	if (index === -1) return 'origin/main'
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--base needs a git ref')
-	return value
+	return flagValue(argv, '--base', 'a git ref') ?? 'origin/main'
 }
-
-const git = (...args: string[]): string =>
-	execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 function showAt(commit: string, file: string): string | undefined {
 	try {
@@ -139,7 +132,7 @@ function main(): void {
 		report(
 			`the core version ${fromVersion} → ${toVersion}`,
 			bump,
-			'See the version policy in packages/core/README.md.',
+			'See the version policy in packages/core/docs/versions.md.',
 		)
 	// -z keeps non-ASCII paths unquoted; --no-renames reports the source of a move as well
 	const changedInCore = git(
@@ -164,7 +157,7 @@ function main(): void {
 		report(
 			'a core change without a core release',
 			unreleased,
-			'See the version policy in packages/core/README.md.',
+			'See the version policy in packages/core/docs/versions.md.',
 		)
 	if (!process.exitCode) console.log('check:api-breaking OK')
 }

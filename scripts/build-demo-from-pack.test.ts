@@ -15,6 +15,13 @@ import { dirname, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import {
+	BUILD_COMMIT_FILE,
+	CI_WORKFLOW,
+	SITE_PEERS,
+	TEMPLATE_DIR,
+	WORKSPACE_FILE,
+} from '../packages/core/src/cli/commands/init.ts'
 import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
@@ -26,6 +33,7 @@ import { REPLACEMENT_POINTS } from '../packages/core/src/overrides/points.ts'
 import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
+	APPROVE_BUILDS_ARGS,
 	assertBuildIgnoredByFormatter,
 	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
@@ -43,6 +51,8 @@ import {
 	assertDevReloadsLock,
 	assertFactcheckCommands,
 	assertImageCommands,
+	assertInitSite,
+	assertInitSiteEdits,
 	assertInstall,
 	assertInstallWritesContactWrappers,
 	assertMdxComponentTypes,
@@ -72,10 +82,16 @@ import {
 	DEV_RELOAD_TITLE,
 	type DevServerStarter,
 	DISABLED_MODULE_CONTENT_ERROR,
+	docsFiles,
 	ESLINT_PROBE,
 	expectedCorePages,
 	expectedDemoPages,
 	exportTargets,
+	IGNORED_BUILDS,
+	INIT_EDITS,
+	INIT_SITE,
+	initSiteAddArgs,
+	type InitSiteRunners,
 	INLINE_CONFIG_RULE,
 	INLINE_MODULE_ERROR,
 	INLINE_MODULE_FILE,
@@ -91,8 +107,10 @@ import {
 	MDX_PROBE,
 	MDX_PROBE_WRONG,
 	MDX_TYPES_REFERENCE,
+	missingDocs,
 	missingLegalFiles,
 	outArg,
+	ownerEnv,
 	packageExportProblems,
 	portableManifest,
 	presetProblems,
@@ -104,12 +122,15 @@ import {
 	SITE_LINT_PACKAGES,
 	siteCoreBin,
 	siteLintDevDependencies,
+	type SiteManifest,
 	type SiteRoutes,
 	SLUG_COLLISION_ERROR,
 	SLUG_COLLISION_PAGE,
 	TRANSLATIONS_METRIC,
+	UNAPPROVED_PROBE_ARGS,
 	UNKNOWN_POINT_ERROR,
 	UNKNOWN_POINT_FILE,
+	VERIFY_DEPS_SKIP,
 	withNoteTitle,
 	withOneLocale,
 	withoutCoursesModule,
@@ -728,6 +749,14 @@ describe('allowBuildsSection', () => {
 		const yaml =
 			'packages:\n    - demo\nallowBuilds:\n    esbuild: true\n    sharp: true\nother: 1\n'
 		expect(allowBuildsSection(yaml)).toBe('allowBuilds:\n    esbuild: true\n    sharp: true\n')
+	})
+
+	it("gives the skeleton of init the repository's allowBuilds", () => {
+		expect(
+			allowBuildsSection(
+				readFileSync(join('packages/core', TEMPLATE_DIR, WORKSPACE_FILE), 'utf8'),
+			),
+		).toBe(allowBuildsSection(readFileSync('pnpm-workspace.yaml', 'utf8')))
 	})
 
 	it('reads the real pnpm-workspace.yaml and fails without the block', () => {
@@ -1949,6 +1978,27 @@ describe('missingLegalFiles', () => {
 	})
 })
 
+describe('missingDocs', () => {
+	it('lists the contents page and every reference page', () => {
+		expect(docsFiles()).toEqual(
+			expect.arrayContaining(['docs/README.md', 'docs/reference/site-yaml.md']),
+		)
+	})
+
+	it('names each documentation file the package lacks', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'docs-files-'))
+		try {
+			mkdirSync(join(dir, 'docs', 'reference'), { recursive: true })
+			writeFileSync(join(dir, 'docs', 'README.md'), '')
+			expect(missingDocs(dir, ['docs/README.md', 'docs/reference/cli.md'])).toEqual([
+				'docs/reference/cli.md is not in the package',
+			])
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+})
+
 describe('assertMdxComponentTypes', () => {
 	type Result = { status: number; output: string }
 	const WRONG_OUTPUT = `\u001b[96m${MDX_PROBE}\u001b[0m:4:65 - error ${WRONG_PROP_ERROR}: Type '"wrong"' is not assignable`
@@ -2244,4 +2294,312 @@ describe('assertDevReloadsLock', () => {
 			expect(stopped).toEqual(['stopped'])
 		})
 	})
+})
+
+describe('assertInitSite', () => {
+	const COMMIT = 'c'.repeat(40)
+	const VERSION = '0.7.1'
+	const REPOSITORY = 'owner/core'
+	const TARBALL = 'core.tgz'
+	const FONTS = ['ubuntu-v9-latin-regular.woff2', 'ubuntu-v9-latin-700.woff2']
+	const DEMO: SiteManifest = {
+		dependencies: Object.fromEntries(SITE_PEERS.map((name) => [name, '^1.0.0'])),
+	}
+	const ok = (output = '') => ({ status: 0, output })
+	const workflow = (uses: string) => `jobs:\n  site:\n    uses: ${uses}\n    permissions: {}\n`
+	const expectedUses = (commit: string) =>
+		`${REPOSITORY}/.github/workflows/site.yml@${commit} # v${VERSION}`
+
+	type Fake = {
+		recorded?: string
+		addFails?: string
+		initOutput?: string
+		uses?: string
+		packageManager?: string | null
+		wrappers?: readonly string[]
+		failGate?: string
+		fonts?: readonly string[]
+		lost?: InitEdit
+		probePasses?: boolean
+	}
+	const write = (file: string, text = '') => {
+		mkdirSync(dirname(file), { recursive: true })
+		writeFileSync(file, text)
+	}
+	// the owner's steps on a temp site: pnpm add installs the core, init writes the manifest, the
+	// workflow and the wrappers, the build writes dist
+	const runFake = (
+		fake: Fake,
+		check: (site: string, runners: InitSiteRunners, calls: string[]) => void,
+	) => {
+		const site = mkdtempSync(join(tmpdir(), `${INIT_SITE}-`))
+		write(join(site, 'package.json'), '{}')
+		const calls: string[] = []
+		const runners: InitSiteRunners = {
+			pnpm: (_cwd, args, env) => {
+				calls.push(`pnpm ${args.join(' ')}${env ? ` ${JSON.stringify(env)}` : ''}`)
+				if (args[0] === 'add') {
+					const core = join(site, 'node_modules', '@picasso-ai/astrum-scena')
+					write(
+						join(core, 'package.json'),
+						JSON.stringify({
+							version: VERSION,
+							repository: { url: `git+https://github.com/${REPOSITORY}.git` },
+						}),
+					)
+					for (const font of FONTS)
+						write(join(core, 'templates/site/public/fonts/ubuntu', font))
+					if (fake.recorded !== undefined)
+						write(join(core, BUILD_COMMIT_FILE), `${fake.recorded}\n`)
+					return fake.addFails === undefined ? ok() : { status: 1, output: fake.addFails }
+				}
+				if (args.join(' ') === UNAPPROVED_PROBE_ARGS.join(' '))
+					return fake.probePasses ? ok('usage') : { status: 1, output: IGNORED_BUILDS }
+				if (args[0] === 'exec' && args[2] === 'init') {
+					writeSkeleton(site)
+					const packageManager =
+						fake.packageManager === undefined ? 'pnpm@11.14.0' : fake.packageManager
+					write(
+						join(site, 'package.json'),
+						JSON.stringify(packageManager === null ? {} : { packageManager }),
+					)
+					write(join(site, CI_WORKFLOW), workflow(fake.uses ?? expectedUses(COMMIT)))
+					for (const file of fake.wrappers ?? CONTACT_WRAPPERS) write(join(site, file))
+					return ok(fake.initOutput ?? 'init OK')
+				}
+				if (args[0] === 'run')
+					return ok(
+						GATES.filter((gate) => gate !== fake.failGate)
+							.map((gate) => `check ${gate} OK`)
+							.join('\n'),
+					)
+				return ok()
+			},
+			build: () => {
+				calls.push('build')
+				for (const page of ['rights', 'status'])
+					write(join(site, 'dist', page, 'index.html'))
+				for (const font of fake.fonts ?? FONTS) write(join(site, 'dist/fonts/ubuntu', font))
+				buildSkeleton(site, fake.lost)
+				return ok()
+			},
+		}
+		try {
+			check(site, runners, calls)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+	const rejects = (fake: Fake, message: string) =>
+		runFake({ recorded: COMMIT, ...fake }, (site, runners) =>
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, runners)).toThrow(message),
+		)
+
+	it('pins the core from the tarball and the peers at the demo ranges', () => {
+		expect(initSiteAddArgs(TARBALL, DEMO)).toEqual([
+			'add',
+			'--save-exact',
+			`./${TARBALL}`,
+			...SITE_PEERS.map((name) => `${name}@^1.0.0`),
+		])
+		expect(() => initSiteAddArgs(TARBALL, { dependencies: {} })).toThrow(
+			'does not depend on astro',
+		)
+	})
+
+	it('runs add, approve-builds, init, install, check:site in CI and the build, then the edits', () =>
+		runFake({ recorded: COMMIT, addFails: IGNORED_BUILDS }, (site, runners, calls) => {
+			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
+			expect(calls).toEqual([
+				`pnpm ${initSiteAddArgs(TARBALL, DEMO).join(' ')}`,
+				`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')}`,
+				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
+				'pnpm exec astrum-scena init',
+				'pnpm install',
+				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
+				'build',
+				'pnpm exec astrum-scena config resolve',
+				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
+				'build',
+			])
+		}))
+
+	it('fails when the owner cannot approve the build of esbuild', () =>
+		runFake({ recorded: COMMIT }, (site, runners) => {
+			const pnpm: InitSiteRunners['pnpm'] = (cwd, args, env) =>
+				args[0] === APPROVE_BUILDS_ARGS[0]
+					? { status: 1, output: 'ERR_PNPM_NO_PKG' }
+					: runners.pnpm(cwd, args, env)
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, { ...runners, pnpm })).toThrow(
+				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
+			)
+		}))
+
+	it("fails when the core's first command passes before the approval of esbuild", () =>
+		rejects({ probePasses: true }, `pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')}`))
+
+	it('fails naming an edit the build loses', () => {
+		rejects({ lost: 'title' }, '"site.yaml"')
+		rejects({ lost: 'canonical' }, '"site.yaml"')
+		rejects({ lost: 'accent' }, '"theme accent"')
+		rejects({ lost: 'point' }, `"${INIT_EDITS.point}"`)
+	})
+
+	it('fails on another failure of pnpm add', () =>
+		rejects({ addFails: 'ERR_PNPM_FETCH_404' }, 'pnpm add'))
+
+	it('fails when the packed core records no build commit or another one', () => {
+		runFake({}, (site, runners) =>
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, runners)).toThrow(
+				BUILD_COMMIT_FILE,
+			),
+		)
+		rejects({ recorded: 'd'.repeat(40) }, BUILD_COMMIT_FILE)
+	})
+
+	it('fails when init warns or writes no pnpm packageManager', () => {
+		rejects({ initOutput: 'init WARN: no commit' }, 'init warned')
+		rejects({ packageManager: null }, 'packageManager')
+		rejects({ packageManager: 'npm@11.0.0' }, 'packageManager')
+	})
+
+	it('fails unless the workflow runs site.yml of the commit at the version, in full', () => {
+		rejects({ uses: expectedUses('e'.repeat(40)) }, CI_WORKFLOW)
+		rejects({ uses: `${expectedUses(COMMIT)}.1` }, CI_WORKFLOW)
+		rejects({ uses: `other/${expectedUses(COMMIT)}` }, CI_WORKFLOW)
+	})
+
+	it('fails without the contact wrappers', () =>
+		rejects({ wrappers: CONTACT_WRAPPERS.slice(1) }, CONTACT_WRAPPERS[0]))
+
+	it('fails when a gate reports no OK', () => rejects({ failGate: 'content' }, 'content'))
+
+	it('fails when the build serves no font of the skeleton', () =>
+		rejects({ fonts: FONTS.slice(1) }, FONTS[0]!))
+})
+
+// the edit a fake build loses, or renders wrong: an accent with an alpha, a class that only starts
+// like the footer's
+type InitEdit = 'title' | 'canonical' | 'accent' | 'alpha' | 'point' | 'class'
+const SKELETON_ACCENT = '#fcbf00'
+
+// the parts of the init skeleton the edits touch
+function writeSkeleton(site: string): void {
+	writeFileSync(
+		join(site, 'site.yaml'),
+		'origin: https://example.com\nidentity:\n    title:\n        en: Example\ncontent:\n    locales:\n        - en\n',
+	)
+	mkdirSync(join(site, 'src', 'theme'), { recursive: true })
+	writeFileSync(
+		join(site, 'src', 'theme', 'theme.css'),
+		`@theme {\n\t--color-accent-fixed: ${SKELETON_ACCENT};\n}\n`,
+	)
+}
+
+// a build of the skeleton that renders what site.yaml, the theme and the footer replacement say,
+// except the edit it loses
+function buildSkeleton(site: string, lost?: InitEdit): void {
+	const yaml = readFileSync(join(site, 'site.yaml'), 'utf8')
+	const origin = lost === 'canonical' ? 'https://example.com' : /^origin: (\S+)$/m.exec(yaml)![1]
+	const title = lost === 'title' ? 'Example' : /title:\n\s+en: (.+)$/m.exec(yaml)![1]
+	const theme = readFileSync(join(site, 'src', 'theme', 'theme.css'), 'utf8')
+	const edited = /--color-accent-fixed: (#\w+);/.exec(theme)![1]
+	const accent = lost === 'accent' ? SKELETON_ACCENT : lost === 'alpha' ? `${edited}00` : edited
+	const point =
+		existsSync(join(site, 'src', 'overrides', 'footer-copyright.astro')) && lost !== 'point'
+	const copyright = point
+		? '<span data-init-edit="footer-copyright">Example, 2026</span>'
+		: 'Copyright'
+	mkdirSync(join(site, 'dist', 'en', 'contacts'), { recursive: true })
+	writeFileSync(
+		join(site, 'dist', 'en', 'contacts', 'index.html'),
+		`<title>Contacts — ${title}</title>\n<link rel="canonical" href="${origin}/en/contacts/">\n<p class="${lost === 'class' ? 'site-footer__copyright-x' : 'site-footer site-footer__copyright'}">\n\t${copyright}\n</p>\n`,
+	)
+	mkdirSync(join(site, 'dist', '_astro'), { recursive: true })
+	writeFileSync(
+		join(site, 'dist', '_astro', 'shell.css'),
+		`:root{--color-accent-fixed:${accent}}`,
+	)
+}
+
+describe('assertInitSiteEdits', () => {
+	const runners = (calls: string[], lost?: InitEdit): InitSiteRunners => ({
+		pnpm: (_cwd, args) => {
+			calls.push(`pnpm ${args.join(' ')}`)
+			return { status: 0, output: '' }
+		},
+		build: (site) => {
+			calls.push('build')
+			buildSkeleton(site, lost)
+			return { status: 0, output: '' }
+		},
+	})
+	const withSkeleton = (check: (site: string) => void) => {
+		const site = mkdtempSync(join(tmpdir(), `${INIT_SITE}-edits-`))
+		try {
+			writeSkeleton(site)
+			check(site)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+
+	it('writes the config, the accent and the replacement, then resolves, checks and builds', () =>
+		withSkeleton((site) => {
+			const calls: string[] = []
+			assertInitSiteEdits(site, runners(calls))
+			expect(calls).toEqual([
+				'pnpm exec astrum-scena config resolve',
+				`pnpm run ${SITE_GATES_SCRIPT}`,
+				'build',
+			])
+			const yaml = readFileSync(join(site, 'site.yaml'), 'utf8')
+			expect(yaml).toContain(`origin: ${INIT_EDITS.origin}`)
+			expect(yaml).toContain(`en: ${INIT_EDITS.title}`)
+			expect(readFileSync(join(site, 'src', 'theme', 'theme.css'), 'utf8')).toContain(
+				`--color-accent-fixed: ${INIT_EDITS.accent};`,
+			)
+		}))
+
+	it('names each edit the build loses', () => {
+		for (const [lost, name] of [
+			['title', '"site.yaml"'],
+			['canonical', '"site.yaml"'],
+			['accent', '"theme accent"'],
+			['alpha', '"theme accent"'],
+			['point', `"${INIT_EDITS.point}"`],
+			['class', `"${INIT_EDITS.point}"`],
+		] as const)
+			withSkeleton((site) =>
+				expect(() => assertInitSiteEdits(site, runners([], lost))).toThrow(name),
+			)
+	})
+
+	it('fails when the theme does not declare the accent once', () =>
+		withSkeleton((site) => {
+			writeFileSync(join(site, 'src', 'theme', 'theme.css'), '@theme {}\n')
+			expect(() => assertInitSiteEdits(site, runners([]))).toThrow('"theme accent"')
+		}))
+
+	it('fails on a step that fails after the edits', () =>
+		withSkeleton((site) => {
+			const failing: InitSiteRunners = {
+				...runners([]),
+				pnpm: (_cwd, args) =>
+					args[0] === 'run'
+						? { status: 1, output: 'check content FAIL' }
+						: { status: 0, output: '' },
+			}
+			expect(() => assertInitSiteEdits(site, failing)).toThrow(
+				`pnpm ${SITE_GATES_SCRIPT} after the edits`,
+			)
+		}))
+})
+
+describe('ownerEnv', () => {
+	it("drops the setting pnpm gives its scripts, as an owner's shell lacks it", () =>
+		expect(ownerEnv({ PATH: '/bin', [VERIFY_DEPS_SKIP]: 'false' }, { CI: 'true' })).toEqual({
+			PATH: '/bin',
+			CI: 'true',
+		}))
 })

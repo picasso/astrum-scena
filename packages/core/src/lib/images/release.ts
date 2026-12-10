@@ -14,10 +14,21 @@ import { evaluatePolicy } from './policy.ts'
 
 export const releaseDescriptorSchema = z
 	.object({
-		schemaVersion: z.literal(1),
-		active: z.boolean(),
-		configDigest: sha256HexSchema,
-		manifest: manifestSchema,
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
+		active: z.boolean().meta({
+			description:
+				'Whether the release is live; an inactive descriptor with an empty manifest is the state of a new site.',
+		}),
+		configDigest: sha256HexSchema.meta({
+			description:
+				"The digest of the image config the release was cut under, equal to the manifest's.",
+		}),
+		manifest: manifestSchema.meta({
+			description: 'The manifest of the release: every photo with its derivatives.',
+		}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -38,6 +49,11 @@ export const releaseDescriptorSchema = z
 				path: ['manifest', 'photos'],
 			})
 		}
+	})
+
+	.meta({
+		description:
+			'The release descriptor: the one tracked active state of the derivatives, which every reader of the active release reads. `astrum-scena images activate` writes it.',
 	})
 
 export type ReleaseDescriptor = z.infer<typeof releaseDescriptorSchema>

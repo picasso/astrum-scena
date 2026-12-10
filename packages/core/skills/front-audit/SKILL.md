@@ -56,8 +56,8 @@ This skill inherits [`../astrum-scena-shared/safety.md`](../astrum-scena-shared/
       specifications, its own trap catalog), read only when they are named;
     - the contracts of the core: the entry points of the package, the replacement points under
       `src/overrides/` and their props, the theme tokens, the layout tokens generated from `layout` of
-      `site.yaml`, and the locales of the config; the core's README in the installed package describes
-      them;
+      `site.yaml`, and the locales of the config; the core's documentation in the installed package
+      describes them;
     - the gates of the core that cover frontend files: `pnpm exec astrum-scena check color-literals`,
       `check css-layers`, `check layout-tokens` and `check pages`, and the site's lint with the core's
       ESLint preset;

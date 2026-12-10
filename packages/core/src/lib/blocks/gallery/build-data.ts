@@ -1,3 +1,4 @@
+import type { ContentGaps } from '../../../theme/content-gaps.ts'
 import { albumHref } from '../../content/routes.ts'
 import type { FocalPoint, Locale, Place } from '../../content/schemas.ts'
 import type { ImageCatalog } from '../../images/catalog.ts'
@@ -110,6 +111,8 @@ export type GalleryBuildContext = {
 	imageSets: ImageSetsConfig
 	// the site's `layout.prose`, which bounds the block; the core default when absent
 	proseOuterWidth?: number
+	// the px of the theme's `--content-gap-*` scale (theme/content-gaps.ts); no gap when absent
+	contentGaps?: ContentGaps
 }
 
 // also used by the footer promo, so a gallery pool in the document body counts as already shown
@@ -222,6 +225,8 @@ function resolveCandidate(
 			aspect,
 			averageAspect,
 			proseOuterWidth: ctx.proseOuterWidth,
+			gap: ctx.contentGaps?.[props.gap],
+			mobileFirstOnly: props.mobileFirstOnly,
 		}),
 	})
 

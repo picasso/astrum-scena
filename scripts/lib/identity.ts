@@ -77,6 +77,7 @@ export const PUBLIC_HOSTS = [
 	// the S3 endpoint of R2; the account ID in front of it is 32 hex digits, which HEX_ID catches
 	'r2.cloudflarestorage.com',
 	'semver.org',
+	'shields.io',
 	'steg.ai',
 	'stitch.withgoogle.com',
 	'support.google.com',

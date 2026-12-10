@@ -81,10 +81,11 @@ spine and `EH-*` are items from the streamline catalog.
 
 ## Running and verifying
 
-- `pnpm check` runs typecheck, unit tests, format, markdown lint and both gates. Typecheck builds
-  the core's `dist/` (the demo's `astro check` loads the integration), then runs `astro check` on
-  the demo and on the core, whose collection types come from the demo's generated `.astro/`. Also
-  run `pnpm build` (core, then the demo against the workspace core) before calling a change done.
+- `pnpm check` runs typecheck, unit tests, lint, format, markdown lint and the repository gates
+  (the groups in `scripts/check.ts`). Typecheck builds the core's `dist/` (the demo's `astro check`
+  loads the integration), then runs `astro check` on the demo and on the core, whose collection
+  types come from the demo's generated `.astro/`. Also run `pnpm build` (core, then the demo
+  against the workspace core) before calling a change done.
 - `pnpm check` also runs the planning gates: `check:sprint-status` (each `spec-<key>.md` status
   matches its key in `sprint-status.yaml`, a parent story is `done` exactly when all its children
   are, an epic is not `done` while a story of it is open) and `check:deferred-work` (each open entry
@@ -143,14 +144,16 @@ spine and `EH-*` are items from the streamline catalog.
   `1.6.2`. The npm version of `@picasso-ai/astrum-scena` is separate and `/ver` does not touch it:
   `0.<epic>.<story>` of the releasing story until the first site (9.3), where any higher version may
   be breaking and a site pins it exactly, then semver from `1.0.0` — the policy is in
-  `packages/core/README.md` (Versions); every breaking release gets a section in `UPGRADING.md`,
+  `packages/core/docs/versions.md`; every breaking release gets a section in `UPGRADING.md`,
   which `pnpm check:upgrading` validates. A story that changes the core releases it in its own pull
   request, never in a separate one: next to the `/ver` commit, a `build(core)` commit sets
-  `packages/core/package.json` to `0.<epic>.<story>` and opens its `UPGRADING.md` section above the
-  `[Unreleased]` transitions; merging to `main` publishes it once CI on `main` passes. Any change to
-  a file the core ships (its `files`, plus `package.json`, `README.md`, `LICENSE`) is such a story
-  with its own number and release, and `check:api-breaking` fails one without a new core version;
-  work outside a story touches no shipped file (core tests and fixtures are not shipped).
+  `packages/core/package.json` to `0.<epic>.<story>`, opens its `UPGRADING.md` section above the
+  `[Unreleased]` transitions and carries the README badges `pnpm badges` regenerates from that
+  manifest (`check:badges` fails on stale ones); merging to `main` publishes it once CI on `main`
+  passes. Any change to a file the core ships (its `files`, plus `package.json`, `README.md`,
+  `LICENSE`) is such a story with its own number and release, and `check:api-breaking` fails one
+  without a new core version; work outside a story touches no shipped file (core tests and fixtures
+  are not shipped).
 - A story whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
   `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a story also releases
   the core.
@@ -159,6 +162,6 @@ spine and `EH-*` are items from the streamline catalog.
 
 - Comment only what the code cannot say (why, not what); never comment line by line — simplify the
   code instead.
-- Style rules no linter enforces yet: [`.cursor/rules/code-style.mdc`](.cursor/rules/code-style.mdc).
+- Style rules, and which of them the gates enforce: [`.cursor/rules/code-style.mdc`](.cursor/rules/code-style.mdc).
 
 <!-- /bmad:context -->

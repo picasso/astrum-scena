@@ -93,7 +93,9 @@ const currentVersion = (name: string): number => COLLECTION_VERSIONS[name]!.at(-
 // adds nothing, so every branch of the effective config is written out
 export const siteLockSchema = z
 	.object({
-		schemaVersion: z.literal(LOCK_SCHEMA_VERSION),
+		schemaVersion: z
+			.literal(LOCK_SCHEMA_VERSION)
+			.meta({ description: 'The version of the lock format.' }),
 		collections: z
 			.object(
 				Object.fromEntries(
@@ -103,10 +105,20 @@ export const siteLockSchema = z
 					}),
 				) as Record<string, z.ZodLiteral<number> | z.ZodOptional<z.ZodLiteral<number>>>,
 			)
-			.strict(),
-		site: siteSchema,
+			.strict()
+			.meta({
+				description:
+					"The version of the shape of each content collection the site is on; resolve keeps it, an upgrade step of `UPGRADING.md` raises it. A module's collections are listed while it is enabled.",
+			}),
+		site: siteSchema.meta({
+			description: 'The effective config: `site.yaml` with every default written out.',
+		}),
 	})
 	.strict()
+	.meta({
+		description:
+			'The effective config `astrum-scena config resolve` writes from `site.yaml` and the core defaults, which the site commits and the build reads; `astrum-scena check config-lock` fails when it is stale.',
+	})
 
 export type SiteLock = z.infer<typeof siteLockSchema>
 

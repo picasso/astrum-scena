@@ -46,18 +46,27 @@ const enumerationSchema = (defaults: readonly string[]) =>
 // is a Lucide icon name, which the core finds in its `lucide-static` (config/lucide-icons.ts)
 const dimensionSchema = z
 	.object({
-		label: localizedLabelSchema,
+		label: localizedLabelSchema.meta({
+			description: 'The name of the dimension in each locale of `content.locales`.',
+		}),
 		icon: z
 			.string()
 			.regex(KEBAB_CASE_PATTERN, {
 				message: 'expected a Lucide icon name such as `calendar-days`',
 			})
-			.optional(),
+			.optional()
+			.meta({
+				description:
+					'The name of a [Lucide](https://lucide.dev/icons) icon of its chips, which the core embeds; an unknown name fails.',
+			}),
 	})
 	.strict()
 
 const dimensionsSchema = z
-	.record(taxonomyIdSchema, dimensionSchema)
+	.record(
+		taxonomyIdSchema,
+		dimensionSchema.meta({ description: 'One dimension, under its kebab-case id.' }),
+	)
 	.superRefine((dimensions, context) => {
 		for (const id of Object.keys(dimensions))
 			if ((RESERVED_DIMENSION_IDS as readonly string[]).includes(id))
@@ -71,13 +80,28 @@ const dimensionsSchema = z
 
 export const taxonomyConfigSchema = z
 	.object({
-		categories: enumerationSchema(DEFAULT_TAXONOMY.categories),
-		placeKinds: enumerationSchema(DEFAULT_TAXONOMY.placeKinds),
-		tagKinds: enumerationSchema(DEFAULT_TAXONOMY.tagKinds),
-		dimensions: dimensionsSchema,
+		categories: enumerationSchema(DEFAULT_TAXONOMY.categories).meta({
+			description:
+				'The album categories, distinct kebab-case ids; the categories file of `src/content/config/` labels exactly these. A written list replaces the default whole.',
+		}),
+		placeKinds: enumerationSchema(DEFAULT_TAXONOMY.placeKinds).meta({
+			description:
+				'The place kinds from the root of the hierarchy down: a kind ranks by its position and the first has no parent.',
+		}),
+		tagKinds: enumerationSchema(DEFAULT_TAXONOMY.tagKinds).meta({
+			description: 'The kinds of the tags of the taxonomy.',
+		}),
+		dimensions: dimensionsSchema.meta({
+			description:
+				'Flat taxonomies beside the places and tags, such as events or people, by kebab-case id. Each has the dictionary `src/content/config/<id>.yaml`, a photo names its values in `dimensions.<id>`, and the theme needs `--color-dimension-<id>`. An id may not name another file of `src/content/config/`.',
+		}),
 	})
 	.strict()
 	.prefault({})
+	.meta({
+		description:
+			'The enumerations of the photo taxonomy, which the content schemas and `astrum-scena check content` read from the lock.',
+	})
 
 export type TaxonomyConfig = z.infer<typeof taxonomyConfigSchema>
 export type DimensionConfig = z.infer<typeof dimensionSchema>

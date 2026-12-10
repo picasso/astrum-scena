@@ -28,7 +28,13 @@ const GITHUB_TOKEN = `${'ghp'}_${Array.from({ length: 36 }, (_, i) => ALPHABET[(
 const DENYLIST = `first-entry\n${OWNER}\n`
 // the published tree carries its own gate, which the check runs from the clone, and the fingerprint
 // of the owner's list the gate compares the list with
-const GATE_FILES = ['check-identity.ts', 'lib/identity.ts', 'lib/local-paths.ts', 'lib/png-text.ts']
+const GATE_FILES = [
+	'check-identity.ts',
+	'lib/cli.ts',
+	'lib/identity.ts',
+	'lib/local-paths.ts',
+	'lib/png-text.ts',
+]
 const gateFiles = (): Record<string, string> => ({
 	...Object.fromEntries(
 		GATE_FILES.map((file) => [

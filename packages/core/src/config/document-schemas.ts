@@ -8,25 +8,69 @@ import { CARD_PRESENTATIONS } from './variants.ts'
 
 // `newest` sorts by publishedAt descending and `title` alphabetically; the legacy `modified` order is
 // meaningless in a static build
-export const articlesOrderSchema = z.enum(['newest', 'title'])
+export const articlesOrderSchema = z.enum(['newest', 'title']).meta({
+	description:
+		'`newest` sorts by `publishedAt`, newest first; `title` sorts alphabetically by title.',
+})
 
 const moreDocsLayoutSchema = z.enum(['grid', 'masonry', 'list'])
 export const moreDocsConfigSchema = z
 	.object({
-		source: z.enum(['siblings', 'off']),
-		layout: moreDocsLayoutSchema,
-		width: z.enum(['prose', 'medium', 'wide']),
-		heading: z.enum(['on', 'off']),
-		media: z.enum(['on', 'off']),
-		excerpt: z.enum(['on', 'off']),
+		source: z.enum(['siblings', 'off']).meta({
+			description:
+				'Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).',
+		}),
+		layout: moreDocsLayoutSchema.meta({
+			description:
+				'The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).',
+		}),
+		width: z.enum(['prose', 'medium', 'wide']).meta({
+			description:
+				'The width of the block: the reading column, the document width or the wide layout.',
+		}),
+		heading: z.enum(['on', 'off']).meta({
+			description:
+				'Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.',
+		}),
+		media: z.enum(['on', 'off']).meta({
+			description:
+				'Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.',
+		}),
+		excerpt: z.enum(['on', 'off']).meta({
+			description:
+				'Whether a card shows the excerpt of its document; a compact `card` needs `off`.',
+		}),
 		// the same card looks as `portfolio.card` (variants.ts)
-		card: z.enum(CARD_PRESENTATIONS),
-		ratio: z.enum(['pano', 'vista', 'landscape', 'square', 'portrait', 'original']).optional(),
-		columns: z.number().int().positive().optional(),
+		card: z.enum(CARD_PRESENTATIONS).meta({
+			description:
+				'The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.',
+		}),
+		ratio: z
+			.enum(['pano', 'vista', 'landscape', 'square', 'portrait', 'original'])
+			.optional()
+			.meta({
+				description:
+					'The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.',
+			}),
+		columns: z.number().int().positive().optional().meta({
+			description:
+				'The number of columns of `grid` and `masonry`, which require it; `list` forbids it.',
+		}),
 		// gap between cards in px; like columns, only for grid and masonry
-		gap: z.number().int().min(0).max(64).optional(),
-		order: z.enum(['newest', 'title']).optional(),
-		limit: z.union([z.number().int().positive(), z.literal('all')]).optional(),
+		gap: z.number().int().min(0).max(64).optional().meta({
+			description: 'The gap between cards in px, for `grid` and `masonry`, which require it.',
+		}),
+		order: z.enum(['newest', 'title']).optional().meta({
+			description:
+				'The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.',
+		}),
+		limit: z
+			.union([z.number().int().positive(), z.literal('all')])
+			.optional()
+			.meta({
+				description:
+					'How many `siblings` the block shows, or `all`; required with `source: siblings`.',
+			}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -66,7 +110,10 @@ export const moreDocsConfigSchema = z
 // indexes, which hold cards rather than running text so the prose readability cap does not apply
 // (ADR-0008 addendum of 2026-09-09), and gallery for photos. standard is also the base layout default
 // for pages with no width assigned
-export const surfaceWidthSchema = z.enum(['prose', 'medium', 'standard', 'gallery'])
+export const surfaceWidthSchema = z.enum(['prose', 'medium', 'standard', 'gallery']).meta({
+	description:
+		'A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.',
+})
 
 // how a surface lays out its collection. It is independent of width, so the schema does not tie a kind
 // to a width, but each surface accepts only the kinds it implements, as with `portfolio.layout` and
@@ -86,10 +133,17 @@ export const documentSurfaceSchema = (defaults: DocumentSurfaceDefaults) =>
 	z
 		.object({
 			width: surfaceWidthSchema.default(defaults.width),
-			kind: documentSurfaceKindSchema.default(defaults.kind),
+			kind: documentSurfaceKindSchema.default(defaults.kind).meta({
+				description:
+					'How the index lays out its cards: a `grid`, a `masonry` (needs `ratio: original`) or a `list`.',
+			}),
 			ratio: z
 				.enum(['pano', 'vista', 'landscape', 'square', 'portrait', 'original'])
-				.default(defaults.ratio),
+				.default(defaults.ratio)
+				.meta({
+					description:
+						'The frame of a card cover: a fixed aspect for `grid` and `list`, `original` for `masonry` only.',
+				}),
 		})
 		.strict()
 		.superRefine((value, context) => {

@@ -40,7 +40,11 @@ describe('resolveGallery — static', () => {
 		const sizes = new Map(vm.active.map((item) => [item.imageId, item.model.sizes]))
 		for (const id of ['p-land', 'p-tall'])
 			expect(sizes.get(id)).toBe(
-				gallerySizes(2, 'justified', { aspect: aspectOf(id), averageAspect }),
+				gallerySizes(2, 'justified', {
+					aspect: aspectOf(id),
+					averageAspect,
+					mobileFirstOnly: true,
+				}),
 			)
 		expect(sizes.get('p-tall')).not.toBe(sizes.get('p-land'))
 	})
@@ -53,6 +57,20 @@ describe('resolveGallery — static', () => {
 		expect(vm.active[0]!.model.sizes).toBe(gallerySizes(1, 'rect', { proseOuterWidth: 960 }))
 	})
 
+	it("counts the columns with the theme's px of the block's gap and its mobileFirstOnly", () => {
+		const contentGaps = { none: 0, tiny: 4, small: 8, medium: 12, large: 16 }
+		const sizesOf = (props: object) =>
+			resolveGallery(
+				parseGalleryProps({ albumId: 'al-a', layout: 'rect', columns: 3, ...props }),
+				galleryContext({ contentGaps }),
+			).active[1]!.model.sizes
+		expect(sizesOf({ gap: 'large' })).toBe(
+			gallerySizes(3, 'rect', { gap: 16, mobileFirstOnly: true }),
+		)
+		expect(sizesOf({ gap: 'none', mobileFirstOnly: false })).toBe(gallerySizes(3, 'rect'))
+		expect(sizesOf({ gap: 'large' })).not.toBe(sizesOf({ gap: 'none' }))
+	})
+
 	it('widens a square cell by the crop of a landscape photo, not a square one', () => {
 		const vm = resolveGallery(
 			parseGalleryProps({ albumId: 'al-a', layout: 'square', columns: 3 }),
@@ -62,9 +80,11 @@ describe('resolveGallery — static', () => {
 			galleryContext().catalog.manifest.photos['p-land']!.derivatives[0]!
 		expect(width / height).toBeGreaterThan(1)
 		const sizes = new Map(vm.active.map((item) => [item.imageId, item.model.sizes]))
-		expect(sizes.get('p-land')).toBe(gallerySizes(3, 'square', { aspect: width / height }))
+		expect(sizes.get('p-land')).toBe(
+			gallerySizes(3, 'square', { aspect: width / height, mobileFirstOnly: true }),
+		)
 		expect(sizes.get('p-land')).not.toBe(sizes.get('p-square'))
-		expect(sizes.get('p-square')).toBe(gallerySizes(3, 'square'))
+		expect(sizes.get('p-square')).toBe(gallerySizes(3, 'square', { mobileFirstOnly: true }))
 	})
 
 	it('applies image-set order + priority to the full static pool', () => {

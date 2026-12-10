@@ -81,6 +81,7 @@ import {
 	TOKEN_USES,
 	type TokenUse,
 } from '../../packages/core/src/theme/tokens.ts'
+import { flagValue } from './cli.ts'
 
 // the consumer API of the core as plain JSON, one file per surface, each derived from the source
 // the core itself reads; and the classifier that splits a change of it into compatible and breaking.
@@ -127,7 +128,7 @@ const collectionFiles = ({ base, pattern }: { base: string; pattern: string }, p
 const CATALOG_LOCALES = Object.keys(DEFAULT_LOCALE_CATALOG)
 
 // keyed by the site file a schema validates, not by the schema's name
-const SITE_FILE_SCHEMAS: Record<string, Schema> = {
+export const SITE_FILE_SCHEMAS: Record<string, Schema> = {
 	// the whole tree, its `seo` and `images` sections included
 	[SITE_CONFIG_PATH]: siteSchema,
 	// the effective config resolve writes from it, with the versions of the content collections
@@ -390,7 +391,14 @@ const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 export type ExportEntry = { kind: 'value' | 'type'; declaration: string }
 
-export function extractExports(coreDir = CORE_DIR): Record<string, Record<string, ExportEntry>> {
+type ExportProgram = {
+	manifest: CoreManifest
+	entries: (readonly [string, string | undefined])[]
+	program: ts.Program
+	checker: ts.TypeChecker
+}
+
+function exportProgram(coreDir: string): ExportProgram {
 	const manifest = readManifest(coreDir)
 	const configPath = path.join(coreDir, 'tsconfig.build.json')
 	const config = ts.readConfigFile(configPath, ts.sys.readFile)
@@ -409,7 +417,67 @@ export function extractExports(coreDir = CORE_DIR): Record<string, Record<string
 		rootNames: entries.flatMap(([, file]) => (file ? [file] : [])),
 		options: { ...parsed.options, noEmit: true },
 	})
-	const checker = program.getTypeChecker()
+	return { manifest, entries, program, checker: program.getTypeChecker() }
+}
+
+// each exported symbol of each entry point, aliases resolved, with the file of its entry point
+function entrySymbols({
+	manifest,
+	entries,
+	program,
+	checker,
+}: ExportProgram): [string, [string, ts.Symbol, ts.SourceFile][]][] {
+	const globals = globalDeclarations(checker)
+	return entries.map(([key, file]) => {
+		if (!file) return [specifier(manifest, key), []]
+		const source = program.getSourceFile(file)
+		if (!source) throw new Error(`exports "${key}": ${file} is not in the program`)
+		const module = checker.getSymbolAtLocation(source)
+		const symbols = module ? checker.getExportsOfModule(module) : []
+		return [
+			specifier(manifest, key),
+			[
+				...symbols.map((symbol): [string, ts.Symbol, ts.SourceFile] => [
+					symbol.name,
+					symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
+					source,
+				]),
+				...globals(source).map((symbol): [string, ts.Symbol, ts.SourceFile] => [
+					symbol.name,
+					symbol,
+					source,
+				]),
+			],
+		]
+	})
+}
+
+// a declaration file the package ships (`./mdx`) may declare its contract as globals
+const globalDeclarations =
+	(checker: ts.TypeChecker) =>
+	(source: ts.SourceFile): ts.Symbol[] =>
+		source.isDeclarationFile
+			? source.statements
+					.filter(
+						(statement): statement is ts.ModuleDeclaration =>
+							ts.isModuleDeclaration(statement) &&
+							(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0,
+					)
+					.flatMap((global) =>
+						global.body && ts.isModuleBlock(global.body) ? global.body.statements : [],
+					)
+					.flatMap((statement) =>
+						(ts.isTypeAliasDeclaration(statement) ||
+							ts.isInterfaceDeclaration(statement)) &&
+						checker.getSymbolAtLocation(statement.name)
+							? [checker.getSymbolAtLocation(statement.name)!]
+							: [],
+					)
+			: []
+
+export function extractExports(coreDir = CORE_DIR): Record<string, Record<string, ExportEntry>> {
+	const built = exportProgram(coreDir)
+	const { checker } = built
 	const printer = ts.createPrinter({ removeComments: true })
 
 	const declarationOf = (symbol: ts.Symbol, file: ts.SourceFile): ExportEntry => {
@@ -455,50 +523,51 @@ export function extractExports(coreDir = CORE_DIR): Record<string, Record<string
 		}
 	}
 
-	// a declaration file the package ships (`./mdx`) may declare its contract as globals
-	const globalDeclarations = (source: ts.SourceFile): ts.Symbol[] =>
-		source.isDeclarationFile
-			? source.statements
-					.filter(
-						(statement): statement is ts.ModuleDeclaration =>
-							ts.isModuleDeclaration(statement) &&
-							(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0,
-					)
-					.flatMap((global) =>
-						global.body && ts.isModuleBlock(global.body) ? global.body.statements : [],
-					)
-					.flatMap((statement) =>
-						(ts.isTypeAliasDeclaration(statement) ||
-							ts.isInterfaceDeclaration(statement)) &&
-						checker.getSymbolAtLocation(statement.name)
-							? [checker.getSymbolAtLocation(statement.name)!]
-							: [],
-					)
-			: []
-
 	return Object.fromEntries(
-		entries.map(([key, file]) => {
-			if (!file) return [specifier(manifest, key), {}]
-			const source = program.getSourceFile(file)
-			if (!source) throw new Error(`exports "${key}": ${file} is not in the program`)
-			const module = checker.getSymbolAtLocation(source)
-			const symbols = module ? checker.getExportsOfModule(module) : []
-			return [
-				specifier(manifest, key),
-				Object.fromEntries([
-					...symbols.map((symbol) => {
-						const target =
-							symbol.flags & ts.SymbolFlags.Alias
-								? checker.getAliasedSymbol(symbol)
-								: symbol
-						return [symbol.name, declarationOf(target, source)] as const
-					}),
-					...globalDeclarations(source).map(
-						(symbol) => [symbol.name, declarationOf(symbol, source)] as const,
-					),
-				]),
-			]
-		}),
+		entrySymbols(built).map(([entry, symbols]) => [
+			entry,
+			Object.fromEntries(
+				symbols.map(([name, symbol, source]) => [name, declarationOf(symbol, source)]),
+			),
+		]),
+	)
+}
+
+// the `//` comment right above a declaration (its statement, for a variable), lines joined: the core
+// bans JSDoc, so its exports are described by the comment block that sits where JSDoc would
+export function leadingComment(declaration: ts.Node): string | undefined {
+	const node =
+		ts.isVariableDeclaration(declaration) && ts.isVariableStatement(declaration.parent.parent)
+			? declaration.parent.parent
+			: declaration
+	const text = node.getSourceFile().getFullText()
+	const ranges = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []
+	const lines: string[] = []
+	let end = node.getStart()
+	for (const range of [...ranges].reverse()) {
+		if (range.kind !== ts.SyntaxKind.SingleLineCommentTrivia) break
+		if ((text.slice(range.end, end).match(/\n/g) ?? []).length > 1) break
+		lines.unshift(text.slice(range.pos + 2, range.end).trim())
+		end = range.pos
+	}
+	return lines.length > 0 ? lines.join(' ') : undefined
+}
+
+// the description of each export of each entry point, as `extractExports` names them
+export function extractExportDocs(
+	coreDir = CORE_DIR,
+): Record<string, Record<string, string | undefined>> {
+	const built = exportProgram(coreDir)
+	return Object.fromEntries(
+		entrySymbols(built).map(([entry, symbols]) => [
+			entry,
+			Object.fromEntries(
+				symbols.map(([name, symbol]) => {
+					const declaration = symbol.declarations?.[0]
+					return [name, declaration ? leadingComment(declaration) : undefined]
+				}),
+			),
+		]),
 	)
 }
 
@@ -686,14 +755,16 @@ export function envReads(files: readonly SourceFile[]): EnvRead[] {
 	])
 }
 
+type DeclaredEnv = Readonly<Record<string, { scope: string }>>
+
 export const undeclaredEnv = (
 	reads: readonly EnvRead[],
-	declared: Readonly<Record<string, string>> = CONSUMER_ENV,
+	declared: DeclaredEnv = CONSUMER_ENV,
 ): EnvRead[] => reads.filter((read) => !Object.hasOwn(declared, read.name))
 
-export const publicEnv = (declared: Readonly<Record<string, string>> = CONSUMER_ENV): string[] =>
+export const publicEnv = (declared: DeclaredEnv = CONSUMER_ENV): string[] =>
 	Object.entries(declared)
-		.filter(([, scope]) => scope === 'public')
+		.filter(([, { scope }]) => scope === 'public')
 		.map(([name]) => name)
 		.sort()
 
@@ -822,11 +893,7 @@ export const serializeSurface = (value: unknown): string =>
 // `tokens.json`, which the integration checks a site's theme against.
 // `--snapshot-dir <dir>` points the scripts elsewhere, relative to the working directory
 export function snapshotDirArg(argv: readonly string[] = process.argv.slice(2)): string {
-	const index = argv.indexOf('--snapshot-dir')
-	if (index === -1) return path.resolve(SNAPSHOT_DIR)
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--snapshot-dir needs a directory')
-	return path.resolve(value)
+	return path.resolve(flagValue(argv, '--snapshot-dir', 'a directory') ?? SNAPSHOT_DIR)
 }
 
 export const surfaceFile = (surface: Surface): string => `${surface}.json`
@@ -1013,11 +1080,44 @@ const CONSTRAINTS = new Set(['const', 'pattern', 'format', 'multipleOf', 'not', 
 const join = (at: string, segment: string): string =>
 	at === '' ? segment : segment.startsWith('[') ? `${at}${segment}` : `${at}.${segment}`
 
-// `true`, `{}` and an absent subschema accept anything
+// keys whose value maps names to subschemas, and keys whose value is data rather than a schema
+const SCHEMA_MAPS = new Set([
+	'properties',
+	'patternProperties',
+	'$defs',
+	'definitions',
+	'dependentSchemas',
+])
+const SCHEMA_DATA = new Set(['const', 'enum', 'default', 'required'])
+
+// a schema without its documentation at any depth: what a value must satisfy
+function withoutDocs(schema: Json): Json {
+	if (Array.isArray(schema)) return schema.map(withoutDocs)
+	if (!isObject(schema)) return schema
+	return Object.fromEntries(
+		Object.entries(schema)
+			.filter(([key]) => !DOC_KEYWORDS.has(key))
+			.map(([key, value]) => [
+				key,
+				SCHEMA_DATA.has(key)
+					? value
+					: SCHEMA_MAPS.has(key) && isObject(value)
+						? Object.fromEntries(
+								Object.entries(value).map(([name, child]) => [
+									name,
+									withoutDocs(child),
+								]),
+							)
+						: withoutDocs(value),
+			]),
+	)
+}
+
+// `true`, `{}` and an absent subschema accept anything, whatever documentation they carry
 const acceptsAll = (schema: Json): boolean =>
 	schema === undefined ||
 	schema === true ||
-	(isObject(schema) && Object.keys(schema).length === 0)
+	(isObject(schema) && Object.keys(schema).every((key) => DOC_KEYWORDS.has(key)))
 
 const typeSet = (schema: JsonObject): Set<string> | undefined => {
 	const type = schema.type
@@ -1199,8 +1299,9 @@ function compareVariants(key: string, a: Json, b: Json, at: string): SchemaChang
 		return [
 			{ path: at, breaking: true, detail: `${key} ${a === undefined ? 'added' : 'removed'}` },
 		]
-	const missing = a.filter((variant) => !b.some((other) => equal(variant, other)))
-	const fresh = b.filter((variant) => !a.some((other) => equal(variant, other)))
+	const same = (one: Json, other: Json) => equal(withoutDocs(one), withoutDocs(other))
+	const missing = a.filter((variant) => !b.some((other) => same(variant, other)))
+	const fresh = b.filter((variant) => !a.some((other) => same(variant, other)))
 	if (missing.length === 0 && fresh.length === 0) return []
 	if (key === 'oneOf')
 		return [{ path: at, breaking: true, detail: 'oneOf: variants added, removed or changed' }]

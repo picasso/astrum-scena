@@ -1,0 +1,28 @@
+# the site's CI: the core's reusable workflow, pinned to the commit of the release the lockfile
+# installs (`astrum-scena check core-version` fails when the comment names another version)
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    site:
+        uses: __SITE_WORKFLOW__
+        permissions:
+            contents: read
+            deployments: write
+        # `deploy: true` needs wrangler (`pnpm add -D wrangler`) and a wrangler.toml; `public-env`
+        # passes the PUBLIC_* build variables, e.g. PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+        with:
+            deploy: false
+        secrets:
+            CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+            CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+            R2_IMAGES_ACCOUNT_ID: ${{ secrets.R2_IMAGES_ACCOUNT_ID }}
+            R2_IMAGES_ACCESS_KEY_ID: ${{ secrets.R2_IMAGES_ACCESS_KEY_ID }}
+            R2_IMAGES_SECRET_ACCESS_KEY: ${{ secrets.R2_IMAGES_SECRET_ACCESS_KEY }}
+            R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}

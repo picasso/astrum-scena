@@ -1,0 +1,284 @@
+# Site infrastructure
+
+What a site sets up outside its repository before it goes live: the hosting project, the bucket of
+the image derivatives with its two tokens, the media domain, the contact form's Turnstile widget and
+secrets, and the secrets and variables of its CI. Each site has its own of every one; the core knows
+only the names of the variables and the keys of `site.yaml`. The examples use the demo, whose origin
+is `https://demo.example.com`; what the demo does not have, a bucket and a media domain, is shown on
+`example.com`.
+
+Where a resource has a Wrangler command, the guide gives the command (checked against Wrangler 4,
+which a deploying site installs with `pnpm add -D wrangler` and signs in with
+`pnpm exec wrangler login`); the rest is the list of settings the Cloudflare dashboard needs.
+
+## Two deploy tracks
+
+A site deploys in two tracks that never write to each other's origin:
+
+| Track  | What                                                                      | From                                      | To                                                   |
+| ------ | ------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| Site   | code, content, the release descriptor `src/generated/images-release.json` | a push to `main`, through the CI workflow | the Cloudflare Pages project, at the site's `origin` |
+| Images | the derivatives of the photos                                             | the owner's machine                       | the R2 bucket, at `images.publicOrigin`              |
+
+A Pages deploy replaces the whole snapshot of `dist/`, so images deployed into the same project would
+vanish with the next code deploy; they live in a bucket instead, under keys that carry the hash of
+their bytes and never change. The two tracks hold different powers: only the owner's machine holds a
+token that writes to the bucket, and CI holds the token that deploys to Pages and a read-only token of
+the bucket, with which it checks that every image the release descriptor names is in the bucket before
+it deploys. The descriptor is the bridge between the tracks: it is committed with the site and lists
+every derivative, so CI knows the images without holding their files.
+
+A site that serves its derivatives itself, under `images.publicPath`, has one track and needs no
+bucket, no media domain and none of the `R2_IMAGES_*` values ([below](#the-media-domain)). Before an
+activation it copies each derivative from `.cache/images/releases/<id>/<objectKey>` to
+`public/<publicPath>/<objectKey>` by a procedure of its own, `check image-files` confirms the copy,
+and its workflow sets `live-checks: false`.
+
+## The hosting project
+
+The site is a Cloudflare Pages project of the Direct Upload kind: CI builds `dist` and uploads it
+with `wrangler pages deploy`, and the project has no Git integration of its own, which would build the
+site outside the gates. Create it once, with `main` as its production branch:
+
+```sh
+pnpm exec wrangler pages project create astrum-scena-demo --production-branch=main
+```
+
+The site's domain, the host of `origin` in `site.yaml`, is attached to the project as its custom
+domain, in a Cloudflare zone of the same account. The contact Functions answer 403 on the project's
+`*.pages.dev` host ([contact form](contact-form.md)), so the form works only on the custom domain.
+
+The deploy reads the project and the output directory from the site's `wrangler.toml`, which the site
+writes itself when it turns on `deploy: true` (neither `astrum-scena init` nor the demo has one):
+
+```toml
+# wrangler.toml
+name = "astrum-scena-demo"
+pages_build_output_dir = "dist"
+```
+
+The `deploy` job of the [CI workflow](tooling.md#ci) runs the Wrangler of the site's lockfile with two
+GitHub secrets: `CLOUDFLARE_API_TOKEN`, an API token with the account permission
+**Cloudflare Pages: Edit**, and `CLOUDFLARE_ACCOUNT_ID`, the id of the account that holds the project.
+
+## The image bucket
+
+The derivatives live in an R2 bucket of their own:
+
+```sh
+pnpm exec wrangler r2 bucket create example-images
+```
+
+The bucket commands ([content](content.md#photos-and-the-image-pipeline)) talk to it over R2's S3 API
+with an R2 API token, and the site has two of them, both scoped to this bucket only:
+
+- **write** — permission **Object Read & Write**: `images sync` uploads with it. It stays on the
+  owner's machine, in the site's gitignored `.env`, and never enters CI;
+- **read-only** — permission **Object Read only**: `images check-live` and `images prune` read with
+  it. It goes into the GitHub secrets of the site for the `live` job.
+
+Each token gives an access key id and a secret access key. With the account id and the bucket name
+they make the four values the bucket commands read from the environment or `.env`:
+[`R2_IMAGES_ACCOUNT_ID`](reference/env.md#r2-images-account-id),
+[`R2_IMAGES_ACCESS_KEY_ID`](reference/env.md#r2-images-access-key-id),
+[`R2_IMAGES_SECRET_ACCESS_KEY`](reference/env.md#r2-images-secret-access-key) and
+[`R2_IMAGES_BUCKET`](reference/env.md#r2-images-bucket). The local `.env` holds the write pair, the
+GitHub secrets the read-only pair:
+
+```sh
+# .env of the site (gitignored)
+R2_IMAGES_ACCOUNT_ID=<account id>
+R2_IMAGES_ACCESS_KEY_ID=<access key id of the write token>
+R2_IMAGES_SECRET_ACCESS_KEY=<secret access key of the write token>
+R2_IMAGES_BUCKET=example-images
+```
+
+The same `.env` names the masters and the archive the image commands cut from,
+[`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
+[`IMAGES_ARCHIVE_ROOT`](reference/env.md#images-archive-root): directories of the owner's machine,
+outside the site, which CI never reads.
+
+The bucket commands, locally and in the `live` job, need `@aws-sdk/client-s3`, an optional peer of
+the core; the site adds it and commits the lockfile:
+
+```sh
+pnpm add -D @aws-sdk/client-s3
+```
+
+## The media domain
+
+The bucket is public only through a custom domain in a zone of the same account; its `r2.dev` URL
+stays off:
+
+```sh
+pnpm exec wrangler r2 bucket domain add example-images --domain media.example.com --zone-id <zone id>
+pnpm exec wrangler r2 bucket dev-url disable example-images
+```
+
+`site.yaml` names where the derivatives are served, with exactly one of two keys of `images`:
+
+- [`images.publicOrigin`](reference/site-yaml.md#images-publicorigin) — the https origin of the media
+  domain, `https://media.example.com`, without a trailing slash: the derivatives come from the bucket,
+  and the bucket commands work;
+- [`images.publicPath`](reference/site-yaml.md#images-publicpath) — a root-relative path of the site,
+  `/media` when neither key is written: the site serves the derivatives itself, and the bucket
+  commands refuse to run.
+
+```yaml
+# site.yaml
+images:
+    publicOrigin: https://media.example.com
+```
+
+`images public-init` reads the lock, not `site.yaml`, so after an edit of the `images` section the
+site resolves the config first and then rewrites `src/generated/images-public.json`, which the gate
+`check images-public-config` holds equal to the lock; it commits `site.yaml`, `site.lock.yaml` and
+`images-public.json` together:
+
+```sh
+pnpm exec astrum-scena config resolve
+pnpm exec astrum-scena images public-init
+```
+
+The site sets no Content Security Policy for the domain: the build writes the origin of
+`publicOrigin` into the `img-src` of `_headers` itself.
+
+`images sync` stores each object with its content type (`image/avif` or `image/webp`) and
+`Cache-Control: public, max-age=31536000, immutable`, and `images check-live` asks the domain for both
+on every object: a HEAD of `<publicOrigin>/<key>` must answer 2xx without a redirect, with that content
+type, a `Cache-Control` with `immutable` and without `no-store`, and, when the server sends one, the
+object's length. A cache or
+redirect rule of the zone that rewrites these headers or redirects the domain fails the check, and the
+check blocks the release.
+
+## The contact form and Turnstile
+
+The form needs a Cloudflare Turnstile widget with these settings:
+
+- **hostnames** — the site's domain, the host of `origin`; not the `*.pages.dev` host, where the
+  Functions refuse the form anyway;
+- **mode** — Managed;
+- the form sends the action `contact`.
+- the widget's **site key** is public and goes into the build, its **secret key** into the Pages
+  project.
+
+The zone of the site's domain needs a WAF rate limiting rule on `/api/contact` of the custom domain;
+its threshold and window are the site's own and stay in Cloudflare. The Functions refuse the
+`*.pages.dev` host so that no request reaches the form around this rule.
+
+The site key is the build variable
+[`PUBLIC_TURNSTILE_SITE_KEY`](reference/env.md#public-turnstile-site-key), which Astro inlines into
+the page. CI builds the site, so a variable of the Pages dashboard never reaches the build: the key is
+a GitHub Actions variable (not a secret, since it is public) that the site's workflow passes in
+`public-env` ([below](#ci-secrets-and-variables)). A local build reads it from `.env`.
+
+The runtime secrets of the [contact Functions](contact-form.md) live in the Pages project, set once
+with Wrangler, which asks for each value:
+
+```sh
+pnpm exec wrangler pages secret put TURNSTILE_SECRET_KEY --project-name=astrum-scena-demo
+pnpm exec wrangler pages secret put TELEGRAM_BOT_TOKEN --project-name=astrum-scena-demo
+pnpm exec wrangler pages secret put TELEGRAM_CHAT_ID --project-name=astrum-scena-demo
+```
+
+[`TURNSTILE_SECRET_KEY`](reference/env.md#turnstile-secret-key) is the widget's secret key,
+[`TELEGRAM_BOT_TOKEN`](reference/env.md#telegram-bot-token) the token of the bot that delivers a
+message and [`TELEGRAM_CHAT_ID`](reference/env.md#telegram-chat-id) the chat it posts to; without any
+of them the handler answers 500. The bot delivers only to a chat whose recipient has started it, or
+a group that lets it post; otherwise the handler answers 502, so after the first deploy send a test
+message from the form on the custom domain. The core's form sends the action `contact`, so
+[`TURNSTILE_EXPECTED_ACTION`](reference/env.md#turnstile-expected-action) stays unset or `contact`;
+[`TURNSTILE_EXPECTED_HOSTNAME`](reference/env.md#turnstile-expected-hostname) is set the same way as
+the secrets only when the form is served from another host than the request's. A value set in the
+project reaches the Functions with the next deploy.
+
+## CI secrets and variables
+
+The site's workflow calls the core's [CI workflow](tooling.md#ci) and passes each value by name. The
+repository's Actions settings hold six secrets and one variable:
+
+```yaml
+# .github/workflows/ci.yml of the site
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        permissions:
+            contents: read
+            deployments: write
+        with:
+            deploy: true
+            # a GitHub Actions variable
+            public-env: |
+                PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+        secrets:
+            # the Pages deploy token and its account
+            CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+            CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+            # the read-only token of the bucket
+            R2_IMAGES_ACCOUNT_ID: ${{ secrets.R2_IMAGES_ACCOUNT_ID }}
+            R2_IMAGES_ACCESS_KEY_ID: ${{ secrets.R2_IMAGES_ACCESS_KEY_ID }}
+            R2_IMAGES_SECRET_ACCESS_KEY: ${{ secrets.R2_IMAGES_SECRET_ACCESS_KEY }}
+            R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
+```
+
+The workflow written by `astrum-scena init` passes the same secrets with `deploy: false`; a site turns
+the deploy on once the Pages project, its token and `wrangler.toml` exist. A job whose secrets are
+missing skips with a notice instead of failing, so a site that has a bucket keeps the `R2_IMAGES_*`
+secrets set and `live-checks` on: without them the deploy goes out unchecked.
+
+## Deploying an album
+
+New photos reach the site in this order, the images first and the push last. `/add-album` prepares
+the album and its photos as drafts, and `/process-images` runs the image steps. Every step is a
+command of the [reference](reference/cli.md#images-build), run on the owner's machine with the write
+token in `.env`:
+
+1. `pnpm exec astrum-scena images build --release <id>` cuts the derivatives into
+   `.cache/images/releases/<id>/`;
+2. `pnpm exec astrum-scena images check-derivatives --release <id>` checks them against the manifest,
+   rights and privacy metadata;
+3. `pnpm exec astrum-scena images sync --release <id>` uploads what the bucket lacks, verifies every
+   object and records the release in `data/images/publication-ledger.jsonl` (`--dry-run` shows the
+   plan first);
+4. `pnpm exec astrum-scena images check-live --release <id>` checks every object of the release in
+   the bucket and through the media domain;
+5. `pnpm exec astrum-scena images activate --release <id>` switches
+   `src/generated/images-release.json` to the release;
+6. publish the album and its photos: `status: published` on the album and on each photo, and each
+   photo's `publishedAt`;
+7. commit the descriptor, the ledger and the content, and push.
+
+On the push, the `live` job of CI checks every object of the active descriptor in the bucket with the
+read-only token, and the `deploy` job runs only when that check passes or is skipped: while the check
+runs, a descriptor that names an object the bucket lacks never reaches production, but with
+`live-checks: false` or a missing `R2_IMAGES_*` secret the deploy goes out unchecked. Old objects stay
+in the bucket, so a deployed site keeps its images while the next release is uploaded.
+`images prune` reports the objects that neither the active descriptor nor, with `--release`, that
+release references, so the objects of an older release kept for a rollback show in its report; it
+deletes nothing.
+
+## Where each value lives
+
+| Value                                                                 | Kept in                                                                       | Read by                                                     |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN` (Pages: Edit)                                  | GitHub secret                                                                 | the `deploy` job (Wrangler)                                 |
+| `CLOUDFLARE_ACCOUNT_ID`                                               | GitHub secret                                                                 | the `deploy` job (Wrangler)                                 |
+| `R2_IMAGES_ACCOUNT_ID`, `R2_IMAGES_BUCKET`                            | `.env` of the site and GitHub secrets                                         | the bucket commands; the `live` job                         |
+| `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (write)      | `.env` of the site only                                                       | `images sync`, `prune`, `check-live` on the owner's machine |
+| `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (read-only)  | GitHub secrets                                                                | `images check-live` in the `live` job                       |
+| `IMAGES_MASTERS_ROOT`, `IMAGES_ARCHIVE_ROOT`                          | `.env` of the site                                                            | `images build`, `images colormode`                          |
+| `PUBLIC_TURNSTILE_SITE_KEY`                                           | GitHub variable, passed in `public-env`; `.env` for a local build             | the build, inlined into the contact page                    |
+| `TURNSTILE_SECRET_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`      | Pages secrets                                                                 | the contact Function                                        |
+| `TURNSTILE_EXPECTED_ACTION`, `TURNSTILE_EXPECTED_HOSTNAME` (optional) | Pages secrets                                                                 | the contact Function                                        |
+| the Pages project name, the output directory                          | `wrangler.toml`                                                               | `wrangler pages deploy`                                     |
+| the site's domain                                                     | `origin` in `site.yaml`; the project's custom domain; the Turnstile hostnames | the build, Pages, Turnstile                                 |
+| the media domain                                                      | `images.publicOrigin` in `site.yaml`; the bucket's custom domain              | the build (`img-src`, image URLs), `sync`, `check-live`     |

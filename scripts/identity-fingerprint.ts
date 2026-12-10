@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 
+import { isMain } from './lib/cli.ts'
 import {
 	denylistFingerprint,
 	FINGERPRINT_FILE,
@@ -25,4 +25,4 @@ async function main(): Promise<void> {
 	)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

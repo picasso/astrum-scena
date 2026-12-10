@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -160,6 +162,14 @@ describe('AlbumList folding', () => {
 })
 
 describe('MoreDocuments', () => {
+	// moreDocumentsSizes sizes a wide grid from `layout.standard`, so the CSS caps it with the same token
+	it('caps the wide block with the layout.standard token, not a px literal', () => {
+		const css = readFileSync(new URL('./content/more-documents.css', import.meta.url), 'utf8')
+		const rule = /\.more-documents--wide \.more-documents__inner \{([^}]*)\}/.exec(css)?.[1]
+		expect(rule).toContain('var(--container-standard)')
+		expect(rule).not.toMatch(/\d+px/)
+	})
+
 	const article = snapshot.articles.find(
 		(entry) => entry.data.slug === 'reading-the-light' && entry.data.locale === 'en',
 	)!

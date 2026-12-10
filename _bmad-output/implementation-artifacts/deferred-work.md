@@ -3,7 +3,6 @@
 Спеки эпиков 1–5 (`spec-1-*`…`spec-5-*`, `spec-epic-*`, `spec-pre-core-fixes`), их контексты и closeout, а также
 документы сайта из `docs/` (бриф, аудит, архитектура, роадмап, RUNBOOK, `migration/`, `plans/`, `reference/`,
 legacy-аудиты, авторский голос, CSS-бюджет и замеры CI) — в репо сайта.
-
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-4-isolate-migration-zone.md`
   summary: `content:import:full --check` не проходит в рабочем режиме (ADR-0012): ожидаемая full-проекция расходится с отредактированным `src/content` (дрейф отчёта `docs/migration/s12-import-report.md` / `migration/data/s12-import-report.json`, `sunrises-for.yaml`, статей) и ссылается на отсутствующие документы (например `src/content/articles/anime.en.md`), а `content:decisions:check` — на расхождении `docs/migration/s12-content-review.md`; починить full `--check` под рабочий режим (или переопределить его роль в `import-wp`).
   evidence: на `baseline_commit` b76b5c4 и после переноса набор дрейфов/отсутствующих файлов full `--check` совпадает поэлементно (45 строк, отличается только путь отчёта), сгенерированные артефакты байт-идентичны; после переноса первой ошибкой стал `docs/migration/s12-import-report.md`, потому что новый путь `migration/data/…` сортируется после `docs/…`.
@@ -36,104 +35,80 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   deferred_to: Stories 6.2 / 8.1 — перепроверить фактических потребителей при переносе живого кода и migrate-wp; это гипотеза долга, автоматического удаления нет.
   partial_by: spec-6-2-c3-epic-5-debt.md -- в ядре подтверждено и удалено: `language.ts` (`containsRussian`, `countRussianLetters` — вызывающие только в `migration/` исходника) и `editHtmlAnchorHref` с `locateAnchorParts` (вызывающих нет ни в ядре, ни в исходнике, skill `factcheck-apply` его не называет); остальные экспорты `errata-edit.ts` живые (skill `factcheck-apply`, `translation-freshness.ts`) и покрыты перенесённым тестом. Осталось для 8.1: `stripPresentation` (`importer.ts`), `translations` из `checkFullCandidate`, `DecisionInventory.masterExcluded`, скрипты `content:translations:draft`/`refresh-digest` — код миграции в ядро не переносится.
   target: story 8-1-migrate-wp-package
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
-  summary: `AGENTS.md` (блок `bmad:context`) описывает `pnpm check` как «typecheck, unit tests, format, markdown lint and both gates» и называет `code-style.mdc` «Style rules no linter enforces yet» — дописать `pnpm lint`, пять гейтов A3 и `pnpm layout:tokens` через `bmad-project-context`.
-  evidence: ревью A3 (B1): после A3 в `pnpm check` идут `lint`, `check:{color-literals,css-layers,code-comments,pages,layout-tokens}`; правка — файл контекста агентов, вне diff истории.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
-  summary: Списки `ADAPTERS`/`COMPUTATIONS` в `eslint.config.mjs` не связаны с файлами `packages/core/src/lib/` — тест, что каждая запись существует, иначе переименование модуля молча снимает его границу импортов.
-  evidence: ревью A3 (B4, V3): все 31 модуль существуют сейчас; `scripts/eslint-config.test.ts` проверяет синтетические пути и копию списка; так же было в исходнике.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-2-a3-core-source-gates.md`
-  summary: Раздел «What the gates check» в `.cursor/rules/code-style.mdc` обещает больше, чем проверяет `eslint.config.mjs`: запрет литералов локалей не охватывает `demo/src`, а модули `ADAPTERS` могут импортировать синглтон конфига и загрузчик — уточнить формулировки (через `bmad-project-context`, вместе с записью про `AGENTS.md`).
-  evidence: ревью A3 Codex (CE14): блоки `boundaries([...])` для `scripts/**`, `demo/astro.config.mjs`, ядра и список `ADAPTERS` в `eslint.config.mjs`; правка — файл правил агентов.
-  target: epic 7
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-7a-core-cli-skeleton.md`
   summary: Гейт `css-layers` не распознаёт импорт порядка слоёв ядра из входного стиля тонкого сайта: спецификаторы пакета игнорируются, а путь через симлинк pnpm в `node_modules` может не совпасть с реальным путём ядра (`packages/core/src/cli/css-layers.ts:47`); не проверено, оценка — medium.
   evidence: Codex-ревью 6.7A; у демо нет своих `@import` в `demo/src` (тема подключается из `global.css` ядра), поэтому упакованное демо гейт проходит. Решит проверка, нужен ли тонкому сайту собственный входной стиль по лестнице кастомизации (AD-24), — тогда нужен публичный импорт порядка слоёв, который гейт распознаёт.
   target: epic 9
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-10a-localized-data-shapes.md`
-  summary: Заголовки записей `UPGRADING.md` и пункт `**Breaking:**` в `CHANGELOG.md` для 6.10a — списки ~60 имён снапшота (`title.(keys)`, `site.privacy.controller.name.en` …), нечитаемые для владельца сайта; нужен гейт `check:api-breaking`, принимающий префикс или шаблон (`title.*`), либо имена отдельным списком под человеческим заголовком; оценка — medium.
-  evidence: ревью 6.10a (blind #6); `scripts/check-api-breaking.ts` (`unnamedBreaking`, `unannouncedBreaking`) сверяет точные имена изменений снапшота с заголовками `### <names>`, а смена `{en, ru}` на запись по локалям даёт по три-четыре имени на каждое поле.
-  target: epic 7
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-11b-non-geographic-dimension.md`
   summary: Критерий 6.11 №4 — вывод на реальном конфиге исходного сайта не меняется — проверен только тестами умолчаний: исходный сайт ещё на старой раскладке без `site.yaml`, пробной сборки в 6.11a и 6.11b не было.
   evidence: решение владельца 2026-11-26 при закрытии 6.11: проверка на реальном сайте — при его переводе на ядро.
   deferred_to: Story 9.3 — пробная сборка сайта на ядре: таксономия из умолчаний, без `dimensions`, вывод страниц и хеш изображений прежние.
   target: epic 9
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-12-generated-demo-photos.md`
-  summary: Контекст эпика 6 (`epic-6-context.md`) расходится с решениями истории 6.12 о фото демо.
-  evidence: Строки о фото демо требуют ручной генерации владельцем, запрещают узнаваемые места, ждут даты из EXIF и понижения максимального размера, а 6.12 генерирует кадры агентом с утверждением владельца, допускает сходство с известными местами, оставляет дату в yaml и использует ограниченный апскейл; файл — контекст агентов, поэтому отложено.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
-  summary: пресет Prettier ядра, подключённый строкой (`.prettierrc.json` или ключ `prettier` в `package.json`), не применяется вовсе, хотя `install` принимает такую ссылку как расширяющую пресет.
-  evidence: `presets/prettier.mjs` экспортирует только `astrumScenaPrettier` без default, а Prettier берёт shared config по строке из default-экспорта; `configs.ts` считает конфиг своим, если текст содержит спецификатор.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-13-core-written-files-and-the-site-formatter.md`
-  summary: сайт, который расширяет пресет и задаёт `useTabs: false` или `endOfLine: 'crlf'`, получает переписанные `prettier --write .` дескриптор релиза и CSS токенов раскладки, после чего падают гейты `images-policy` и `layout-tokens`.
-  evidence: эти файлы писатели выдают в форме пресета, но пресет их не закрепляет; находка ревью Codex 6.13 (B6), существовала до истории.
-  target: epic 7
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-16-release-gates.md`
   summary: файл с утечкой, добавленный и удалённый внутри PR, попадает в историю `main` merge-коммитом, а `check:identity` и `check:local-paths` видят только итоговое дерево.
   evidence: ruleset разрешает только merge-коммит, поэтому все коммиты ветки входят в `main`; гейты дерева сканируют `git ls-files`, а `check:publication-tree` — только сирот-снимок; так было и до 6.16 для любого PR (ревью Codex 6.16, пакет B, B6 и C18).
-  target: triage
+  target: epic 9
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: одноязычный вариант проверяется CLI только с опорной `en`; сайт с одним `ru` или `de` (где `/status/` показывает служебный английский) не собирается ни разу.
   evidence: ретро эпика 6, R5 (CONFIRMED, пробел покрытия, 6.10 × 6.11 × CLI): `build-demo-from-pack.ts:641,1234-1244`; `config/locale-schema.ts:61-64`.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: `z.config({ jitless: true })` глобален для экземпляра zod, который сайт получает из `astro/zod`, и нигде не задокументирован.
-  evidence: ретро эпика 6, R6 (CONFIRMED, 6.15 × схемы сайта): `packages/core/src/config/zod-jitless.ts:7`; решение ретро — задокументировать.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: `scripts/build-demo-from-pack.ts` разрастается в god-file: упаковка, сборка для e2e и CI, ~30 приёмочных `assert*` и негативные сценарии в одном файле; блок `try/buildInto/finally rmSync` скопирован шесть раз.
-  evidence: ретро эпика 6, A1: 1265 строк, тест — 1568; `scripts/build-demo-from-pack.ts:1174-1248`, `:1195-1244`.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: `scripts/lib/api-surface.ts` смешивает извлечение поверхности, диф схем, разбор аргументов и разбор CHANGELOG; `upgrading.ts` тянет его ради одного markdown-хелпера.
-  evidence: ретро эпика 6, A2: 1390 строк; `scripts/lib/api-surface.ts:198-306,953-1115,1327-1390`; `scripts/lib/upgrading.ts:1`.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: дублирование в `scripts/`: `repositoryFiles()` скопирован в четыре гейта, парсер флага-значения — в пять скриптов и ведёт себя иначе, чем парсер CLI ядра; три обёртки `git`; guard главного модуля — в ~10 скриптах.
-  evidence: ретро эпика 6, A3: `check-identity.ts:21`, `check-local-paths.ts:15`, `check-code-comments.ts:24`, `check-taxonomy-readers.ts:43`; `api-surface.ts:748`, `check-api-breaking.ts:37`, `build-demo-from-pack.ts:1165`, `lib/site-root.ts:9`, `write-demo-masters.ts:18`; `cli/run.ts:148`.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: необязательное чтение файла сайта написано руками трижды в обход `readYaml`, без пути файла в ошибке.
-  evidence: ретро эпика 6, A4: `lib/featured.ts:38-48`; `lib/blocks/gallery/image-sets.ts:94-103`; `cli/images/place-gps-bounds.ts:80-91`; `config/yaml-file.ts:9`.
-  target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
-  summary: три формата ошибок схемы: `validate()`, ручное форматирование в `place-gps-bounds.ts` и сырой `error.message`.
-  evidence: ретро эпика 6, A5: `cli/images/place-gps-bounds.ts:63-69`; `lib/variant-css.ts:75-76`.
-  target: epic 7
+  target: story 7-4-core-debt-after-epic-6
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: слой config зависит от modules, а тот читает ФС (`node:fs`), поэтому каждый импортёр `siteSchema` тянет fs.
   evidence: ретро эпика 6, A6: `config/site-schema.ts:8`; `config/lock.ts:13`; `modules/registry.ts`.
-  target: epic 7
+  target: story 7-4-core-debt-after-epic-6
 - source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
   summary: четыре соглашения для фикстур тестов (`__fixtures__/`, `fixtures/`, `test-fixtures/`, `test-fixtures.ts`); `files` в `package.json` ядра исключает каждое по отдельности.
   evidence: ретро эпика 6, A7: `packages/core/package.json`.
-  target: epic 7
+  target: story 7-4-core-debt-after-epic-6
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-17b-csp-and-packed-demo-checks.md`
   summary: у ядра нет страницы 404: неизвестный путь сайта получает ответ хостинга, а не страницу в оболочке сайта с его навигацией и языком.
   evidence: решение владельца 2026-12-02 по 6.17b; в `packages/core/src/pages` и в демо нет `404.astro`, поэтому e2e CSP проверяет только, что `wrangler pages dev` отвечает на неизвестный путь 404 с заголовками общего правила `_headers`.
-  target: triage
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
-  summary: пороги колонок в `gallerySizes` (`240·(n+1) + 32`) не учитывают промежуток сетки и `mobileFirstOnly`, поэтому около порога `sizes` обещает две колонки, пока сетка ещё в одну.
-  evidence: Codex-ревью 6.18b (blind B1, edge E4): `resolveActualColumns` в `gallery/geometry.ts` считает `floor((W + gap) / (240 + gap))`, а пороги в `sizes.ts` — без `gap`; промежуток — CSS-токен `contentGapVar`, его px при сборке не известен. Было и до 6.18b, обрезка лишь увеличила разницу.
-  target: triage
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
-  summary: `wrapAroundSizes` не учитывает CSS-минимум картинки Wrap Around (`--wrap-min-media: 160px`), поэтому узкая картинка обещает меньше, чем рисуется.
-  evidence: Codex-ревью 6.18b (blind B5, edge E2): `width: 20` при prose 600 даёт в `sizes` 114px, а `wrap-around.css` держит не меньше 160px; было и до 6.18b.
-  target: triage
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
-  summary: `mosaicLayout` подбирает мозаику по шапке 1024 px, а при `layout.gallery` шире 1440 шапка шире, текст ниже, и мозаика может оказаться выше текста.
-  evidence: Codex-ревью 6.18b (blind B7, edge E8): `HEADER_WIDTH_PX = 1024` в `album-intro.ts`; при шапке ~1600 px мозаика 167 px стоит рядом с текстом ~96 px по той же оценке. Демо (1440) не затронуто; допущение было и до 6.18b.
-  target: triage
+  target: story 7-4-core-debt-after-epic-6
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-18c-data-labels-and-language-e2e.md`
   summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
   evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
-  target: triage
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-19b-dev-loop.md`
-  summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
-  evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
-  target: triage
+  target: story 7-4-core-debt-after-epic-6
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1b-site-init-command.md`
+  summary: светлая тема демо (и шаблона темы `init`, скопированного из неё) даёт текст на белом 2.71:1, ссылки 2.45:1 и текст подвала 2.32:1 — ниже 4.5:1.
+  evidence: ревью 7.1b (Codex blind B15b, edge E19): `packages/core/templates/site/src/theme/theme.css:220-231`, та же палитра в `demo/src/theme/theme.css`; палитра появилась до 7.1b, шаблон её только скопировал.
+  target: story 7-4-core-debt-after-epic-6
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1a-core-docs-and-api-gate.md`
+  summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
+  evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: `astrum-scena <command> --help` (`init --help` и любая другая команда) печатает общий usage, а не опции команды (`--root` и другие), поэтому новый владелец узнаёт их только из `docs/reference/cli.md`.
+  evidence: проверка «с нуля» 7.1d, прогон 1, пробел G5 (`7-1d-from-scratch-log.md`); поведение CLI 7.1d не меняет (Never спеки).
+  target: story 7-4-core-debt-after-epic-6
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: `astrum-scena init` в каталоге без `package.json` подсказывает `pnpm add` с пирами без диапазонов и без `pnpm approve-builds esbuild` — ту команду, от которой 7.1d увела README и getting started.
+  evidence: ревью 7.1d, verification-gap V4: `packages/core/src/cli/commands/init.ts:185` печатает `SITE_PEERS.join(' ')`, `init.test.ts:240` ждёт эту строку; прогон 1 показал, что пиры без диапазонов ставят `@astrojs/react` 7.x при `^6.0.1` ядра.
+  target: story 7-4-core-debt-after-epic-6
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: с pnpm 12 `pnpm exec` до `pnpm approve-builds esbuild` не падает с `ERR_PNPM_IGNORED_BUILDS`, а только предупреждает, поэтому README и getting started («pnpm 11 or later», каждый `pnpm exec` падает до одобрения) для pnpm 12 неверны, а проверка сайта из `init` (`assertInitSite` в `build-demo-from-pack.ts`) у владельца с pnpm 12 падает.
+  evidence: прогон `pnpm test:e2e:docker` 2026-12-10: во временном сайте без `packageManager` corepack поставил pnpm 12.28.0, `pnpm add` вывел «Ignored build scripts: esbuild», а `pnpm exec astrum-scena --help` вышел с 0; CI ставит pnpm 11.14.0 через `pnpm/action-setup` и этого не видит, docker-команды e2e теперь закрепляют pnpm репо.
+  target: story 7-4-core-debt-after-epic-6
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: случайная justified-галерея считает `sizes` по среднему аспекту всего пула, а браузер раскладывает выбранную выборку, поэтому квадратная ячейка может прийти вдвое мельче.
+  evidence: Codex-ревью 7.1e (blind B6): `build-data.ts` (`averageAspect` пула) против `ui/gallery-coordinator.ts:193`; пример — 648px, gap 16, пул из двух квадратов и двух 3:1, `sizes` 158px при ячейке 316px; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: justified-галерея без JS (flex-раскладка) может рисовать ячейки шире, чем обещает `sizes`.
+  evidence: Codex-ревью 7.1e (blind B7): `gallery.astro:258` против `gallerySizes`; 800px, gap 16, четыре 3:2 при `columns: 3` — первая строка две по 392px, `sizes` ~261px; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: сетка MoreDocuments делит ширину на `columns`, хотя ниже 720px контейнера `card-grid.css` раскладывает `auto-fit`, и карточка рисуется шире подсказки.
+  evidence: Codex-ревью 7.1e (blind B9, edge E5, verification-gap): `sizes.ts` `moreDocumentsSizes` против `card-grid.css:10`; prose по умолчанию, четыре колонки, gap 16 — `sizes` 170px при треках 316px; формула была до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: masonry MoreDocuments игнорирует `width` и `columns` блока и всегда обещает 25vw.
+  evidence: Codex-ревью 7.1e (blind B10): ветка masonry `moreDocumentsSizes` против `card-masonry.astro:38`; широкий блок в одну колонку на 1000px — `sizes` 250px при карточке ~968px; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: карточки Portfolio считают колонки без числа альбомов, а `auto-fit` схлопывает пустые треки, поэтому единственная обложка приходит вдвое мельче.
+  evidence: Codex-ревью 7.1e (blind B11): `cardGridColumns` против `album-cards.astro:67`; основная колонка 619px с одним альбомом — `sizes` ~302px при карточке почти во всю ширину; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: justified-альбомы обещают фиксированные 400px на десктопе, хотя при высокой строке широкое фото рисуется шире.
+  evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout

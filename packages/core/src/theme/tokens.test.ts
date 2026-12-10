@@ -238,6 +238,17 @@ describe('themeTokensPlugin', () => {
 		)
 	})
 
+	it('fails on a content gap that is not in px, with no Gallery on the site', () => {
+		const { transform } = transformOf(
+			siteWith(
+				demoTheme.replace(/--content-gap-small: [^;]+;/, '--content-gap-small: 0.5rem;'),
+			),
+		)
+		expect(() => transform(GLOBAL_CSS)).toThrow(
+			'src/theme/theme.css: --content-gap-small needs one value in px',
+		)
+	})
+
 	it('runs on the theme itself and ignores other modules', () => {
 		const root = siteWith(':root {}')
 		const { transform, addWatchFile } = transformOf(root)

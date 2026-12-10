@@ -65,18 +65,40 @@ const derivedFromOrigin = { [DERIVED_FROM_KEYWORD]: 'origin' }
 
 const rightsSchema = z
 	.object({
-		copyright: z.string().min(1),
-		credit: z.string().min(1),
-		licensor: z.string().min(1),
-		source: z.string().min(1).optional().meta(derivedFromOrigin),
+		copyright: z
+			.string()
+			.min(1)
+			.meta({ description: 'The copyright notice embedded in the XMP of every derivative.' }),
+		credit: z.string().min(1).meta({ description: 'The credit line of the XMP.' }),
+		licensor: z.string().min(1).meta({ description: 'The licensor named in the XMP.' }),
+		source: z
+			.string()
+			.min(1)
+			.optional()
+			.meta({
+				...derivedFromOrigin,
+				description:
+					'The source of the XMP; the host of `origin` when left out. A written value keeps an old host in the XMP after a move instead of re-encoding the derivatives.',
+			}),
 		webStatement: z
 			.url()
 			.regex(HTTPS_URL_PATTERN, 'webStatement must be an https URL')
 			.optional()
-			.meta(derivedFromOrigin),
-		imageId: z.string().min(1),
+			.meta({
+				...derivedFromOrigin,
+				description:
+					'The https URL of the rights statement in the XMP; the `/rights/` page of `origin` when left out. An old URL kept after a move must still serve or redirect to the rights page.',
+			}),
+		imageId: z
+			.string()
+			.min(1)
+			.meta({ description: 'The image id prefix written into the XMP of each derivative.' }),
 	})
 	.strict()
+	.meta({
+		description:
+			'The rights the image pipeline embeds in the XMP of every derivative; a change changes `configDigest` and so re-encodes the derivatives.',
+	})
 
 type ImageRightsInput = z.infer<typeof rightsSchema>
 
@@ -108,7 +130,11 @@ const privacySchema = z
 		deniedFields: z
 			.array(z.string().min(1))
 			.min(1)
-			.default(() => [...DEFAULT_DENIED_FIELDS]),
+			.default(() => [...DEFAULT_DENIED_FIELDS])
+			.meta({
+				description:
+					'The metadata tags stripped from every derivative: GPS, serial numbers, owner names, local paths and editorial notes. A written list replaces the default whole and must keep every required tag.',
+			}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -124,10 +150,13 @@ const privacySchema = z
 		}
 	})
 	.prefault({})
+	.meta({ description: 'What the derivatives must not carry.' })
 
 const watermarkAssetSchema = z
 	.object({
-		id: kebabSchema,
+		id: kebabSchema.meta({
+			description: 'The id of the mark, which `watermark.profile.assetId` names.',
+		}),
 		file: z
 			.string()
 			.min(1)
@@ -138,8 +167,11 @@ const watermarkAssetSchema = z
 			.refine(
 				(value) => !value.split(/[\\/]/).includes('..'),
 				'Watermark file path must not contain ".." segments',
-			),
-		sha256: sha256HexSchema,
+			)
+			.meta({ description: 'The image of the mark, a path relative to the site root.' }),
+		sha256: sha256HexSchema.meta({
+			description: 'The sha256 of the file, so a changed mark is seen.',
+		}),
 	})
 	.strict()
 
@@ -167,16 +199,24 @@ const archiveSchema = z
 						},
 					),
 			)
-			.default([]),
+			.default([])
+			.meta({
+				description:
+					'Directory names, matched at any depth under the archive, whose copies never decide the year of a master, such as export and cache folders.',
+			}),
 	})
 	.strict()
 	.default({ ignoreDirs: [] })
+	.meta({ description: 'How the image commands read the year-organized archive of masters.' })
 
 const ladderQualitySchema = z
 	.object({
-		upTo: z.number().int().positive().optional(),
-		avif: qualitySchema,
-		webp: qualitySchema,
+		upTo: z.number().int().positive().optional().meta({
+			description:
+				'The largest width in px the band applies to; the last band leaves it out and takes every wider derivative.',
+		}),
+		avif: qualitySchema.meta({ description: 'The AVIF quality of the band, 1 to 100.' }),
+		webp: qualitySchema.meta({ description: 'The WebP quality of the band, 1 to 100.' }),
 	})
 	.strict()
 
@@ -185,38 +225,72 @@ const ladderSchema = z
 		widths: z
 			.array(z.number().int().positive())
 			.min(1)
-			.default(() => [200, 400, 800, 1200, 1600]),
+			.default(() => [200, 400, 800, 1200, 1600])
+			.meta({ description: 'The widths of the derivatives in px, strictly ascending.' }),
 		native: z
 			.object({
-				enabled: z.boolean().default(true),
-				maxLongSide: z.number().int().positive().default(2000),
+				enabled: z.boolean().default(true).meta({
+					description: 'Whether a photo also gets a derivative at its native size.',
+				}),
+				maxLongSide: z.number().int().positive().default(2000).meta({
+					description:
+						'The cap in px of the long side of the native derivative; at least the largest width.',
+				}),
 			})
 			.strict()
-			.prefault({}),
+			.prefault({})
+			.meta({ description: 'The derivative at the native size of the master.' }),
 		quality: z
 			.array(ladderQualitySchema)
 			.min(1)
 			.default(() => [
 				{ upTo: 800, avif: 50, webp: 72 },
 				{ avif: 55, webp: 78 },
-			]),
+			])
+			.meta({
+				description:
+					'The encoding quality by width: bands with ascending `upTo`, the last one without it.',
+			}),
 	})
 	.strict()
 	.prefault({})
+	.meta({ description: 'The width ladder of the derivatives.' })
 
 const ladderWatermarkProfileSchema = z
 	.object({
 		// the manifest records `none` for an unmarked derivative
-		id: kebabSchema.refine(
-			(value) => value !== 'none',
-			'watermark profile id "none" is reserved for unmarked derivatives',
-		),
-		assetId: kebabSchema,
-		scale: z.number().gt(0).lte(1),
-		minPx: z.number().int().positive(),
-		maxPx: z.number().int().positive(),
-		position: z.enum(WATERMARK_POSITIONS),
-		inset: z.number().int().min(0),
+		id: kebabSchema
+			.refine(
+				(value) => value !== 'none',
+				'watermark profile id "none" is reserved for unmarked derivatives',
+			)
+			.meta({
+				description:
+					'The id of the profile the manifest records for a marked derivative; `none` is reserved for an unmarked one.',
+			}),
+		assetId: kebabSchema.meta({ description: 'The `id` of the mark in `watermark.assets`.' }),
+		scale: z.number().gt(0).lte(1).meta({
+			description: 'The width of the mark as a share of the derivative, above 0 up to 1.',
+		}),
+		minPx: z
+			.number()
+			.int()
+			.positive()
+			.meta({ description: 'The smallest width of the mark in px.' }),
+		maxPx: z
+			.number()
+			.int()
+			.positive()
+			.meta({ description: 'The largest width of the mark in px; at least `minPx`.' }),
+		position: z.enum(WATERMARK_POSITIONS).meta({
+			description:
+				'Where the mark sits; `focal-safe` keeps it off the focal point of the photo.',
+		}),
+		inset: z
+			.number()
+			.int()
+			.min(0)
+			.meta({ description: 'The distance of the mark from the edges in px.' }),
 		// composeWatermark scales the mark's alpha by a byte, so an opacity that rounds to 0 hides it
 		opacity: z
 			.number()
@@ -224,9 +298,14 @@ const ladderWatermarkProfileSchema = z
 			.refine(
 				(value) => Math.round(value * 255) >= 1,
 				'watermark opacity must leave the mark visible',
-			),
+			)
+			.meta({
+				description:
+					'The opacity of the mark, up to 1; one that rounds to an invisible mark fails.',
+			}),
 	})
 	.strict()
+	.meta({ description: 'How the mark is placed on a derivative.' })
 
 // derivatives are served by the site itself unless the config names an external origin; the default
 // path depends on whether an origin is written, which a field default cannot see. The literal stays
@@ -243,17 +322,28 @@ export const imageConfigSchema = z
 		formats: z
 			.array(formatSchema)
 			.min(1)
-			.default((): ImageFormat[] => ['avif', 'webp']),
+			.default((): ImageFormat[] => ['avif', 'webp'])
+			.meta({
+				description:
+					'The output formats of the derivatives, each once; JPEG is never an output.',
+			}),
 		ladder: ladderSchema,
 		rights: rightsSchema,
 		privacy: privacySchema,
 		watermark: z
 			.object({
-				aboveWidth: z.number().int().positive(),
-				assets: z.array(watermarkAssetSchema).min(1),
+				aboveWidth: z.number().int().positive().meta({
+					description:
+						'Only a derivative wider than this many px gets the mark; some width of the ladder must exceed it.',
+				}),
+				assets: z
+					.array(watermarkAssetSchema)
+					.min(1)
+					.meta({ description: 'The marks; exactly one, the one the profile names.' }),
 				profile: ladderWatermarkProfileSchema,
 			})
-			.strict(),
+			.strict()
+			.meta({ description: 'The watermark of the larger derivatives.' }),
 		archive: archiveSchema,
 	})
 	.strict()
@@ -331,6 +421,10 @@ export const imageConfigSchema = z
 				path: ['watermark', 'aboveWidth'],
 			})
 		}
+	})
+	.meta({
+		description:
+			'The image pipeline: the formats, widths and quality of the derivatives, where they are served from, and the rights, privacy and watermark of each. Every field the encoding reads enters `configDigest`, so changing one re-encodes the derivatives.',
 	})
 
 // the effective config, its rights derived (the root of siteSchema derives them from `origin`)

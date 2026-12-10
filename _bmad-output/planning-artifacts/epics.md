@@ -764,8 +764,8 @@ Objective:
       контакты); список берётся из маршрутов и контента демо, не литералами. Страницы 404 у ядра нет:
       неизвестный путь проверяется на ответ 404 с заголовками общего правила `_headers` (решение
       владельца 2026-12-02).
-- [ ] Ядро выпускается как `0.6.17` с секцией `UPGRADING.md`: сайт, задающий `site` или `i18n` в
-      `astro.config`, переносит их в `site.yaml`.
+- [x] Ядро выпускается как `0.6.17` с секцией `UPGRADING.md`: сайт, задающий `site` или `i18n` в
+      `astro.config`, удаляет их оттуда: значения уже берутся из `site.yaml`.
 - [x] Упакованное демо проверяет исключение unlisted-страниц из sitemap, `_redirects` и `robots.txt` из
       `siteFiles` (deferred-work: spec-6-2-a2-port-core-code.md).
 - [x] Проверка темы требует, чтобы токен, на котором строится утилита ядра (например
@@ -780,8 +780,9 @@ Objective:
       spec-6-4a-image-config-digest-fields.md).
 - [x] Гейт `code-comments` ловит номера историй в комментариях («story 6.12», «(6.4, part D)»), а
       найденные сейчас в тестах ядра убраны (deferred-work: epic-6-retro-2026-11-30.md).
-- [x] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает, либо
-      падает с сообщением, почему значение ядра обязательно; юнит-тест (deferred-work:
+- [x] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает: он
+      действует для всех ассетов, кроме скриптов и шрифтов, которые ядро всегда выносит в файлы ради
+      CSP (решение спеки 6.17a); юнит-тест (deferred-work:
       epic-6-retro-2026-11-30.md).
 - [x] `astrum-scena install` ставит обёртки `functions/api/contact.ts` и `_middleware.ts` сайта (или
       сборка сайта с модулем формы падает без них с понятным сообщением); негативный сценарий
@@ -826,7 +827,7 @@ Objective:
 - [x] Подписи модуля курсов согласованы между собой и нейтральны: `courses.moreDocuments.*` не
       расходится с `courses.title` и не несёт формулировок исходного сайта (deferred-work:
       spec-6-5a-i18n-dictionaries.md).
-- [x] Сайт задаёт свой favicon файлом в `public/` или полем `site.yaml`; без него ядро отдаёт
+- [x] Сайт задаёт свой favicon полем `theme.favicon.file` в `site.yaml` (файл в `public/`); без него ядро отдаёт
       нейтральный значок, а заглушка `TODO(favicon)` убрана (deferred-work:
       epic-6-retro-2026-11-30.md).
 - [x] Изменённые эталонные снимки перерисованы в образе Playwright и просмотрены владельцем.
@@ -862,8 +863,10 @@ Objective:
       проба с неверным пропсом компонента даёт ошибку `astro check` (тело `.mdx` он не проверяет —
       решение владельца 2026-12-03, spec-6-19b-dev-loop.md) (deferred-work:
       spec-6-2-a2-port-core-code.md).
-- [x] Правка конфига сайта в dev перезапускает настройку Astro или доходит до страниц без ручного
-      перезапуска (deferred-work: spec-6-2-a2-port-core-code.md).
+- [x] Правка лока, `images.public.yaml` или словаря в dev перезапускает настройку Astro без ручного
+      перезапуска; правка `site.yaml` только пишет в лог подсказку запустить `config resolve`
+      (решение владельца 2026-12-03, spec-6-19b-dev-loop.md) (deferred-work:
+      spec-6-2-a2-port-core-code.md).
 - [x] Проверка с запущенным dev-сервером: правка YAML конфига меняет ответ без перезапуска, и
       подмена пути в зависимости конфига эту проверку роняет (deferred-work:
       spec-6-2-a2-port-core-code.md).
@@ -881,6 +884,11 @@ Objective:
 - Delivery context: владелец и любой, кто поднимает сайт на ядре.
 - Primary outcome: по документации можно поднять и настроить демо-сайт, не читая код ядра.
 - Why it matters: без этого каждый новый сайт требует раскопок в исходниках (CAP-12).
+
+Разбиение (решение владельца 2026-12-09): 7.1a — критерии 1, 2, 3, 4, 8; 7.1b — 5; 7.1c — 6; 7.1d —
+7 (после a–c); 7.1e — 9. Порядок: b, a, c, d; e — в любой момент. Документация пакета — на
+английском (решение владельца 2026-12-09). Ядро выпускается как `0.7.1` веткой истории после
+последней части.
 
 **Acceptance Criteria:**
 
@@ -900,6 +908,18 @@ Objective:
 - [ ] Проверка «с нуля»: агент в изолированной папке только с документацией и установленным пакетом
       создаёт сайт через `core init`, меняет конфиг, тему и одну разрешённую визуальную часть и
       собирает его; лог проверки сохранён.
+- [ ] Документация называет то, что сайт иначе узнаёт только по сбою: пресет Prettier подключается
+      только через `prettier.config.mjs`, а `useTabs`/`endOfLine` сайта переписывают файлы ядра
+      (deferred-work: spec-6-13-core-written-files-and-the-site-formatter.md); `z.config({ jitless:
+      true })` глобален для zod сайта (deferred-work: epic-6-retro-2026-11-30.md); после правки
+      словаря заголовки `:::note`/`:::links` в dev обновляет только сброс кэша контента
+      (deferred-work: spec-6-19b-dev-loop.md).
+- [x] Мелочи ядра, отложенные ретро до выпуска 7.1: `sizes` без жёстких 680 px у `moreDocumentsSizes`
+      и с учётом промежутка сетки, `mobileFirstOnly`, минимума Wrap Around и ширины шапки мозаики
+      (deferred-work: spec-6-18b-gallery-and-album-intro-layout.md); перезапуск dev при изменении
+      `src/overrides/`, контента модулей и файла favicon (deferred-work: epic-6-retro-2026-12-09.md);
+      необязательное чтение YAML через `readYaml` и один формат ошибок схемы
+      (deferred-work: epic-6-retro-2026-11-30.md).
 
 ### Story 7.2: Core extension procedure
 
@@ -946,6 +966,68 @@ Objective:
 - [ ] Уточнения сайта лежат в `docs/` сайта по-русски и ссылаются на гайд ядра, не повторяя его.
 - [ ] Уточнения из `docs/RUNBOOK.md` исходного репо, относящиеся к сайту, перенесены в репо сайта со
       ссылкой на версию гайда в ядре; исходный репо не меняется.
+
+### Story 7.4: Core debt after epic 6
+
+_Долги ядра, которые эпик 6 оставил без истории: страница 404, снимок API, слои и фикстуры, сборка
+с одним языком_
+
+Objective:
+
+- Delivery context: владелец ядра перед переводом первого сайта (9.3).
+- Primary outcome: ни одна запись `deferred-work.md` из эпика 6 не остаётся без истории.
+- Why it matters: ретро эпика 7 иначе снова найдёт их недоделками эпика 6.
+
+**Acceptance Criteria:**
+
+- [ ] Неизвестный путь сайта отвечает страницей 404 ядра в оболочке сайта, с его навигацией и языком
+      (deferred-work: spec-6-17b-csp-and-packed-demo-checks.md).
+- [ ] Снимок API различает `localizedText(locales)` и `localizedText(locales, { required: true })`,
+      сужение до непустых текстов `check:api-breaking` видит
+      (deferred-work: spec-6-18c-data-labels-and-language-e2e.md).
+- [ ] Импорт `siteSchema` не тянет `node:fs`; у фикстур тестов ядра одно соглашение, и `files` пакета
+      исключает его одним правилом; демо из тарбола собирается и с одним языком не-`en`
+      (deferred-work: epic-6-retro-2026-11-30.md).
+- [ ] `astrum-scena <command> --help` печатает опции этой команды, а не общий usage
+      (deferred-work: spec-7-1d-from-scratch-check.md).
+- [ ] Подсказка `astrum-scena init` без `package.json` даёт ту же команду установки, что README:
+      пиры с диапазонами ядра и `pnpm approve-builds esbuild`
+      (deferred-work: spec-7-1d-from-scratch-check.md).
+- [ ] Поддержка pnpm 12 решена: README, getting started и проверка сайта из `init` верны для каждой
+      версии pnpm, которую ядро называет поддерживаемой (deferred-work: spec-7-1d-from-scratch-check.md).
+- [ ] Светлая и тёмная палитры демо и шаблона темы `init` дают не меньше 4.5:1 для основного текста,
+      ссылок и текста подвала на своём фоне; гейт в `pnpm check` считает контраст этих токенов и
+      падает ниже порога (deferred-work: spec-7-1b-site-init-command.md).
+
+### Story 7.5: Image sizes match the CSS layout
+
+_`sizes` картинок совпадает с тем, что рисует CSS: случайная и без-JS justified-галерея, сетка и
+masonry MoreDocuments, карточки Portfolio, justified-альбомы_
+
+Objective:
+
+- Delivery context: владелец любого сайта на ядре и его зрители на экранах 1x.
+- Primary outcome: ни одна поверхность с фото не обещает браузеру меньше, чем рисует, и картинка не
+  приходит мягче нужного.
+- Why it matters: ревью 7.1e нашло шесть мест, где `sizes` расходится с раскладкой CSS ещё со времён
+  эпика 6; занижение вдвое видно на обычных мониторах.
+
+**Acceptance Criteria:**
+
+- [ ] Случайная justified-галерея (`randomCount`) не обещает ячейке меньше, чем та рисует для любой
+      выборки из пула: подсказка с запасом на худшую выборку или `sizes`, выставленный клиентом после
+      раскладки до загрузки (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Justified-галерея без JS (flex-раскладка) получает `sizes` своей раскладки, не раскладки
+      клиента (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Сетка MoreDocuments считает колонки как `card-grid.css`: `auto-fit` ниже 720px контейнера,
+      промежуток и число карточек (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Masonry MoreDocuments учитывает `width` и `columns` блока, как `card-masonry.astro`
+      (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Карточки Portfolio учитывают число альбомов: `auto-fit` с одним альбомом не даёт обложке
+      половину ширины (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Justified-альбомы берут `sizes` из геометрии строки (высота × аспект), не фиксированные 400px;
+      сетка и мозаика альбома по-прежнему делят одну подсказку
+      (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
 
 ## Epic 8: Миграция для новых сайтов
 

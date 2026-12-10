@@ -6,8 +6,10 @@ import { CORE_ROOT } from './core-root.ts'
 // the one rule for what a site may import from the core: the entry points of the core's package.json
 // `exports`. The ESLint preset and the MDX check both build from it, so there is no second list.
 
+// the fields of a package.json the import rule reads
 export type CoreManifest = { name: string; exports: Record<string, unknown> }
 
+// the package.json of the installed core
 export function installedManifest(): CoreManifest {
 	return JSON.parse(readFileSync(path.join(CORE_ROOT, 'package.json'), 'utf8')) as CoreManifest
 }

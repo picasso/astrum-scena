@@ -82,6 +82,10 @@ describe('the master registry', () => {
 		expect(() => parseRegistry(upgradeJsonl(`${JSON.stringify(hybrid)}\n`))).toThrow(
 			`${MASTERS_REGISTRY_PATH}:2: invalid registry row`,
 		)
+		const badHash = { ...NEW_ROW, masterSha256: 'not-a-hash' }
+		expect(() => parseRegistry(upgradeJsonl(`${JSON.stringify(badHash)}\n`))).toThrow(
+			`${MASTERS_REGISTRY_PATH}:2: invalid registry row: masterSha256: `,
+		)
 		await expect(loadMastersRegistry(site('no-registry'))).rejects.toThrow(
 			`${MASTERS_REGISTRY_PATH}: missing`,
 		)

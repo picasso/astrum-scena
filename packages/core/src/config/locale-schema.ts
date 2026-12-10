@@ -34,16 +34,30 @@ const isSupportedIntlTag = (value: string): boolean => {
 // (lib/portfolio/album-intro.ts).
 export const localeCatalogEntrySchema = z
 	.object({
-		script: z.enum(LOCALE_SCRIPTS, {
-			message: `expected a script the core has fonts for: ${LOCALE_SCRIPTS.join(', ')}`,
+		script: z
+			.enum(LOCALE_SCRIPTS, {
+				message: `expected a script the core has fonts for: ${LOCALE_SCRIPTS.join(', ')}`,
+			})
+			.meta({
+				description:
+					'The writing system of the locale, which picks the font family and its preloads.',
+			}),
+		ogLocale: z
+			.string()
+			.regex(/^[a-z]{2,3}_[A-Z]{2}$/, {
+				message: 'expected an og:locale such as `en_US`',
+			})
+			.meta({ description: 'The `og:locale` of its pages, such as `en_US`.' }),
+		intl: z
+			.string()
+			.refine(isSupportedIntlTag, {
+				message: 'expected a BCP 47 tag Intl supports, such as `en-US`',
+			})
+			.meta({ description: 'The BCP 47 tag its dates are formatted with, such as `en-US`.' }),
+		charWidthPx: z.number().positive().meta({
+			description:
+				'The mean width of a 16px glyph of its text, which sizes the album header.',
 		}),
-		ogLocale: z.string().regex(/^[a-z]{2,3}_[A-Z]{2}$/, {
-			message: 'expected an og:locale such as `en_US`',
-		}),
-		intl: z.string().refine(isSupportedIntlTag, {
-			message: 'expected a BCP 47 tag Intl supports, such as `en-US`',
-		}),
-		charWidthPx: z.number().positive(),
 	})
 	.strict()
 

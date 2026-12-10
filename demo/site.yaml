@@ -57,6 +57,10 @@ privacy:
         contact:
             kind: internal
             href: /{lang}/contacts/
+# the site's own icon, so the build and e2e exercise a file from public/ rather than the core's default
+theme:
+    favicon:
+        file: favicon.svg
 menu:
     items:
         - segment: portfolio

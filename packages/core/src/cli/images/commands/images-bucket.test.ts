@@ -258,7 +258,7 @@ describe('images check-live', () => {
 		expect(opened).toEqual([])
 	})
 
-	it('rejects a descriptor with a stale configDigest before opening the bucket', async () => {
+	it('passes an inactive empty descriptor with a stale configDigest without opening the bucket', async () => {
 		const site = makeImageSite(scratch, 'stale-digest')
 		serveFromBucket(site.site)
 		expect((await runAstrumScena(site.site, ['config', 'resolve'])).status).toBe(0)
@@ -271,8 +271,8 @@ describe('images check-live', () => {
 		)
 		opened = []
 		const live = await runAstrumScena(site.site, ['images', 'check-live'], remote())
-		expect(live.status).toBe(1)
-		expect(live.stderr).toContain(`manifest.configDigest ${stale} != config digest`)
+		expect(live.status, live.stderr).toBe(0)
+		expect(live.stdout).toContain('the bucket is not contacted')
 		expect(opened).toEqual([])
 	})
 })

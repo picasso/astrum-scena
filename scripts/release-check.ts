@@ -1,6 +1,7 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
+import { git } from './lib/cli.ts'
 import {
 	coreVersionErrors,
 	RELEASE_BASE,
@@ -14,9 +15,6 @@ import {
 // UPGRADING.md and the identity gate with the owner's list required. Stops at the first failure.
 
 const CORE_PACKAGE = 'packages/core/package.json'
-
-const git = (...args: string[]): string =>
-	execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 const versionOf = (text: string) => (JSON.parse(text) as { version: string }).version
 

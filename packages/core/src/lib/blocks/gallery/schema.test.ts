@@ -89,7 +89,9 @@ describe('parseGalleryProps', () => {
 	})
 
 	it('rejects columns out of the 1..5 range and non-integers', () => {
-		expect(() => parseGalleryProps({ albumId: 'northland', columns: 0 })).toThrow(/columns/)
+		expect(() => parseGalleryProps({ albumId: 'northland', columns: 0 })).toThrow(
+			/^Gallery props: columns: /,
+		)
 		expect(() => parseGalleryProps({ albumId: 'northland', columns: 6 })).toThrow(/columns/)
 		expect(() => parseGalleryProps({ albumId: 'northland', columns: 3.5 })).toThrow(/columns/)
 	})

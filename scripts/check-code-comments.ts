@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process'
 import { lstat, readFile } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 
+import { isMain, repositoryFiles } from './lib/cli.ts'
 import { findCommentViolations, hasCommentLexer } from './lib/code-comments.ts'
 import { sitePath, siteRootArg } from './lib/site-root.ts'
 
@@ -20,15 +19,6 @@ const excludedDirectories = (siteRoot: string): string[] => [
 
 const isCovered = (file: string, excluded: readonly string[]): boolean =>
 	!excluded.some((directory) => file.startsWith(directory))
-
-function repositoryFiles(): string[] {
-	const output = execFileSync(
-		'git',
-		['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-		{ encoding: 'utf8' },
-	)
-	return output.split('\0').filter(Boolean)
-}
 
 async function main(): Promise<void> {
 	const offenders: string[] = []
@@ -63,4 +53,4 @@ async function main(): Promise<void> {
 	console.log('check:code-comments OK')
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

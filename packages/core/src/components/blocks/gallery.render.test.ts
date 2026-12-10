@@ -88,6 +88,15 @@ describe('Gallery.astro render', () => {
 		expect(section(html, 'noscript').match(/<img\b/g)).toHaveLength(2)
 	})
 
+	// the demo theme's `--content-gap-large` is 16px: the demo's prose fits two columns, one gap apart,
+	// so the wired gap shows as `100vw - 48px`, which a gap-free `sizes` never writes
+	it("counts the columns with the theme's px of the gap", async () => {
+		const html = await render({ images: PHOTO_IDS, layout: 'rect', columns: 3, gap: 'large' })
+		const sizes = [...html.matchAll(/sizes="([^"]+)"/g)].map((match) => match[1]!)
+		expect(sizes.length).toBeGreaterThan(0)
+		for (const value of sizes) expect(value).toContain('(100vw - 48px)')
+	})
+
 	it('drops the lightbox surface when action=none', async () => {
 		const html = await render({ images: PHOTO_IDS.slice(0, 1), action: 'none' })
 		expect(html).not.toContain('data-block-gallery')

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { pathToFileURL } from 'node:url'
+
+import { isMain } from './lib/cli.ts'
 
 // the site gates run the core's bin, which typecheck builds into dist/ first
 export const CHECK_GROUPS = [
@@ -11,8 +12,10 @@ export const CHECK_GROUPS = [
 		'check:code-comments',
 		'check:taxonomy-readers',
 		'check:api-snapshot',
+		'check:api-docs',
 		'check:upgrading',
 		'check:notices',
+		'check:badges',
 		'check:sprint-status',
 		'check:deferred-work',
 	],
@@ -94,4 +97,4 @@ async function main(): Promise<void> {
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

@@ -29,11 +29,31 @@ export class NoteValidationError extends Error {
 }
 
 export const NOTE_ATTRIBUTES = {
-	claim: { required: true },
-	title: { required: false },
-	notitle: { required: false },
-	tone: { required: false, values: NOTE_TONES },
-	icon: { required: false, values: NOTE_ICONS },
+	claim: {
+		required: true,
+		description:
+			'The fact-check finding the note records, `findingId:digest8`: the id of the finding in the ledger and the first 8 hex digits of its digest. `/factcheck-apply` writes it.',
+	},
+	title: {
+		required: false,
+		description:
+			"The heading of the note, a non-empty string rendered as escaped text; the locale's `note.title` by default. Excludes `notitle`.",
+	},
+	notitle: {
+		required: false,
+		description: 'A bare flag that drops the heading; excludes `title`.',
+	},
+	tone: {
+		required: false,
+		values: NOTE_TONES,
+		description:
+			"`outdated` (the default), `info` or `alert`, colored by the theme's `--note-*` tokens.",
+	},
+	icon: {
+		required: false,
+		values: NOTE_ICONS,
+		description: 'The icon of the heading; `history` by default.',
+	},
 } as const satisfies DirectiveAttributeSpec
 
 const ALLOWED_KEYS = Object.keys(NOTE_ATTRIBUTES)

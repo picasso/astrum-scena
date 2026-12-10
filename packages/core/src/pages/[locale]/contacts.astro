@@ -49,7 +49,11 @@ if (asideId !== 'off') {
 		asideModel = buildPictureModel(media, {
 			originBase: catalog.originBase,
 			alt: '',
-			sizes: contactsAsideSizes(aside.width, contactsAsideCropScale(aside.ratio, media)),
+			sizes: contactsAsideSizes(
+				aside.width,
+				contactsAsideCropScale(aside.ratio, media),
+				site.layout.medium,
+			),
 		})
 	} catch (error) {
 		console.warn('[contacts] aside image skipped:', (error as Error).message)

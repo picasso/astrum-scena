@@ -28,8 +28,14 @@ export const publicPathSchema = z
 	)
 
 export const imageLocationShape = {
-	publicOrigin: publicOriginSchema.optional(),
-	publicPath: publicPathSchema.optional(),
+	publicOrigin: publicOriginSchema.optional().meta({
+		description:
+			'The https origin of an external host that serves the derivatives, such as the custom domain of an R2 bucket, without a trailing slash; excludes `publicPath`.',
+	}),
+	publicPath: publicPathSchema.optional().meta({
+		description:
+			'The root-relative path under which the site serves the derivatives itself, such as `/media`; excludes `publicOrigin`, and is `/media` when neither is written.',
+	}),
 }
 
 export type ImageLocation = { publicOrigin?: string; publicPath?: string }

@@ -1,43 +1,106 @@
 // every environment variable the core reads. `public` ones belong to the site's API: it sets them in its
 // build or Cloudflare environment. `internal` ones serve the core's own builds, gates and e2e and may
 // change in any release. `pnpm check:api-snapshot` fails on a name the core reads that is not listed
-// here, and only the public names enter the API snapshot.
+// here, and only the public names enter the API snapshot and the API reference.
 export const CONSUMER_ENV = {
-	// contact form: the Turnstile widget key, inlined at build time
-	PUBLIC_TURNSTILE_SITE_KEY: 'public',
-	// contact form runtime secrets; they live only in Cloudflare, never in the repo or with values in
-	// `.env.example`
-	TURNSTILE_SECRET_KEY: 'public',
-	TELEGRAM_BOT_TOKEN: 'public',
-	TELEGRAM_CHAT_ID: 'public',
-	// the expected hostname defaults to the request's own: the form is served from its own domain
-	TURNSTILE_EXPECTED_ACTION: 'public',
-	TURNSTILE_EXPECTED_HOSTNAME: 'public',
-	// mock upstreams for the contact e2e, honoured only with CONTACT_E2E_MOCK_UPSTREAMS=1, so a binding
-	// left behind in production cannot send the bot token or the Turnstile check elsewhere
-	CONTACT_E2E_MOCK_UPSTREAMS: 'internal',
-	TURNSTILE_VERIFY_URL: 'internal',
-	TELEGRAM_API_BASE: 'internal',
-	// the masters and the year-organized archive of the image commands, outside the site; an option
-	// of the command or the site's `.env` may give them instead
-	IMAGES_MASTERS_ROOT: 'public',
-	IMAGES_ARCHIVE_ROOT: 'public',
-	// the bucket of the image bucket commands (sync, prune, check-live); never printed
-	R2_IMAGES_ACCOUNT_ID: 'public',
-	R2_IMAGES_ACCESS_KEY_ID: 'public',
-	R2_IMAGES_SECRET_ACCESS_KEY: 'public',
-	R2_IMAGES_BUCKET: 'public',
-	// builds the site from another site.lock.yaml (e.g. a test's)
-	SITE_LOCK_PATH: 'internal',
-	// a local image manifest and origin for the dev server and e2e
-	IMAGES_LOCAL_MANIFEST: 'internal',
-	IMAGES_LOCAL_ORIGIN: 'internal',
-	// vite's own flag, not set by a site
-	DEV: 'internal',
-	// set by GitHub Actions: the fact-check warnings become annotations of the run
-	GITHUB_ACTIONS: 'internal',
-	// set by CI services: the gate core-version then requires the core installed from the lockfile
-	CI: 'internal',
-} as const satisfies Record<string, 'public' | 'internal'>
+	PUBLIC_TURNSTILE_SITE_KEY: {
+		scope: 'public',
+		description:
+			'The Cloudflare Turnstile site key of the contact form widget, inlined at build time: a build variable, set in CI through the `public-env` input of the site workflow.',
+	},
+	TURNSTILE_SECRET_KEY: {
+		scope: 'public',
+		description:
+			'The Turnstile secret the contact handler verifies a token with. A Cloudflare Pages secret, never in the repository or with a value in `.env.example`; without it the handler answers 500.',
+	},
+	TELEGRAM_BOT_TOKEN: {
+		scope: 'public',
+		description:
+			'The token of the Telegram bot that delivers a contact message. A Cloudflare Pages secret; without it the handler answers 500.',
+	},
+	TELEGRAM_CHAT_ID: {
+		scope: 'public',
+		description:
+			'The Telegram chat the bot posts a contact message to. A Cloudflare Pages secret; without it the handler answers 500.',
+	},
+	TURNSTILE_EXPECTED_ACTION: {
+		scope: 'public',
+		description: 'The Turnstile action a token must carry; optional, `contact` by default.',
+	},
+	TURNSTILE_EXPECTED_HOSTNAME: {
+		scope: 'public',
+		description:
+			"The hostname a Turnstile token must have been issued for; optional, the request's own hostname by default, since the form is served from the site's domain.",
+	},
+	CONTACT_E2E_MOCK_UPSTREAMS: {
+		scope: 'internal',
+		description:
+			'turns on the mock upstreams of the contact e2e; without it the two below are ignored, so a binding left behind in production cannot send the bot token or the Turnstile check elsewhere',
+	},
+	TURNSTILE_VERIFY_URL: {
+		scope: 'internal',
+		description: 'the mock Turnstile verification endpoint of the contact e2e',
+	},
+	TELEGRAM_API_BASE: {
+		scope: 'internal',
+		description: 'the mock Telegram API of the contact e2e',
+	},
+	IMAGES_MASTERS_ROOT: {
+		scope: 'public',
+		description:
+			"The directory of the photo masters, outside the site, that the image commands read. The command's `--masters` option or the site's gitignored `.env` may give it instead; the process environment wins over `.env`.",
+	},
+	IMAGES_ARCHIVE_ROOT: {
+		scope: 'public',
+		description:
+			"The year-organized archive of masters, outside the site, that the image commands search for a master missing from the masters directory. The command's `--archive` option or the site's `.env` may give it instead.",
+	},
+	R2_IMAGES_ACCOUNT_ID: {
+		scope: 'public',
+		description:
+			"The Cloudflare account of the R2 bucket that serves the image derivatives, read by `images sync`, `images prune` and `images check-live` from the environment or the site's `.env`; never printed.",
+	},
+	R2_IMAGES_ACCESS_KEY_ID: {
+		scope: 'public',
+		description:
+			'The access key id of the R2 token of the image bucket commands; a read-only token is enough for `prune` and `check-live`. Never printed.',
+	},
+	R2_IMAGES_SECRET_ACCESS_KEY: {
+		scope: 'public',
+		description:
+			'The secret access key of the R2 token of the image bucket commands; never printed.',
+	},
+	R2_IMAGES_BUCKET: {
+		scope: 'public',
+		description: 'The name of the R2 bucket of the image derivatives.',
+	},
+	SITE_LOCK_PATH: {
+		scope: 'internal',
+		description: "builds the site from another site.lock.yaml (e.g. a test's)",
+	},
+	IMAGES_LOCAL_MANIFEST: {
+		scope: 'internal',
+		description: 'a local image manifest for the dev server and e2e',
+	},
+	IMAGES_LOCAL_ORIGIN: {
+		scope: 'internal',
+		description: 'a local image origin for the dev server and e2e',
+	},
+	DEV: { scope: 'internal', description: "vite's own flag, not set by a site" },
+	GITHUB_ACTIONS: {
+		scope: 'internal',
+		description: 'set by GitHub Actions: the fact-check warnings become annotations of the run',
+	},
+	CI: {
+		scope: 'internal',
+		description:
+			'set by CI services: the gate core-version then requires the core installed from the lockfile',
+	},
+	npm_config_user_agent: {
+		scope: 'internal',
+		description:
+			"set by the package manager that runs the bin: init takes the site's `packageManager` from it",
+	},
+} as const satisfies Record<string, { scope: 'public' | 'internal'; description: string }>
 
 export type ConsumerEnvName = keyof typeof CONSUMER_ENV

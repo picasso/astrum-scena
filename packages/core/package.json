@@ -1,6 +1,6 @@
 {
 	"name": "@picasso-ai/astrum-scena",
-	"version": "0.6.19",
+	"version": "0.7.1",
 	"description": "Astrum Scena: an Astro integration for photography sites",
 	"license": "MIT",
 	"type": "module",
@@ -46,9 +46,11 @@
 		"api-snapshot/tokens.json",
 		"bin",
 		"dist",
+		"docs",
 		"presets",
 		"skills",
 		"src",
+		"templates",
 		"THIRD_PARTY_NOTICES.md",
 		"!src/**/*.test.ts",
 		"!src/**/*.test.tsx",
@@ -64,7 +66,7 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"build": "rm -rf dist && tsc -p tsconfig.build.json",
+		"build": "rm -rf dist && tsc -p tsconfig.build.json && (git rev-parse HEAD > dist/build-commit 2>/dev/null || rm dist/build-commit)",
 		"typecheck": "astro check"
 	},
 	"dependencies": {

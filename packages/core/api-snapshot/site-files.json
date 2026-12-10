@@ -1,8 +1,10 @@
 {
 	"data/factcheck/ledger.yaml": {
 		"additionalProperties": false,
+		"description": "The fact-check ledger: the external claims of each reference-locale document, the findings of the research and the decisions of the owner. Optional; the `content factcheck` commands write it.",
 		"properties": {
 			"documents": {
+				"description": "A record per reference-locale document: its external claims, their findings and the decisions of the owner.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
@@ -153,6 +155,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -167,8 +170,10 @@
 	},
 	"data/images/masters.jsonl": {
 		"additionalProperties": false,
+		"description": "The registry of the photo masters, one row per master: a migrated one by its `legacyId`, a new one by the sha256 of its bytes. The image commands write it.",
 		"properties": {
 			"rows": {
+				"description": "The lines after the first, one JSON value each.",
 				"items": {
 					"anyOf": [
 						{
@@ -248,6 +253,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file, the only field of its first line.",
 				"type": "number"
 			}
 		},
@@ -259,8 +265,10 @@
 	},
 	"data/images/publication-ledger.jsonl": {
 		"additionalProperties": false,
+		"description": "The publication ledger, one row per release `astrum-scena images sync` published, appended after a fully successful sync.",
 		"properties": {
 			"rows": {
+				"description": "The lines after the first, one JSON value each.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
@@ -331,6 +339,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file, the only field of its first line.",
 				"type": "number"
 			}
 		},
@@ -342,9 +351,11 @@
 	},
 	"site.lock.yaml": {
 		"additionalProperties": false,
+		"description": "The effective config `astrum-scena config resolve` writes from `site.yaml` and the core defaults, which the site commits and the build reads; `astrum-scena check config-lock` fails when it is stale.",
 		"properties": {
 			"collections": {
 				"additionalProperties": false,
+				"description": "The version of the shape of each content collection the site is on; resolve keeps it, an upgrade step of `UPGRADING.md` raises it. A module's collections are listed while it is enabled.",
 				"properties": {
 					"albums": {
 						"const": 2,
@@ -382,33 +393,40 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the lock format.",
 				"type": "number"
 			},
 			"site": {
 				"additionalProperties": false,
+				"description": "The effective config: `site.yaml` with every default written out.",
 				"properties": {
 					"album": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The album page: how its photos are laid out.",
 						"properties": {
 							"justified": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The settings of the `justified` layout: rows of equal height that fill the width.",
 								"properties": {
 									"gap": {
 										"default": 12,
+										"description": "The gap between tiles in px.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"targetRowHeight": {
 										"default": 160,
+										"description": "The row height in px the layout aims for.",
 										"maximum": 640,
 										"minimum": 80,
 										"type": "integer"
 									},
 									"tolerance": {
 										"default": 0.25,
+										"description": "How far a row may deviate from the target height, as a share of it.",
 										"maximum": 1,
 										"minimum": 0,
 										"type": "number"
@@ -423,6 +441,7 @@
 							},
 							"layout": {
 								"default": "justified",
+								"description": "The layout of the photos of an album; every block is validated, active or not.",
 								"enum": [
 									"justified",
 									"masonry",
@@ -434,21 +453,25 @@
 							"masonry": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The settings of the `masonry` layout: columns of natural-height tiles.",
 								"properties": {
 									"gap": {
 										"default": 12,
+										"description": "The gap between tiles in px.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"maxColumns": {
 										"default": 5,
+										"description": "The most columns on a wide container.",
 										"maximum": 8,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"minColumnWidth": {
 										"default": 300,
+										"description": "The narrowest column in px; the masonry fits as many columns as this allows.",
 										"maximum": 640,
 										"minimum": 160,
 										"type": "integer"
@@ -464,15 +487,18 @@
 							"rect": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The settings of the `rect` crop grid.",
 								"properties": {
 									"columns": {
 										"default": 4,
+										"description": "The most columns; between `minColumns` and this, a tile is never narrower than 240px.",
 										"maximum": 6,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"gap": {
 										"default": 12,
+										"description": "The gap between tiles in px.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
@@ -488,7 +514,8 @@
 												"type": "number"
 											}
 										],
-										"default": 2
+										"default": 2,
+										"description": "The columns on a narrow container, at most `columns`."
 									}
 								},
 								"required": [
@@ -504,15 +531,18 @@
 							"square": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The settings of the `square` crop grid.",
 								"properties": {
 									"columns": {
 										"default": 4,
+										"description": "The most columns; between `minColumns` and this, a tile is never narrower than 240px.",
 										"maximum": 6,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"gap": {
 										"default": 12,
+										"description": "The gap between tiles in px.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
@@ -528,7 +558,8 @@
 												"type": "number"
 											}
 										],
-										"default": 2
+										"default": 2,
+										"description": "The columns on a narrow container, at most `columns`."
 									}
 								},
 								"required": [
@@ -554,9 +585,11 @@
 					"albumList": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The album list in the side column of the Portfolio and album pages.",
 						"properties": {
 							"collapseFrom": {
 								"default": 8,
+								"description": "Below 1024px, a list of this many albums or more folds into a disclosure.",
 								"maximum": 100,
 								"minimum": 2,
 								"type": "integer"
@@ -570,9 +603,11 @@
 					"articles": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The articles section.",
 						"properties": {
 							"order": {
 								"default": "newest",
+								"description": "The order of the articles index.",
 								"enum": [
 									"newest",
 									"title"
@@ -588,10 +623,12 @@
 					"banners": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "Banner photos chosen by the site; a fixed photo per surface, never a random pick.",
 						"properties": {
 							"surfaces": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The banner photo of each surface without a document of its own; albums and documents name their cover in their content.",
 								"properties": {
 									"articlesIndex": {
 										"anyOf": [
@@ -604,7 +641,8 @@
 												"type": "string"
 											}
 										],
-										"default": "off"
+										"default": "off",
+										"description": "The banner photo of the articles index, or `off`."
 									},
 									"contacts": {
 										"anyOf": [
@@ -617,7 +655,8 @@
 												"type": "string"
 											}
 										],
-										"default": "off"
+										"default": "off",
+										"description": "The banner photo of the Contacts page, or `off`."
 									},
 									"portfolioIndex": {
 										"anyOf": [
@@ -630,7 +669,8 @@
 												"type": "string"
 											}
 										],
-										"default": "off"
+										"default": "off",
+										"description": "The banner photo of the Portfolio index, or `off`."
 									}
 								},
 								"required": [
@@ -649,13 +689,16 @@
 					"contacts": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The Contacts page.",
 						"properties": {
 							"aside": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The image beside the contact form.",
 								"properties": {
 									"frame": {
 										"default": "thick",
+										"description": "The width of the frame around the image.",
 										"enum": [
 											"medium",
 											"none",
@@ -666,6 +709,7 @@
 									},
 									"frameColor": {
 										"default": "alt",
+										"description": "The color of the frame.",
 										"enum": [
 											"alt",
 											"default"
@@ -683,10 +727,12 @@
 												"type": "string"
 											}
 										],
-										"default": "off"
+										"default": "off",
+										"description": "The photo id of the decorative image beside the form, or `off` to give the form the full width."
 									},
 									"ratio": {
 										"default": "original",
+										"description": "A portrait frame of the image, cropped at the photo's `focalPoint`, or `original`.",
 										"enum": [
 											"1:1",
 											"2:3",
@@ -699,6 +745,7 @@
 									},
 									"width": {
 										"default": 34,
+										"description": "The width of the image in percent of the container.",
 										"maximum": 40,
 										"minimum": 20,
 										"type": "integer"
@@ -721,26 +768,32 @@
 					},
 					"content": {
 						"additionalProperties": false,
+						"description": "The locales of the content and its taxonomy.",
 						"properties": {
 							"catalog": {
 								"additionalProperties": {
 									"additionalProperties": false,
+									"description": "The entry of one locale code, field by field over the core's.",
 									"properties": {
 										"charWidthPx": {
+											"description": "The mean width of a 16px glyph of its text, which sizes the album header.",
 											"exclusiveMinimum": 0,
 											"type": "number"
 										},
 										"intl": {
+											"description": "The BCP 47 tag its dates are formatted with, such as `en-US`.",
 											"type": "string",
 											"x-refinements": [
 												"014e51dec5f8"
 											]
 										},
 										"ogLocale": {
+											"description": "The `og:locale` of its pages, such as `en_US`.",
 											"pattern": "^[a-z]{2,3}_[A-Z]{2}$",
 											"type": "string"
 										},
 										"script": {
+											"description": "The writing system of the locale, which picks the font family and its preloads.",
 											"enum": [
 												"cyrillic",
 												"latin"
@@ -751,6 +804,7 @@
 									"type": "object"
 								},
 								"default": {},
+								"description": "What the core knows of each locale. The core has entries for `en` and `ru`, which a site overrides field by field; a new code needs every field.",
 								"propertyNames": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -758,6 +812,7 @@
 								"type": "object"
 							},
 							"locales": {
+								"description": "The locale codes of the site, each two or three lowercase letters: their order is the order of the language switcher, and the first is the default locale.",
 								"items": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -775,18 +830,21 @@
 								]
 							},
 							"referenceLocale": {
+								"description": "The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `source`, `kind`).",
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
 							},
 							"taxonomy": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The enumerations of the photo taxonomy, which the content schemas and `astrum-scena check content` read from the lock.",
 								"properties": {
 									"categories": {
 										"default": [
 											"series",
 											"places"
 										],
+										"description": "The album categories, distinct kebab-case ids; the categories file of `src/content/config/` labels exactly these. A written list replaces the default whole.",
 										"items": {
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
@@ -800,8 +858,10 @@
 									"dimensions": {
 										"additionalProperties": {
 											"additionalProperties": false,
+											"description": "One dimension, under its kebab-case id.",
 											"properties": {
 												"icon": {
+													"description": "The name of a [Lucide](https://lucide.dev/icons) icon of its chips, which the core embeds; an unknown name fails.",
 													"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 													"type": "string"
 												},
@@ -813,6 +873,7 @@
 															"da06e05e67eb"
 														]
 													},
+													"description": "The name of the dimension in each locale of `content.locales`.",
 													"propertyNames": {
 														"pattern": "^[a-z]{2,3}$",
 														"type": "string"
@@ -826,6 +887,7 @@
 											"type": "object"
 										},
 										"default": {},
+										"description": "Flat taxonomies beside the places and tags, such as events or people, by kebab-case id. Each has the dictionary `src/content/config/<id>.yaml`, a photo names its values in `dimensions.<id>`, and the theme needs `--color-dimension-<id>`. An id may not name another file of `src/content/config/`.",
 										"propertyNames": {
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
@@ -841,6 +903,7 @@
 											"region",
 											"locality"
 										],
+										"description": "The place kinds from the root of the hierarchy down: a kind ranks by its position and the first has no parent.",
 										"items": {
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
@@ -859,6 +922,7 @@
 											"moment",
 											"technique"
 										],
+										"description": "The kinds of the tags of the taxonomy.",
 										"items": {
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
@@ -897,9 +961,11 @@
 					"factcheck": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The fact-check of the documents.",
 						"properties": {
 							"ownHosts": {
 								"default": [],
+								"description": "Former hosts of the site whose links are self-links rather than claims to check; the host of `origin` and its `www.` variant count without being listed.",
 								"items": {
 									"pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$",
 									"type": "string"
@@ -915,6 +981,7 @@
 					"footer": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The footer.",
 						"properties": {
 							"columns": {
 								"anyOf": [
@@ -931,7 +998,8 @@
 										"type": "number"
 									}
 								],
-								"default": 3
+								"default": 3,
+								"description": "The most footer columns; a column with nothing visible is left out and the grid shrinks."
 							},
 							"curve": {
 								"anyOf": [
@@ -944,12 +1012,14 @@
 										"properties": {
 											"height": {
 												"default": 100,
+												"description": "The height of the curve in px.",
 												"maximum": 200,
 												"minimum": 20,
 												"type": "integer"
 											},
 											"shape": {
 												"default": "downright",
+												"description": "The shape of the curve.",
 												"enum": [
 													"downleft",
 													"downleftinverse",
@@ -969,10 +1039,12 @@
 										"type": "object"
 									}
 								],
-								"default": {}
+								"default": {},
+								"description": "The decorative upper edge of the footer on inner pages: `off` or a shape with its height."
 							},
 							"lang": {
 								"default": "code",
+								"description": "How the footer language switcher names the languages, or `off`.",
 								"enum": [
 									"code",
 									"full",
@@ -982,6 +1054,7 @@
 							},
 							"quote": {
 								"default": "on",
+								"description": "Whether the footer shows the `footer.quote` text.",
 								"enum": [
 									"off",
 									"on"
@@ -999,18 +1072,21 @@
 										"properties": {
 											"count": {
 												"default": 6,
+												"description": "The number of photos of the grid.",
 												"maximum": 12,
 												"minimum": 1,
 												"type": "integer"
 											},
 											"favorites": {
 												"default": 2,
+												"description": "How many of them are reserved for `favorite` photos, at most `count`; 0 sets no quota.",
 												"maximum": 12,
 												"minimum": 0,
 												"type": "integer"
 											},
 											"freshness": {
 												"default": 10,
+												"description": "How many times rarer the oldest photo appears than the newest; 1 ignores age.",
 												"maximum": 1000,
 												"minimum": 1,
 												"type": "number"
@@ -1027,10 +1103,12 @@
 										]
 									}
 								],
-								"default": {}
+								"default": {},
+								"description": "The footer grid of photos the page has not shown yet, other albums first, a deterministic set per page; `off` leaves it out."
 							},
 							"social": {
 								"default": "on",
+								"description": "Whether the footer shows the `social` icons.",
 								"enum": [
 									"off",
 									"on"
@@ -1051,9 +1129,11 @@
 					"hero": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The home page slider.",
 						"properties": {
 							"galleryAccent": {
 								"default": "accent",
+								"description": "The accent of the home slider headings.",
 								"enum": [
 									"accent",
 									"alt"
@@ -1068,9 +1148,11 @@
 					},
 					"identity": {
 						"additionalProperties": false,
+						"description": "Who the site belongs to, per locale.",
 						"properties": {
 							"copyright": {
 								"additionalProperties": false,
+								"description": "The copyright line of the footer and the home overlay, `Copyright © <since>-<year> <holder>.`",
 								"properties": {
 									"holder": {
 										"additionalProperties": {
@@ -1080,6 +1162,7 @@
 												"da06e05e67eb"
 											]
 										},
+										"description": "The copyright holder in each locale.",
 										"propertyNames": {
 											"pattern": "^[a-z]{2,3}$",
 											"type": "string"
@@ -1087,6 +1170,7 @@
 										"type": "object"
 									},
 									"since": {
+										"description": "The first year of the copyright range.",
 										"maximum": 2100,
 										"minimum": 1900,
 										"type": "integer"
@@ -1106,6 +1190,7 @@
 										"da06e05e67eb"
 									]
 								},
+								"description": "The alt text of a featured slide with neither title nor description.",
 								"propertyNames": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -1120,6 +1205,7 @@
 										"da06e05e67eb"
 									]
 								},
+								"description": "The name of the site in each locale: page titles, the logo and the slider labels.",
 								"propertyNames": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -1136,15 +1222,18 @@
 					},
 					"images": {
 						"additionalProperties": false,
+						"description": "The image pipeline: the formats, widths and quality of the derivatives, where they are served from, and the rights, privacy and watermark of each. Every field the encoding reads enters `configDigest`, so changing one re-encodes the derivatives.",
 						"properties": {
 							"archive": {
 								"additionalProperties": false,
 								"default": {
 									"ignoreDirs": []
 								},
+								"description": "How the image commands read the year-organized archive of masters.",
 								"properties": {
 									"ignoreDirs": {
 										"default": [],
+										"description": "Directory names, matched at any depth under the archive, whose copies never decide the year of a master, such as export and cache folders.",
 										"items": {
 											"minLength": 1,
 											"type": "string",
@@ -1165,6 +1254,7 @@
 									"avif",
 									"webp"
 								],
+								"description": "The output formats of the derivatives, each once; JPEG is never an output.",
 								"items": {
 									"enum": [
 										"avif",
@@ -1178,17 +1268,21 @@
 							"ladder": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The width ladder of the derivatives.",
 								"properties": {
 									"native": {
 										"additionalProperties": false,
 										"default": {},
+										"description": "The derivative at the native size of the master.",
 										"properties": {
 											"enabled": {
 												"default": true,
+												"description": "Whether a photo also gets a derivative at its native size.",
 												"type": "boolean"
 											},
 											"maxLongSide": {
 												"default": 2000,
+												"description": "The cap in px of the long side of the native derivative; at least the largest width.",
 												"exclusiveMinimum": 0,
 												"maximum": 9007199254740991,
 												"type": "integer"
@@ -1212,20 +1306,24 @@
 												"webp": 78
 											}
 										],
+										"description": "The encoding quality by width: bands with ascending `upTo`, the last one without it.",
 										"items": {
 											"additionalProperties": false,
 											"properties": {
 												"avif": {
+													"description": "The AVIF quality of the band, 1 to 100.",
 													"maximum": 100,
 													"minimum": 1,
 													"type": "integer"
 												},
 												"upTo": {
+													"description": "The largest width in px the band applies to; the last band leaves it out and takes every wider derivative.",
 													"exclusiveMinimum": 0,
 													"maximum": 9007199254740991,
 													"type": "integer"
 												},
 												"webp": {
+													"description": "The WebP quality of the band, 1 to 100.",
 													"maximum": 100,
 													"minimum": 1,
 													"type": "integer"
@@ -1248,6 +1346,7 @@
 											1200,
 											1600
 										],
+										"description": "The widths of the derivatives in px, strictly ascending.",
 										"items": {
 											"exclusiveMinimum": 0,
 											"maximum": 9007199254740991,
@@ -1267,6 +1366,7 @@
 							"privacy": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "What the derivatives must not carry.",
 								"properties": {
 									"deniedFields": {
 										"default": [
@@ -1290,6 +1390,7 @@
 											"UserComment",
 											"XPComment"
 										],
+										"description": "The metadata tags stripped from every derivative: GPS, serial numbers, owner names, local paths and editorial notes. A written list replaces the default whole and must keep every required tag.",
 										"items": {
 											"minLength": 1,
 											"type": "string"
@@ -1307,6 +1408,7 @@
 								]
 							},
 							"publicOrigin": {
+								"description": "The https origin of an external host that serves the derivatives, such as the custom domain of an R2 bucket, without a trailing slash; excludes `publicPath`.",
 								"minLength": 1,
 								"pattern": "^https:\\/\\/",
 								"type": "string",
@@ -1315,6 +1417,7 @@
 								]
 							},
 							"publicPath": {
+								"description": "The root-relative path under which the site serves the derivatives itself, such as `/media`; excludes `publicOrigin`, and is `/media` when neither is written.",
 								"pattern": "^(?:\\/[A-Za-z0-9._~-]+)+$",
 								"type": "string",
 								"x-refinements": [
@@ -1323,29 +1426,36 @@
 							},
 							"rights": {
 								"additionalProperties": false,
+								"description": "The rights the image pipeline embeds in the XMP of every derivative; a change changes `configDigest` and so re-encodes the derivatives.",
 								"properties": {
 									"copyright": {
+										"description": "The copyright notice embedded in the XMP of every derivative.",
 										"minLength": 1,
 										"type": "string"
 									},
 									"credit": {
+										"description": "The credit line of the XMP.",
 										"minLength": 1,
 										"type": "string"
 									},
 									"imageId": {
+										"description": "The image id prefix written into the XMP of each derivative.",
 										"minLength": 1,
 										"type": "string"
 									},
 									"licensor": {
+										"description": "The licensor named in the XMP.",
 										"minLength": 1,
 										"type": "string"
 									},
 									"source": {
+										"description": "The source of the XMP; the host of `origin` when left out. A written value keeps an old host in the XMP after a move instead of re-encoding the derivatives.",
 										"minLength": 1,
 										"type": "string",
 										"x-derived-from": "origin"
 									},
 									"webStatement": {
+										"description": "The https URL of the rights statement in the XMP; the `/rights/` page of `origin` when left out. An old URL kept after a move must still serve or redirect to the rights page.",
 										"pattern": "^https:\\/\\/",
 										"type": "string",
 										"x-derived-from": "origin"
@@ -1363,17 +1473,21 @@
 							},
 							"watermark": {
 								"additionalProperties": false,
+								"description": "The watermark of the larger derivatives.",
 								"properties": {
 									"aboveWidth": {
+										"description": "Only a derivative wider than this many px gets the mark; some width of the ladder must exceed it.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
 									},
 									"assets": {
+										"description": "The marks; exactly one, the one the profile names.",
 										"items": {
 											"additionalProperties": false,
 											"properties": {
 												"file": {
+													"description": "The image of the mark, a path relative to the site root.",
 													"minLength": 1,
 													"type": "string",
 													"x-refinements": [
@@ -1382,10 +1496,12 @@
 													]
 												},
 												"id": {
+													"description": "The id of the mark, which `watermark.profile.assetId` names.",
 													"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 													"type": "string"
 												},
 												"sha256": {
+													"description": "The sha256 of the file, so a changed mark is seen.",
 													"pattern": "^[0-9a-f]{64}$",
 													"type": "string"
 												}
@@ -1402,12 +1518,15 @@
 									},
 									"profile": {
 										"additionalProperties": false,
+										"description": "How the mark is placed on a derivative.",
 										"properties": {
 											"assetId": {
+												"description": "The `id` of the mark in `watermark.assets`.",
 												"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 												"type": "string"
 											},
 											"id": {
+												"description": "The id of the profile the manifest records for a marked derivative; `none` is reserved for an unmarked one.",
 												"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 												"type": "string",
 												"x-refinements": [
@@ -1415,21 +1534,25 @@
 												]
 											},
 											"inset": {
+												"description": "The distance of the mark from the edges in px.",
 												"maximum": 9007199254740991,
 												"minimum": 0,
 												"type": "integer"
 											},
 											"maxPx": {
+												"description": "The largest width of the mark in px; at least `minPx`.",
 												"exclusiveMinimum": 0,
 												"maximum": 9007199254740991,
 												"type": "integer"
 											},
 											"minPx": {
+												"description": "The smallest width of the mark in px.",
 												"exclusiveMinimum": 0,
 												"maximum": 9007199254740991,
 												"type": "integer"
 											},
 											"opacity": {
+												"description": "The opacity of the mark, up to 1; one that rounds to an invisible mark fails.",
 												"maximum": 1,
 												"type": "number",
 												"x-refinements": [
@@ -1437,6 +1560,7 @@
 												]
 											},
 											"position": {
+												"description": "Where the mark sits; `focal-safe` keeps it off the focal point of the photo.",
 												"enum": [
 													"bottom-left",
 													"bottom-right",
@@ -1448,6 +1572,7 @@
 												"type": "string"
 											},
 											"scale": {
+												"description": "The width of the mark as a share of the derivative, above 0 up to 1.",
 												"exclusiveMinimum": 0,
 												"maximum": 1,
 												"type": "number"
@@ -1494,27 +1619,32 @@
 					"layout": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The content widths, generated into `src/generated/layout-tokens.css` by `astrum-scena layout-tokens`; `prose` ≤ `medium` ≤ `standard` ≤ `gallery`.",
 						"properties": {
 							"gallery": {
 								"default": 1440,
+								"description": "The width of photo galleries in px, `--container-gallery`.",
 								"maximum": 2560,
 								"minimum": 600,
 								"type": "integer"
 							},
 							"medium": {
 								"default": 960,
+								"description": "The document width in px, `--container-medium`; at most `standard`.",
 								"maximum": 1400,
 								"minimum": 600,
 								"type": "integer"
 							},
 							"prose": {
 								"default": 680,
+								"description": "The reading column in px, `--container-prose`; at most `medium`.",
 								"maximum": 1200,
 								"minimum": 320,
 								"type": "integer"
 							},
 							"standard": {
 								"default": 1200,
+								"description": "The width of card indexes and of a page with no width of its own in px, `--container-standard`; at most `gallery`.",
 								"maximum": 1600,
 								"minimum": 600,
 								"type": "integer"
@@ -1534,6 +1664,7 @@
 					"listing": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "Card rules shared by every collection index.",
 						"properties": {
 							"excerptHiddenBelow": {
 								"anyOf": [
@@ -1554,10 +1685,12 @@
 										"type": "number"
 									}
 								],
-								"default": 768
+								"default": 768,
+								"description": "Below which viewport width in px a card hides its excerpt, or `off` to always show it."
 							},
 							"moreLink": {
 								"default": "off",
+								"description": "Whether a card shows a read-more link.",
 								"enum": [
 									"off",
 									"on"
@@ -1573,9 +1706,11 @@
 					},
 					"menu": {
 						"additionalProperties": false,
+						"description": "The site menu: its items and the presentation of the desktop bar.",
 						"properties": {
 							"animate": {
 								"default": "word-slide-in",
+								"description": "The hover effect of the desktop menu links; `off` is a plain link.",
 								"enum": [
 									"borders-slide-in",
 									"bottom-dots-expand",
@@ -1591,6 +1726,7 @@
 								"type": "string"
 							},
 							"items": {
+								"description": "The sections of the menu, the overlay panel and the footer navigation, in this order; a section left out keeps its routes.",
 								"items": {
 									"additionalProperties": false,
 									"properties": {
@@ -1616,7 +1752,8 @@
 													],
 													"type": "array"
 												}
-											]
+											],
+											"description": "The icon of the section in the logo slot, a file name of `src/assets/icons/menu/` without `.svg`: one icon, or an `[index, nested]` pair for the section index and the pages inside it."
 										},
 										"label": {
 											"additionalProperties": {
@@ -1626,6 +1763,7 @@
 													"da06e05e67eb"
 												]
 											},
+											"description": "The text of the item in each locale of `content.locales`.",
 											"propertyNames": {
 												"pattern": "^[a-z]{2,3}$",
 												"type": "string"
@@ -1633,6 +1771,7 @@
 											"type": "object"
 										},
 										"segment": {
+											"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or the slug of a published page.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -1651,6 +1790,7 @@
 							},
 							"lang": {
 								"default": "code",
+								"description": "How the header language switcher names the languages, or `off`; the footer has `footer.lang`.",
 								"enum": [
 									"code",
 									"full",
@@ -1670,10 +1810,12 @@
 										"type": "number"
 									}
 								],
-								"default": 0.5
+								"default": 0.5,
+								"description": "How much larger the header logo gets, 0 (as is) to 1 (double), or `off` to leave it out."
 							},
 							"minWidth": {
 								"default": "standard",
+								"description": "The narrowest width tier of an `adaptive` menu, so a narrow reading page still gets a wide menu.",
 								"enum": [
 									"gallery",
 									"medium",
@@ -1684,6 +1826,7 @@
 							},
 							"sectionIcon": {
 								"default": "on",
+								"description": "Whether the logo slot shows the current section's icon from `menu.items[].icon`.",
 								"enum": [
 									"off",
 									"on"
@@ -1692,6 +1835,7 @@
 							},
 							"sectionIconSwap": {
 								"default": "on",
+								"description": "Swaps the section icon back for the logo once the bar is stuck; needs `sticky: on` and `sectionIcon: on`.",
 								"enum": [
 									"off",
 									"on"
@@ -1700,6 +1844,7 @@
 							},
 							"sticky": {
 								"default": "on",
+								"description": "Whether the desktop menu bar sticks to the top as the page scrolls.",
 								"enum": [
 									"off",
 									"on"
@@ -1718,10 +1863,12 @@
 										"type": "number"
 									}
 								],
-								"default": 0.9
+								"default": 0.9,
+								"description": "The opacity of the stuck bar, or `off`; needs `sticky: on`."
 							},
 							"theme": {
 								"default": "sun",
+								"description": "The theme toggle of the desktop menu: `sun` (a sun or crescent), `duo` (a half-filled circle) or `off`; `theme.toggleVisible` switches every toggle.",
 								"enum": [
 									"duo",
 									"off",
@@ -1741,10 +1888,12 @@
 										"type": "number"
 									}
 								],
-								"default": 0.2
+								"default": 0.2,
+								"description": "Below the menu breakpoint, how much the banner logo may grow over its 80px upper bound, 0 to 1, or `off` to leave it out."
 							},
 							"topLogoSticky": {
 								"default": "off",
+								"description": "Below the menu breakpoint, `on` pins the banner logo to its corner like the menu button; `off` lets it scroll away.",
 								"enum": [
 									"off",
 									"on"
@@ -1753,6 +1902,7 @@
 							},
 							"width": {
 								"default": "adaptive",
+								"description": "`screen` spans the browser width; `adaptive` follows the page container but never goes below `minWidth`.",
 								"enum": [
 									"adaptive",
 									"screen"
@@ -1780,9 +1930,11 @@
 					"modules": {
 						"additionalProperties": {},
 						"default": {},
+						"description": "The enabled modules: a section per module, checked by its own schema; `{}` enables a module with its defaults, and a module left out is disabled.",
 						"properties": {
 							"courses": {
 								"additionalProperties": false,
+								"description": "Courses: a collection of course pages with an `archive` or `current` status, served at `/{locale}/courses/` with their index. The texts are the `courses.*` keys.",
 								"properties": {
 									"banner": {
 										"anyOf": [
@@ -1795,10 +1947,12 @@
 												"type": "string"
 											}
 										],
-										"default": "off"
+										"default": "off",
+										"description": "The banner photo of the courses index, or `off`."
 									},
 									"currentFirst": {
 										"default": "on",
+										"description": "Whether the index lists the `current` courses before the archive.",
 										"enum": [
 											"off",
 											"on"
@@ -1819,8 +1973,10 @@
 											"source": "siblings",
 											"width": "medium"
 										},
+										"description": "The more-documents block under a course, written whole like a `moreDocs.<kind>` block; courses have no `newest` order.",
 										"properties": {
 											"card": {
+												"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 												"enum": [
 													"details",
 													"title-slide",
@@ -1829,11 +1985,13 @@
 												"type": "string"
 											},
 											"columns": {
+												"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 												"exclusiveMinimum": 0,
 												"maximum": 9007199254740991,
 												"type": "integer"
 											},
 											"excerpt": {
+												"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 												"enum": [
 													"off",
 													"on"
@@ -1841,11 +1999,13 @@
 												"type": "string"
 											},
 											"gap": {
+												"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 												"maximum": 64,
 												"minimum": 0,
 												"type": "integer"
 											},
 											"heading": {
+												"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 												"enum": [
 													"off",
 													"on"
@@ -1853,6 +2013,7 @@
 												"type": "string"
 											},
 											"layout": {
+												"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 												"enum": [
 													"grid",
 													"list",
@@ -1871,9 +2032,11 @@
 														"const": "all",
 														"type": "string"
 													}
-												]
+												],
+												"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 											},
 											"media": {
+												"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 												"enum": [
 													"off",
 													"on"
@@ -1881,6 +2044,7 @@
 												"type": "string"
 											},
 											"order": {
+												"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 												"enum": [
 													"newest",
 													"title"
@@ -1888,6 +2052,7 @@
 												"type": "string"
 											},
 											"ratio": {
+												"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 												"enum": [
 													"landscape",
 													"original",
@@ -1899,6 +2064,7 @@
 												"type": "string"
 											},
 											"source": {
+												"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 												"enum": [
 													"off",
 													"siblings"
@@ -1906,6 +2072,7 @@
 												"type": "string"
 											},
 											"width": {
+												"description": "The width of the block: the reading column, the document width or the wide layout.",
 												"enum": [
 													"medium",
 													"prose",
@@ -1930,6 +2097,7 @@
 									},
 									"order": {
 										"default": "title",
+										"description": "The order of the courses index.",
 										"enum": [
 											"newest",
 											"title"
@@ -1939,9 +2107,11 @@
 									"surface": {
 										"additionalProperties": false,
 										"default": {},
+										"description": "The width and layout of the courses index.",
 										"properties": {
 											"kind": {
 												"default": "list",
+												"description": "How the index lays out its cards: a `grid`, a `masonry` (needs `ratio: original`) or a `list`.",
 												"enum": [
 													"grid",
 													"list",
@@ -1951,6 +2121,7 @@
 											},
 											"ratio": {
 												"default": "vista",
+												"description": "The frame of a card cover: a fixed aspect for `grid` and `list`, `original` for `masonry` only.",
 												"enum": [
 													"landscape",
 													"original",
@@ -1963,6 +2134,7 @@
 											},
 											"width": {
 												"default": "standard",
+												"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 												"enum": [
 													"gallery",
 													"medium",
@@ -2004,6 +2176,7 @@
 					"moreDocs": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The more-documents block under a document, by kind. Its fields constrain each other, so a block is written whole: a written block gets no defaults. A document names its own targets in its `moreDocs`.",
 						"properties": {
 							"article": {
 								"additionalProperties": false,
@@ -2021,8 +2194,10 @@
 									"source": "siblings",
 									"width": "medium"
 								},
+								"description": "The more-documents block under an article.",
 								"properties": {
 									"card": {
+										"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 										"enum": [
 											"details",
 											"title-slide",
@@ -2031,11 +2206,13 @@
 										"type": "string"
 									},
 									"columns": {
+										"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
 									},
 									"excerpt": {
+										"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 										"enum": [
 											"off",
 											"on"
@@ -2043,11 +2220,13 @@
 										"type": "string"
 									},
 									"gap": {
+										"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"heading": {
+										"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 										"enum": [
 											"off",
 											"on"
@@ -2055,6 +2234,7 @@
 										"type": "string"
 									},
 									"layout": {
+										"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 										"enum": [
 											"grid",
 											"list",
@@ -2073,9 +2253,11 @@
 												"const": "all",
 												"type": "string"
 											}
-										]
+										],
+										"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 									},
 									"media": {
+										"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 										"enum": [
 											"off",
 											"on"
@@ -2083,6 +2265,7 @@
 										"type": "string"
 									},
 									"order": {
+										"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 										"enum": [
 											"newest",
 											"title"
@@ -2090,6 +2273,7 @@
 										"type": "string"
 									},
 									"ratio": {
+										"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 										"enum": [
 											"landscape",
 											"original",
@@ -2101,6 +2285,7 @@
 										"type": "string"
 									},
 									"source": {
+										"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 										"enum": [
 											"off",
 											"siblings"
@@ -2108,6 +2293,7 @@
 										"type": "string"
 									},
 									"width": {
+										"description": "The width of the block: the reading column, the document width or the wide layout.",
 										"enum": [
 											"medium",
 											"prose",
@@ -2144,8 +2330,10 @@
 									"source": "off",
 									"width": "wide"
 								},
+								"description": "The more-documents block under a page; pages have no `newest` order.",
 								"properties": {
 									"card": {
+										"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 										"enum": [
 											"details",
 											"title-slide",
@@ -2154,11 +2342,13 @@
 										"type": "string"
 									},
 									"columns": {
+										"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
 									},
 									"excerpt": {
+										"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 										"enum": [
 											"off",
 											"on"
@@ -2166,11 +2356,13 @@
 										"type": "string"
 									},
 									"gap": {
+										"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"heading": {
+										"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 										"enum": [
 											"off",
 											"on"
@@ -2178,6 +2370,7 @@
 										"type": "string"
 									},
 									"layout": {
+										"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 										"enum": [
 											"grid",
 											"list",
@@ -2196,9 +2389,11 @@
 												"const": "all",
 												"type": "string"
 											}
-										]
+										],
+										"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 									},
 									"media": {
+										"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 										"enum": [
 											"off",
 											"on"
@@ -2206,6 +2401,7 @@
 										"type": "string"
 									},
 									"order": {
+										"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 										"enum": [
 											"newest",
 											"title"
@@ -2213,6 +2409,7 @@
 										"type": "string"
 									},
 									"ratio": {
+										"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 										"enum": [
 											"landscape",
 											"original",
@@ -2224,6 +2421,7 @@
 										"type": "string"
 									},
 									"source": {
+										"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 										"enum": [
 											"off",
 											"siblings"
@@ -2231,6 +2429,7 @@
 										"type": "string"
 									},
 									"width": {
+										"description": "The width of the block: the reading column, the document width or the wide layout.",
 										"enum": [
 											"medium",
 											"prose",
@@ -2264,6 +2463,7 @@
 						]
 					},
 					"origin": {
+						"description": "The canonical production origin, an https origin with nothing after the host: canonical URLs, the sitemap, robots.txt and the derived image rights.",
 						"type": "string",
 						"x-refinements": [
 							"44385563aeda",
@@ -2273,9 +2473,11 @@
 					"photo": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The photo page.",
 						"properties": {
 							"dominantStrip": {
 								"default": "on",
+								"description": "A strip in the photo's dominant color above the menu.",
 								"enum": [
 									"off",
 									"on"
@@ -2284,6 +2486,7 @@
 							},
 							"showRelated": {
 								"default": "on",
+								"description": "A grid of the album's other photos under the text.",
 								"enum": [
 									"off",
 									"on"
@@ -2300,9 +2503,11 @@
 					"portfolio": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The Portfolio index: how the album cards are laid out.",
 						"properties": {
 							"card": {
 								"default": "details",
+								"description": "The album card look: `details` (title and text under the cover), `title-strip` or `title-slide`.",
 								"enum": [
 									"details",
 									"title-slide",
@@ -2312,6 +2517,7 @@
 							},
 							"excerpt": {
 								"default": "on",
+								"description": "Whether a `details` card shows the album excerpt, else whole sentences of its description; a compact card needs `off`.",
 								"enum": [
 									"off",
 									"on"
@@ -2321,21 +2527,25 @@
 							"grid": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The settings of the `grid` layout: an even grid of cards.",
 								"properties": {
 									"columns": {
 										"default": 3,
+										"description": "The number of columns once the grid is at least 720px wide; narrower, it fits cards of at least 220px.",
 										"maximum": 6,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"gap": {
 										"default": 16,
+										"description": "The gap between cards in px.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"ratio": {
 										"default": "vista",
+										"description": "The frame of a card cover.",
 										"enum": [
 											"landscape",
 											"pano",
@@ -2355,6 +2565,7 @@
 							},
 							"layout": {
 								"default": "masonry",
+								"description": "The layout of the album cards; the block of each layout keeps its settings, validated even while inactive.",
 								"enum": [
 									"grid",
 									"masonry"
@@ -2364,21 +2575,25 @@
 							"masonry": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The settings of the `masonry` layout: columns of natural-height tiles.",
 								"properties": {
 									"gap": {
 										"default": 16,
+										"description": "The gap between tiles in px.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"maxColumns": {
 										"default": 5,
+										"description": "The most columns on a wide container.",
 										"maximum": 8,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"minColumnWidth": {
 										"default": 300,
+										"description": "The narrowest column in px; the masonry fits as many columns as this allows.",
 										"maximum": 640,
 										"minimum": 160,
 										"type": "integer"
@@ -2406,19 +2621,24 @@
 					},
 					"privacy": {
 						"additionalProperties": false,
+						"description": "Who answers for the personal data the site handles.",
 						"properties": {
 							"controller": {
 								"additionalProperties": false,
+								"description": "The data controller of the site, named by the privacy notice and the contact form.",
 								"properties": {
 									"contact": {
 										"additionalProperties": false,
+										"description": "Where a visitor reaches the controller.",
 										"properties": {
 											"href": {
+												"description": "The route of the contact page, a `/{lang}/…` template resolved per locale.",
 												"pattern": "^\\/\\{lang\\}\\/",
 												"type": "string"
 											},
 											"kind": {
 												"const": "internal",
+												"description": "`internal`: the contact is a page of the site.",
 												"type": "string"
 											}
 										},
@@ -2436,6 +2656,7 @@
 												"da06e05e67eb"
 											]
 										},
+										"description": "The name of the data controller in each locale, as the privacy texts show it.",
 										"propertyNames": {
 											"pattern": "^[a-z]{2,3}$",
 											"type": "string"
@@ -2457,10 +2678,12 @@
 					},
 					"schemaVersion": {
 						"const": 4,
+						"description": "The version of the file format; the core rejects a missing or unsupported one.",
 						"type": "number"
 					},
 					"seo": {
 						"additionalProperties": false,
+						"description": "Search and social metadata.",
 						"properties": {
 							"description": {
 								"additionalProperties": {
@@ -2470,6 +2693,7 @@
 										"da06e05e67eb"
 									]
 								},
+								"description": "The meta description of the site in each locale, for a page without one of its own.",
 								"propertyNames": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -2477,6 +2701,7 @@
 								"type": "object"
 							},
 							"socialImage": {
+								"description": "The default social card image, a path under `public/` served from the root (`/og.jpg`); avif, jpeg, png or webp.",
 								"pattern": "^\\/(?:[a-zA-Z0-9_-]+\\/)*[a-zA-Z0-9_-]+\\.(?:avif|jpe?g|png|webp)$",
 								"type": "string"
 							}
@@ -2489,21 +2714,25 @@
 					"slider": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The home slider of the featured photos.",
 						"properties": {
 							"autoplayDelay": {
 								"default": 15000,
+								"description": "The ms a slide stays before the next.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
 							},
 							"speed": {
 								"default": 1000,
+								"description": "The slide transition in ms.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
 							},
 							"truncateBudget": {
 								"default": 400,
+								"description": "The characters of a slide description before it is cut.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
@@ -2517,24 +2746,29 @@
 						"type": "object"
 					},
 					"social": {
+						"description": "The social links of the footer and the home overlay, in this order.",
 						"items": {
 							"additionalProperties": false,
 							"properties": {
 								"hover": {
+									"description": "The brand color of the icon circle under the pointer, a hex color.",
 									"pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
 									"type": "string"
 								},
 								"href": {
+									"description": "An https URL, opened in a new tab, or a `/{lang}/…` route template of the site, resolved per locale.",
 									"type": "string",
 									"x-refinements": [
 										"9fd3fd6043a8"
 									]
 								},
 								"icon": {
+									"description": "The icon, a file name of `src/assets/icons/social/` without `.svg`.",
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
 								},
 								"id": {
+									"description": "The id of the link, unique in the list; it names the `social-icon--<id>` style modifier.",
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
 								},
@@ -2546,6 +2780,7 @@
 											"da06e05e67eb"
 										]
 									},
+									"description": "The accessible name of the link in each locale.",
 									"propertyNames": {
 										"pattern": "^[a-z]{2,3}$",
 										"type": "string"
@@ -2570,13 +2805,16 @@
 					"surfaces": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The width and layout of each index surface.",
 						"properties": {
 							"album": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The width of the surface; its layout is `portfolio.layout` or `album.layout`.",
 								"properties": {
 									"width": {
 										"default": "gallery",
+										"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 										"enum": [
 											"gallery",
 											"medium",
@@ -2594,9 +2832,11 @@
 							"articlesIndex": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The articles index.",
 								"properties": {
 									"kind": {
 										"default": "masonry",
+										"description": "How the index lays out its cards: a `grid`, a `masonry` (needs `ratio: original`) or a `list`.",
 										"enum": [
 											"grid",
 											"list",
@@ -2606,6 +2846,7 @@
 									},
 									"ratio": {
 										"default": "original",
+										"description": "The frame of a card cover: a fixed aspect for `grid` and `list`, `original` for `masonry` only.",
 										"enum": [
 											"landscape",
 											"original",
@@ -2618,6 +2859,7 @@
 									},
 									"width": {
 										"default": "standard",
+										"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 										"enum": [
 											"gallery",
 											"medium",
@@ -2640,9 +2882,11 @@
 							"portfolioIndex": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The width of the surface; its layout is `portfolio.layout` or `album.layout`.",
 								"properties": {
 									"width": {
 										"default": "gallery",
+										"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 										"enum": [
 											"gallery",
 											"medium",
@@ -2668,9 +2912,11 @@
 					"theme": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The color theme.",
 						"properties": {
 							"default": {
 								"default": "dark",
+								"description": "The theme of a first visit: `dark` or `light` whatever the system, or `auto` to follow its preference; a visitor's saved choice wins.",
 								"enum": [
 									"auto",
 									"dark",
@@ -2681,18 +2927,22 @@
 							"favicon": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The favicon.",
 								"properties": {
 									"background": {
 										"default": "#1b1b1f",
+										"description": "The background of the core's icon, a hex color or a color function.",
 										"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
 										"type": "string"
 									},
 									"file": {
+										"description": "The site's own icon, a path inside `public/` ending in `.svg`, `.png` or `.ico`; without it the core draws its neutral icon.",
 										"pattern": "^(?:[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\/)*[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.(?:svg|png|ico)$",
 										"type": "string"
 									},
 									"foreground": {
 										"default": "#fcbf00",
+										"description": "The disc of the core's icon.",
 										"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
 										"type": "string"
 									}
@@ -2705,6 +2955,7 @@
 							},
 							"toggleVisible": {
 								"default": true,
+								"description": "Whether the site shows a theme toggle at all.",
 								"type": "boolean"
 							}
 						},
@@ -2718,13 +2969,16 @@
 					"topSection": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The banner at the top of an album, a section or a document: its photo effects and heading.",
 						"properties": {
 							"accent": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The accent color of the banner split heading; the home slider has `hero.galleryAccent`.",
 								"properties": {
 									"album": {
 										"default": "accent",
+										"description": "The accent of the split heading of an album banner: `accent` or `alt`.",
 										"enum": [
 											"accent",
 											"alt"
@@ -2733,6 +2987,7 @@
 									},
 									"section": {
 										"default": "alt",
+										"description": "The accent of the split heading of a section banner.",
 										"enum": [
 											"accent",
 											"alt"
@@ -2748,6 +3003,7 @@
 							},
 							"blur": {
 								"default": "off",
+								"description": "Blurs the banner photo: `on` (8px, 3px over a pattern) or `small` (3px).",
 								"enum": [
 									"off",
 									"on",
@@ -2757,10 +3013,12 @@
 							},
 							"parallax": {
 								"default": true,
+								"description": "Whether the banner photo moves slower than the page.",
 								"type": "boolean"
 							},
 							"pattern": {
 								"default": "off",
+								"description": "A decorative pattern over the banner photo.",
 								"enum": [
 									"carbon",
 									"diagonal",
@@ -2775,9 +3033,11 @@
 							"shade": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The overlay that keeps the banner heading readable; each mode keeps its own opacity, so switching needs no number change.",
 								"properties": {
 									"mode": {
 										"default": "mono",
+										"description": "The dark overlay over the banner photo: none, black (`mono`) or a tint of the photo's dominant color.",
 										"enum": [
 											"mono",
 											"off",
@@ -2787,12 +3047,14 @@
 									},
 									"monoOpacity": {
 										"default": 30,
+										"description": "The opacity of the `mono` overlay in percent.",
 										"maximum": 99,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"tintOpacity": {
 										"default": 45,
+										"description": "The opacity of the `tint` overlay in percent.",
 										"maximum": 99,
 										"minimum": 1,
 										"type": "integer"
@@ -2807,10 +3069,12 @@
 							},
 							"shadow": {
 								"default": true,
+								"description": "Whether the banner heading casts a shadow.",
 								"type": "boolean"
 							},
 							"titleReveal": {
 								"default": "fade",
+								"description": "How the banner heading arrives after the photo: it slides up from under a mask, fades in, or appears at once (`off`).",
 								"enum": [
 									"fade",
 									"off",
@@ -2833,15 +3097,18 @@
 					"viewer": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The full-screen photo viewer.",
 						"properties": {
 							"bgOpacity": {
 								"default": 1,
+								"description": "The opacity of the backdrop.",
 								"maximum": 1,
 								"minimum": 0,
 								"type": "number"
 							},
 							"copyright": {
 								"default": "on",
+								"description": "The copyright line of the bottom bar.",
 								"enum": [
 									"off",
 									"on"
@@ -2850,6 +3117,7 @@
 							},
 							"counter": {
 								"default": "off",
+								"description": "The `1 / N` counter.",
 								"enum": [
 									"off",
 									"on"
@@ -2858,11 +3126,13 @@
 							},
 							"easing": {
 								"default": "cubic-bezier(0.4, 0, 0.22, 1)",
+								"description": "The CSS easing of the animations.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"fullscreen": {
 								"default": "on",
+								"description": "The fullscreen button.",
 								"enum": [
 									"off",
 									"on"
@@ -2871,6 +3141,7 @@
 							},
 							"hideAnimationDuration": {
 								"default": 800,
+								"description": "The closing animation in ms.",
 								"maximum": 5000,
 								"minimum": 0,
 								"type": "integer"
@@ -2887,14 +3158,17 @@
 										"type": "integer"
 									}
 								],
-								"default": 4000
+								"default": 4000,
+								"description": "The ms without pointer movement before the top bar and arrows fade, or `off` to keep them."
 							},
 							"loop": {
 								"default": true,
+								"description": "Whether the last photo leads back to the first.",
 								"type": "boolean"
 							},
 							"moreInfo": {
 								"default": "on",
+								"description": "The link to the photo page.",
 								"enum": [
 									"off",
 									"on"
@@ -2903,12 +3177,14 @@
 							},
 							"showAnimationDuration": {
 								"default": 800,
+								"description": "The opening animation in ms.",
 								"maximum": 5000,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"showHideAnimationType": {
 								"default": "zoom",
+								"description": "How the viewer opens and closes: zooming from the thumbnail, fading or at once.",
 								"enum": [
 									"fade",
 									"none",
@@ -2928,10 +3204,12 @@
 										"type": "integer"
 									}
 								],
-								"default": 20
+								"default": 20,
+								"description": "The softness of the slide transition of the arrows and keys, lower being slower, or `off` for none."
 							},
 							"zoomAnimationDuration": {
 								"default": 800,
+								"description": "The zoom animation in ms.",
 								"maximum": 5000,
 								"minimum": 0,
 								"type": "integer"
@@ -3003,29 +3281,35 @@
 	},
 	"site.yaml": {
 		"additionalProperties": false,
+		"description": "The one config tree of the site: its own data is required, every other section has the core's defaults. A written object merges into its defaults key by key, a written scalar or array replaces the default whole, and an unknown key fails at any depth.",
 		"properties": {
 			"album": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The album page: how its photos are laid out.",
 				"properties": {
 					"justified": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The settings of the `justified` layout: rows of equal height that fill the width.",
 						"properties": {
 							"gap": {
 								"default": 12,
+								"description": "The gap between tiles in px.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"targetRowHeight": {
 								"default": 160,
+								"description": "The row height in px the layout aims for.",
 								"maximum": 640,
 								"minimum": 80,
 								"type": "integer"
 							},
 							"tolerance": {
 								"default": 0.25,
+								"description": "How far a row may deviate from the target height, as a share of it.",
 								"maximum": 1,
 								"minimum": 0,
 								"type": "number"
@@ -3035,6 +3319,7 @@
 					},
 					"layout": {
 						"default": "justified",
+						"description": "The layout of the photos of an album; every block is validated, active or not.",
 						"enum": [
 							"justified",
 							"masonry",
@@ -3046,21 +3331,25 @@
 					"masonry": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The settings of the `masonry` layout: columns of natural-height tiles.",
 						"properties": {
 							"gap": {
 								"default": 12,
+								"description": "The gap between tiles in px.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"maxColumns": {
 								"default": 5,
+								"description": "The most columns on a wide container.",
 								"maximum": 8,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"minColumnWidth": {
 								"default": 300,
+								"description": "The narrowest column in px; the masonry fits as many columns as this allows.",
 								"maximum": 640,
 								"minimum": 160,
 								"type": "integer"
@@ -3071,15 +3360,18 @@
 					"rect": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The settings of the `rect` crop grid.",
 						"properties": {
 							"columns": {
 								"default": 4,
+								"description": "The most columns; between `minColumns` and this, a tile is never narrower than 240px.",
 								"maximum": 6,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"gap": {
 								"default": 12,
+								"description": "The gap between tiles in px.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
@@ -3095,7 +3387,8 @@
 										"type": "number"
 									}
 								],
-								"default": 2
+								"default": 2,
+								"description": "The columns on a narrow container, at most `columns`."
 							}
 						},
 						"type": "object",
@@ -3106,15 +3399,18 @@
 					"square": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The settings of the `square` crop grid.",
 						"properties": {
 							"columns": {
 								"default": 4,
+								"description": "The most columns; between `minColumns` and this, a tile is never narrower than 240px.",
 								"maximum": 6,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"gap": {
 								"default": 12,
+								"description": "The gap between tiles in px.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
@@ -3130,7 +3426,8 @@
 										"type": "number"
 									}
 								],
-								"default": 2
+								"default": 2,
+								"description": "The columns on a narrow container, at most `columns`."
 							}
 						},
 						"type": "object",
@@ -3144,9 +3441,11 @@
 			"albumList": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The album list in the side column of the Portfolio and album pages.",
 				"properties": {
 					"collapseFrom": {
 						"default": 8,
+						"description": "Below 1024px, a list of this many albums or more folds into a disclosure.",
 						"maximum": 100,
 						"minimum": 2,
 						"type": "integer"
@@ -3157,9 +3456,11 @@
 			"articles": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The articles section.",
 				"properties": {
 					"order": {
 						"default": "newest",
+						"description": "The order of the articles index.",
 						"enum": [
 							"newest",
 							"title"
@@ -3172,10 +3473,12 @@
 			"banners": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "Banner photos chosen by the site; a fixed photo per surface, never a random pick.",
 				"properties": {
 					"surfaces": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The banner photo of each surface without a document of its own; albums and documents name their cover in their content.",
 						"properties": {
 							"articlesIndex": {
 								"anyOf": [
@@ -3188,7 +3491,8 @@
 										"type": "string"
 									}
 								],
-								"default": "off"
+								"default": "off",
+								"description": "The banner photo of the articles index, or `off`."
 							},
 							"contacts": {
 								"anyOf": [
@@ -3201,7 +3505,8 @@
 										"type": "string"
 									}
 								],
-								"default": "off"
+								"default": "off",
+								"description": "The banner photo of the Contacts page, or `off`."
 							},
 							"portfolioIndex": {
 								"anyOf": [
@@ -3214,7 +3519,8 @@
 										"type": "string"
 									}
 								],
-								"default": "off"
+								"default": "off",
+								"description": "The banner photo of the Portfolio index, or `off`."
 							}
 						},
 						"type": "object"
@@ -3225,13 +3531,16 @@
 			"contacts": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The Contacts page.",
 				"properties": {
 					"aside": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The image beside the contact form.",
 						"properties": {
 							"frame": {
 								"default": "thick",
+								"description": "The width of the frame around the image.",
 								"enum": [
 									"medium",
 									"none",
@@ -3242,6 +3551,7 @@
 							},
 							"frameColor": {
 								"default": "alt",
+								"description": "The color of the frame.",
 								"enum": [
 									"alt",
 									"default"
@@ -3259,10 +3569,12 @@
 										"type": "string"
 									}
 								],
-								"default": "off"
+								"default": "off",
+								"description": "The photo id of the decorative image beside the form, or `off` to give the form the full width."
 							},
 							"ratio": {
 								"default": "original",
+								"description": "A portrait frame of the image, cropped at the photo's `focalPoint`, or `original`.",
 								"enum": [
 									"1:1",
 									"2:3",
@@ -3275,6 +3587,7 @@
 							},
 							"width": {
 								"default": 34,
+								"description": "The width of the image in percent of the container.",
 								"maximum": 40,
 								"minimum": 20,
 								"type": "integer"
@@ -3287,26 +3600,32 @@
 			},
 			"content": {
 				"additionalProperties": false,
+				"description": "The locales of the content and its taxonomy.",
 				"properties": {
 					"catalog": {
 						"additionalProperties": {
 							"additionalProperties": false,
+							"description": "The entry of one locale code, field by field over the core's.",
 							"properties": {
 								"charWidthPx": {
+									"description": "The mean width of a 16px glyph of its text, which sizes the album header.",
 									"exclusiveMinimum": 0,
 									"type": "number"
 								},
 								"intl": {
+									"description": "The BCP 47 tag its dates are formatted with, such as `en-US`.",
 									"type": "string",
 									"x-refinements": [
 										"014e51dec5f8"
 									]
 								},
 								"ogLocale": {
+									"description": "The `og:locale` of its pages, such as `en_US`.",
 									"pattern": "^[a-z]{2,3}_[A-Z]{2}$",
 									"type": "string"
 								},
 								"script": {
+									"description": "The writing system of the locale, which picks the font family and its preloads.",
 									"enum": [
 										"cyrillic",
 										"latin"
@@ -3317,6 +3636,7 @@
 							"type": "object"
 						},
 						"default": {},
+						"description": "What the core knows of each locale. The core has entries for `en` and `ru`, which a site overrides field by field; a new code needs every field.",
 						"propertyNames": {
 							"pattern": "^[a-z]{2,3}$",
 							"type": "string"
@@ -3324,6 +3644,7 @@
 						"type": "object"
 					},
 					"locales": {
+						"description": "The locale codes of the site, each two or three lowercase letters: their order is the order of the language switcher, and the first is the default locale.",
 						"items": {
 							"pattern": "^[a-z]{2,3}$",
 							"type": "string"
@@ -3341,18 +3662,21 @@
 						]
 					},
 					"referenceLocale": {
+						"description": "The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `source`, `kind`).",
 						"pattern": "^[a-z]{2,3}$",
 						"type": "string"
 					},
 					"taxonomy": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The enumerations of the photo taxonomy, which the content schemas and `astrum-scena check content` read from the lock.",
 						"properties": {
 							"categories": {
 								"default": [
 									"series",
 									"places"
 								],
+								"description": "The album categories, distinct kebab-case ids; the categories file of `src/content/config/` labels exactly these. A written list replaces the default whole.",
 								"items": {
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
@@ -3366,8 +3690,10 @@
 							"dimensions": {
 								"additionalProperties": {
 									"additionalProperties": false,
+									"description": "One dimension, under its kebab-case id.",
 									"properties": {
 										"icon": {
+											"description": "The name of a [Lucide](https://lucide.dev/icons) icon of its chips, which the core embeds; an unknown name fails.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										},
@@ -3379,6 +3705,7 @@
 													"da06e05e67eb"
 												]
 											},
+											"description": "The name of the dimension in each locale of `content.locales`.",
 											"propertyNames": {
 												"pattern": "^[a-z]{2,3}$",
 												"type": "string"
@@ -3392,6 +3719,7 @@
 									"type": "object"
 								},
 								"default": {},
+								"description": "Flat taxonomies beside the places and tags, such as events or people, by kebab-case id. Each has the dictionary `src/content/config/<id>.yaml`, a photo names its values in `dimensions.<id>`, and the theme needs `--color-dimension-<id>`. An id may not name another file of `src/content/config/`.",
 								"propertyNames": {
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
@@ -3407,6 +3735,7 @@
 									"region",
 									"locality"
 								],
+								"description": "The place kinds from the root of the hierarchy down: a kind ranks by its position and the first has no parent.",
 								"items": {
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
@@ -3425,6 +3754,7 @@
 									"moment",
 									"technique"
 								],
+								"description": "The kinds of the tags of the taxonomy.",
 								"items": {
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
@@ -3455,9 +3785,11 @@
 			"factcheck": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The fact-check of the documents.",
 				"properties": {
 					"ownHosts": {
 						"default": [],
+						"description": "Former hosts of the site whose links are self-links rather than claims to check; the host of `origin` and its `www.` variant count without being listed.",
 						"items": {
 							"pattern": "^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$",
 							"type": "string"
@@ -3470,6 +3802,7 @@
 			"footer": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The footer.",
 				"properties": {
 					"columns": {
 						"anyOf": [
@@ -3486,7 +3819,8 @@
 								"type": "number"
 							}
 						],
-						"default": 3
+						"default": 3,
+						"description": "The most footer columns; a column with nothing visible is left out and the grid shrinks."
 					},
 					"curve": {
 						"anyOf": [
@@ -3499,12 +3833,14 @@
 								"properties": {
 									"height": {
 										"default": 100,
+										"description": "The height of the curve in px.",
 										"maximum": 200,
 										"minimum": 20,
 										"type": "integer"
 									},
 									"shape": {
 										"default": "downright",
+										"description": "The shape of the curve.",
 										"enum": [
 											"downleft",
 											"downleftinverse",
@@ -3520,10 +3856,12 @@
 								"type": "object"
 							}
 						],
-						"default": {}
+						"default": {},
+						"description": "The decorative upper edge of the footer on inner pages: `off` or a shape with its height."
 					},
 					"lang": {
 						"default": "code",
+						"description": "How the footer language switcher names the languages, or `off`.",
 						"enum": [
 							"code",
 							"full",
@@ -3533,6 +3871,7 @@
 					},
 					"quote": {
 						"default": "on",
+						"description": "Whether the footer shows the `footer.quote` text.",
 						"enum": [
 							"off",
 							"on"
@@ -3550,18 +3889,21 @@
 								"properties": {
 									"count": {
 										"default": 6,
+										"description": "The number of photos of the grid.",
 										"maximum": 12,
 										"minimum": 1,
 										"type": "integer"
 									},
 									"favorites": {
 										"default": 2,
+										"description": "How many of them are reserved for `favorite` photos, at most `count`; 0 sets no quota.",
 										"maximum": 12,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"freshness": {
 										"default": 10,
+										"description": "How many times rarer the oldest photo appears than the newest; 1 ignores age.",
 										"maximum": 1000,
 										"minimum": 1,
 										"type": "number"
@@ -3573,10 +3915,12 @@
 								]
 							}
 						],
-						"default": {}
+						"default": {},
+						"description": "The footer grid of photos the page has not shown yet, other albums first, a deterministic set per page; `off` leaves it out."
 					},
 					"social": {
 						"default": "on",
+						"description": "Whether the footer shows the `social` icons.",
 						"enum": [
 							"off",
 							"on"
@@ -3589,9 +3933,11 @@
 			"hero": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The home page slider.",
 				"properties": {
 					"galleryAccent": {
 						"default": "accent",
+						"description": "The accent of the home slider headings.",
 						"enum": [
 							"accent",
 							"alt"
@@ -3603,9 +3949,11 @@
 			},
 			"identity": {
 				"additionalProperties": false,
+				"description": "Who the site belongs to, per locale.",
 				"properties": {
 					"copyright": {
 						"additionalProperties": false,
+						"description": "The copyright line of the footer and the home overlay, `Copyright © <since>-<year> <holder>.`",
 						"properties": {
 							"holder": {
 								"additionalProperties": {
@@ -3615,6 +3963,7 @@
 										"da06e05e67eb"
 									]
 								},
+								"description": "The copyright holder in each locale.",
 								"propertyNames": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -3622,6 +3971,7 @@
 								"type": "object"
 							},
 							"since": {
+								"description": "The first year of the copyright range.",
 								"maximum": 2100,
 								"minimum": 1900,
 								"type": "integer"
@@ -3641,6 +3991,7 @@
 								"da06e05e67eb"
 							]
 						},
+						"description": "The alt text of a featured slide with neither title nor description.",
 						"propertyNames": {
 							"pattern": "^[a-z]{2,3}$",
 							"type": "string"
@@ -3655,6 +4006,7 @@
 								"da06e05e67eb"
 							]
 						},
+						"description": "The name of the site in each locale: page titles, the logo and the slider labels.",
 						"propertyNames": {
 							"pattern": "^[a-z]{2,3}$",
 							"type": "string"
@@ -3671,15 +4023,18 @@
 			},
 			"images": {
 				"additionalProperties": false,
+				"description": "The image pipeline: the formats, widths and quality of the derivatives, where they are served from, and the rights, privacy and watermark of each. Every field the encoding reads enters `configDigest`, so changing one re-encodes the derivatives.",
 				"properties": {
 					"archive": {
 						"additionalProperties": false,
 						"default": {
 							"ignoreDirs": []
 						},
+						"description": "How the image commands read the year-organized archive of masters.",
 						"properties": {
 							"ignoreDirs": {
 								"default": [],
+								"description": "Directory names, matched at any depth under the archive, whose copies never decide the year of a master, such as export and cache folders.",
 								"items": {
 									"minLength": 1,
 									"type": "string",
@@ -3697,6 +4052,7 @@
 							"avif",
 							"webp"
 						],
+						"description": "The output formats of the derivatives, each once; JPEG is never an output.",
 						"items": {
 							"enum": [
 								"avif",
@@ -3710,17 +4066,21 @@
 					"ladder": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The width ladder of the derivatives.",
 						"properties": {
 							"native": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The derivative at the native size of the master.",
 								"properties": {
 									"enabled": {
 										"default": true,
+										"description": "Whether a photo also gets a derivative at its native size.",
 										"type": "boolean"
 									},
 									"maxLongSide": {
 										"default": 2000,
+										"description": "The cap in px of the long side of the native derivative; at least the largest width.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
@@ -3740,20 +4100,24 @@
 										"webp": 78
 									}
 								],
+								"description": "The encoding quality by width: bands with ascending `upTo`, the last one without it.",
 								"items": {
 									"additionalProperties": false,
 									"properties": {
 										"avif": {
+											"description": "The AVIF quality of the band, 1 to 100.",
 											"maximum": 100,
 											"minimum": 1,
 											"type": "integer"
 										},
 										"upTo": {
+											"description": "The largest width in px the band applies to; the last band leaves it out and takes every wider derivative.",
 											"exclusiveMinimum": 0,
 											"maximum": 9007199254740991,
 											"type": "integer"
 										},
 										"webp": {
+											"description": "The WebP quality of the band, 1 to 100.",
 											"maximum": 100,
 											"minimum": 1,
 											"type": "integer"
@@ -3776,6 +4140,7 @@
 									1200,
 									1600
 								],
+								"description": "The widths of the derivatives in px, strictly ascending.",
 								"items": {
 									"exclusiveMinimum": 0,
 									"maximum": 9007199254740991,
@@ -3790,6 +4155,7 @@
 					"privacy": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "What the derivatives must not carry.",
 						"properties": {
 							"deniedFields": {
 								"default": [
@@ -3813,6 +4179,7 @@
 									"UserComment",
 									"XPComment"
 								],
+								"description": "The metadata tags stripped from every derivative: GPS, serial numbers, owner names, local paths and editorial notes. A written list replaces the default whole and must keep every required tag.",
 								"items": {
 									"minLength": 1,
 									"type": "string"
@@ -3827,6 +4194,7 @@
 						]
 					},
 					"publicOrigin": {
+						"description": "The https origin of an external host that serves the derivatives, such as the custom domain of an R2 bucket, without a trailing slash; excludes `publicPath`.",
 						"minLength": 1,
 						"pattern": "^https:\\/\\/",
 						"type": "string",
@@ -3835,6 +4203,7 @@
 						]
 					},
 					"publicPath": {
+						"description": "The root-relative path under which the site serves the derivatives itself, such as `/media`; excludes `publicOrigin`, and is `/media` when neither is written.",
 						"pattern": "^(?:\\/[A-Za-z0-9._~-]+)+$",
 						"type": "string",
 						"x-refinements": [
@@ -3843,29 +4212,36 @@
 					},
 					"rights": {
 						"additionalProperties": false,
+						"description": "The rights the image pipeline embeds in the XMP of every derivative; a change changes `configDigest` and so re-encodes the derivatives.",
 						"properties": {
 							"copyright": {
+								"description": "The copyright notice embedded in the XMP of every derivative.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"credit": {
+								"description": "The credit line of the XMP.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"imageId": {
+								"description": "The image id prefix written into the XMP of each derivative.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"licensor": {
+								"description": "The licensor named in the XMP.",
 								"minLength": 1,
 								"type": "string"
 							},
 							"source": {
+								"description": "The source of the XMP; the host of `origin` when left out. A written value keeps an old host in the XMP after a move instead of re-encoding the derivatives.",
 								"minLength": 1,
 								"type": "string",
 								"x-derived-from": "origin"
 							},
 							"webStatement": {
+								"description": "The https URL of the rights statement in the XMP; the `/rights/` page of `origin` when left out. An old URL kept after a move must still serve or redirect to the rights page.",
 								"pattern": "^https:\\/\\/",
 								"type": "string",
 								"x-derived-from": "origin"
@@ -3881,17 +4257,21 @@
 					},
 					"watermark": {
 						"additionalProperties": false,
+						"description": "The watermark of the larger derivatives.",
 						"properties": {
 							"aboveWidth": {
+								"description": "Only a derivative wider than this many px gets the mark; some width of the ladder must exceed it.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
 							},
 							"assets": {
+								"description": "The marks; exactly one, the one the profile names.",
 								"items": {
 									"additionalProperties": false,
 									"properties": {
 										"file": {
+											"description": "The image of the mark, a path relative to the site root.",
 											"minLength": 1,
 											"type": "string",
 											"x-refinements": [
@@ -3900,10 +4280,12 @@
 											]
 										},
 										"id": {
+											"description": "The id of the mark, which `watermark.profile.assetId` names.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										},
 										"sha256": {
+											"description": "The sha256 of the file, so a changed mark is seen.",
 											"pattern": "^[0-9a-f]{64}$",
 											"type": "string"
 										}
@@ -3920,12 +4302,15 @@
 							},
 							"profile": {
 								"additionalProperties": false,
+								"description": "How the mark is placed on a derivative.",
 								"properties": {
 									"assetId": {
+										"description": "The `id` of the mark in `watermark.assets`.",
 										"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 										"type": "string"
 									},
 									"id": {
+										"description": "The id of the profile the manifest records for a marked derivative; `none` is reserved for an unmarked one.",
 										"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 										"type": "string",
 										"x-refinements": [
@@ -3933,21 +4318,25 @@
 										]
 									},
 									"inset": {
+										"description": "The distance of the mark from the edges in px.",
 										"maximum": 9007199254740991,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"maxPx": {
+										"description": "The largest width of the mark in px; at least `minPx`.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
 									},
 									"minPx": {
+										"description": "The smallest width of the mark in px.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
 									},
 									"opacity": {
+										"description": "The opacity of the mark, up to 1; one that rounds to an invisible mark fails.",
 										"maximum": 1,
 										"type": "number",
 										"x-refinements": [
@@ -3955,6 +4344,7 @@
 										]
 									},
 									"position": {
+										"description": "Where the mark sits; `focal-safe` keeps it off the focal point of the photo.",
 										"enum": [
 											"bottom-left",
 											"bottom-right",
@@ -3966,6 +4356,7 @@
 										"type": "string"
 									},
 									"scale": {
+										"description": "The width of the mark as a share of the derivative, above 0 up to 1.",
 										"exclusiveMinimum": 0,
 										"maximum": 1,
 										"type": "number"
@@ -4008,27 +4399,32 @@
 			"layout": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The content widths, generated into `src/generated/layout-tokens.css` by `astrum-scena layout-tokens`; `prose` ≤ `medium` ≤ `standard` ≤ `gallery`.",
 				"properties": {
 					"gallery": {
 						"default": 1440,
+						"description": "The width of photo galleries in px, `--container-gallery`.",
 						"maximum": 2560,
 						"minimum": 600,
 						"type": "integer"
 					},
 					"medium": {
 						"default": 960,
+						"description": "The document width in px, `--container-medium`; at most `standard`.",
 						"maximum": 1400,
 						"minimum": 600,
 						"type": "integer"
 					},
 					"prose": {
 						"default": 680,
+						"description": "The reading column in px, `--container-prose`; at most `medium`.",
 						"maximum": 1200,
 						"minimum": 320,
 						"type": "integer"
 					},
 					"standard": {
 						"default": 1200,
+						"description": "The width of card indexes and of a page with no width of its own in px, `--container-standard`; at most `gallery`.",
 						"maximum": 1600,
 						"minimum": 600,
 						"type": "integer"
@@ -4042,6 +4438,7 @@
 			"listing": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "Card rules shared by every collection index.",
 				"properties": {
 					"excerptHiddenBelow": {
 						"anyOf": [
@@ -4062,10 +4459,12 @@
 								"type": "number"
 							}
 						],
-						"default": 768
+						"default": 768,
+						"description": "Below which viewport width in px a card hides its excerpt, or `off` to always show it."
 					},
 					"moreLink": {
 						"default": "off",
+						"description": "Whether a card shows a read-more link.",
 						"enum": [
 							"off",
 							"on"
@@ -4077,9 +4476,11 @@
 			},
 			"menu": {
 				"additionalProperties": false,
+				"description": "The site menu: its items and the presentation of the desktop bar.",
 				"properties": {
 					"animate": {
 						"default": "word-slide-in",
+						"description": "The hover effect of the desktop menu links; `off` is a plain link.",
 						"enum": [
 							"borders-slide-in",
 							"bottom-dots-expand",
@@ -4095,6 +4496,7 @@
 						"type": "string"
 					},
 					"items": {
+						"description": "The sections of the menu, the overlay panel and the footer navigation, in this order; a section left out keeps its routes.",
 						"items": {
 							"additionalProperties": false,
 							"properties": {
@@ -4120,7 +4522,8 @@
 											],
 											"type": "array"
 										}
-									]
+									],
+									"description": "The icon of the section in the logo slot, a file name of `src/assets/icons/menu/` without `.svg`: one icon, or an `[index, nested]` pair for the section index and the pages inside it."
 								},
 								"label": {
 									"additionalProperties": {
@@ -4130,6 +4533,7 @@
 											"da06e05e67eb"
 										]
 									},
+									"description": "The text of the item in each locale of `content.locales`.",
 									"propertyNames": {
 										"pattern": "^[a-z]{2,3}$",
 										"type": "string"
@@ -4137,6 +4541,7 @@
 									"type": "object"
 								},
 								"segment": {
+									"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or the slug of a published page.",
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
 								}
@@ -4155,6 +4560,7 @@
 					},
 					"lang": {
 						"default": "code",
+						"description": "How the header language switcher names the languages, or `off`; the footer has `footer.lang`.",
 						"enum": [
 							"code",
 							"full",
@@ -4174,10 +4580,12 @@
 								"type": "number"
 							}
 						],
-						"default": 0.5
+						"default": 0.5,
+						"description": "How much larger the header logo gets, 0 (as is) to 1 (double), or `off` to leave it out."
 					},
 					"minWidth": {
 						"default": "standard",
+						"description": "The narrowest width tier of an `adaptive` menu, so a narrow reading page still gets a wide menu.",
 						"enum": [
 							"gallery",
 							"medium",
@@ -4188,6 +4596,7 @@
 					},
 					"sectionIcon": {
 						"default": "on",
+						"description": "Whether the logo slot shows the current section's icon from `menu.items[].icon`.",
 						"enum": [
 							"off",
 							"on"
@@ -4196,6 +4605,7 @@
 					},
 					"sectionIconSwap": {
 						"default": "on",
+						"description": "Swaps the section icon back for the logo once the bar is stuck; needs `sticky: on` and `sectionIcon: on`.",
 						"enum": [
 							"off",
 							"on"
@@ -4204,6 +4614,7 @@
 					},
 					"sticky": {
 						"default": "on",
+						"description": "Whether the desktop menu bar sticks to the top as the page scrolls.",
 						"enum": [
 							"off",
 							"on"
@@ -4222,10 +4633,12 @@
 								"type": "number"
 							}
 						],
-						"default": 0.9
+						"default": 0.9,
+						"description": "The opacity of the stuck bar, or `off`; needs `sticky: on`."
 					},
 					"theme": {
 						"default": "sun",
+						"description": "The theme toggle of the desktop menu: `sun` (a sun or crescent), `duo` (a half-filled circle) or `off`; `theme.toggleVisible` switches every toggle.",
 						"enum": [
 							"duo",
 							"off",
@@ -4245,10 +4658,12 @@
 								"type": "number"
 							}
 						],
-						"default": 0.2
+						"default": 0.2,
+						"description": "Below the menu breakpoint, how much the banner logo may grow over its 80px upper bound, 0 to 1, or `off` to leave it out."
 					},
 					"topLogoSticky": {
 						"default": "off",
+						"description": "Below the menu breakpoint, `on` pins the banner logo to its corner like the menu button; `off` lets it scroll away.",
 						"enum": [
 							"off",
 							"on"
@@ -4257,6 +4672,7 @@
 					},
 					"width": {
 						"default": "adaptive",
+						"description": "`screen` spans the browser width; `adaptive` follows the page container but never goes below `minWidth`.",
 						"enum": [
 							"adaptive",
 							"screen"
@@ -4272,9 +4688,11 @@
 			"modules": {
 				"additionalProperties": {},
 				"default": {},
+				"description": "The enabled modules: a section per module, checked by its own schema; `{}` enables a module with its defaults, and a module left out is disabled.",
 				"properties": {
 					"courses": {
 						"additionalProperties": false,
+						"description": "Courses: a collection of course pages with an `archive` or `current` status, served at `/{locale}/courses/` with their index. The texts are the `courses.*` keys.",
 						"properties": {
 							"banner": {
 								"anyOf": [
@@ -4287,10 +4705,12 @@
 										"type": "string"
 									}
 								],
-								"default": "off"
+								"default": "off",
+								"description": "The banner photo of the courses index, or `off`."
 							},
 							"currentFirst": {
 								"default": "on",
+								"description": "Whether the index lists the `current` courses before the archive.",
 								"enum": [
 									"off",
 									"on"
@@ -4311,8 +4731,10 @@
 									"source": "siblings",
 									"width": "medium"
 								},
+								"description": "The more-documents block under a course, written whole like a `moreDocs.<kind>` block; courses have no `newest` order.",
 								"properties": {
 									"card": {
+										"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 										"enum": [
 											"details",
 											"title-slide",
@@ -4321,11 +4743,13 @@
 										"type": "string"
 									},
 									"columns": {
+										"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 										"exclusiveMinimum": 0,
 										"maximum": 9007199254740991,
 										"type": "integer"
 									},
 									"excerpt": {
+										"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 										"enum": [
 											"off",
 											"on"
@@ -4333,11 +4757,13 @@
 										"type": "string"
 									},
 									"gap": {
+										"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 										"maximum": 64,
 										"minimum": 0,
 										"type": "integer"
 									},
 									"heading": {
+										"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 										"enum": [
 											"off",
 											"on"
@@ -4345,6 +4771,7 @@
 										"type": "string"
 									},
 									"layout": {
+										"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 										"enum": [
 											"grid",
 											"list",
@@ -4363,9 +4790,11 @@
 												"const": "all",
 												"type": "string"
 											}
-										]
+										],
+										"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 									},
 									"media": {
+										"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 										"enum": [
 											"off",
 											"on"
@@ -4373,6 +4802,7 @@
 										"type": "string"
 									},
 									"order": {
+										"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 										"enum": [
 											"newest",
 											"title"
@@ -4380,6 +4810,7 @@
 										"type": "string"
 									},
 									"ratio": {
+										"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 										"enum": [
 											"landscape",
 											"original",
@@ -4391,6 +4822,7 @@
 										"type": "string"
 									},
 									"source": {
+										"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 										"enum": [
 											"off",
 											"siblings"
@@ -4398,6 +4830,7 @@
 										"type": "string"
 									},
 									"width": {
+										"description": "The width of the block: the reading column, the document width or the wide layout.",
 										"enum": [
 											"medium",
 											"prose",
@@ -4422,6 +4855,7 @@
 							},
 							"order": {
 								"default": "title",
+								"description": "The order of the courses index.",
 								"enum": [
 									"newest",
 									"title"
@@ -4431,9 +4865,11 @@
 							"surface": {
 								"additionalProperties": false,
 								"default": {},
+								"description": "The width and layout of the courses index.",
 								"properties": {
 									"kind": {
 										"default": "list",
+										"description": "How the index lays out its cards: a `grid`, a `masonry` (needs `ratio: original`) or a `list`.",
 										"enum": [
 											"grid",
 											"list",
@@ -4443,6 +4879,7 @@
 									},
 									"ratio": {
 										"default": "vista",
+										"description": "The frame of a card cover: a fixed aspect for `grid` and `list`, `original` for `masonry` only.",
 										"enum": [
 											"landscape",
 											"original",
@@ -4455,6 +4892,7 @@
 									},
 									"width": {
 										"default": "standard",
+										"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 										"enum": [
 											"gallery",
 											"medium",
@@ -4484,6 +4922,7 @@
 			"moreDocs": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The more-documents block under a document, by kind. Its fields constrain each other, so a block is written whole: a written block gets no defaults. A document names its own targets in its `moreDocs`.",
 				"properties": {
 					"article": {
 						"additionalProperties": false,
@@ -4501,8 +4940,10 @@
 							"source": "siblings",
 							"width": "medium"
 						},
+						"description": "The more-documents block under an article.",
 						"properties": {
 							"card": {
+								"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 								"enum": [
 									"details",
 									"title-slide",
@@ -4511,11 +4952,13 @@
 								"type": "string"
 							},
 							"columns": {
+								"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
 							},
 							"excerpt": {
+								"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 								"enum": [
 									"off",
 									"on"
@@ -4523,11 +4966,13 @@
 								"type": "string"
 							},
 							"gap": {
+								"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"heading": {
+								"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 								"enum": [
 									"off",
 									"on"
@@ -4535,6 +4980,7 @@
 								"type": "string"
 							},
 							"layout": {
+								"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 								"enum": [
 									"grid",
 									"list",
@@ -4553,9 +4999,11 @@
 										"const": "all",
 										"type": "string"
 									}
-								]
+								],
+								"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 							},
 							"media": {
+								"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 								"enum": [
 									"off",
 									"on"
@@ -4563,6 +5011,7 @@
 								"type": "string"
 							},
 							"order": {
+								"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 								"enum": [
 									"newest",
 									"title"
@@ -4570,6 +5019,7 @@
 								"type": "string"
 							},
 							"ratio": {
+								"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 								"enum": [
 									"landscape",
 									"original",
@@ -4581,6 +5031,7 @@
 								"type": "string"
 							},
 							"source": {
+								"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 								"enum": [
 									"off",
 									"siblings"
@@ -4588,6 +5039,7 @@
 								"type": "string"
 							},
 							"width": {
+								"description": "The width of the block: the reading column, the document width or the wide layout.",
 								"enum": [
 									"medium",
 									"prose",
@@ -4624,8 +5076,10 @@
 							"source": "off",
 							"width": "wide"
 						},
+						"description": "The more-documents block under a page; pages have no `newest` order.",
 						"properties": {
 							"card": {
+								"description": "The card look: `details`, the title and text under the cover, or the compact `title-strip` and `title-slide`, the title in a strip under the cover or over it; a compact look needs `grid` or `masonry`, `media: on` and `excerpt: off`.",
 								"enum": [
 									"details",
 									"title-slide",
@@ -4634,11 +5088,13 @@
 								"type": "string"
 							},
 							"columns": {
+								"description": "The number of columns of `grid` and `masonry`, which require it; `list` forbids it.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
 							},
 							"excerpt": {
+								"description": "Whether a card shows the excerpt of its document; a compact `card` needs `off`.",
 								"enum": [
 									"off",
 									"on"
@@ -4646,11 +5102,13 @@
 								"type": "string"
 							},
 							"gap": {
+								"description": "The gap between cards in px, for `grid` and `masonry`, which require it.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"heading": {
+								"description": "Whether the block shows its heading, the `moreDocuments.<kind>.heading` text.",
 								"enum": [
 									"off",
 									"on"
@@ -4658,6 +5116,7 @@
 								"type": "string"
 							},
 							"layout": {
+								"description": "The cards as a `grid`, a `masonry` of natural-height covers (needs `ratio: original`) or a `list` of rows with a thumbnail (forbids `columns` and `gap`).",
 								"enum": [
 									"grid",
 									"list",
@@ -4676,9 +5135,11 @@
 										"const": "all",
 										"type": "string"
 									}
-								]
+								],
+								"description": "How many `siblings` the block shows, or `all`; required with `source: siblings`."
 							},
 							"media": {
+								"description": "Whether a card shows the cover of its document; `on` needs `ratio`, `off` forbids it.",
 								"enum": [
 									"off",
 									"on"
@@ -4686,6 +5147,7 @@
 								"type": "string"
 							},
 							"order": {
+								"description": "The order of the `siblings`: `newest` by `publishedAt` or `title`; required with `source: siblings`.",
 								"enum": [
 									"newest",
 									"title"
@@ -4693,6 +5155,7 @@
 								"type": "string"
 							},
 							"ratio": {
+								"description": "The frame of a cover: a fixed aspect for `grid` and `list`, `original` (the natural height) for `masonry` only.",
 								"enum": [
 									"landscape",
 									"original",
@@ -4704,6 +5167,7 @@
 								"type": "string"
 							},
 							"source": {
+								"description": "Where the cards come from when a document names none in its `moreDocs`: `siblings`, the other documents of the same collection (needs `order` and `limit`), or `off`, only the documents it names (forbids both).",
 								"enum": [
 									"off",
 									"siblings"
@@ -4711,6 +5175,7 @@
 								"type": "string"
 							},
 							"width": {
+								"description": "The width of the block: the reading column, the document width or the wide layout.",
 								"enum": [
 									"medium",
 									"prose",
@@ -4740,6 +5205,7 @@
 				]
 			},
 			"origin": {
+				"description": "The canonical production origin, an https origin with nothing after the host: canonical URLs, the sitemap, robots.txt and the derived image rights.",
 				"type": "string",
 				"x-refinements": [
 					"44385563aeda",
@@ -4749,9 +5215,11 @@
 			"photo": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The photo page.",
 				"properties": {
 					"dominantStrip": {
 						"default": "on",
+						"description": "A strip in the photo's dominant color above the menu.",
 						"enum": [
 							"off",
 							"on"
@@ -4760,6 +5228,7 @@
 					},
 					"showRelated": {
 						"default": "on",
+						"description": "A grid of the album's other photos under the text.",
 						"enum": [
 							"off",
 							"on"
@@ -4772,9 +5241,11 @@
 			"portfolio": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The Portfolio index: how the album cards are laid out.",
 				"properties": {
 					"card": {
 						"default": "details",
+						"description": "The album card look: `details` (title and text under the cover), `title-strip` or `title-slide`.",
 						"enum": [
 							"details",
 							"title-slide",
@@ -4784,6 +5255,7 @@
 					},
 					"excerpt": {
 						"default": "on",
+						"description": "Whether a `details` card shows the album excerpt, else whole sentences of its description; a compact card needs `off`.",
 						"enum": [
 							"off",
 							"on"
@@ -4793,21 +5265,25 @@
 					"grid": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The settings of the `grid` layout: an even grid of cards.",
 						"properties": {
 							"columns": {
 								"default": 3,
+								"description": "The number of columns once the grid is at least 720px wide; narrower, it fits cards of at least 220px.",
 								"maximum": 6,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"gap": {
 								"default": 16,
+								"description": "The gap between cards in px.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"ratio": {
 								"default": "vista",
+								"description": "The frame of a card cover.",
 								"enum": [
 									"landscape",
 									"pano",
@@ -4822,6 +5298,7 @@
 					},
 					"layout": {
 						"default": "masonry",
+						"description": "The layout of the album cards; the block of each layout keeps its settings, validated even while inactive.",
 						"enum": [
 							"grid",
 							"masonry"
@@ -4831,21 +5308,25 @@
 					"masonry": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The settings of the `masonry` layout: columns of natural-height tiles.",
 						"properties": {
 							"gap": {
 								"default": 16,
+								"description": "The gap between tiles in px.",
 								"maximum": 64,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"maxColumns": {
 								"default": 5,
+								"description": "The most columns on a wide container.",
 								"maximum": 8,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"minColumnWidth": {
 								"default": 300,
+								"description": "The narrowest column in px; the masonry fits as many columns as this allows.",
 								"maximum": 640,
 								"minimum": 160,
 								"type": "integer"
@@ -4861,19 +5342,24 @@
 			},
 			"privacy": {
 				"additionalProperties": false,
+				"description": "Who answers for the personal data the site handles.",
 				"properties": {
 					"controller": {
 						"additionalProperties": false,
+						"description": "The data controller of the site, named by the privacy notice and the contact form.",
 						"properties": {
 							"contact": {
 								"additionalProperties": false,
+								"description": "Where a visitor reaches the controller.",
 								"properties": {
 									"href": {
+										"description": "The route of the contact page, a `/{lang}/…` template resolved per locale.",
 										"pattern": "^\\/\\{lang\\}\\/",
 										"type": "string"
 									},
 									"kind": {
 										"const": "internal",
+										"description": "`internal`: the contact is a page of the site.",
 										"type": "string"
 									}
 								},
@@ -4891,6 +5377,7 @@
 										"da06e05e67eb"
 									]
 								},
+								"description": "The name of the data controller in each locale, as the privacy texts show it.",
 								"propertyNames": {
 									"pattern": "^[a-z]{2,3}$",
 									"type": "string"
@@ -4912,10 +5399,12 @@
 			},
 			"schemaVersion": {
 				"const": 4,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			},
 			"seo": {
 				"additionalProperties": false,
+				"description": "Search and social metadata.",
 				"properties": {
 					"description": {
 						"additionalProperties": {
@@ -4925,6 +5414,7 @@
 								"da06e05e67eb"
 							]
 						},
+						"description": "The meta description of the site in each locale, for a page without one of its own.",
 						"propertyNames": {
 							"pattern": "^[a-z]{2,3}$",
 							"type": "string"
@@ -4932,6 +5422,7 @@
 						"type": "object"
 					},
 					"socialImage": {
+						"description": "The default social card image, a path under `public/` served from the root (`/og.jpg`); avif, jpeg, png or webp.",
 						"pattern": "^\\/(?:[a-zA-Z0-9_-]+\\/)*[a-zA-Z0-9_-]+\\.(?:avif|jpe?g|png|webp)$",
 						"type": "string"
 					}
@@ -4944,21 +5435,25 @@
 			"slider": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The home slider of the featured photos.",
 				"properties": {
 					"autoplayDelay": {
 						"default": 15000,
+						"description": "The ms a slide stays before the next.",
 						"exclusiveMinimum": 0,
 						"maximum": 9007199254740991,
 						"type": "integer"
 					},
 					"speed": {
 						"default": 1000,
+						"description": "The slide transition in ms.",
 						"exclusiveMinimum": 0,
 						"maximum": 9007199254740991,
 						"type": "integer"
 					},
 					"truncateBudget": {
 						"default": 400,
+						"description": "The characters of a slide description before it is cut.",
 						"exclusiveMinimum": 0,
 						"maximum": 9007199254740991,
 						"type": "integer"
@@ -4967,24 +5462,29 @@
 				"type": "object"
 			},
 			"social": {
+				"description": "The social links of the footer and the home overlay, in this order.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"hover": {
+							"description": "The brand color of the icon circle under the pointer, a hex color.",
 							"pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
 							"type": "string"
 						},
 						"href": {
+							"description": "An https URL, opened in a new tab, or a `/{lang}/…` route template of the site, resolved per locale.",
 							"type": "string",
 							"x-refinements": [
 								"9fd3fd6043a8"
 							]
 						},
 						"icon": {
+							"description": "The icon, a file name of `src/assets/icons/social/` without `.svg`.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						},
 						"id": {
+							"description": "The id of the link, unique in the list; it names the `social-icon--<id>` style modifier.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						},
@@ -4996,6 +5496,7 @@
 									"da06e05e67eb"
 								]
 							},
+							"description": "The accessible name of the link in each locale.",
 							"propertyNames": {
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
@@ -5020,13 +5521,16 @@
 			"surfaces": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The width and layout of each index surface.",
 				"properties": {
 					"album": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The width of the surface; its layout is `portfolio.layout` or `album.layout`.",
 						"properties": {
 							"width": {
 								"default": "gallery",
+								"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 								"enum": [
 									"gallery",
 									"medium",
@@ -5041,9 +5545,11 @@
 					"articlesIndex": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The articles index.",
 						"properties": {
 							"kind": {
 								"default": "masonry",
+								"description": "How the index lays out its cards: a `grid`, a `masonry` (needs `ratio: original`) or a `list`.",
 								"enum": [
 									"grid",
 									"list",
@@ -5053,6 +5559,7 @@
 							},
 							"ratio": {
 								"default": "original",
+								"description": "The frame of a card cover: a fixed aspect for `grid` and `list`, `original` for `masonry` only.",
 								"enum": [
 									"landscape",
 									"original",
@@ -5065,6 +5572,7 @@
 							},
 							"width": {
 								"default": "standard",
+								"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 								"enum": [
 									"gallery",
 									"medium",
@@ -5082,9 +5590,11 @@
 					"portfolioIndex": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The width of the surface; its layout is `portfolio.layout` or `album.layout`.",
 						"properties": {
 							"width": {
 								"default": "gallery",
+								"description": "A tier of the width ladder of `layout`: `prose` for reading, `medium` for documents, `standard` for card indexes, `gallery` for photos.",
 								"enum": [
 									"gallery",
 									"medium",
@@ -5102,9 +5612,11 @@
 			"theme": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The color theme.",
 				"properties": {
 					"default": {
 						"default": "dark",
+						"description": "The theme of a first visit: `dark` or `light` whatever the system, or `auto` to follow its preference; a visitor's saved choice wins.",
 						"enum": [
 							"auto",
 							"dark",
@@ -5115,18 +5627,22 @@
 					"favicon": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The favicon.",
 						"properties": {
 							"background": {
 								"default": "#1b1b1f",
+								"description": "The background of the core's icon, a hex color or a color function.",
 								"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
 								"type": "string"
 							},
 							"file": {
+								"description": "The site's own icon, a path inside `public/` ending in `.svg`, `.png` or `.ico`; without it the core draws its neutral icon.",
 								"pattern": "^(?:[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\/)*[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.(?:svg|png|ico)$",
 								"type": "string"
 							},
 							"foreground": {
 								"default": "#fcbf00",
+								"description": "The disc of the core's icon.",
 								"pattern": "^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\([0-9a-z.%+\\-\\s,/]*\\))$",
 								"type": "string"
 							}
@@ -5135,6 +5651,7 @@
 					},
 					"toggleVisible": {
 						"default": true,
+						"description": "Whether the site shows a theme toggle at all.",
 						"type": "boolean"
 					}
 				},
@@ -5143,13 +5660,16 @@
 			"topSection": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The banner at the top of an album, a section or a document: its photo effects and heading.",
 				"properties": {
 					"accent": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The accent color of the banner split heading; the home slider has `hero.galleryAccent`.",
 						"properties": {
 							"album": {
 								"default": "accent",
+								"description": "The accent of the split heading of an album banner: `accent` or `alt`.",
 								"enum": [
 									"accent",
 									"alt"
@@ -5158,6 +5678,7 @@
 							},
 							"section": {
 								"default": "alt",
+								"description": "The accent of the split heading of a section banner.",
 								"enum": [
 									"accent",
 									"alt"
@@ -5169,6 +5690,7 @@
 					},
 					"blur": {
 						"default": "off",
+						"description": "Blurs the banner photo: `on` (8px, 3px over a pattern) or `small` (3px).",
 						"enum": [
 							"off",
 							"on",
@@ -5178,10 +5700,12 @@
 					},
 					"parallax": {
 						"default": true,
+						"description": "Whether the banner photo moves slower than the page.",
 						"type": "boolean"
 					},
 					"pattern": {
 						"default": "off",
+						"description": "A decorative pattern over the banner photo.",
 						"enum": [
 							"carbon",
 							"diagonal",
@@ -5196,9 +5720,11 @@
 					"shade": {
 						"additionalProperties": false,
 						"default": {},
+						"description": "The overlay that keeps the banner heading readable; each mode keeps its own opacity, so switching needs no number change.",
 						"properties": {
 							"mode": {
 								"default": "mono",
+								"description": "The dark overlay over the banner photo: none, black (`mono`) or a tint of the photo's dominant color.",
 								"enum": [
 									"mono",
 									"off",
@@ -5208,12 +5734,14 @@
 							},
 							"monoOpacity": {
 								"default": 30,
+								"description": "The opacity of the `mono` overlay in percent.",
 								"maximum": 99,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"tintOpacity": {
 								"default": 45,
+								"description": "The opacity of the `tint` overlay in percent.",
 								"maximum": 99,
 								"minimum": 1,
 								"type": "integer"
@@ -5223,10 +5751,12 @@
 					},
 					"shadow": {
 						"default": true,
+						"description": "Whether the banner heading casts a shadow.",
 						"type": "boolean"
 					},
 					"titleReveal": {
 						"default": "fade",
+						"description": "How the banner heading arrives after the photo: it slides up from under a mask, fades in, or appears at once (`off`).",
 						"enum": [
 							"fade",
 							"off",
@@ -5240,15 +5770,18 @@
 			"viewer": {
 				"additionalProperties": false,
 				"default": {},
+				"description": "The full-screen photo viewer.",
 				"properties": {
 					"bgOpacity": {
 						"default": 1,
+						"description": "The opacity of the backdrop.",
 						"maximum": 1,
 						"minimum": 0,
 						"type": "number"
 					},
 					"copyright": {
 						"default": "on",
+						"description": "The copyright line of the bottom bar.",
 						"enum": [
 							"off",
 							"on"
@@ -5257,6 +5790,7 @@
 					},
 					"counter": {
 						"default": "off",
+						"description": "The `1 / N` counter.",
 						"enum": [
 							"off",
 							"on"
@@ -5265,11 +5799,13 @@
 					},
 					"easing": {
 						"default": "cubic-bezier(0.4, 0, 0.22, 1)",
+						"description": "The CSS easing of the animations.",
 						"minLength": 1,
 						"type": "string"
 					},
 					"fullscreen": {
 						"default": "on",
+						"description": "The fullscreen button.",
 						"enum": [
 							"off",
 							"on"
@@ -5278,6 +5814,7 @@
 					},
 					"hideAnimationDuration": {
 						"default": 800,
+						"description": "The closing animation in ms.",
 						"maximum": 5000,
 						"minimum": 0,
 						"type": "integer"
@@ -5294,14 +5831,17 @@
 								"type": "integer"
 							}
 						],
-						"default": 4000
+						"default": 4000,
+						"description": "The ms without pointer movement before the top bar and arrows fade, or `off` to keep them."
 					},
 					"loop": {
 						"default": true,
+						"description": "Whether the last photo leads back to the first.",
 						"type": "boolean"
 					},
 					"moreInfo": {
 						"default": "on",
+						"description": "The link to the photo page.",
 						"enum": [
 							"off",
 							"on"
@@ -5310,12 +5850,14 @@
 					},
 					"showAnimationDuration": {
 						"default": 800,
+						"description": "The opening animation in ms.",
 						"maximum": 5000,
 						"minimum": 0,
 						"type": "integer"
 					},
 					"showHideAnimationType": {
 						"default": "zoom",
+						"description": "How the viewer opens and closes: zooming from the thumbnail, fading or at once.",
 						"enum": [
 							"fade",
 							"none",
@@ -5335,10 +5877,12 @@
 								"type": "integer"
 							}
 						],
-						"default": 20
+						"default": 20,
+						"description": "The softness of the slide transition of the arrows and keys, lower being slower, or `off` for none."
 					},
 					"zoomAnimationDuration": {
 						"default": 800,
+						"description": "The zoom animation in ms.",
 						"maximum": 5000,
 						"minimum": 0,
 						"type": "integer"
@@ -5368,8 +5912,10 @@
 	},
 	"src/content/albums/**/*.{yaml,yml}": {
 		"additionalProperties": false,
+		"description": "An album, `src/content/albums/<id>.yaml`: its texts per locale, category and photos.",
 		"properties": {
 			"category": {
+				"description": "One of `content.taxonomy.categories`.",
 				"enum": [
 					"places",
 					"series"
@@ -5377,6 +5923,7 @@
 				"type": "string"
 			},
 			"coverId": {
+				"description": "The id of its cover photo, one of `photoIds`.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
@@ -5384,6 +5931,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "The text of the album page in each locale.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -5397,6 +5945,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "The card text of the Portfolio index in each locale; whole sentences of the description when left out or empty.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -5407,6 +5956,7 @@
 				]
 			},
 			"layout": {
+				"description": "The layout of this album, over `album.layout` of `site.yaml`; the settings of each layout stay in `site.yaml`.",
 				"enum": [
 					"justified",
 					"masonry",
@@ -5416,15 +5966,18 @@
 				"type": "string"
 			},
 			"legacyId": {
+				"description": "The id of the master in an imported legacy library; excludes `sha256` and `master`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"master": {
+				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
 			},
 			"photoIds": {
+				"description": "The ids of its photos in order, each once.",
 				"items": {
 					"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 					"type": "string"
@@ -5433,10 +5986,12 @@
 				"type": "array"
 			},
 			"sha256": {
+				"description": "The sha256 of the bytes of the master; written with `master`.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"status": {
+				"description": "`draft` keeps the album out of the build.",
 				"enum": [
 					"draft",
 					"published"
@@ -5447,6 +6002,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "The title of the album in each locale, never blank.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -5457,6 +6013,7 @@
 				]
 			},
 			"unlisted": {
+				"description": "A published album left out of the Portfolio index; its page stays.",
 				"type": "boolean"
 			}
 		},
@@ -5475,23 +6032,29 @@
 	},
 	"src/content/articles/**/*.{md,mdx} frontmatter": {
 		"additionalProperties": false,
+		"description": "An article, `src/content/articles/<translation-key>.<locale>.md` or `.mdx`: one file per locale.",
 		"properties": {
 			"coverId": {
+				"description": "The id of its cover photo; on the reference locale only.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"excerpt": {
+				"description": "The card text; whole sentences of the body when left out.",
 				"type": "string"
 			},
 			"legacyId": {
+				"description": "The id of the master in an imported legacy library; excludes `sha256` and `master`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"locale": {
+				"description": "The locale of this file, one of `content.locales`; matches its file name.",
 				"pattern": "^[a-z]{2,3}$",
 				"type": "string"
 			},
 			"master": {
+				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -5506,10 +6069,12 @@
 						"additionalProperties": false,
 						"properties": {
 							"docs": {
+								"description": "The documents the block shows first, each once.",
 								"items": {
 									"additionalProperties": false,
 									"properties": {
 										"kind": {
+											"description": "The collection of the target; `course` needs the courses module.",
 											"enum": [
 												"article",
 												"course",
@@ -5518,6 +6083,7 @@
 											"type": "string"
 										},
 										"slug": {
+											"description": "The slug of the target document.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -5540,7 +6106,8 @@
 							"5002adde8d14"
 						]
 					}
-				]
+				],
+				"description": "The more-documents block under this document: `off` to leave it out, or the documents it names; the site config of its kind sets the look and the siblings."
 			},
 			"publishedAt": {
 				"anyOf": [
@@ -5549,6 +6116,7 @@
 					},
 					{}
 				],
+				"description": "The publication date, an ISO date or datetime; on the reference locale only, where a published article requires it.",
 				"x-refinements": [
 					"e69fb43022dc"
 				],
@@ -5557,14 +6125,17 @@
 				]
 			},
 			"sha256": {
+				"description": "The sha256 of the bytes of the master; written with `master`.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"slug": {
+				"description": "The last path segment of its URL in this locale.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"status": {
+				"description": "`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.",
 				"enum": [
 					"draft",
 					"published"
@@ -5572,6 +6143,7 @@
 				"type": "string"
 			},
 			"title": {
+				"description": "The title, never blank.",
 				"minLength": 1,
 				"type": "string",
 				"x-transforms": [
@@ -5579,14 +6151,17 @@
 				]
 			},
 			"translatedFromDigest": {
+				"description": "On a translation only: the digest of the reference body it was translated from, which `astrum-scena content translation-marker` writes and compares.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"translationKey": {
+				"description": "The key shared by the translations of one document, the first part of its file name `<translation-key>.<locale>.md`.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"unlisted": {
+				"description": "A published document left out of the indexes; its route stays. On the reference locale only.",
 				"type": "boolean"
 			}
 		},
@@ -5604,12 +6179,15 @@
 	},
 	"src/content/config/<dimension>.yaml": {
 		"additionalProperties": false,
+		"description": "The values of one dimension of `content.taxonomy.dimensions`, `src/content/config/<id>.yaml`.",
 		"properties": {
 			"<dimension>": {
+				"description": "The values of the dimension, under its own id, each id once.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"id": {
+							"description": "The id a photo names under `dimensions.<dimension>`.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						},
@@ -5617,6 +6195,7 @@
 							"additionalProperties": {
 								"type": "string"
 							},
+							"description": "The name of the value in each locale.",
 							"propertyNames": {
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
@@ -5640,6 +6219,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -5651,12 +6231,15 @@
 	},
 	"src/content/config/categories.yaml": {
 		"additionalProperties": false,
+		"description": "The labels of the album categories.",
 		"properties": {
 			"categories": {
+				"description": "A label for exactly each id of `content.taxonomy.categories`.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"id": {
+							"description": "One of `content.taxonomy.categories`.",
 							"enum": [
 								"places",
 								"series"
@@ -5667,6 +6250,7 @@
 							"additionalProperties": {
 								"type": "string"
 							},
+							"description": "The name of the category in each locale.",
 							"propertyNames": {
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
@@ -5687,6 +6271,7 @@
 			},
 			"schemaVersion": {
 				"const": 2,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -5702,8 +6287,10 @@
 	"src/content/config/image-sets.yaml": {
 		"additionalProperties": {
 			"additionalProperties": false,
+			"description": "A named pool of photos for a `<Gallery>`, keyed by its kebab-case id.",
 			"properties": {
 				"albumIds": {
+					"description": "Albums whose photos join the set, each once; the set needs albums or photos.",
 					"items": {
 						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 						"type": "string"
@@ -5711,6 +6298,7 @@
 					"type": "array"
 				},
 				"order": {
+					"description": "The order of the photos: as listed (`source`), favorites first, or by publication or capture date.",
 					"enum": [
 						"captured-newest",
 						"captured-oldest",
@@ -5722,6 +6310,7 @@
 					"type": "string"
 				},
 				"photoIds": {
+					"description": "Photos that join the set, each once.",
 					"items": {
 						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 						"type": "string"
@@ -5729,6 +6318,7 @@
 					"type": "array"
 				},
 				"priorityPhotoIds": {
+					"description": "Photos of the set that come first, each once.",
 					"items": {
 						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 						"type": "string"
@@ -5741,9 +6331,11 @@
 				"dd90c7595e0f"
 			]
 		},
+		"description": "The named image sets a `<Gallery>` draws from: internal pools of photos, without a page, title or cover. Optional.",
 		"properties": {
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -5757,30 +6349,37 @@
 	},
 	"src/content/config/place-gps-bounds.yaml": {
 		"additionalProperties": false,
+		"description": "Optional GPS zones of the places: `astrum-scena images build` warns when the GPS of a master proposes another place than the photo names.",
 		"properties": {
 			"bounds": {
+				"description": "The zones.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"box": {
 							"additionalProperties": false,
+							"description": "The zone, a box of GPS coordinates.",
 							"properties": {
 								"east": {
+									"description": "The eastern longitude.",
 									"maximum": 180,
 									"minimum": -180,
 									"type": "number"
 								},
 								"north": {
+									"description": "The northern latitude.",
 									"maximum": 90,
 									"minimum": -90,
 									"type": "number"
 								},
 								"south": {
+									"description": "The southern latitude, below `north`.",
 									"maximum": 90,
 									"minimum": -90,
 									"type": "number"
 								},
 								"west": {
+									"description": "The western longitude, below `east`; a zone across the antimeridian is two boxes.",
 									"maximum": 180,
 									"minimum": -180,
 									"type": "number"
@@ -5798,6 +6397,7 @@
 							]
 						},
 						"placeId": {
+							"description": "The id of a place of the taxonomy; it may repeat.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						}
@@ -5812,6 +6412,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -5823,16 +6424,20 @@
 	},
 	"src/content/config/places.yaml": {
 		"additionalProperties": false,
+		"description": "The places a photo is taken at.",
 		"properties": {
 			"places": {
+				"description": "The places, a hierarchy from the first kind of `content.taxonomy.placeKinds` down.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"id": {
+							"description": "The id a photo names in `placeId`.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						},
 						"kind": {
+							"description": "One of `content.taxonomy.placeKinds`.",
 							"enum": [
 								"country",
 								"locality",
@@ -5844,6 +6449,7 @@
 							"additionalProperties": {
 								"type": "string"
 							},
+							"description": "The name of the place in each locale.",
 							"propertyNames": {
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
@@ -5854,6 +6460,7 @@
 							]
 						},
 						"parentId": {
+							"description": "The id of the enclosing place, of a higher kind; the first kind has none, every other kind needs one.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						}
@@ -5872,6 +6479,7 @@
 			},
 			"schemaVersion": {
 				"const": 2,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -5883,20 +6491,25 @@
 	},
 	"src/content/config/tags.yaml": {
 		"additionalProperties": false,
+		"description": "The tags of the photos.",
 		"properties": {
 			"schemaVersion": {
 				"const": 2,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			},
 			"tags": {
+				"description": "The tags.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"id": {
+							"description": "The id a photo names in `tags`.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						},
 						"kind": {
+							"description": "One of `content.taxonomy.tagKinds`.",
 							"enum": [
 								"condition",
 								"moment",
@@ -5910,6 +6523,7 @@
 							"additionalProperties": {
 								"type": "string"
 							},
+							"description": "The name of the tag in each locale.",
 							"propertyNames": {
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
@@ -5938,8 +6552,10 @@
 	},
 	"src/content/courses/**/*.{md,mdx} frontmatter": {
 		"additionalProperties": false,
+		"description": "A course, `src/content/courses/<translation-key>.<locale>.md` or `.mdx`, with the fields of a page.",
 		"properties": {
 			"courseStatus": {
+				"description": "`current` for a course that runs, `archive` for a past one; every course needs it on its reference locale.",
 				"enum": [
 					"archive",
 					"current"
@@ -5947,21 +6563,26 @@
 				"type": "string"
 			},
 			"coverId": {
+				"description": "The id of its cover photo; on the reference locale only.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"excerpt": {
+				"description": "The card text; whole sentences of the body when left out.",
 				"type": "string"
 			},
 			"legacyId": {
+				"description": "The id of the master in an imported legacy library; excludes `sha256` and `master`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"locale": {
+				"description": "The locale of this file, one of `content.locales`; matches its file name.",
 				"pattern": "^[a-z]{2,3}$",
 				"type": "string"
 			},
 			"master": {
+				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -5976,10 +6597,12 @@
 						"additionalProperties": false,
 						"properties": {
 							"docs": {
+								"description": "The documents the block shows first, each once.",
 								"items": {
 									"additionalProperties": false,
 									"properties": {
 										"kind": {
+											"description": "The collection of the target; `course` needs the courses module.",
 											"enum": [
 												"article",
 												"course",
@@ -5988,6 +6611,7 @@
 											"type": "string"
 										},
 										"slug": {
+											"description": "The slug of the target document.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -6010,7 +6634,8 @@
 							"5002adde8d14"
 						]
 					}
-				]
+				],
+				"description": "The more-documents block under this document: `off` to leave it out, or the documents it names; the site config of its kind sets the look and the siblings."
 			},
 			"publishedAt": {
 				"anyOf": [
@@ -6019,6 +6644,7 @@
 					},
 					{}
 				],
+				"description": "The publication date, which orders the courses newest first; on the reference locale only.",
 				"x-refinements": [
 					"e69fb43022dc"
 				],
@@ -6027,14 +6653,17 @@
 				]
 			},
 			"sha256": {
+				"description": "The sha256 of the bytes of the master; written with `master`.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"slug": {
+				"description": "The last path segment of its URL in this locale.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"status": {
+				"description": "`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.",
 				"enum": [
 					"draft",
 					"published"
@@ -6042,6 +6671,7 @@
 				"type": "string"
 			},
 			"title": {
+				"description": "The title, never blank.",
 				"minLength": 1,
 				"type": "string",
 				"x-transforms": [
@@ -6049,14 +6679,17 @@
 				]
 			},
 			"translatedFromDigest": {
+				"description": "On a translation only: the digest of the reference body it was translated from, which `astrum-scena content translation-marker` writes and compares.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"translationKey": {
+				"description": "The key shared by the translations of one document, the first part of its file name `<translation-key>.<locale>.md`.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"unlisted": {
+				"description": "A published document left out of the indexes; its route stays. On the reference locale only.",
 				"type": "boolean"
 			}
 		},
@@ -6074,16 +6707,20 @@
 	},
 	"src/content/featured/home.yaml": {
 		"additionalProperties": false,
+		"description": "The slides of the home page slider.",
 		"properties": {
 			"schemaVersion": {
 				"const": 2,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			},
 			"slides": {
+				"description": "The slides in order, each id once.",
 				"items": {
 					"additionalProperties": false,
 					"properties": {
 						"align": {
+							"description": "The side the text of the slide sits on.",
 							"enum": [
 								"left",
 								"right"
@@ -6092,11 +6729,13 @@
 						},
 						"copy": {
 							"additionalProperties": false,
+							"description": "The slide text, required exactly with `copySource: inline`.",
 							"properties": {
 								"description": {
 									"additionalProperties": {
 										"type": "string"
 									},
+									"description": "The text of the slide in each locale.",
 									"propertyNames": {
 										"pattern": "^[a-z]{2,3}$",
 										"type": "string"
@@ -6110,6 +6749,7 @@
 									"additionalProperties": {
 										"type": "string"
 									},
+									"description": "The heading of the slide in each locale.",
 									"propertyNames": {
 										"pattern": "^[a-z]{2,3}$",
 										"type": "string"
@@ -6127,6 +6767,7 @@
 							"type": "object"
 						},
 						"copySource": {
+							"description": "Where the slide text comes from: the target, the photo, or `copy` written here.",
 							"enum": [
 								"inline",
 								"media",
@@ -6135,6 +6776,7 @@
 							"type": "string"
 						},
 						"id": {
+							"description": "The id of the slide, unique in the file.",
 							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 							"type": "string"
 						},
@@ -6148,6 +6790,7 @@
 									"additionalProperties": false,
 									"properties": {
 										"photoSlug": {
+											"description": "The id of the photo.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -6157,12 +6800,15 @@
 									],
 									"type": "object"
 								}
-							]
+							],
+							"description": "The photo of the slide: `target`, the target's cover, or a photo of its own."
 						},
 						"target": {
 							"additionalProperties": false,
+							"description": "What the slide links to.",
 							"properties": {
 								"collection": {
+									"description": "The collection of the target.",
 									"enum": [
 										"albums",
 										"articles",
@@ -6171,6 +6817,7 @@
 									"type": "string"
 								},
 								"linkKind": {
+									"description": "The call to action: `album` for an album target, `page` for a document.",
 									"enum": [
 										"album",
 										"page"
@@ -6178,6 +6825,7 @@
 									"type": "string"
 								},
 								"slug": {
+									"description": "The id of the album or the slug of the document.",
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
 								}
@@ -6217,8 +6865,10 @@
 	},
 	"src/content/legal/**/*.{md,mdx} frontmatter": {
 		"additionalProperties": false,
+		"description": "A legal text, `src/content/legal/<key>.<locale>.md`, such as the `/rights/` page, rendered by its own route outside translation and the fact-check.",
 		"properties": {
 			"title": {
+				"description": "The title of the text, never blank.",
 				"minLength": 1,
 				"type": "string",
 				"x-transforms": [
@@ -6233,23 +6883,29 @@
 	},
 	"src/content/pages/**/*.{md,mdx} frontmatter": {
 		"additionalProperties": false,
+		"description": "A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`; its slug may not take a segment of the core or of an enabled module.",
 		"properties": {
 			"coverId": {
+				"description": "The id of its cover photo; on the reference locale only.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"excerpt": {
+				"description": "The card text; whole sentences of the body when left out.",
 				"type": "string"
 			},
 			"legacyId": {
+				"description": "The id of the master in an imported legacy library; excludes `sha256` and `master`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"locale": {
+				"description": "The locale of this file, one of `content.locales`; matches its file name.",
 				"pattern": "^[a-z]{2,3}$",
 				"type": "string"
 			},
 			"master": {
+				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -6264,10 +6920,12 @@
 						"additionalProperties": false,
 						"properties": {
 							"docs": {
+								"description": "The documents the block shows first, each once.",
 								"items": {
 									"additionalProperties": false,
 									"properties": {
 										"kind": {
+											"description": "The collection of the target; `course` needs the courses module.",
 											"enum": [
 												"article",
 												"course",
@@ -6276,6 +6934,7 @@
 											"type": "string"
 										},
 										"slug": {
+											"description": "The slug of the target document.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -6298,7 +6957,8 @@
 							"5002adde8d14"
 						]
 					}
-				]
+				],
+				"description": "The more-documents block under this document: `off` to leave it out, or the documents it names; the site config of its kind sets the look and the siblings."
 			},
 			"publishedAt": {
 				"anyOf": [
@@ -6307,6 +6967,7 @@
 					},
 					{}
 				],
+				"description": "The publication date, an ISO date or datetime; optional for pages, on the reference locale only.",
 				"x-refinements": [
 					"e69fb43022dc"
 				],
@@ -6315,14 +6976,17 @@
 				]
 			},
 			"sha256": {
+				"description": "The sha256 of the bytes of the master; written with `master`.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"slug": {
+				"description": "The last path segment of its URL in this locale.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"status": {
+				"description": "`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.",
 				"enum": [
 					"draft",
 					"published"
@@ -6330,6 +6994,7 @@
 				"type": "string"
 			},
 			"title": {
+				"description": "The title, never blank.",
 				"minLength": 1,
 				"type": "string",
 				"x-transforms": [
@@ -6337,14 +7002,17 @@
 				]
 			},
 			"translatedFromDigest": {
+				"description": "On a translation only: the digest of the reference body it was translated from, which `astrum-scena content translation-marker` writes and compares.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"translationKey": {
+				"description": "The key shared by the translations of one document, the first part of its file name `<translation-key>.<locale>.md`.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"unlisted": {
+				"description": "A published document left out of the indexes; its route stays. On the reference locale only.",
 				"type": "boolean"
 			}
 		},
@@ -6362,11 +7030,13 @@
 	},
 	"src/content/photos/**/*.{yaml,yml}": {
 		"additionalProperties": false,
+		"description": "A photo, `src/content/photos/<id>.yaml`: its texts per locale, taxonomy and the identity of its master.",
 		"properties": {
 			"alt": {
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "The alt text in each locale; the title when left out.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -6380,6 +7050,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "A short caption in each locale, shown in the viewer.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -6390,10 +7061,12 @@
 				]
 			},
 			"capturedAt": {
+				"description": "When the photo was taken, `YYYY` or `YYYY-MM`.",
 				"pattern": "^\\d{4}(?:-(?:0[1-9]|1[0-2]))?$",
 				"type": "string"
 			},
 			"colorMode": {
+				"description": "Whether the photo is in color or black and white; `astrum-scena images colormode` writes it from the master.",
 				"enum": [
 					"black-and-white",
 					"color"
@@ -6404,6 +7077,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "The text of the photo page in each locale.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -6421,6 +7095,7 @@
 					},
 					"type": "array"
 				},
+				"description": "Its values of each dimension of `content.taxonomy.dimensions`, by dimension id, each value once.",
 				"propertyNames": {
 					"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 					"type": "string"
@@ -6429,17 +7104,21 @@
 			},
 			"favorite": {
 				"default": false,
+				"description": "A favorite photo, which the footer grid of `footer.recentWorks` favors.",
 				"type": "boolean"
 			},
 			"focalPoint": {
 				"additionalProperties": false,
+				"description": "The point every fixed-ratio crop keeps in view; the center when left out.",
 				"properties": {
 					"x": {
+						"description": "The horizontal position of the focus in percent from the left.",
 						"maximum": 100,
 						"minimum": 0,
 						"type": "number"
 					},
 					"y": {
+						"description": "The vertical position of the focus in percent from the top.",
 						"maximum": 100,
 						"minimum": 0,
 						"type": "number"
@@ -6452,25 +7131,31 @@
 				"type": "object"
 			},
 			"legacyId": {
+				"description": "The id of the master in an imported legacy library; excludes `sha256` and `master`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"master": {
+				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
 			},
 			"media": {
 				"additionalProperties": false,
+				"description": "The image data the image pipeline records; the site does not write it.",
 				"properties": {
 					"assetKey": {
+						"description": "The key of the image in the manifest.",
 						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 						"type": "string"
 					},
 					"derivatives": {
 						"additionalProperties": false,
+						"description": "The derivatives of the image.",
 						"properties": {
 							"formats": {
+								"description": "The formats, each once.",
 								"items": {
 									"enum": [
 										"avif",
@@ -6483,6 +7168,7 @@
 								"type": "array"
 							},
 							"widths": {
+								"description": "The widths, strictly ascending.",
 								"items": {
 									"exclusiveMinimum": 0,
 									"maximum": 9007199254740991,
@@ -6499,15 +7185,18 @@
 						"type": "object"
 					},
 					"dominantColor": {
+						"description": "The dominant color, `#rrggbb`.",
 						"pattern": "^#[0-9a-fA-F]{6}$",
 						"type": "string"
 					},
 					"height": {
+						"description": "The height of the master in px.",
 						"exclusiveMinimum": 0,
 						"maximum": 9007199254740991,
 						"type": "integer"
 					},
 					"width": {
+						"description": "The width of the master in px.",
 						"exclusiveMinimum": 0,
 						"maximum": 9007199254740991,
 						"type": "integer"
@@ -6526,6 +7215,7 @@
 				]
 			},
 			"placeId": {
+				"description": "The id of the place of the taxonomy where the photo was taken.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
@@ -6536,6 +7226,7 @@
 					},
 					{}
 				],
+				"description": "When the photo was published, an ISO date or datetime; required once it is `published`.",
 				"x-refinements": [
 					"e69fb43022dc"
 				],
@@ -6544,10 +7235,12 @@
 				]
 			},
 			"sha256": {
+				"description": "The sha256 of the bytes of the master; written with `master`.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"status": {
+				"description": "`draft` keeps the photo out of the build; `published` needs `publishedAt`.",
 				"enum": [
 					"draft",
 					"published"
@@ -6556,6 +7249,7 @@
 			},
 			"tags": {
 				"default": [],
+				"description": "The ids of its tags of the taxonomy, each once.",
 				"items": {
 					"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 					"type": "string"
@@ -6566,6 +7260,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
+				"description": "The title of the photo in each locale of `content.locales`, never blank.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
@@ -6576,6 +7271,7 @@
 				]
 			},
 			"unlisted": {
+				"description": "A published photo left out of the Portfolio grids; its page and embeds stay.",
 				"type": "boolean"
 			}
 		},
@@ -6590,17 +7286,21 @@
 	},
 	"src/generated/images-public.json": {
 		"additionalProperties": false,
+		"description": "The public projection of the `images` section that the pages need, written by `astrum-scena images public-init`; nothing private lands here.",
 		"properties": {
 			"copyright": {
+				"description": "`images.rights.copyright`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"credit": {
+				"description": "`images.rights.credit`.",
 				"minLength": 1,
 				"type": "string"
 			},
 			"ladder": {
 				"additionalProperties": false,
+				"description": "The widths and formats of the derivatives.",
 				"properties": {
 					"formats": {
 						"items": {
@@ -6630,6 +7330,7 @@
 				"type": "object"
 			},
 			"publicOrigin": {
+				"description": "The https origin of an external host that serves the derivatives, such as the custom domain of an R2 bucket, without a trailing slash; excludes `publicPath`.",
 				"minLength": 1,
 				"pattern": "^https:\\/\\/",
 				"type": "string",
@@ -6638,6 +7339,7 @@
 				]
 			},
 			"publicPath": {
+				"description": "The root-relative path under which the site serves the derivatives itself, such as `/media`; excludes `publicOrigin`, and is `/media` when neither is written.",
 				"pattern": "^(?:\\/[A-Za-z0-9._~-]+)+$",
 				"type": "string",
 				"x-refinements": [
@@ -6646,6 +7348,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -6662,16 +7365,20 @@
 	},
 	"src/generated/images-release.json": {
 		"additionalProperties": false,
+		"description": "The release descriptor: the one tracked active state of the derivatives, which every reader of the active release reads. `astrum-scena images activate` writes it.",
 		"properties": {
 			"active": {
+				"description": "Whether the release is live; an inactive descriptor with an empty manifest is the state of a new site.",
 				"type": "boolean"
 			},
 			"configDigest": {
+				"description": "The digest of the image config the release was cut under, equal to the manifest's.",
 				"pattern": "^[0-9a-f]{64}$",
 				"type": "string"
 			},
 			"manifest": {
 				"additionalProperties": false,
+				"description": "The manifest of the release: every photo with its derivatives.",
 				"properties": {
 					"configDigest": {
 						"pattern": "^[0-9a-f]{64}$",
@@ -6812,6 +7519,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			}
 		},
@@ -6828,6 +7536,7 @@
 	},
 	"src/i18n/<locale>.yaml": {
 		"additionalProperties": false,
+		"description": "The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled.",
 		"properties": {
 			"contact.challenge": {
 				"pattern": "\\S",
@@ -7051,6 +7760,7 @@
 			},
 			"schemaVersion": {
 				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
 				"type": "number"
 			},
 			"theme.toggle.label": {

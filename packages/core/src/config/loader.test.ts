@@ -320,10 +320,10 @@ describe('upgrade from the three-file shape', () => {
 		expect(images).toEqual(unversioned('config/images.yaml'))
 		expect(loadImageConfig(root)).toEqual(images)
 		// since the merge the demo has declared its own taxonomy, and later its own album
-		// layouts, banners, contacts aside, moreDocs and course banner
+		// layouts, banners, contacts aside, moreDocs, course banner and favicon file
 		const demo = loadSiteConfig(siteRoot)
 		const after = loadSiteConfig(root)
-		const { album, banners, contacts, moreDocs, modules } = after
+		const { album, banners, contacts, moreDocs, modules, theme: afterTheme } = after
 		expect(after).toEqual({
 			...demo,
 			album,
@@ -332,6 +332,7 @@ describe('upgrade from the three-file shape', () => {
 			moreDocs,
 			modules,
 			content: { ...demo.content, taxonomy },
+			theme: { ...demo.theme, favicon: afterTheme.favicon },
 		})
 	})
 })

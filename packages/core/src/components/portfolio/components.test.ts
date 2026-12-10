@@ -17,9 +17,18 @@ import {
 	TEXT_MIN_WIDTH_PX,
 	textOnlyWidth,
 } from '../../lib/portfolio/album-intro.ts'
+import { resolveAlbumLayout } from '../../lib/portfolio/album-layout.ts'
+import { resolvePortfolioLayout } from '../../lib/portfolio/portfolio-layout.ts'
 import type { AlbumEntry, PhotoEntry } from '../../lib/portfolio/publication.ts'
 import { resolveAlbumPhotos } from '../../lib/portfolio/publication.ts'
-import { SURFACE_SIZES } from '../../lib/portfolio/sizes.ts'
+import {
+	albumGridSizes,
+	cardGridColumns,
+	galleryAsideColumnSizes,
+	galleryAsideMaxWidth,
+	masonryColumns,
+	SURFACE_SIZES,
+} from '../../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 import AlbumCards from './album-cards.astro'
 import AlbumGrid from './album-grid.astro'
@@ -210,6 +219,34 @@ describe('AlbumCards', () => {
 		expect(await render('masonry')).toContain('--portfolio-max-columns:')
 	})
 
+	it("sizes the cards from the Portfolio index's container in the site's layout", async () => {
+		const base = config.site
+		for (const layout of ['masonry', 'grid'] as const) {
+			config.site = {
+				...base,
+				layout: { ...base.layout, medium: 1000 },
+				surfaces: {
+					...base.surfaces,
+					portfolioIndex: { ...base.surfaces.portfolioIndex, width: 'medium' },
+				},
+			}
+			const resolved = resolvePortfolioLayout({ ...config.site.portfolio, layout })
+			const rule =
+				resolved.layout === 'masonry'
+					? {
+							columns: (width: number) => masonryColumns(width, resolved.settings),
+							gap: resolved.settings.gap,
+						}
+					: {
+							columns: (width: number) => cardGridColumns(width, resolved.settings),
+							gap: resolved.settings.gap,
+						}
+			const expected = galleryAsideColumnSizes(rule, 1000)
+			expect(expected).not.toBe(galleryAsideColumnSizes(rule))
+			expect(await render(layout), layout).toContain(`sizes="${expected}"`)
+		}
+	})
+
 	it('grid uses the configured columns, gap and preview ratio with per-range sizes', async () => {
 		const html = await render('grid')
 		expect(html).toContain('--card-grid-columns:4;')
@@ -314,6 +351,14 @@ describe('AlbumGrid', () => {
 		}
 	})
 
+	it("sizes the cells from the album page's container in the site's layout", async () => {
+		config.site = { ...config.site, layout: { ...config.site.layout, gallery: 1920 } }
+		expect(config.site.surfaces.album.width).toBe('gallery')
+		const expected = albumGridSizes(resolveAlbumLayout(config.site.album, 'rect'), 1920)
+		expect(expected).not.toBe(albumGridSizes(resolveAlbumLayout(config.site.album, 'rect')))
+		expect(await render('rect')).toContain(`sizes="${expected}"`)
+	})
+
 	// the site default is read from the config, not pinned
 	it('lets the album layout win over the site default', async () => {
 		const classOf = async (entry: AlbumEntry) =>
@@ -361,6 +406,34 @@ describe('AlbumIntro', () => {
 			descriptionParagraphs(description),
 			localeEntry(config.site.content.catalog, 'en').charWidthPx,
 		)
+
+	it("fits the mosaic to the header of the album page's container in the site's layout", async () => {
+		config.site = { ...config.site, layout: { ...config.site.layout, gallery: 1920 } }
+		const header = galleryAsideMaxWidth(1920)
+		const charWidthPx = localeEntry(config.site.content.catalog, 'en').charWidthPx
+		const count = resolveAlbumPhotos(album, photosById).length
+		const description = [300, 400, 500, 600, 700, 900, 1200]
+			.map((length) => 'x'.repeat(length))
+			.find((text) => {
+				const wide = mosaicLayout(count, descriptionParagraphs(text), charWidthPx, header)
+				const narrow = mosaicLayout(count, descriptionParagraphs(text), charWidthPx)
+				return wide !== undefined && JSON.stringify(wide) !== JSON.stringify(narrow)
+			})
+		expect(description).toBeDefined()
+		const wide = mosaicLayout(count, descriptionParagraphs(description!), charWidthPx, header)!
+		const html = await renderIntro(description!)
+		expect(html).toContain(`--mosaic-tile:${wide.tile}px`)
+		expect(html).toContain(`data-mosaic-min="${wide.minContainerWidth}"`)
+		// the mosaic and the grid ask for the same file, so the grid's image comes from cache
+		const sizesOf = (markup: string) =>
+			new Set([...markup.matchAll(/sizes="([^"]+)"/g)].map((match) => match[1]))
+		const grid = await container.renderToString(AlbumGrid, {
+			props: { catalog, album, photosById, locale: 'en' },
+		})
+		const expected = albumGridSizes(resolveAlbumLayout(config.site.album), 1920)
+		expect(sizesOf(html)).toEqual(new Set([expected]))
+		expect(sizesOf(grid)).toEqual(new Set([expected]))
+	})
 
 	it('narrows the text to the width the mosaic layout gives', async () => {
 		const description = [120, 200, 300, 400, 500, 700]

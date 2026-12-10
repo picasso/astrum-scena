@@ -26,7 +26,9 @@ describe('parseWrapAroundProps', () => {
 	})
 
 	it('rejects outside without a width or with less than 20 percent left for text wrapping', () => {
-		expect(() => parseWrapAroundProps({ imageId: 'a', outside: 20 })).toThrow(/outside/)
+		expect(() => parseWrapAroundProps({ imageId: 'a', outside: 20 })).toThrow(
+			/^WrapAround props: (?:\(root\)|outside): /,
+		)
 		expect(() => parseWrapAroundProps({ imageId: 'a', width: 40, outside: 21 })).toThrow(
 			/outside/,
 		)

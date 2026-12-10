@@ -1,0 +1,56 @@
+# the site's own data; every behaviour section left out takes the core's default. Replace the example
+# values, then run `pnpm config:resolve` (after an images change also `astrum-scena images public-init`)
+schemaVersion: 4
+origin: https://example.com
+identity:
+    title:
+        en: Example
+    photoAlt:
+        en: Photograph by Example
+    copyright:
+        holder:
+            en: Example
+        since: 2026
+content:
+    locales:
+        - en
+    referenceLocale: en
+privacy:
+    controller:
+        name:
+            en: Example
+        contact:
+            kind: internal
+            href: /{lang}/contacts/
+menu:
+    items:
+        - segment: contacts
+          label:
+              en: Contacts
+          icon: mail
+social: []
+seo:
+    description:
+        en: Photographs by Example.
+images:
+    rights:
+        copyright: © Example. All rights reserved.
+        credit: Example
+        licensor: Example
+        imageId: example
+    # the mark stamped on derivatives wider than `aboveWidth`; `sha256` is the hash of the file
+    watermark:
+        aboveWidth: 800
+        assets:
+            - id: astrum-scena-mark
+              file: src/assets/images/watermarks/astrum-scena-mark.png
+              sha256: 07ec96ea9d685295674615692d978db8a3f46680d2333be93e845c4795c193c2
+        profile:
+            id: watermark
+            assetId: astrum-scena-mark
+            scale: 0.17
+            minPx: 96
+            maxPx: 384
+            position: bottom-right
+            inset: 24
+            opacity: 0.8

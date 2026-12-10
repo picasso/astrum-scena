@@ -1,5 +1,6 @@
 import { z } from 'astro/zod'
 
+import { validate } from '../../../config/yaml-file.ts'
 import { focalPointSchema } from '../../content/schemas.ts'
 import { CONTENT_GAPS, type ContentGap } from '../content-gap.ts'
 import { imageActionSchema } from '../image-action.ts'
@@ -28,11 +29,20 @@ const lightboxScope = z.enum(['block', 'page'])
 // ready-made srcset/sizes and other technical or legacy fields
 const galleryImageOverrides = z
 	.object({
-		imageId: z.string().min(1),
-		alt: z.string().optional(),
-		caption: z.union([z.string(), z.literal(false)]).optional(),
-		action: imageActionSchema.optional(),
-		focalPoint: focalPointSchema.optional(),
+		imageId: z.string().min(1).meta({ description: 'The id of the photo.' }),
+		alt: z.string().optional().meta({
+			description: 'The alt text over the photo\'s own; `""` marks a decorative image.',
+		}),
+		caption: z
+			.union([z.string(), z.literal(false)])
+			.optional()
+			.meta({ description: "The caption over the photo's own; `false` drops it." }),
+		action: imageActionSchema
+			.optional()
+			.meta({ description: 'The click action of this image over the gallery `action`.' }),
+		focalPoint: focalPointSchema
+			.optional()
+			.meta({ description: "The crop focus over the photo's own, in percent." }),
 	})
 	.strict()
 
@@ -50,25 +60,68 @@ export type GalleryImageInput = string | z.input<typeof galleryImageOverrides>
 
 export const galleryPropsSchema = z
 	.object({
-		imageSetId: z.string().min(1).optional(),
-		albumId: z.string().min(1).optional(),
-		images: z.array(galleryImage).min(1).optional(),
-		exclude: z.array(z.string().min(1)).default([]),
+		imageSetId: z.string().min(1).optional().meta({
+			description:
+				'A named set of `src/content/config/image-sets.yaml`; the source of highest priority.',
+		}),
+		albumId: z
+			.string()
+			.min(1)
+			.optional()
+			.meta({ description: 'Every photo of an album; the second source.' }),
+		images: z.array(galleryImage).min(1).optional().meta({
+			description:
+				"An explicit list of photos, each once: a plain photo id (`images={['id']}`) or an object with `imageId` and its overrides; the third source. The gallery needs at least one source and uses the first it has.",
+		}),
+		exclude: z.array(z.string().min(1)).default([]).meta({
+			description: 'Photo ids removed from the source before the random pick, each once.',
+		}),
 		// absent means the whole pool is shown without random sampling
-		randomCount: z.number().int().positive().optional(),
-		layout: galleryLayout.default('rect'),
-		columns: galleryColumns.default(3),
+		randomCount: z.number().int().positive().optional().meta({
+			description:
+				'Shows this many distinct photos picked at random from the source; all of them when left out.',
+		}),
+		layout: galleryLayout.default('rect').meta({
+			description:
+				'`rect` and `square` crop the photos into a grid, `justified` keeps their aspect in rows of equal height.',
+		}),
+		columns: galleryColumns.default(3).meta({
+			description:
+				'The most cells per row: exact for `rect` and `square`, the target for `justified`.',
+		}),
 		// symmetric breakout from the prose on each side, in percent of the prose width; CSS also
 		// caps it to the safe viewport space and drops it on mobile
-		outside: z.number().int().min(0).max(60).default(0),
-		mobileFirstOnly: z.boolean().default(true),
-		gap: galleryGap.default('small'),
-		frame: imageFrame.default('thin'),
-		frameColor: imageFrameColor.default('default'),
-		action: imageActionSchema.default('lightbox'),
-		inlineCaption: z.boolean().default(false),
-		lightboxCaption: z.boolean().default(true),
-		lightboxScope: lightboxScope.default('page'),
+		outside: z.number().int().min(0).max(60).default(0).meta({
+			description:
+				'How far the gallery breaks out of the reading column on each side, in percent of its width; capped to the viewport and dropped on a phone.',
+		}),
+		mobileFirstOnly: z
+			.boolean()
+			.default(true)
+			.meta({ description: 'On a phone, shows only the first photo of the chosen set.' }),
+		gap: galleryGap.default('small').meta({
+			description: 'The gap between cells on the shared spacing scale of the content blocks.',
+		}),
+		frame: imageFrame.default('thin').meta({ description: 'The frame of each cell.' }),
+		frameColor: imageFrameColor.default('default').meta({
+			description:
+				"The color of the frame, the theme's `default` or `alt`; no effect with `frame: none`.",
+		}),
+		action: imageActionSchema.default('lightbox').meta({
+			description: 'The click action of every image; an entry of `images` may override it.',
+		}),
+		inlineCaption: z
+			.boolean()
+			.default(false)
+			.meta({ description: 'Shows the captions over the previews.' }),
+		lightboxCaption: z
+			.boolean()
+			.default(true)
+			.meta({ description: 'Passes the captions to the viewer.' }),
+		lightboxScope: lightboxScope.default('page').meta({
+			description:
+				'`page` joins the viewer group of the page, `block` keeps a group of its own.',
+		}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -104,6 +157,10 @@ export const galleryPropsSchema = z
 			})
 		}
 	})
+	.meta({
+		description:
+			'A gallery of managed photos from an image set, an album or a list: a grid or justified rows, with the viewer.',
+	})
 
 // `images` is overridden because `z.preprocess` would infer `unknown[]`
 export type GalleryInput = Omit<z.input<typeof galleryPropsSchema>, 'images'> & {
@@ -112,11 +169,5 @@ export type GalleryInput = Omit<z.input<typeof galleryPropsSchema>, 'images'> & 
 export type GalleryProps = z.output<typeof galleryPropsSchema>
 
 export function parseGalleryProps(input: unknown): GalleryProps {
-	const result = galleryPropsSchema.safeParse(input)
-	if (!result.success) {
-		const issue = result.error.issues[0]
-		const path = issue?.path.join('.') || '(root)'
-		throw new Error(`Gallery: invalid props at ${path}: ${issue?.message}`)
-	}
-	return result.data
+	return validate(galleryPropsSchema, input, 'Gallery props')
 }

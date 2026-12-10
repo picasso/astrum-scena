@@ -2,7 +2,7 @@
 
 How a site moves from one release of `@picasso-ai/astrum-scena` to the next, when the move needs
 more than a new version: every change that requires editing the site's config, content or code, or
-re-encoding its image derivatives. The [version policy](packages/core/README.md#versions) says which
+re-encoding its image derivatives. The [version policy](packages/core/docs/versions.md#versions) says which
 releases those are.
 
 Sections are keyed by the npm version of the core, the version a site pins, not by the repository
@@ -37,6 +37,35 @@ an entry under `[Unreleased]` that names each breaking change of the API snapsho
 the core version a breaking release bumps to.
 
 ## [Unreleased]
+
+## [0.7.1]
+
+### `--content-gap-*`
+
+**Before:** A theme gives the spacing scale of the content blocks any CSS length, `rem` and `em`
+included, and the core never reads it:
+
+```css
+/* src/theme/theme.css (excerpt) */
+--content-gap-small: 0.5rem;
+```
+
+**After:** Each of `--content-gap-none`, `-tiny`, `-small`, `-medium` and `-large` has one value in
+px, which the build reads to count a Gallery's columns for its `sizes`; any other value fails the
+build with the file and the token (`src/theme/theme.css: --content-gap-small needs one value in px,
+…`):
+
+```css
+/* src/theme/theme.css (excerpt) */
+--content-gap-small: 8px;
+```
+
+**Order:** Before the first build on this release; the edit needs nothing else first.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes, and `grep -n -- '--content-gap-' src/theme/theme.css` shows each of
+the five tokens once, with a px value.
 
 ## [0.6.19]
 
@@ -270,7 +299,7 @@ of the current config. A descriptor cut from another config is left unchanged, a
 naming both digests; that release is rebuilt the usual way: `images build`, then `images sync` (or
 the site's own copy of the derivatives into its media directory), then `images activate --release`.
 A cache release under `.cache/images/releases/` built before the move keeps the version 1 digest:
-`images activate --release` rejects it, and `images check-derivatives` can no longer verify it
+`images sync` and `images activate --release` reject it, and `images check-derivatives` can no longer verify it
 against the current config, so checking the derivatives offline after the move needs a rebuild.
 
 ```json
@@ -781,7 +810,7 @@ three old files: the core fails while any of them is left, naming it, for exampl
 `schemaVersion: 1` fails with `site.yaml: schemaVersion 1 is not supported; supported: 2; see UPGRADING.md`, and an
 unknown key anywhere in the file fails with its full path, such as
 `site.yaml: images.ladder.widthz: unrecognized key`. Every field outside the site's own data has a
-core default (Site config in `packages/core/README.md`), so values equal to it may be dropped, but
+core default (the site config of `packages/core/docs/customization.md`), so values equal to it may be dropped, but
 need not be.
 
 ```yaml

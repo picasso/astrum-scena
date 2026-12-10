@@ -531,7 +531,7 @@ describe('module content', () => {
 			'pages/night.en.md': doc({ translationKey: 'night', kind: 'course' }),
 		})
 		await expect(loadContentSnapshot(root, [], BILINGUAL, TAXONOMY)).rejects.toThrow(
-			/pages[\\/]night\.en\.md: \(root\): Unrecognized key: "kind"/,
+			/pages\/night\.en\.md: kind: unrecognized key/,
 		)
 	})
 

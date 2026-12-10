@@ -16,10 +16,15 @@ import {
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml'
 
+import {
+	BUILD_COMMIT_FILE,
+	CI_WORKFLOW,
+	SITE_PEERS,
+} from '../packages/core/src/cli/commands/init.ts'
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
@@ -60,6 +65,7 @@ import {
 	type RedirectRouteSets,
 } from '../packages/core/src/lib/redirects/contract.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
+import { flagValue, isMain } from './lib/cli.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
 // outside any workspace (ADR-0016). `astro build --root <site>` runs with cwd at the work dir, an
@@ -328,6 +334,22 @@ export function missingLegalFiles(packageDir: string): string[] {
 	)
 }
 
+// the documentation ships for the version a site installs: its contents page and every reference page
+// the generator writes, which `check:api-docs` keeps equal to the repository's
+export const docsFiles = (): string[] => [
+	'docs/README.md',
+	...readdirSync(join(ROOT, 'packages', 'core', 'docs', 'reference'))
+		.filter((file) => file.endsWith('.md'))
+		.sort()
+		.map((file) => `docs/reference/${file}`),
+]
+
+export function missingDocs(packageDir: string, files: readonly string[] = docsFiles()): string[] {
+	return files
+		.filter((file) => !isFile(join(packageDir, file)))
+		.map((file) => `${file} is not in the package`)
+}
+
 function assertPackageExports(site: string): void {
 	const packageDir = installedCore(site)
 	const manifest = JSON.parse(
@@ -338,6 +360,7 @@ function assertPackageExports(site: string): void {
 		...packageExportProblems(packageDir, manifest, resolveFromSite(site, specifiers)),
 		...presetProblems(manifest, presetVerdicts(site, specifiers)),
 		...missingLegalFiles(packageDir),
+		...missingDocs(packageDir),
 	]
 	if (problems.length > 0) throw new Error(`packed ${CORE} exports:\n  ${problems.join('\n  ')}`)
 }
@@ -1203,6 +1226,252 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 		throw new Error(`${BIN} install in the packed demo:\n  ${problems.join('\n  ')}`)
 }
 
+// the site a new owner starts from the tarball
+export const INIT_SITE = 'init-site'
+// pnpm add fails on the build scripts it ignored and leaves esbuild's undecided, which fails every
+// `pnpm exec` until the owner approves it, as getting started says; init allows the others
+export const IGNORED_BUILDS = 'ERR_PNPM_IGNORED_BUILDS'
+export const APPROVE_BUILDS_ARGS = ['approve-builds', 'esbuild'] as const
+// the first command of the core before the approval: it must fail as in the owner's shell, which
+// proves the site's pnpm runs without the setting that skips the install check
+export const UNAPPROVED_PROBE_ARGS = ['exec', BIN, '--help'] as const
+
+export type PnpmRunner = (
+	cwd: string,
+	args: readonly string[],
+	env?: Readonly<Record<string, string>>,
+) => BuildResult
+export type InitSiteRunners = { pnpm: PnpmRunner; build: (site: string) => BuildResult }
+
+// the `pnpm add` the README gives a new site: the core from its tarball and the peers at the demo's
+// ranges, every one pinned exactly
+export function initSiteAddArgs(tarball: string, demo: SiteManifest): string[] {
+	const peers = SITE_PEERS.map((name) => {
+		const range = demo.dependencies[name]
+		if (range === undefined) throw new Error(`the demo does not depend on ${name}`)
+		return `${name}@${range}`
+	})
+	return ['add', '--save-exact', `./${tarball}`, ...peers]
+}
+
+const PACKAGE_MANAGER = /^pnpm@\d+\.\d+\.\d+/
+const FONT_FILE = /\.woff2$/
+const TEMPLATE_FONTS = join('templates', 'site', 'public', 'fonts', 'ubuntu')
+
+// a new site as its owner starts it: a directory with a package.json and nothing else, `pnpm add` of
+// the core and its peers, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with
+// CI=true and `astro build`, with no edit between them. The installed core records `commit`, the
+// commit it was built from; init writes the site's packageManager, a workflow that runs site.yml of
+// that commit and the contact wrappers, and the build serves the skeleton's fonts
+export function assertInitSite(
+	site: string,
+	tarball: string,
+	demo: SiteManifest,
+	commit: string,
+	runners: InitSiteRunners,
+): void {
+	const step = (what: string, result: BuildResult, ok = result.status === 0) => {
+		if (!ok) throw new Error(`${what} in the site from init:\n${result.output.slice(-2000)}`)
+		return result
+	}
+	const added = runners.pnpm(site, initSiteAddArgs(tarball, demo))
+	step('pnpm add', added, added.status === 0 || added.output.includes(IGNORED_BUILDS))
+	const installed = join(site, 'node_modules', ...CORE.split('/'))
+	const recorded = readIfFile(join(installed, BUILD_COMMIT_FILE))?.trim()
+	if (recorded !== commit)
+		throw new Error(
+			`the packed ${CORE} records ${recorded ?? 'no'} ${BUILD_COMMIT_FILE}, not the commit ${commit} it was built from`,
+		)
+	const probe = runners.pnpm(site, UNAPPROVED_PROBE_ARGS)
+	if (probe.status === 0 || !probe.output.includes(IGNORED_BUILDS))
+		throw new Error(
+			`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')} before pnpm ${APPROVE_BUILDS_ARGS.join(' ')} did not fail with ${IGNORED_BUILDS} in the site from init, so its pnpm skips the install check an owner's shell runs:\n${probe.output.slice(-2000)}`,
+		)
+	step(`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`, runners.pnpm(site, APPROVE_BUILDS_ARGS))
+	const init = step(`${BIN} init`, runners.pnpm(site, ['exec', BIN, 'init']))
+	if (init.output.includes('init WARN'))
+		throw new Error(`${BIN} init warned in the site from init:\n${init.output.slice(-2000)}`)
+	const { packageManager } = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')) as {
+		packageManager?: string
+	}
+	if (!PACKAGE_MANAGER.test(packageManager ?? ''))
+		throw new Error(
+			`${BIN} init wrote no pnpm packageManager into package.json: ${packageManager}`,
+		)
+	const { repository, version } = installedRepository(site)
+	const expected = `${repository}/.github/workflows/site.yml@${commit} # v${version}`
+	const uses = (readIfFile(join(site, CI_WORKFLOW)) ?? '')
+		.split('\n')
+		.map((line) => /^\s*uses:\s*(.*?)\s*$/.exec(line)?.[1])
+		.filter((value) => value !== undefined)
+	if (uses.length !== 1 || uses[0] !== expected)
+		throw new Error(
+			`${CI_WORKFLOW} of the site from init runs ${uses.join(', ') || 'nothing'}, not ${expected}`,
+		)
+	const wrappers = CONTACT_WRAPPERS.filter((file) => !existsSync(join(site, file)))
+	if (wrappers.length > 0)
+		throw new Error(`${BIN} init wrote no contact wrapper ${wrappers.join(', ')}`)
+	step('pnpm install', runners.pnpm(site, ['install']))
+	const check = step(
+		`pnpm ${SITE_GATES_SCRIPT}`,
+		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
+	)
+	const silent = GATES.filter((gate) => !check.output.includes(`check ${gate} OK`))
+	if (silent.length > 0)
+		throw new Error(
+			`${BIN} check in the site from init reported no OK for ${silent.join(', ')}`,
+		)
+	step('astro build', runners.build(site))
+	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
+		FONT_FILE.test(file),
+	)
+	const missing = [
+		...SERVICE_PAGES.map((page) => join('dist', page, 'index.html')),
+		...fonts.map((font) => join('dist', 'fonts', 'ubuntu', font)),
+	].filter((file) => !existsSync(join(site, file)))
+	if (fonts.length === 0 || missing.length > 0)
+		throw new Error(
+			`astro build of the site from init wrote no ${missing.join(', ') || 'font'}`,
+		)
+	assertInitSiteEdits(site, runners)
+}
+
+// the edits getting started and customization lead a new owner to: the site's name and address in
+// site.yaml, the accent of the theme and a replacement point
+export const INIT_EDITS = {
+	origin: 'https://lumen.example.org',
+	title: 'Lumen Field',
+	accent: '#2ec4b6',
+	point: 'footer-copyright',
+} as const
+const ACCENT_TOKEN = /(--color-accent-fixed:\s*)#[\da-f]+;/gi
+const POINT_MARK = `data-init-edit="${INIT_EDITS.point}"`
+const POINT_FILE = join('src', 'overrides', `${INIT_EDITS.point}.astro`)
+const POINT_COMPONENT = `---
+import type { FooterCopyrightReplacementProps } from '${CORE}'
+
+type Props = FooterCopyrightReplacementProps
+const { holder, year } = Astro.props
+---
+
+<span ${POINT_MARK}>{holder}, {year}</span>
+`
+
+// makes the three edits in the built site from init, resolves the config, reruns its gates and
+// builds again; each edit must reach dist, and a failure names the one that did not
+export function assertInitSiteEdits(site: string, runners: InitSiteRunners): void {
+	const step = (what: string, result: BuildResult) => {
+		if (result.status !== 0)
+			throw new Error(
+				`${what} after the edits of the site from init:\n${result.output.slice(-2000)}`,
+			)
+		return result
+	}
+	const configFile = join(site, 'site.yaml')
+	const config = parseDocument(readFileSync(configFile, 'utf8'))
+	const locale = String(config.getIn(['content', 'locales', 0]))
+	config.setIn(['origin'], INIT_EDITS.origin)
+	config.setIn(['identity', 'title', locale], INIT_EDITS.title)
+	writeFileSync(configFile, config.toString({ indent: 4 }))
+	const themeFile = join(site, 'src', 'theme', 'theme.css')
+	const theme = readFileSync(themeFile, 'utf8')
+	if ((theme.match(ACCENT_TOKEN) ?? []).length !== 1)
+		throw new Error(
+			'edit "theme accent": the theme of the site from init does not declare --color-accent-fixed once',
+		)
+	writeFileSync(themeFile, theme.replace(ACCENT_TOKEN, `$1${INIT_EDITS.accent};`))
+	mkdirSync(join(site, 'src', 'overrides'), { recursive: true })
+	writeFileSync(join(site, POINT_FILE), POINT_COMPONENT)
+	step(`${BIN} config resolve`, runners.pnpm(site, ['exec', BIN, 'config', 'resolve']))
+	step(
+		`pnpm ${SITE_GATES_SCRIPT}`,
+		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
+	)
+	step('astro build', runners.build(site))
+	const pageFile = join('dist', locale, 'contacts', 'index.html')
+	const page = readIfFile(join(site, pageFile)) ?? ''
+	const missing: string[] = []
+	const canonical = `<link rel="canonical" href="${INIT_EDITS.origin}/${locale}/contacts/">`
+	if (!new RegExp(`<title>[^<]*${INIT_EDITS.title}</title>`).test(page))
+		missing.push(`"site.yaml" (no ${INIT_EDITS.title} title in ${pageFile})`)
+	if (!page.includes(canonical))
+		missing.push(`"site.yaml" (no ${INIT_EDITS.origin} canonical in ${pageFile})`)
+	const assets = join(site, 'dist', '_astro')
+	const css = (existsSync(assets) ? readdirSync(assets) : [])
+		.filter((file) => file.endsWith('.css'))
+		.map((file) => readFileSync(join(assets, file), 'utf8'))
+	const accent = new RegExp(`--color-accent-fixed:${INIT_EDITS.accent}[;}]`, 'i')
+	if (!css.some((text) => accent.test(text)))
+		missing.push(`"theme accent" (no --color-accent-fixed:${INIT_EDITS.accent} in dist/_astro)`)
+	if (
+		!new RegExp(
+			`class="(?:[^"]*\\s)?site-footer__copyright(?:\\s[^"]*)?"[^>]*>\\s*<span ${POINT_MARK}>`,
+		).test(page)
+	)
+		missing.push(
+			`"${INIT_EDITS.point}" (no ${POINT_MARK} in the footer copyright of ${pageFile})`,
+		)
+	if (missing.length > 0)
+		throw new Error(
+			`edits of the site from init that did not reach dist: ${missing.join('; ')}`,
+		)
+}
+
+// the output of a spawned tool, with the reason it could not start
+const spawnOutput = (result: ReturnType<typeof spawnSync>): string =>
+	`${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${String(result.error)}` : ''}`
+
+// pnpm gives the scripts it runs, `pnpm demo:packed` among them, a setting that skips the install
+// check of every nested `pnpm exec`; an owner's shell has none, so the site from init runs without it
+// and fails as the owner's would on a step the docs leave out
+export const VERIFY_DEPS_SKIP = 'pnpm_config_verify_deps_before_run'
+
+export const ownerEnv = (
+	env: NodeJS.ProcessEnv,
+	extra: Readonly<Record<string, string>> = {},
+): NodeJS.ProcessEnv => {
+	const owner = { ...env, ...extra }
+	delete owner[VERIFY_DEPS_SKIP]
+	return owner
+}
+
+const runPnpm: PnpmRunner = (cwd, args, env = {}) => {
+	const result = spawnSync('pnpm', args, {
+		cwd,
+		encoding: 'utf8',
+		env: ownerEnv(process.env, env),
+	})
+	return { status: result.status, output: spawnOutput(result) }
+}
+
+const buildSite = (site: string): BuildResult => {
+	const result = spawnSync(siteAstroBin(site), ['build'], { cwd: site, encoding: 'utf8' })
+	return { status: result.status, output: spawnOutput(result) }
+}
+
+// in a temp directory outside the repository, since pnpm would take a directory under it for a
+// package of the repository's workspace until init writes the site's own pnpm-workspace.yaml
+function buildInitSite(site: string): void {
+	console.log('building a site from astrum-scena init on the packed core')
+	const initSite = realpathSync(mkdtempSync(join(tmpdir(), `astrum-scena-${INIT_SITE}-`)))
+	try {
+		const tarball = readdirSync(site).find((file) => file.endsWith('.tgz'))!
+		cpSync(join(site, tarball), join(initSite, tarball))
+		const manifest = { name: INIT_SITE, private: true }
+		writeFileSync(join(initSite, 'package.json'), `${JSON.stringify(manifest, null, '\t')}\n`)
+		const demo = JSON.parse(
+			readFileSync(join(ROOT, 'demo', 'package.json'), 'utf8'),
+		) as SiteManifest
+		const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+			cwd: ROOT,
+			encoding: 'utf8',
+		}).trim()
+		assertInitSite(initSite, tarball, demo, commit, { pnpm: runPnpm, build: buildSite })
+	} finally {
+		rmSync(initSite, { recursive: true, force: true })
+	}
+}
+
 export const ESLINT_PROBE = join('src', 'eslint-probe.ts')
 export const INLINE_CONFIG_RULE = 'astrum-scena/no-inline-config'
 const ESLINT_PROBE_CODE =
@@ -1739,13 +2008,30 @@ function buildInto(site: string, work: string, outDir: string): BuildResult {
 	return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
+// a build into `outDir`, removed after `check` whatever it did, so a failed run cannot touch the
+// demo's dist or leave a stale one for the next scenario
+function withScratchBuild(
+	site: string,
+	work: string,
+	outDir: string,
+	check: (build: () => BuildResult, outDir: string) => void,
+): void {
+	try {
+		check(() => buildInto(site, work, outDir), outDir)
+	} finally {
+		rmSync(outDir, { recursive: true, force: true })
+	}
+}
+
+function expectBuilt(result: BuildResult, what: string): void {
+	if (result.status !== 0)
+		throw new Error(`${what} failed to build:\n${result.output.slice(-2000)}`)
+}
+
 // the value of `--out`, resolved against cwd; undefined without the flag
 export function outArg(argv: readonly string[]): string | undefined {
-	const index = argv.indexOf('--out')
-	if (index < 0) return undefined
-	const value = argv[index + 1]
-	if (!value || value.startsWith('--')) throw new Error('--out needs a directory')
-	return resolve(value)
+	const value = flagValue(argv, '--out', 'a directory')
+	return value === undefined ? undefined : resolve(value)
 }
 
 // before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay
@@ -1771,72 +2057,38 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
 	await assertBuiltFromTarball(site)
 	assertBuildIgnoredByFormatter(site, runSiteTool)
-	const badThemeOut = join(work, 'bad-theme-dist')
-	try {
-		assertBuildRejectsBadTheme(site, () => buildInto(site, work, badThemeOut))
-	} finally {
-		rmSync(badThemeOut, { recursive: true, force: true })
-	}
-	const astroConfigOut = join(work, 'astro-config-dist')
-	try {
-		assertBuildRejectsAstroConfigFields(site, () => buildInto(site, work, astroConfigOut))
-	} finally {
-		rmSync(astroConfigOut, { recursive: true, force: true })
-	}
-	// inside the site: this build passes the prerender step and fails only in the build hook
-	const inlineModuleOut = join(site, 'inline-module-dist')
-	try {
-		assertBuildRejectsInlineModuleScript(site, join(site, 'dist'), () =>
-			buildInto(site, work, inlineModuleOut),
+	const scratch = (
+		parent: string,
+		name: string,
+		check: (build: () => BuildResult, outDir: string) => void,
+	) => withScratchBuild(site, work, join(parent, name), check)
+	for (const [name, assertRejects] of [
+		['bad-theme-dist', assertBuildRejectsBadTheme],
+		['astro-config-dist', assertBuildRejectsAstroConfigFields],
+		['unknown-point-dist', assertBuildRejectsUnknownPoint],
+		['module-content-dist', assertBuildRejectsDisabledModuleContent],
+		['slug-collision-dist', assertBuildRejectsSlugCollision],
+	] as const)
+		scratch(work, name, (build) => assertRejects(site, build))
+	// the builds below go inside the site: this one passes the prerender step and fails only in the
+	// build hook, and the prerender step of the passing ones imports the site's packages from the
+	// outDir, which resolves them only below the site's node_modules
+	scratch(site, 'inline-module-dist', (build) =>
+		assertBuildRejectsInlineModuleScript(site, join(site, 'dist'), build),
+	)
+	scratch(site, 'without-module-dist', (build, outDir) => {
+		expectBuilt(
+			withoutCoursesModule(site, { keepContent: false }, build),
+			'the packed demo without the courses module',
 		)
-	} finally {
-		rmSync(inlineModuleOut, { recursive: true, force: true })
-	}
-	const unknownPointOut = join(work, 'unknown-point-dist')
-	try {
-		assertBuildRejectsUnknownPoint(site, () => buildInto(site, work, unknownPointOut))
-	} finally {
-		rmSync(unknownPointOut, { recursive: true, force: true })
-	}
-	const moduleContentOut = join(work, 'module-content-dist')
-	try {
-		assertBuildRejectsDisabledModuleContent(site, () => buildInto(site, work, moduleContentOut))
-	} finally {
-		rmSync(moduleContentOut, { recursive: true, force: true })
-	}
-	const slugCollisionOut = join(work, 'slug-collision-dist')
-	try {
-		assertBuildRejectsSlugCollision(site, () => buildInto(site, work, slugCollisionOut))
-	} finally {
-		rmSync(slugCollisionOut, { recursive: true, force: true })
-	}
-	// inside the site, unlike the failing builds: the prerender step imports the site's packages from
-	// the outDir, which resolves them only below the site's node_modules
-	const withoutModuleOut = join(site, 'without-module-dist')
-	try {
-		const result = withoutCoursesModule(site, { keepContent: false }, () =>
-			buildInto(site, work, withoutModuleOut),
-		)
-		if (result.status !== 0)
-			throw new Error(
-				`the packed demo without the courses module failed to build:\n${result.output.slice(-2000)}`,
-			)
-		assertNoCourses(withoutModuleOut, loadSiteSection(site, 'content').locales)
-	} finally {
-		rmSync(withoutModuleOut, { recursive: true, force: true })
-	}
-	const oneLocaleOut = join(site, 'one-locale-dist')
-	try {
+		assertNoCourses(outDir, loadSiteSection(site, 'content').locales)
+	})
+	scratch(site, 'one-locale-dist', (build, outDir) => {
 		console.log('building the packed demo with one locale')
-		const result = withOneLocale(site, () => buildInto(site, work, oneLocaleOut))
-		if (result.status !== 0)
-			throw new Error(
-				`the packed demo with one locale failed to build:\n${result.output.slice(-2000)}`,
-			)
-		assertOneLocaleBuild(oneLocaleOut, site)
-	} finally {
-		rmSync(oneLocaleOut, { recursive: true, force: true })
-	}
+		expectBuilt(withOneLocale(site, build), 'the packed demo with one locale')
+		assertOneLocaleBuild(outDir, site)
+	})
+	buildInitSite(site)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site
@@ -1857,4 +2109,4 @@ async function main(): Promise<void> {
 	}
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
+if (isMain(import.meta.url)) await main()

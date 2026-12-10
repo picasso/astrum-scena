@@ -1,9 +1,17 @@
 # Astrum Scena
 
+[![CI](https://img.shields.io/github/actions/workflow/status/picasso/astrum-scena/ci.yml?branch=main&label=CI&style=for-the-badge)](https://github.com/picasso/astrum-scena/actions/workflows/ci.yml)
+[![npm](.github/assets/badge-npm.svg)](https://www.npmjs.com/package/@picasso-ai/astrum-scena)
+![Node](.github/assets/badge-node.svg)
+![Astro](.github/assets/badge-astro.svg)
+[![License](.github/assets/badge-license.svg)](LICENSE)
+
 An Astro integration for photography sites: albums, a portfolio viewer, articles, an image pipeline
 and the content tooling around them, shipped as one npm package that a site enables with one call in
 `astro.config`. A site keeps only its config, content, theme and images; everything else comes from
 the core and is updated by changing its version.
+
+![Astrum Scena: three framed landscape photographs on a lit stage under a starry sky](.github/assets/astrum-scena-readme-banner.webp)
 
 ## Packages
 
@@ -15,9 +23,9 @@ the core and is updated by changing its version.
 
 ## Installing the core in a site
 
-The steps are in [Installation](packages/core/README.md#installation) of the core's README: the peer
-dependencies, the integration in `astro.config`, the collections in `src/content.config.ts`, the
-`site.yaml` config and `astrum-scena install`. The package is published to npm as
+The steps are in [getting started](packages/core/docs/getting-started.md) of the core's
+[documentation](packages/core/docs/README.md): the peer dependencies and `astrum-scena init`, or the
+same setup by hand. The package is published to npm as
 [`@picasso-ai/astrum-scena`](https://www.npmjs.com/package/@picasso-ai/astrum-scena).
 
 ## Development

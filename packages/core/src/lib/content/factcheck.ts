@@ -4,6 +4,7 @@ import { z } from 'astro/zod'
 
 import { assertSchemaVersion } from '../../config/schema-version.ts'
 import { SHA256_HEX_PATTERN } from '../../config/sha256-schema.ts'
+import { validate } from '../../config/yaml-file.ts'
 import { kebabIdSchema } from './schemas.ts'
 import { digestTranslationSource } from './translation-freshness.ts'
 import type { DocumentCollection, ParsedDocumentFile } from './translation-marker.ts'
@@ -170,8 +171,14 @@ const documentSchema = z
 
 export const factcheckSchema = z
 	.object({
-		schemaVersion: z.literal(1),
-		documents: z.array(documentSchema),
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
+		documents: z.array(documentSchema).meta({
+			description:
+				'A record per reference-locale document: its external claims, their findings and the decisions of the owner.',
+		}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -186,6 +193,11 @@ export const factcheckSchema = z
 		}
 	})
 
+	.meta({
+		description:
+			'The fact-check ledger: the external claims of each reference-locale document, the findings of the research and the decisions of the owner. Optional; the `content factcheck` commands write it.',
+	})
+
 export type FindingKind = z.infer<typeof findingKindSchema>
 export type FindingStatus = z.infer<typeof findingStatusSchema>
 export type RecommendationAction = z.infer<typeof recommendationActionSchema>
@@ -196,14 +208,7 @@ export type Factcheck = z.infer<typeof factcheckSchema>
 // the version is checked first, so an older ledger is named as such rather than by its field errors
 export function parseFactcheck(value: unknown, filePath = FACTCHECK_RELATIVE_PATH): Factcheck {
 	assertSchemaVersion(value, filePath, factcheckSchema)
-	const parsed = factcheckSchema.safeParse(value)
-	if (!parsed.success) {
-		const detail = parsed.error.issues
-			.map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`)
-			.join('; ')
-		throw new Error(`${filePath}: ${detail}`)
-	}
-	return parsed.data
+	return validate(factcheckSchema, value, filePath)
 }
 
 // fingerprint of a finding's recommendation payload. The JSON array order

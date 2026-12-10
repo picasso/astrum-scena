@@ -75,13 +75,21 @@ export const coreDictionaries = (modules: readonly ModuleManifest[]): Dictionari
 		]),
 	)
 
+// the English texts of the core and of every module, which the generated reference quotes as the
+// text of each key
+export const englishTexts = (): Readonly<Record<string, string | undefined>> =>
+	coreDictionaries(MODULES).en ?? {}
+
 // a text a reader can see: whitespace alone would render an empty label
 const text = z.string().regex(/\S/, 'expected a non-blank text')
 
 // the site may override the keys of the core and of the given modules
 export const siteDictionarySchemaFor = (modules: readonly ModuleManifest[]) =>
 	z.strictObject({
-		schemaVersion: z.literal(1),
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
 		...(Object.fromEntries(uiKeys(modules).map((key) => [key, text.optional()])) as Record<
 			UIKey,
 			z.ZodOptional<typeof text>
@@ -89,7 +97,10 @@ export const siteDictionarySchemaFor = (modules: readonly ModuleManifest[]) =>
 	})
 
 // every key a site may write with all modules enabled: the `i18n` surface of the API snapshot
-export const siteDictionarySchema = siteDictionarySchemaFor(MODULES)
+export const siteDictionarySchema = siteDictionarySchemaFor(MODULES).meta({
+	description:
+		"The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled.",
+})
 
 // a key of a module the site has not enabled names the module rather than reading as a typo
 const disabledModuleKeyErrors = (

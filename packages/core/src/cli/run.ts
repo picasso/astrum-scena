@@ -10,6 +10,7 @@ import { checkImageFiles } from './commands/check-image-files.ts'
 import { checkLayoutTokens } from './commands/check-layout-tokens.ts'
 import { checkPages } from './commands/check-pages.ts'
 import { configResolve } from './commands/config-resolve.ts'
+import { init } from './commands/init.ts'
 import { layoutTokens } from './commands/layout-tokens.ts'
 import { checkContent } from './content/commands/check-content.ts'
 import { checkFactcheck } from './content/commands/check-factcheck.ts'
@@ -47,6 +48,7 @@ import {
 	type Gate,
 	GATES,
 	HELP_OPTION,
+	INIT,
 	type OptionForm,
 	optionForm,
 	optionName,
@@ -91,6 +93,7 @@ const checkAll: Runner = async (context) => {
 }
 
 const RUNNERS: Record<string, Runner> = {
+	init,
 	'config resolve': configResolve,
 	'layout-tokens': layoutTokens,
 	install,
@@ -234,7 +237,14 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
 	}
 	const root = path.resolve(env.cwd, args.root ?? '.')
 	const config = path.join(root, SITE_CONFIG_PATH)
-	if (!isDirectory(root) || !existsSync(config)) {
+	// init makes the site, so its root needs only to exist
+	if (args.command === INIT && !isDirectory(root)) {
+		env.err(
+			`${toLabel(env.cwd, root)}: not a directory; --root must name an existing directory`,
+		)
+		return 2
+	}
+	if (args.command !== INIT && (!isDirectory(root) || !existsSync(config))) {
 		env.err(`${toLabel(env.cwd, config)}: missing; --root must name a site root`)
 		return 2
 	}

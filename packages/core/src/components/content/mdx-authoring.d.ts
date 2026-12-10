@@ -7,6 +7,8 @@ import type { WrapAroundInput } from '../../lib/blocks/wrap-around/schema.ts'
 type MdxComponent<P> = (props: P) => null
 
 declare global {
+	// the props of the global MDX components, which `mdx.checkMdx` of the MDX language server checks in a
+	// site's `.mdx`
 	type MDXProvidedComponents = {
 		Gallery: MdxComponent<GalleryInput>
 		WrapAround: MdxComponent<WrapAroundInput>

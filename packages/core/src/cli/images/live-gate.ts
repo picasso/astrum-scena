@@ -1,8 +1,8 @@
 import type { Manifest } from '../../lib/images/manifest.ts'
-import { evaluatePolicy } from '../../lib/images/policy.ts'
+import { evaluatePolicy, pinsDerivatives } from '../../lib/images/policy.ts'
 
 // decided before any secret is read, so a run that needs no bucket never touches credentials:
-//   configDigest mismatch                 → fail, no network calls
+//   configDigest mismatch of a manifest that pins derivatives → fail, no network calls
 //   inactive + non-empty / active + empty → fail (evaluatePolicy)
 //   inactive + empty                      → pass without a bucket client
 //   active + non-empty manifest           → verify against the bucket and the public origin
@@ -15,7 +15,7 @@ export function decideLiveGate(
 	manifest: Manifest,
 	expectedConfigDigest: string,
 ): LiveGateDecision {
-	if (manifest.configDigest !== expectedConfigDigest)
+	if (pinsDerivatives(active, manifest) && manifest.configDigest !== expectedConfigDigest)
 		return {
 			kind: 'fail',
 			reason: `manifest.configDigest ${manifest.configDigest} != config digest ${expectedConfigDigest}`,

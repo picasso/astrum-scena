@@ -8,7 +8,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 
 const script = fileURLToPath(new URL('./check-notices.ts', import.meta.url))
 
-const CORE_NOTICES = '| `src/assets/icons/a.svg` | original | MIT |\n'
+const CORE_NOTICES =
+	'| `src/assets/icons/a.svg` | original | MIT |\n- `templates/site/public/fonts/f.woff2`\n- `templates/site/src/assets/mark.png`\n'
 const ROOT_NOTICES = '- `demo/public/fonts/f/font.woff2`\n- `demo/public/fonts/f/LICENCE.txt`\n'
 
 let root: string
@@ -26,6 +27,8 @@ beforeEach(() => {
 	write('packages/core/THIRD_PARTY_NOTICES.md', CORE_NOTICES)
 	write('packages/core/src/assets/icons/a.svg', '<svg/>')
 	write('packages/core/src/assets/icons/.DS_Store', '')
+	write('packages/core/templates/site/public/fonts/f.woff2', '')
+	write('packages/core/templates/site/src/assets/mark.png', '')
 	write('THIRD_PARTY_NOTICES.md', ROOT_NOTICES)
 	write('demo/public/fonts/f/font.woff2', '')
 	write('demo/public/fonts/f/LICENCE.txt', '')
@@ -53,6 +56,16 @@ it('fails naming a new asset without an entry', () => {
 	expect(result.status).toBe(1)
 	expect(result.stderr).toContain('src/assets/icons/x.svg: not listed in the notices')
 })
+
+it.each(['templates/site/public/fonts/extra.woff2', 'templates/site/src/assets/images/extra.png'])(
+	'fails naming an asset of the site skeleton without an entry: %s',
+	(file) => {
+		write(`packages/core/${file}`, '')
+		const result = run(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(`${file}: not listed in the notices`)
+	},
+)
 
 it('fails naming a new font without an entry', () => {
 	write('demo/public/fonts/f/bold.woff2', '')

@@ -443,6 +443,7 @@ describe('check-commit-msg CLI', () => {
 		for (const file of [
 			'AGENTS.md',
 			'scripts/check-commit-msg.ts',
+			'scripts/lib/cli.ts',
 			'scripts/lib/identity.ts',
 			'scripts/lib/local-paths.ts',
 			'scripts/lib/png-text.ts',

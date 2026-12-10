@@ -15,6 +15,7 @@ import { RESOLVE_HINT, SITE_CONFIG_PATH, siteConfigError } from './config/lock.t
 import { dimensionIconIssues, lucideIconsDir } from './config/lucide-icons.ts'
 import { defaultLocale, type SiteConfig } from './config/site-schema.ts'
 import { CORE_ROOT } from './core-root.ts'
+import { setupRestartListener, type SetupRestartPaths, setupRestartPaths } from './dev-restart.ts'
 import { loadDictionaries } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import {
@@ -116,7 +117,10 @@ function siteSources(siteRoot: string) {
 // the site files astro:config:setup reads; an edit of one in `astro dev` restarts the setup, which
 // also reloads the config and i18n modules that read the same files from disk where Vite cannot see
 // it. A dictionary is watched for every locale of `content.locales`, so adding one restarts as well;
-// site.yaml is not among them: it reaches the site only through `astrum-scena config resolve`
+// site.yaml is not among them: it reaches the site only through `astrum-scena config resolve`. The
+// files astro:config:setup lists from directories (src/overrides, the content of the core and of
+// the enabled modules) and the favicon file restart it when one is added or removed
+// (dev-restart.ts)
 function setupWatchFiles(siteRoot: string, locales: readonly Locale[]): string[] {
 	return [
 		siteLockPath(),
@@ -184,10 +188,15 @@ function assertNoCoreOwnedConfig(config: { site?: string; i18n?: unknown }) {
 
 // the shell links the file without reading it, so a missing one would only show as a 404 in the
 // browser; the site's public/ is config.publicDir, which the site may move
+function faviconPath(site: SiteConfig, publicDir: URL): string | undefined {
+	const { file } = site.theme.favicon
+	return file === undefined ? undefined : path.join(fileURLToPath(publicDir), file)
+}
+
 function assertFaviconFile(site: SiteConfig, siteRoot: string, publicDir: URL) {
 	const { file } = site.theme.favicon
-	if (file === undefined) return
-	const absolute = path.join(fileURLToPath(publicDir), file)
+	const absolute = faviconPath(site, publicDir)
+	if (file === undefined || absolute === undefined) return
 	if (!statSync(absolute, { throwIfNoEntry: false })?.isFile())
 		throw siteConfigError([
 			{
@@ -202,6 +211,7 @@ function assertFaviconFile(site: SiteConfig, siteRoot: string, publicDir: URL) {
 export default function astrumScena(): AstroIntegration {
 	let siteConfigFile: string | undefined
 	let watchFiles: string[] = []
+	let restartPaths: SetupRestartPaths = { dirs: [], files: [] }
 	return {
 		name: INTEGRATION_NAME,
 		hooks: {
@@ -225,6 +235,11 @@ export default function astrumScena(): AstroIntegration {
 				// the modules the lock enables, read once; their content, names, routes and menu
 				// segments are checked here, before anything compiles
 				const modules = enabledModules(site)
+				restartPaths = setupRestartPaths(
+					siteRoot,
+					modules,
+					faviconPath(site, config.publicDir),
+				)
 				await assertModuleContent(siteRoot, modules)
 				const snapshot = await loadContentSnapshot(
 					siteRoot,
@@ -333,11 +348,23 @@ export default function astrumScena(): AstroIntegration {
 			// astro restarts on a watch file only when Vite's watcher reports it, and Vite watches the site
 			// root alone, so a lock outside it (SITE_LOCK_PATH) is added explicitly. site.yaml only gets a
 			// hint: the setup reads the lock, which only the author's command writes; a save that replaces
-			// site.yaml arrives as `add` rather than `change`
+			// site.yaml arrives as `add` rather than `change`. A new or removed file under a restart path
+			// restarts the setup as a change of the lock would: Astro's own listener takes that event
 			'astro:server:setup': ({ server, logger }) => {
 				const siteConfig = siteConfigFile
 				if (siteConfig === undefined) return
-				server.watcher.add([...watchFiles, siteConfig])
+				server.watcher.add([
+					...watchFiles,
+					siteConfig,
+					...restartPaths.dirs,
+					...restartPaths.files,
+				])
+				const lock = watchFiles[0]!
+				const restart = setupRestartListener(restartPaths, () =>
+					server.watcher.emit('change', lock),
+				)
+				server.watcher.on('add', restart)
+				server.watcher.on('unlink', restart)
 				const hint = (file: string) => {
 					if (path.resolve(file) === siteConfig)
 						logger.warn(`${SITE_CONFIG_PATH} changed; ${RESOLVE_HINT}`)

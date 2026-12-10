@@ -18,7 +18,7 @@
 	}
 
 	.more-documents--wide .more-documents__inner {
-		width: min(100%, 1200px);
+		width: min(100%, var(--container-standard));
 		margin-inline: auto;
 	}
 

@@ -11,8 +11,12 @@ import { coreImportRule, type CoreManifest, installedManifest } from './core-imp
 export type { CoreManifest } from './core-imports.ts'
 export { declaredSpecifiers, installedManifest } from './core-imports.ts'
 
+// a pattern of `no-restricted-imports` that blocks a specifier outside the core's entry points
 export type ImportPattern = { regex: string; caseSensitive: true; message: string }
+// a selector of `no-restricted-syntax` that blocks a dynamic import or an `import()` type outside the
+// entry points
 export type SyntaxRestriction = { selector: string; message: string }
+// the rules that keep a site's imports from the core on its entry points
 export type DeepImportRules = { patterns: ImportPattern[]; syntax: SyntaxRestriction[] }
 // severity first, as ESLint's own rule entry
 export type RuleEntry = ['error', ...unknown[]]
@@ -32,6 +36,7 @@ type LintRule = {
 	create(context: RuleContextLike): { Program: () => void }
 }
 type LintPlugin = { meta: { name: string }; rules: Record<string, LintRule> }
+// an ESLint flat config object, as the preset returns them
 export type LintConfig = {
 	files?: string[]
 	ignores?: string[]
@@ -90,6 +95,8 @@ const astrumScenaPlugin: LintPlugin = {
 // esquery reads a regex up to an unescaped slash
 const selectorRegex = (source: string) => `/${source.replaceAll('/', '\\/')}/`
 
+// the import patterns and syntax selectors that confine a site's imports from the core to the entry
+// points of its package.json `exports`
 export function deepImportRules(manifest: CoreManifest = installedManifest()): DeepImportRules {
 	const { undeclared, piece, message } = coreImportRule(manifest)
 	const exact = selectorRegex(undeclared)

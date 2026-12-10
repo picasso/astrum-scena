@@ -25,14 +25,23 @@ const publicRoleContractSchema = z
 
 export const imagePublicConfigSchemaV2 = z
 	.object({
-		schemaVersion: z.literal(1),
+		schemaVersion: z.literal(1).meta({
+			description:
+				'The version of the file format; the core rejects a missing or unsupported one.',
+		}),
 		...imageLocationShape,
-		copyright: z.string().min(1),
-		credit: z.string().min(1),
-		ladder: publicRoleContractSchema,
+		copyright: z.string().min(1).meta({ description: '`images.rights.copyright`.' }),
+		credit: z.string().min(1).meta({ description: '`images.rights.credit`.' }),
+		ladder: publicRoleContractSchema.meta({
+			description: 'The widths and formats of the derivatives.',
+		}),
 	})
 	.strict()
 	.superRefine(refineImageLocation)
+	.meta({
+		description:
+			'The public projection of the `images` section that the pages need, written by `astrum-scena images public-init`; nothing private lands here.',
+	})
 
 export const imagePublicConfigSchema = imagePublicConfigSchemaV2
 

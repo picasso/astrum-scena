@@ -36,10 +36,27 @@ export class CalloutValidationError extends Error {
 }
 
 export const CALLOUT_ATTRIBUTES = {
-	variant: { required: false, values: CALLOUT_VARIANTS },
-	tone: { required: false, values: CALLOUT_TONES },
-	icon: { required: false, values: CALLOUT_ICONS },
-	transparent: { required: false },
+	variant: {
+		required: false,
+		values: CALLOUT_VARIANTS,
+		description:
+			'A solid panel (`block`, the default) or the quieter variant with a side line (`line`).',
+	},
+	tone: {
+		required: false,
+		values: CALLOUT_TONES,
+		description:
+			"The fill and text tokens: neutral (`default`), the main accent or the alternative accent; the theme's `--callout-*` tokens.",
+	},
+	icon: {
+		required: false,
+		values: CALLOUT_ICONS,
+		description: 'One decorative icon from the closed set; none by default.',
+	},
+	transparent: {
+		required: false,
+		description: "A bare flag that drops the fill and keeps the variant's structural border.",
+	},
 } as const satisfies DirectiveAttributeSpec
 
 const ALLOWED_KEYS = Object.keys(CALLOUT_ATTRIBUTES)

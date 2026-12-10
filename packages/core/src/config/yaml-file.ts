@@ -14,6 +14,23 @@ export const readYaml = (root: string, filePath: string): unknown => {
 	}
 }
 
+// a file the site may leave out: undefined when it does not exist (an empty file is `null`, not
+// missing); any other read or parse error names the file, as readYaml does
+export const readOptionalYaml = (root: string, filePath: string): unknown => {
+	let text: string
+	try {
+		text = readFileSync(path.resolve(root, filePath), 'utf8')
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+		throw new Error(`${filePath}: ${(error as Error).message}`, { cause: error })
+	}
+	try {
+		return parse(text)
+	} catch (error) {
+		throw new Error(`${filePath}: ${(error as Error).message}`, { cause: error })
+	}
+}
+
 type Issue = z.ZodError['issues'][number]
 
 // a union branch that failed only on its own type or literal is not the one the value was meant for

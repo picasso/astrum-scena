@@ -35,9 +35,7 @@ describe('resolveWrapAround', () => {
 		expect(vm.width).toBe(70)
 		expect(vm.outside).toBe(20)
 		expect(vm.items[0]!.model.sizes).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc(50vw - 16px), ' +
-				'(max-width: 939.2px) calc(50vw - 16px), 454px',
+			'(max-width: 512px) calc(100vw - 32px), (max-width: 939.2px) calc(50vw - 16px), 454px',
 		)
 	})
 

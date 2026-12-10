@@ -39,6 +39,12 @@ describe('loadFeaturedHome', () => {
 		)
 	})
 
+	it('names the file of broken YAML', async () => {
+		await expect(loadFeaturedHome(siteRoot('slides: [\n'), ['en', 'ru'])).rejects.toThrow(
+			new RegExp(`^${FEATURED_HOME_PATH}: `),
+		)
+	})
+
 	it('gives no slider to a site without the file', async () => {
 		expect(await loadFeaturedHome(siteRoot(), ['en', 'ru'])).toBeUndefined()
 	})

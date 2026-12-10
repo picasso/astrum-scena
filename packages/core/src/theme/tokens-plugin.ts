@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { CORE_ROOT } from '../core-root.ts'
 import { GLOBAL_CSS } from '../integration-parts.ts'
+import { parseContentGaps } from './content-gaps.ts'
 import {
 	dimensionTokens,
 	layoutTokens,
@@ -39,7 +40,14 @@ export function themeTokensPlugin(
 				...parseTokenList(readFileSync(tokensFile, 'utf8'), tokensFile),
 				...dimensionTokens(dimensions),
 			}
-			const problems = themeTokenProblems(readFileSync(theme, 'utf8'), tokens, layoutTokens())
+			const css = readFileSync(theme, 'utf8')
+			const problems = themeTokenProblems(css, tokens, layoutTokens())
+			// a gap a Gallery could not read fails every build, not only one with a Gallery
+			try {
+				parseContentGaps(css)
+			} catch (error) {
+				problems.push((error as Error).message)
+			}
 			if (problems.length > 0)
 				throw new Error(
 					`theme tokens (the core's api-snapshot/tokens.json lists the names a theme may declare, those marked "theme" inside @theme { … }, and each dimension of content.taxonomy.dimensions requires --color-dimension-<id>):\n  ${problems.join('\n  ')}`,

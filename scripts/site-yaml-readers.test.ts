@@ -17,18 +17,28 @@ describe('readers of site.yaml', () => {
 		'packages/core/src/config/fixtures/site-files.ts',
 		// the CLI dispatcher takes a directory for a site root only when it holds site.yaml
 		'packages/core/src/cli/run.ts',
+		// init refuses a root that holds site.yaml, and its test reads the template init copies
+		'packages/core/src/cli/commands/init.ts',
+		'packages/core/src/cli/commands/init.test.ts',
 		// the integration watches site.yaml in `astro dev` only to tell the author to resolve it
 		'packages/core/src/index.ts',
 		'packages/core/src/index.test.ts',
 		// the API snapshot keys the schema of site.yaml by the file's name
 		'scripts/lib/api-surface.ts',
 		'scripts/lib/api-surface.test.ts',
+		// the reference generator gives site.yaml a page of its own, and its test edits that schema
+		'scripts/lib/api-docs.ts',
+		'scripts/check-api-docs.test.ts',
+		// the packed demo edits the site.yaml of the site from init as its owner does, then resolves it;
+		// its test writes the part of the skeleton those edits touch
+		'scripts/build-demo-from-pack.ts',
+		'scripts/build-demo-from-pack.test.ts',
 	])
 	const CODE_FILE = /\.(?:[cm]?[jt]sx?|astro)$/
 	// a string literal or the constant; comments name the file in backticks
 	const NAMES_SITE_YAML = /(['"])site\.yaml\1|\bSITE_CONFIG_PATH\b/
 
-	it('is named in code only by resolve, its tests, the CLI root check, the dev hint and the API snapshot', () => {
+	it('is named in code only by resolve, its tests, the CLI root check, init, the dev hint and the API snapshot', () => {
 		const files = execFileSync(
 			'git',
 			[

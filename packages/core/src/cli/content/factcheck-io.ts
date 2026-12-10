@@ -1,9 +1,10 @@
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { stringify as stringifyYaml } from 'yaml'
 
 import { loadSiteSection } from '../../config/loader.ts'
+import { readOptionalYaml } from '../../config/yaml-file.ts'
 import {
 	type Factcheck,
 	FACTCHECK_RELATIVE_PATH,
@@ -33,14 +34,8 @@ export async function loadFactcheckSources(root: string): Promise<ParsedDocument
 
 // undefined when the site has no ledger
 export async function readFactcheckLedger(root: string): Promise<Factcheck | undefined> {
-	let raw: string
-	try {
-		raw = await readFile(ledgerPath(root), 'utf8')
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-		throw error
-	}
-	return parseFactcheck(parseYaml(raw))
+	const raw = readOptionalYaml(root, FACTCHECK_RELATIVE_PATH)
+	return raw === undefined ? undefined : parseFactcheck(raw)
 }
 
 // fail-closed: only the seeder turns a missing file into an empty ledger; any other error

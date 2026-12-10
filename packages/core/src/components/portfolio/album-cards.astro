@@ -47,22 +47,30 @@ const {
 const resolved = resolvePortfolioLayout(site.portfolio)
 const details = presentation === 'details'
 
+// the Portfolio index's container, the site's `layout.*` of its surface width
+const container = site.layout[site.surfaces.portfolioIndex.width]
 let sizes: string
 switch (resolved.layout) {
 	case 'masonry': {
 		const settings = resolved.settings
-		sizes = galleryAsideColumnSizes({
-			columns: (width) => masonryColumns(width, settings),
-			gap: settings.gap,
-		})
+		sizes = galleryAsideColumnSizes(
+			{
+				columns: (width) => masonryColumns(width, settings),
+				gap: settings.gap,
+			},
+			container,
+		)
 		break
 	}
 	case 'grid': {
 		const settings = resolved.settings
-		sizes = galleryAsideColumnSizes({
-			columns: (width) => cardGridColumns(width, settings),
-			gap: settings.gap,
-		})
+		sizes = galleryAsideColumnSizes(
+			{
+				columns: (width) => cardGridColumns(width, settings),
+				gap: settings.gap,
+			},
+			container,
+		)
 		break
 	}
 	default: {

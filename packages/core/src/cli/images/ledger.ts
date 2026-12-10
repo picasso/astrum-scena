@@ -5,6 +5,7 @@ import path from 'node:path'
 import { z } from 'astro/zod'
 
 import { sha256HexSchema } from '../../config/sha256-schema.ts'
+import { validate } from '../../config/yaml-file.ts'
 import { jsonlFileSchema, parseJsonl, serializeJsonl } from './jsonl.ts'
 
 // the publication ledger of a site, one row per published release, written only after a fully
@@ -29,14 +30,15 @@ export const ledgerEntrySchema = z
 	})
 	.strict()
 
-export const publicationLedgerFileSchema = jsonlFileSchema(ledgerEntrySchema)
+export const publicationLedgerFileSchema = jsonlFileSchema(ledgerEntrySchema).meta({
+	description:
+		'The publication ledger, one row per release `astrum-scena images sync` published, appended after a fully successful sync.',
+})
 
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>
 
 function parseEntry(value: unknown, location: string): LedgerEntry {
-	const result = ledgerEntrySchema.safeParse(value)
-	if (!result.success) throw new Error(`${location}: ${result.error.message}`)
-	return result.data
+	return validate(ledgerEntrySchema, value, location)
 }
 
 export const ledgerKey = (entry: Pick<LedgerEntry, 'releaseId' | 'manifestDigest'>): string =>
