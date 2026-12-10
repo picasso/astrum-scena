@@ -183,6 +183,20 @@ describe('playwright.config.ts', () => {
 	})
 })
 
+describe('test:e2e:docker', () => {
+	// a site outside the workspace has no packageManager, and corepack would give it the latest pnpm
+	it('makes the workspace pnpm the default for directories outside it', () => {
+		const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+			packageManager: string
+			scripts: Record<string, string>
+		}
+		for (const name of ['test:e2e:docker', 'test:e2e:docker:update'])
+			expect(manifest.scripts[name], name).toContain(
+				`corepack install -g ${manifest.packageManager} &&`,
+			)
+	})
+})
+
 describe('test:e2e:docker:update', () => {
 	it('is test:e2e:docker that rewrites the baselines', () => {
 		const scripts = (
