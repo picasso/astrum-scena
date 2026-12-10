@@ -47,6 +47,8 @@
 		"docs:reference": "node --experimental-strip-types scripts/docs-reference.ts",
 		"check:upgrading": "node --experimental-strip-types scripts/check-upgrading.ts",
 		"check:notices": "node --experimental-strip-types scripts/check-notices.ts",
+		"badges": "node --experimental-strip-types scripts/generate-badges.ts",
+		"check:badges": "node --experimental-strip-types scripts/generate-badges.ts --check",
 		"check:sprint-status": "node --experimental-strip-types scripts/check-sprint-status.ts",
 		"check:deferred-work": "node --experimental-strip-types scripts/check-deferred-work.ts",
 		"release:check": "node --experimental-strip-types scripts/release-check.ts",

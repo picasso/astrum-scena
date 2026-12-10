@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="109" height="28" role="img" aria-label="npm: 0.7.1">
+<title>npm: 0.7.1</title>
+<g shape-rendering="crispEdges">
+<rect width="50" height="28" fill="#555"/>
+<rect x="50" width="59" height="28" fill="#CB3837"/>
+</g>
+<g text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="100">
+<text x="250" y="175" transform="scale(.1)" textLength="264" fill="#fff">NPM</text>
+<text x="795" y="175" transform="scale(.1)" textLength="353" fill="#fff" font-weight="bold">0.7.1</text>
+</g>
+</svg>

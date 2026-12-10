@@ -15,6 +15,7 @@ export const CHECK_GROUPS = [
 		'check:api-docs',
 		'check:upgrading',
 		'check:notices',
+		'check:badges',
 		'check:sprint-status',
 		'check:deferred-work',
 	],
