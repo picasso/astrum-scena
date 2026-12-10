@@ -1,3 +1,5 @@
+import { galleryAsideMaxWidth } from './sizes.ts'
+
 // album page description header: a decorative mosaic of all album photos beside the description
 // text; rendered by album-intro.astro
 
@@ -19,16 +21,17 @@ export const MOSAIC_TILE_MAX_PX = 88
 // column instead of smaller tiles
 export const MOSAIC_TILE_MIN_PX = 56
 
-// desktop header geometry: `.gallery-aside` is 1024px wide at 1440, 2rem column gap, 16px / 1.5
-// text, 1em paragraph gap; the mean Ubuntu 16px glyph width per locale (`charWidthPx` of the site's
-// `content.catalog`) was measured on a real description, and +5 % covers word-wrap loss
-const HEADER_WIDTH_PX = 1024
+// desktop header geometry: the header is the widest `.gallery-aside` main column of the album page's
+// container (`galleryAsideMaxWidth`), 2rem column gap, 16px / 1.5 text, 1em paragraph gap; the mean
+// Ubuntu 16px glyph width per locale (`charWidthPx` of the site's `content.catalog`) was measured on a
+// real description, and +5 % covers word-wrap loss
+export const DEFAULT_HEADER_WIDTH_PX = galleryAsideMaxWidth()
 const COLUMN_GAP_PX = 32
 const LINE_HEIGHT_PX = 24
 const PARAGRAPH_GAP_PX = 16
 const WRAP_LOSS = 1.05
 // the text keeps at least half the header, so the mosaic stays a narrow side column
-const MOSAIC_MAX_WIDTH_PX = HEADER_WIDTH_PX / 2 - COLUMN_GAP_PX
+const mosaicMaxWidth = (headerWidth: number) => headerWidth / 2 - COLUMN_GAP_PX
 // keeps the mosaic from stretching into a strip; only many photos beside short text ever hit it
 const MOSAIC_MAX_ASPECT = 2.5
 
@@ -87,7 +90,8 @@ export function estimateTextHeight(
 	return lines * LINE_HEIGHT_PX + Math.max(0, paragraphs.length - 1) * PARAGRAPH_GAP_PX
 }
 
-const fullTextWidth = (mosaicWidth: number) => HEADER_WIDTH_PX - COLUMN_GAP_PX - mosaicWidth
+const fullTextWidth = (headerWidth: number, mosaicWidth: number) =>
+	headerWidth - COLUMN_GAP_PX - mosaicWidth
 
 type Candidate = Omit<MosaicLayout, 'width' | 'minContainerWidth' | 'textMaxWidth'> & {
 	fits: boolean
@@ -98,6 +102,7 @@ type Candidate = Omit<MosaicLayout, 'width' | 'minContainerWidth' | 'textMaxWidt
 
 function pickLayout(
 	photos: number,
+	headerWidth: number,
 	textHeightBeside: (mosaicWidth: number) => number,
 ): Candidate | undefined {
 	let best: Candidate | undefined
@@ -115,7 +120,7 @@ function pickLayout(
 	for (let columns = 1; columns <= photos; columns += 1) {
 		for (let tile = MOSAIC_TILE_MAX_PX; tile >= MOSAIC_TILE_MIN_PX; tile -= 1) {
 			const size = mosaicSize(photos, columns, tile)
-			if (size.width > MOSAIC_MAX_WIDTH_PX) continue
+			if (size.width > mosaicMaxWidth(headerWidth)) continue
 			// the aspect barely depends on tile size, so a too-wide column count is skipped whole
 			if (size.width > size.height * MOSAIC_MAX_ASPECT) break
 			const textHeight = textHeightBeside(size.width)
@@ -154,10 +159,14 @@ function textWidthFor(
 // the text column of a header without a mosaic: the widest one, up to the header, where the estimated
 // text still takes MOSAIC_MIN_TEXT_LINES lines, so a short text does not run as one long line across
 // the header; never narrower than TEXT_MIN_WIDTH_PX
-export function textOnlyWidth(paragraphs: readonly string[], charWidthPx: number): number {
+export function textOnlyWidth(
+	paragraphs: readonly string[],
+	charWidthPx: number,
+	headerWidth = DEFAULT_HEADER_WIDTH_PX,
+): number {
 	return textWidthFor(
 		MOSAIC_MIN_TEXT_LINES * LINE_HEIGHT_PX,
-		HEADER_WIDTH_PX,
+		headerWidth,
 		paragraphs,
 		charWidthPx,
 	)
@@ -170,18 +179,19 @@ export function mosaicLayout(
 	count: number,
 	paragraphs: readonly string[],
 	charWidthPx: number,
+	headerWidth = DEFAULT_HEADER_WIDTH_PX,
 ): MosaicLayout | undefined {
 	const narrowest = estimateTextHeight(paragraphs, TEXT_MIN_WIDTH_PX, charWidthPx)
 	if (narrowest < MOSAIC_MIN_TEXT_LINES * LINE_HEIGHT_PX) return undefined
 	const photos = Math.max(1, count)
 	// first the text at full width; when no mosaic fits beside it, the text may narrow down to
 	// TEXT_MIN_WIDTH_PX, so the tiles are picked against its tallest possible height
-	let best = pickLayout(photos, (width) =>
-		estimateTextHeight(paragraphs, fullTextWidth(width), charWidthPx),
+	let best = pickLayout(photos, headerWidth, (width) =>
+		estimateTextHeight(paragraphs, fullTextWidth(headerWidth, width), charWidthPx),
 	)
 	let narrowed = false
 	if (best && !best.fits) {
-		best = pickLayout(photos, () => narrowest)
+		best = pickLayout(photos, headerWidth, () => narrowest)
 		narrowed = true
 	}
 	// a single column of minimum tiles always fits width and aspect, so a candidate always exists
@@ -197,7 +207,7 @@ export function mosaicLayout(
 		minContainerWidth: width + COLUMN_GAP_PX + TEXT_MIN_WIDTH_PX,
 	}
 	if (narrowed) {
-		const widest = fullTextWidth(width)
+		const widest = fullTextWidth(headerWidth, width)
 		layout.textMaxWidth = textWidthFor(best.height, widest, paragraphs, charWidthPx)
 	}
 	return layout

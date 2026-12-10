@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
 import { z } from 'astro/zod'
-import { parse } from 'yaml'
 
 import type { SiteConfig } from '../config/site-schema.ts'
 import { ALBUM_LAYOUTS, type AlbumLayout } from '../config/variants.ts'
+import { readYaml, validate } from '../config/yaml-file.ts'
 
 // astro bundles CSS by the route's module graph, not by what renders, so a component importing every
 // variant stylesheet would ship them all. Each owner imports `virtual:variant-css/<family>` instead, and
@@ -72,9 +72,8 @@ export function readAlbumLayouts(siteRoot: string): { file: string; layout?: Alb
 		.sort()
 		.map((name) => {
 			const file = path.join(directory, name)
-			const result = albumLayoutSchema.safeParse(parse(readFileSync(file, 'utf8')))
-			if (!result.success) throw new Error(`${file}: ${result.error.message}`)
-			return { file, ...result.data }
+			const relative = path.relative(siteRoot, file).split(path.sep).join('/')
+			return { file, ...validate(albumLayoutSchema, readYaml(siteRoot, relative), relative) }
 		})
 }
 

@@ -54,3 +54,6 @@ export const layoutSchema = z
 	})
 
 export type LayoutConfig = z.infer<typeof layoutSchema>
+
+// the widths a site gets without `layout` in its `site.yaml`
+export const DEFAULT_LAYOUT: LayoutConfig = layoutSchema.parse(undefined)

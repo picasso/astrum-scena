@@ -4,6 +4,7 @@ import path from 'node:path'
 import { z } from 'astro/zod'
 
 import { sha256HexSchema } from '../../config/sha256-schema.ts'
+import { validate } from '../../config/yaml-file.ts'
 import { jsonlFileSchema, parseJsonl } from './jsonl.ts'
 
 // the master registry of a site, one row per master. Only the fields the resolver needs are read; the
@@ -48,12 +49,9 @@ export type LegacyRegistryRow = z.infer<typeof legacyRegistryRowSchema>
 export const isLegacyRegistryRow = (row: RegistryRow): row is LegacyRegistryRow => 'legacyId' in row
 
 export function parseRegistry(raw: string, filePath = MASTERS_REGISTRY_PATH): RegistryRow[] {
-	return parseJsonl(raw, filePath).map(({ line, value }) => {
-		const parsed = registryRowSchema.safeParse(value)
-		if (!parsed.success)
-			throw new Error(`${filePath}:${line}: invalid registry row: ${parsed.error.message}`)
-		return parsed.data
-	})
+	return parseJsonl(raw, filePath).map(({ line, value }) =>
+		validate(registryRowSchema, value, `${filePath}:${line}: invalid registry row`),
+	)
 }
 
 export async function loadMastersRegistry(root: string): Promise<RegistryRow[]> {

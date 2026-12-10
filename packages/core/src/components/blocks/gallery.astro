@@ -15,6 +15,7 @@ import { loadPlacesConfig } from '../../lib/content/files.ts'
 import type { Locale } from '../../lib/content/schemas.ts'
 import { loadImageCatalog } from '../../lib/images/catalog.ts'
 import { indexById } from '../../lib/portfolio/publication.ts'
+import { loadContentGaps } from '../../theme/content-gaps.ts'
 import GalleryItem from './gallery-item.astro'
 
 // typed MDX block (docs/blocks/gallery.md): the schema and the build resolver own the data, this
@@ -44,6 +45,7 @@ const vm = resolveGallery(props, {
 	locale,
 	imageSets,
 	proseOuterWidth: site.layout.prose,
+	contentGaps: loadContentGaps(siteRoot),
 })
 
 if (vm.ignoredSources.length > 0) {

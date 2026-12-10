@@ -1,10 +1,7 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-
 import { z } from 'astro/zod'
-import { parse as parseYaml } from 'yaml'
 
 import { assertSchemaVersion, SCHEMA_VERSION_KEY } from '../../../config/schema-version.ts'
+import { readOptionalYaml, validate } from '../../../config/yaml-file.ts'
 import { kebabIdSchema } from '../../content/schemas.ts'
 
 // named image sets (docs/blocks/gallery.md) are internal pools, not public albums, so they have no
@@ -111,18 +108,14 @@ export function parseImageSetsConfig(
 ): ImageSetsConfig {
 	assertSchemaVersion(raw, filePath, imageSetsFileSchema)
 	return Object.fromEntries(
-		Object.entries(imageSetsFileSchema.parse(raw)).filter(([id]) => id !== SCHEMA_VERSION_KEY),
+		Object.entries(validate(imageSetsFileSchema, raw, filePath)).filter(
+			([id]) => id !== SCHEMA_VERSION_KEY,
+		),
 	) as ImageSetsConfig
 }
 
 // a site without the file has no image sets; a file that exists, even empty, declares its version
 export async function loadImageSets(root: string): Promise<ImageSetsConfig> {
-	let raw: string
-	try {
-		raw = await readFile(path.join(root, IMAGE_SETS_CONFIG_PATH), 'utf8')
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
-		throw error
-	}
-	return parseImageSetsConfig(parseYaml(raw))
+	const raw = readOptionalYaml(root, IMAGE_SETS_CONFIG_PATH)
+	return raw === undefined ? {} : parseImageSetsConfig(raw)
 }

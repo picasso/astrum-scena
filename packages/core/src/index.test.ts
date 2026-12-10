@@ -202,6 +202,7 @@ describe('astrumScena integration', () => {
 		const added: string[] = []
 		const listeners = new Map<string, ((file: string) => void)[]>()
 		const warn = vi.fn()
+		const emitted = vi.fn()
 		const serverSetup = integration.hooks['astro:server:setup'] as unknown as (
 			options: object,
 		) => void
@@ -211,6 +212,7 @@ describe('astrumScena integration', () => {
 					add: (files: string | string[]) => added.push(...[files].flat()),
 					on: (event: string, listener: (file: string) => void) =>
 						listeners.set(event, [...(listeners.get(event) ?? []), listener]),
+					emit: emitted,
 				},
 			},
 			logger: { warn },
@@ -218,7 +220,7 @@ describe('astrumScena integration', () => {
 		const emit = (event: string, file: string) => {
 			for (const listener of listeners.get(event) ?? []) listener(file)
 		}
-		return { added, emit, warn }
+		return { added, emit, warn, emitted }
 	}
 
 	it("adds every setup watch file and site.yaml to Vite's watcher, a lock outside the site too", async () => {
@@ -230,7 +232,10 @@ describe('astrumScena integration', () => {
 		try {
 			const { integration, watched } = await setUp(siteRoot)
 			const { added } = serverSetUp(integration)
-			expect(added).toEqual([...watched, path.resolve(siteRoot, SITE_CONFIG_PATH)])
+			expect(added.slice(0, watched.length + 1)).toEqual([
+				...watched,
+				path.resolve(siteRoot, SITE_CONFIG_PATH),
+			])
 			expect(added).toContain(lock)
 		} finally {
 			vi.unstubAllEnvs()
@@ -250,6 +255,67 @@ describe('astrumScena integration', () => {
 			['site.yaml changed; run astrum-scena config resolve'],
 			['site.yaml changed; run astrum-scena config resolve'],
 		])
+	})
+
+	it('restarts the setup when a replacement point, a content file or the favicon file comes or goes', async () => {
+		const { integration } = await setUp(siteRoot)
+		const { added, emit, emitted } = serverSetUp(integration)
+		const lock = path.resolve(siteRoot, SITE_LOCK_PATH)
+		const at = (file: string) => path.resolve(siteRoot, file)
+		const restarts = [
+			'src/overrides/logo.astro',
+			'src/overrides/unknown-point.astro',
+			'src/content/articles/new-story.en.md',
+			'src/content/photos/new-photo.yaml',
+			'src/content/legal/new-terms.en.md',
+			`${coursesModule.collections.courses!.source.base}/new-course.en.md`,
+			'src/content/config/new-dimension.yaml',
+			'public/favicon.svg',
+		]
+		for (const file of restarts) {
+			expect(
+				added.some((watched) => at(file).startsWith(watched)),
+				file,
+			).toBe(true)
+			for (const event of ['add', 'unlink']) {
+				emitted.mockClear()
+				emit(event, at(file))
+				expect(emitted.mock.calls, `${event} ${file}`).toEqual([['change', lock]])
+			}
+		}
+		emitted.mockClear()
+		// an edit of an existing file, a file outside the restart paths and the theme stay with Vite
+		emit('change', at('src/content/articles/new-story.en.md'))
+		emit('change', at('src/overrides/logo.astro'))
+		emit('change', at('public/favicon.svg'))
+		emit('add', at('public/robots-extra.txt'))
+		emit('add', at('src/content-notes/draft.md'))
+		emit('unlink', at('src/theme/theme.css'))
+		expect(emitted).not.toHaveBeenCalled()
+	})
+
+	it("restarts on the favicon file in the site's own publicDir", async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-static-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		cpSync(path.join(root, 'public'), path.join(root, 'static'), { recursive: true })
+		const { integration } = await setUp(root, { publicDir: pathToFileURL(`${root}/static/`) })
+		const { added, emit, emitted } = serverSetUp(integration)
+		const favicon = path.join(root, 'static', 'favicon.svg')
+		expect(added).toContain(favicon)
+		for (const event of ['add', 'unlink']) {
+			emitted.mockClear()
+			emit(event, favicon)
+			expect(emitted.mock.calls, event).toEqual([
+				['change', path.resolve(root, SITE_LOCK_PATH)],
+			])
+		}
+		emitted.mockClear()
+		emit('add', path.join(root, 'public', 'favicon.svg'))
+		expect(emitted).not.toHaveBeenCalled()
 	})
 
 	it("appends the site's Tailwind sources to the core stylesheet only", async () => {

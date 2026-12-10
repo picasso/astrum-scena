@@ -15,7 +15,7 @@ import {
 import { resolveAlbumLayout } from '../../lib/portfolio/album-layout.ts'
 import type { AlbumEntry, PhotoEntry } from '../../lib/portfolio/publication.ts'
 import { resolveAlbumPhotos } from '../../lib/portfolio/publication.ts'
-import { albumGridSizes } from '../../lib/portfolio/sizes.ts'
+import { albumGridSizes, galleryAsideMaxWidth } from '../../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 import ResponsivePicture from './responsive-picture.astro'
 
@@ -33,13 +33,19 @@ type Props = {
 
 const { catalog, album, photosById, description, locale } = Astro.props
 const paragraphs = descriptionParagraphs(description)
-const sizes = albumGridSizes(resolveAlbumLayout(site.album, album.data.layout))
+// the album page's container, as in album-grid.astro
+const container = site.layout[site.surfaces.album.width]
+const sizes = albumGridSizes(resolveAlbumLayout(site.album, album.data.layout), container)
+const headerWidth = galleryAsideMaxWidth(container)
 const photos = paragraphs.length > 0 ? resolveAlbumPhotos(album, photosById) : []
 // tile size follows the text length to keep the mosaic near the text height; a text too short for
 // it, or one that even minimum tiles would overtop by more than a row, gets no mosaic and a column
 // of at least three lines, and a short one beside a mosaic a narrower column
 const charWidthPx = localeEntry(site.content.catalog, locale).charWidthPx
-const layout = photos.length > 0 ? mosaicLayout(photos.length, paragraphs, charWidthPx) : undefined
+const layout =
+	photos.length > 0
+		? mosaicLayout(photos.length, paragraphs, charWidthPx, headerWidth)
+		: undefined
 const tiles = layout
 	? photos.map((photo) => {
 			const focal = photo.data.focalPoint ?? { x: 50, y: 50 }
@@ -65,7 +71,7 @@ const introStyle = layout
 				: ` --album-intro-text-max:${layout.textMaxWidth}px;`,
 		].join('')
 	: paragraphs.length > 0
-		? `--album-intro-text-max:${textOnlyWidth(paragraphs, charWidthPx)}px;`
+		? `--album-intro-text-max:${textOnlyWidth(paragraphs, charWidthPx, headerWidth)}px;`
 		: undefined
 // container queries take no custom properties, so each mosaic's own hide threshold comes as a rule
 // keyed by its value; the number is computed at build time, never content. The query adds the

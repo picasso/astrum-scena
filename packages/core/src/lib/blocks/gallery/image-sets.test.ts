@@ -118,6 +118,19 @@ describe('loadImageSets', () => {
 		}
 	})
 
+	it('names the file of broken YAML', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'image-sets-'))
+		mkdirSync(path.join(root, 'src/content/config'), { recursive: true })
+		writeFileSync(path.join(root, IMAGE_SETS_CONFIG_PATH), 'sets: [\n')
+		try {
+			await expect(loadImageSets(root)).rejects.toThrow(
+				new RegExp(`^${IMAGE_SETS_CONFIG_PATH}: `),
+			)
+		} finally {
+			rmSync(root, { recursive: true, force: true })
+		}
+	})
+
 	it('rejects an empty image-sets.yaml as missing its schemaVersion', async () => {
 		const root = mkdtempSync(path.join(tmpdir(), 'image-sets-'))
 		mkdirSync(path.join(root, 'src/content/config'), { recursive: true })

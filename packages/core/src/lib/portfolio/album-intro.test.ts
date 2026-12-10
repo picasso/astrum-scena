@@ -14,6 +14,7 @@ import {
 	TEXT_MIN_WIDTH_PX,
 	textOnlyWidth,
 } from './album-intro.ts'
+import { galleryAsideMaxWidth } from './sizes.ts'
 
 const EN = DEFAULT_LOCALE_CATALOG.en.charWidthPx
 
@@ -50,6 +51,20 @@ describe('mosaicLayout', () => {
 		expect(layout.tile).toBeGreaterThan(MOSAIC_TILE_MIN_PX)
 		const textHeight = estimateTextHeight(paragraphs, 1024 - 32 - mosaicWidth(layout), EN)
 		expect(mosaicHeight(20, layout)).toBeLessThanOrEqual(textHeight)
+	})
+
+	it("fits the mosaic beside the text of the header of the site's gallery width", () => {
+		const header = galleryAsideMaxWidth(1920)
+		expect(header).toBe(1384)
+		const paragraphs = text(900)
+		const textBeside = (layout: MosaicLayout) =>
+			estimateTextHeight(paragraphs, header - 32 - mosaicWidth(layout), EN)
+		const wide = withMosaic(mosaicLayout(20, paragraphs, EN, header))
+		expect(mosaicHeight(20, wide)).toBeLessThanOrEqual(textBeside(wide))
+		// the mosaic picked for the default 1024px header stands above the wider header's text
+		const narrow = withMosaic(mosaicLayout(20, paragraphs, EN))
+		expect(mosaicHeight(20, narrow)).toBeGreaterThan(textBeside(narrow))
+		expect(textOnlyWidth(text(2000), EN, header)).toBeGreaterThan(textOnlyWidth(text(2000), EN))
 	})
 
 	it('keeps a mosaic one row taller than the narrowest text beside it', () => {

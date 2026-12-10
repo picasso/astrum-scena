@@ -1,5 +1,6 @@
 import { z } from 'astro/zod'
 
+import { validate } from '../../../config/yaml-file.ts'
 import { CONTENT_GAPS, type ContentGap } from '../content-gap.ts'
 import { imageActionSchema } from '../image-action.ts'
 
@@ -136,11 +137,5 @@ export type WrapAroundInput = WrapAroundCommonInput &
 export type WrapAroundProps = z.output<typeof wrapAroundPropsSchema>
 
 export function parseWrapAroundProps(input: unknown): WrapAroundProps {
-	const result = wrapAroundPropsSchema.safeParse(input)
-	if (!result.success) {
-		const issue = result.error.issues[0]
-		const path = issue?.path.join('.') || '(root)'
-		throw new Error(`WrapAround: invalid props at ${path}: ${issue?.message}`)
-	}
-	return result.data
+	return validate(wrapAroundPropsSchema, input, 'WrapAround props')
 }

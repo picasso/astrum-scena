@@ -35,7 +35,7 @@ const viewerOptions = JSON.stringify(
 
 // album-intro's mosaic shares albumGridSizes so both pick the same file; the exhaustive switch makes
 // a new ResolvedAlbumLayout mode without a branch here a compile error, not an empty grid
-const sizes = albumGridSizes(resolved)
+const sizes = albumGridSizes(resolved, site.layout[site.surfaces.album.width])
 let style: string
 switch (resolved.layout) {
 	case 'justified':

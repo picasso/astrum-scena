@@ -88,6 +88,14 @@ describe('loadPlaceGpsBounds', () => {
 		writeFileSync(path.join(site, PLACE_GPS_BOUNDS_PATH), BOUNDS)
 		expect(await loadPlaceGpsBounds(site)).toHaveLength(1)
 	})
+
+	it('names the file of broken YAML', async () => {
+		const { site } = makeImageSite(scratch, 'broken')
+		writeFileSync(path.join(site, PLACE_GPS_BOUNDS_PATH), 'bounds: [\n')
+		await expect(loadPlaceGpsBounds(site)).rejects.toThrow(
+			new RegExp(`^${PLACE_GPS_BOUNDS_PATH}: `),
+		)
+	})
 })
 
 // a dimension's dictionary would take the name of any other file of src/content/config/

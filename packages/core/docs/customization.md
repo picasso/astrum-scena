@@ -94,7 +94,11 @@ generated `src/generated/layout-tokens.css`, which
 
 The integration checks the theme whenever the site builds or runs `astro dev`: an unknown token, a
 layout token and a missing required one each fail with the file and the names
-(`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values. A
+(`src/theme/theme.css: unknown tokens: --color-acent`); only names are checked, never values, except
+the spacing scale `--content-gap-*`: a Gallery's `sizes` counts its columns from the gap between
+cells as the grid does, so each of the five takes one value in px (`0px` for `none`), and any other
+fails the build with the file and the token
+(`src/theme/theme.css: --content-gap-small needs one value in px, …`). A
 `theme` token is required and is one a utility class of the core is built on (`text-menulink` reads
 `--color-menulink`); Tailwind generates such a utility only from a token declared in `@theme`, so the
 theme declares it at least once inside `@theme { … }` (an override in `[data-theme='light']` or

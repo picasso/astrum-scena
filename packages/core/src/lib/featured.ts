@@ -1,11 +1,6 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-
-import { parse as parseYaml } from 'yaml'
-
 import { UPGRADE_HINT } from '../config/lock.ts'
 import { assertSchemaVersion } from '../config/schema-version.ts'
-import { validate } from '../config/yaml-file.ts'
+import { readOptionalYaml, validate } from '../config/yaml-file.ts'
 import { FEATURED_HOME_PATH, lockedLocales } from './content/files'
 import type { ContentEntry, ContentSnapshot } from './content/model'
 import { contentHref } from './content/routes'
@@ -35,14 +30,8 @@ export async function loadFeaturedHome(
 	root: string,
 	locales: readonly Locale[] = lockedLocales(root),
 ): Promise<FeaturedConfig | undefined> {
-	let raw: string
-	try {
-		raw = await readFile(path.join(root, FEATURED_HOME_PATH), 'utf8')
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-		throw error
-	}
-	const value: unknown = parseYaml(raw)
+	const value = readOptionalYaml(root, FEATURED_HOME_PATH)
+	if (value === undefined) return undefined
 	const schema = featuredConfigSchemaFor(locales)
 	assertSchemaVersion(value, FEATURED_HOME_PATH, schema, UPGRADE_HINT)
 	return validate(schema, value, FEATURED_HOME_PATH)

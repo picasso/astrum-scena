@@ -60,27 +60,24 @@ export function serializeMarkdownDocument(data: unknown, body: string): string {
 	return `---\n${serializeYamlDocument(data)}---\n${normalizedBody ? `\n${normalizedBody}\n` : '\n'}`
 }
 
+// a collection the site has no directory for is empty
 async function regularFiles(directory: string, extension: RegExp): Promise<string[]> {
-	try {
-		const entries = await readdir(directory, { withFileTypes: true })
-		const files = await Promise.all(
-			entries.map(async (entry) => {
-				const entryPath = path.join(directory, entry.name)
-				if (entry.isDirectory()) return regularFiles(entryPath, extension)
-				return entry.isFile() && extension.test(entry.name) ? [entryPath] : []
-			}),
-		)
-		return files.flat().sort()
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-		throw error
-	}
+	if (!existsSync(directory)) return []
+	const entries = await readdir(directory, { withFileTypes: true })
+	const files = await Promise.all(
+		entries.map(async (entry) => {
+			const entryPath = path.join(directory, entry.name)
+			if (entry.isDirectory()) return regularFiles(entryPath, extension)
+			return entry.isFile() && extension.test(entry.name) ? [entryPath] : []
+		}),
+	)
+	return files.flat().sort()
 }
 
 async function loadDataEntries<T>(
 	root: string,
 	directory: string,
-	schema: { parse(value: unknown): T },
+	schema: z.ZodType<T>,
 ): Promise<{ id: string; data: T }[]> {
 	const files = await regularFiles(directory, /\.ya?ml$/)
 	return Promise.all(
@@ -104,28 +101,17 @@ async function loadDataEntries<T>(
 // so the owner knows which entry to fix instead of a bare ZodError
 function parseDataEntry<T>(
 	root: string,
-	schema: { parse(value: unknown): T },
+	schema: z.ZodType<T>,
 	filePath: string,
 	value: unknown,
 ): T {
-	try {
-		return schema.parse(value)
-	} catch (error) {
-		const issues = (error as { issues?: { path: PropertyKey[]; message: string }[] }).issues
-		if (!issues) throw error
-		const detail = issues
-			.map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`)
-			.join('; ')
-		throw new Error(`${path.relative(root, filePath).split(path.sep).join('/')}: ${detail}`, {
-			cause: error,
-		})
-	}
+	return validate(schema, value, path.relative(root, filePath).split(path.sep).join('/'))
 }
 
 async function loadLocalizedEntries<T>(
 	root: string,
 	directory: string,
-	schema: { parse(value: unknown): T },
+	schema: z.ZodType<T>,
 ): Promise<{ id: string; data: T }[]> {
 	const files = await regularFiles(directory, /\.mdx?$/)
 	return Promise.all(

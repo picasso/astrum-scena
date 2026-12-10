@@ -188,6 +188,26 @@ describe('syncRelease', () => {
 		expect(client.calls.put).toBe(0)
 	})
 
+	it('names the line and the field of an invalid ledger entry', async () => {
+		const release = writeRelease()
+		const entry = {
+			releaseId: 'synthetic-01',
+			manifestDigest: 'a'.repeat(64),
+			photoIds: ['p'],
+			derivativeSha256: ['b'.repeat(64)],
+			objectKeys: ['k'],
+			publicOrigin: 'not a url',
+			rightsUrl: 'https://example.test/rights/',
+			watermarkProfiles: ['w'],
+			publishedAt: '2026-01-01T00:00:00Z',
+		}
+		mkdirSync(path.dirname(ledgerPath(release.root)), { recursive: true })
+		writeFileSync(ledgerPath(release.root), `${JSONL_HEADER}${JSON.stringify(entry)}\n`)
+		await expect(readLedger(release.root)).rejects.toThrow(
+			'data/images/publication-ledger.jsonl:2: invalid publication ledger entry: publicOrigin: ',
+		)
+	})
+
 	it.each(['{', 'null', '{"releaseId":"partial"}'])(
 		'reads a malformed ledger before any bucket call: %s',
 		async (bad) => {

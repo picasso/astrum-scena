@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
+import { resolveActualColumns } from '../blocks/gallery/geometry.ts'
+import type { ResolvedAlbumLayout } from './album-layout.ts'
 import {
+	albumGridSizes,
 	cardGridColumns,
 	contactsAsideSizes,
 	cropGridColumns,
 	galleryAsideColumnSizes,
 	galleryAsideContainerWidth,
+	galleryAsideMaxWidth,
 	gallerySizes,
 	masonryColumns,
 	moreDocumentsSizes,
@@ -13,6 +17,23 @@ import {
 	wrapAroundSizes,
 } from './sizes.ts'
 import { SURFACE_MEDIA } from './surface.ts'
+
+// the px a `sizes` value asks for at a viewport, as a browser picks it: the first matching
+// `(max-width)` condition, else the last value
+function sizeAt(sizes: string, viewport: number): number {
+	const parts = sizes.split(', ')
+	const chosen =
+		parts.find((part) => {
+			const match = /^\(max-width: ([\d.]+)px\) /.exec(part)
+			return match !== null && viewport <= Number(match[1])
+		}) ?? parts.at(-1)!
+	const expression = chosen
+		.replace(/^\(max-width: [\d.]+px\) /, '')
+		.replaceAll('calc', '')
+		.replace(/([\d.]+)vw/g, `($1 * ${viewport} / 100)`)
+		.replace(/([\d.]+)px/g, '$1')
+	return Number(new Function(`return ${expression}`)())
+}
 
 // sizes.ts is the only home of HTML `sizes`; photoswipeSlide is absent because the island sets it
 describe('SURFACE_SIZES', () => {
@@ -82,20 +103,19 @@ describe('wrapAroundSizes', () => {
 		)
 		expect(wrapAroundSizes(80)).toBe(
 			'(max-width: 512px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc(80vw - 25.6px), 518px',
+				'(max-width: 680px) calc(80vw - 25.6px), 519px',
 		)
 	})
 
 	it('tracks the safe collapse of outside media without changing ordinary blocks', () => {
 		expect(wrapAroundSizes(70, 40)).toBe(
 			'(max-width: 512px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc(50vw - 16px), ' +
 				'(max-width: 939.2px) calc(50vw - 16px), 454px',
 		)
 		expect(wrapAroundSizes(80, 20)).toBe(
 			'(max-width: 512px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc(60vw - 19.2px), ' +
-				'(max-width: 939.2px) calc(50vw + 48.8px), 518px',
+				'(max-width: 939.2px) calc(50vw + 48.8px), 519px',
 		)
 		expect(wrapAroundSizes(45, 20)).toBe(wrapAroundSizes(45))
 	})
@@ -107,6 +127,40 @@ describe('wrapAroundSizes', () => {
 		)
 		expect(wrapAroundSizes(45, 0, 960)).not.toContain('680px')
 		expect(wrapAroundSizes(45, 0, 680)).toBe(wrapAroundSizes(45))
+	})
+})
+
+describe('wrapAroundSizes minimum', () => {
+	it('never asks for less than the 160px a floated media keeps in wrap-around.css', () => {
+		for (const [width, outside, prose] of [
+			[20, 0, 680],
+			[20, 0, 1200],
+			[25, 0, 680],
+			[30, 20, 680],
+			[45, 40, 520],
+		] as const) {
+			const sizes = wrapAroundSizes(width, outside, prose)
+			for (let viewport = 513; viewport <= 2560; viewport += 1)
+				expect(sizeAt(sizes, viewport), `${sizes} at ${viewport}`).toBeGreaterThanOrEqual(
+					160,
+				)
+		}
+		expect(wrapAroundSizes(20)).toBe('(max-width: 512px) calc(100vw - 32px), 160px')
+		expect(wrapAroundSizes(25, 0, 1200)).toBe(
+			'(max-width: 512px) calc(100vw - 32px), ' +
+				'(max-width: 672px) 160px, (max-width: 1200px) calc(25vw - 8px), 292px',
+		)
+	})
+
+	it('stays stacked at every viewport in a prose of 480px or less', () => {
+		expect(wrapAroundSizes(30, 20, 500)).toBe('(max-width: 500px) calc(100vw - 32px), 468px')
+		expect(wrapAroundSizes(45, 0, 480)).toBe('(max-width: 480px) calc(100vw - 32px), 448px')
+		expect(wrapAroundSizes(45, 0, 513)).toContain('calc(45vw - 14.4px)')
+	})
+
+	it('keeps the fluid width wherever it is above the minimum', () => {
+		expect(wrapAroundSizes(45)).toContain('calc(45vw - 14.4px)')
+		expect(sizeAt(wrapAroundSizes(25, 0, 1200), 1000)).toBe(242)
 	})
 })
 
@@ -123,10 +177,10 @@ describe('gallerySizes', () => {
 		expect(gallerySizes(3, 'rect', { outsidePercent: 30 })).toBe(
 			'(max-width: 511px) calc(100vw - 32px), ' +
 				'(max-width: 751px) calc((100vw - 32px) * 0.5), ' +
-				'(max-width: 1069px) calc((100vw - 32px) * 0.33), 346px',
+				'(max-width: 1068px) calc((100vw - 32px) * 0.34), 346px',
 		)
 		expect(gallerySizes(1, 'rect', { outsidePercent: 40 })).toBe(
-			'(max-width: 1198px) calc(100vw - 32px), 1166px',
+			'(max-width: 1198px) calc(100vw - 32px), 1167px',
 		)
 	})
 
@@ -147,7 +201,7 @@ describe('gallerySizes', () => {
 		)
 		expect(gallerySizes(2, 'justified', { aspect: 2 / 3, averageAspect: 1.5 })).toBe(
 			'(max-width: 511px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc((100vw - 32px) * 0.22), 144px',
+				'(max-width: 680px) calc((100vw - 32px) * 0.23), 144px',
 		)
 	})
 
@@ -164,7 +218,7 @@ describe('gallerySizes', () => {
 		expect(gallerySizes(3, 'rect', { aspect: 2, outsidePercent: 30 })).toBe(
 			'(max-width: 511px) calc((100vw - 32px) * 1.34), ' +
 				'(max-width: 751px) calc((100vw - 32px) * 0.67), ' +
-				'(max-width: 1069px) calc((100vw - 32px) * 0.45), 461px',
+				'(max-width: 1068px) calc((100vw - 32px) * 0.45), 461px',
 		)
 	})
 
@@ -172,6 +226,60 @@ describe('gallerySizes', () => {
 		expect(gallerySizes(3, 'rect', { aspect: 2 / 3 })).toBe(gallerySizes(3, 'rect'))
 		expect(gallerySizes(3, 'rect', { aspect: 1.5 })).toBe(gallerySizes(3, 'rect'))
 		expect(gallerySizes(3, 'square', { aspect: 1 })).toBe(gallerySizes(3, 'square'))
+	})
+
+	it("assumes the grid's own column count at every gallery width from 320 to 2560px", () => {
+		for (const gap of [0, 8, 16]) {
+			for (const columns of [2, 3, 5]) {
+				// a prose of 1200 broken out by 60 % on each side spans 2569px
+				const sizes = gallerySizes(columns, 'rect', {
+					gap,
+					outsidePercent: 60,
+					proseOuterWidth: 1200,
+				})
+				for (let width = 320; width <= 2560; width += 1) {
+					const count = resolveActualColumns(columns, width, gap)
+					const cell = (n: number) => (width - (n - 1) * gap) / n
+					const size = sizeAt(sizes, width + 32)
+					const label = `gap ${gap}, columns ${columns}, width ${width}`
+					expect(size, label).toBeGreaterThanOrEqual(cell(count) - 1e-6)
+					if (count > 1) expect(size, label).toBeLessThan(cell(count - 1))
+				}
+			}
+		}
+	})
+
+	it('never samples a width above the breakout cap', () => {
+		// prose 514 broken out by 28 % spans 751.92px: (751.92 + 16) / 256 < 3, two columns
+		const sizes = gallerySizes(3, 'rect', { gap: 16, outsidePercent: 28, proseOuterWidth: 514 })
+		expect(resolveActualColumns(3, 751.92, 16)).toBe(2)
+		expect(sizeAt(sizes, 784)).toBeCloseTo((751.92 - 16) / 2, 0)
+		expect(sizes).not.toContain('(100vw - 64px)')
+	})
+
+	it('keeps one column up to the threshold the gap moves', () => {
+		// gap 16: a 490px gallery still fits one column, (490 + 16) / (240 + 16) < 2
+		expect(resolveActualColumns(3, 490, 16)).toBe(1)
+		expect(sizeAt(gallerySizes(3, 'rect', { gap: 16 }), 490 + 32)).toBe(490)
+		expect(sizeAt(gallerySizes(3, 'rect', { gap: 16 }), 496 + 32)).toBe(240)
+		expect(sizeAt(gallerySizes(3, 'rect'), 490 + 32)).toBe(245)
+	})
+
+	it('gives the first cell the whole width in a prose of 480px or less with mobileFirstOnly', () => {
+		expect(gallerySizes(2, 'rect', { mobileFirstOnly: true })).toBe(
+			'(max-width: 512px) calc(100vw - 32px), ' +
+				'(max-width: 680px) calc((100vw - 32px) * 0.5), 324px',
+		)
+		expect(sizeAt(gallerySizes(2, 'rect'), 512)).toBe(240)
+		expect(sizeAt(gallerySizes(2, 'rect', { mobileFirstOnly: true }), 512)).toBe(480)
+		// a prose this narrow is always a phone: one column, and no breakout
+		expect(
+			gallerySizes(3, 'justified', {
+				mobileFirstOnly: true,
+				proseOuterWidth: 512,
+				outsidePercent: 30,
+			}),
+		).toBe('(max-width: 512px) calc(100vw - 32px), 480px')
 	})
 
 	it('gives a single column the whole block whatever the layout', () => {
@@ -184,7 +292,7 @@ describe('gallerySizes', () => {
 describe('contactsAsideSizes', () => {
 	it('keeps the legacy 1/4 geometry at width 25', () => {
 		expect(contactsAsideSizes(25)).toBe(
-			'(max-width: 767px) calc(100vw - 32px), (max-width: 960px) calc(24vw - 8px), 222px',
+			'(max-width: 767px) calc(100vw - 32px), (max-width: 960px) calc(24vw - 8px), 223px',
 		)
 	})
 
@@ -193,13 +301,24 @@ describe('contactsAsideSizes', () => {
 			'(max-width: 767px) calc(100vw - 32px), (max-width: 960px) calc(19.2vw - 6.4px), 178px',
 		)
 		expect(contactsAsideSizes(40)).toBe(
-			'(max-width: 767px) calc(100vw - 32px), (max-width: 960px) calc(38.4vw - 12.8px), 355px',
+			'(max-width: 767px) calc(100vw - 32px), (max-width: 960px) calc(38.4vw - 12.8px), 356px',
 		)
+	})
+
+	it("follows the site's layout.medium past the 1000px where the gap stops growing", () => {
+		const sizes = contactsAsideSizes(25, 1, 1200)
+		expect(sizes).toBe(
+			'(max-width: 767px) calc(100vw - 32px), (max-width: 1000px) calc(24vw - 8px), ' +
+				'(max-width: 1200px) calc(25vw - 18px), 282px',
+		)
+		// the row is the viewport less the page padding and the 40px gap, a quarter of it the image
+		expect(sizeAt(sizes, 1100)).toBe((1100 - 32 - 40) / 4)
+		expect(sizeAt(sizes, 1600)).toBe((1200 - 32 - 40) / 4)
 	})
 
 	it('widens the candidate when a narrow crop makes the image wider than its column', () => {
 		expect(contactsAsideSizes(25, 1.5)).toBe(
-			'(max-width: 767px) calc(150vw - 48px), (max-width: 960px) calc(36vw - 12px), 333px',
+			'(max-width: 767px) calc(150vw - 48px), (max-width: 960px) calc(36vw - 12px), 334px',
 		)
 		expect(contactsAsideSizes(25, 0.5)).toBe(contactsAsideSizes(25))
 	})
@@ -210,6 +329,19 @@ describe('moreDocumentsSizes', () => {
 		expect(moreDocumentsSizes('grid', 'prose', 2)).toBe('(max-width: 640px) 100vw, 340px')
 		expect(moreDocumentsSizes('grid', 'medium', 3)).toBe('(max-width: 640px) 100vw, 320px')
 		expect(moreDocumentsSizes('grid', 'wide', 4)).toBe('(max-width: 640px) 100vw, 300px')
+	})
+
+	it("takes the containers from the site's layout, wide from layout.standard", () => {
+		const layout = { prose: 760, medium: 1000, standard: 1600 }
+		expect(moreDocumentsSizes('grid', 'prose', 2, layout)).toBe(
+			'(max-width: 640px) 100vw, 380px',
+		)
+		expect(moreDocumentsSizes('grid', 'medium', 4, layout)).toBe(
+			'(max-width: 640px) 100vw, 250px',
+		)
+		expect(moreDocumentsSizes('grid', 'wide', 4, layout)).toBe(
+			'(max-width: 640px) 100vw, 400px',
+		)
 	})
 })
 
@@ -222,6 +354,26 @@ describe('album grid sizes', () => {
 		expect(galleryAsideContainerWidth(1100)).toBe(769)
 		expect(galleryAsideContainerWidth(1440)).toBe(1024)
 		expect(galleryAsideContainerWidth(1920)).toBe(1024)
+	})
+
+	it("follows the site's container: a wider gallery widens the column, a narrow one has none", () => {
+		expect(galleryAsideContainerWidth(1920, 1920)).toBe(1384)
+		expect(galleryAsideContainerWidth(2560, 1920)).toBe(1384)
+		expect(galleryAsideMaxWidth()).toBe(1024)
+		expect(galleryAsideMaxWidth(1920)).toBe(1384)
+		// below the aside breakpoint the container caps the full-width grid, and that stacked header
+		// is wider than the aside column above it
+		expect(galleryAsideContainerWidth(1000, 960)).toBe(928)
+		expect(galleryAsideContainerWidth(1024, 960)).toBe(664)
+		expect(galleryAsideMaxWidth(960)).toBe(928)
+		const rect: ResolvedAlbumLayout = {
+			layout: 'rect',
+			settings: { columns: 4, gap: 12, minColumns: 2 },
+		}
+		const sizes = albumGridSizes(rect, 1920)
+		expect(sizes.split(', ').at(-1)).toBe(`${Math.ceil((1384 - 3 * 12) / 4)}px`)
+		expect(sizes).toContain('(max-width: 1919px) calc((75vw - ')
+		expect(sizes).not.toBe(albumGridSizes(rect))
 	})
 
 	it('counts masonry columns like CSS columns (min width, max count)', () => {

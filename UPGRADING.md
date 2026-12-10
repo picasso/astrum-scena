@@ -38,6 +38,33 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `--content-gap-*`
+
+**Before:** A theme gives the spacing scale of the content blocks any CSS length, `rem` and `em`
+included, and the core never reads it:
+
+```css
+/* src/theme/theme.css (excerpt) */
+--content-gap-small: 0.5rem;
+```
+
+**After:** Each of `--content-gap-none`, `-tiny`, `-small`, `-medium` and `-large` has one value in
+px, which the build reads to count a Gallery's columns for its `sizes`; any other value fails the
+build with the file and the token (`src/theme/theme.css: --content-gap-small needs one value in px,
+…`):
+
+```css
+/* src/theme/theme.css (excerpt) */
+--content-gap-small: 8px;
+```
+
+**Order:** Before the first build on this release; the edit needs nothing else first.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes, and `grep -n -- '--content-gap-' src/theme/theme.css` shows each of
+the five tokens once, with a px value.
+
 ## [0.6.19]
 
 ### `@picasso-ai/astrum-scena/mdx`

@@ -162,8 +162,8 @@
 	--duration-long: 1s;
 
 	/* Spacing scale shared by content blocks (docs/blocks/README.md). Semantic names belong to the
-	 * MDX contract; values live only here. Use CSS lengths (px/rem/em or length-only calc), including
-	 * 0px for zero; percentages cannot supply Gallery geometry. */
+	 * MDX contract; values live only here. One px value each, 0px for zero: the build reads them to
+	 * count a Gallery's columns for its sizes. */
 	--content-gap-none: 0px;
 	--content-gap-tiny: 4px;
 	--content-gap-small: 8px;

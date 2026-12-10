@@ -4,6 +4,7 @@ import { z } from 'astro/zod'
 
 import { assertSchemaVersion } from '../../config/schema-version.ts'
 import { SHA256_HEX_PATTERN } from '../../config/sha256-schema.ts'
+import { validate } from '../../config/yaml-file.ts'
 import { kebabIdSchema } from './schemas.ts'
 import { digestTranslationSource } from './translation-freshness.ts'
 import type { DocumentCollection, ParsedDocumentFile } from './translation-marker.ts'
@@ -207,14 +208,7 @@ export type Factcheck = z.infer<typeof factcheckSchema>
 // the version is checked first, so an older ledger is named as such rather than by its field errors
 export function parseFactcheck(value: unknown, filePath = FACTCHECK_RELATIVE_PATH): Factcheck {
 	assertSchemaVersion(value, filePath, factcheckSchema)
-	const parsed = factcheckSchema.safeParse(value)
-	if (!parsed.success) {
-		const detail = parsed.error.issues
-			.map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`)
-			.join('; ')
-		throw new Error(`${filePath}: ${detail}`)
-	}
-	return parsed.data
+	return validate(factcheckSchema, value, filePath)
 }
 
 // fingerprint of a finding's recommendation payload. The JSON array order

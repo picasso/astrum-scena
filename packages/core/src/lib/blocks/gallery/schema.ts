@@ -1,5 +1,6 @@
 import { z } from 'astro/zod'
 
+import { validate } from '../../../config/yaml-file.ts'
 import { focalPointSchema } from '../../content/schemas.ts'
 import { CONTENT_GAPS, type ContentGap } from '../content-gap.ts'
 import { imageActionSchema } from '../image-action.ts'
@@ -168,11 +169,5 @@ export type GalleryInput = Omit<z.input<typeof galleryPropsSchema>, 'images'> & 
 export type GalleryProps = z.output<typeof galleryPropsSchema>
 
 export function parseGalleryProps(input: unknown): GalleryProps {
-	const result = galleryPropsSchema.safeParse(input)
-	if (!result.success) {
-		const issue = result.error.issues[0]
-		const path = issue?.path.join('.') || '(root)'
-		throw new Error(`Gallery: invalid props at ${path}: ${issue?.message}`)
-	}
-	return result.data
+	return validate(galleryPropsSchema, input, 'Gallery props')
 }

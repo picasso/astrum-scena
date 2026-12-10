@@ -20,7 +20,16 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The core's README is a storefront: what the core is, its installation, a minimal site, links to the documentation and the version policy; its reference sections moved into `docs/`.
 - The install commands of the core's README and getting started add the peers at the ranges the core declares and approve the build script of esbuild before `astrum-scena init`, without which every `pnpm exec` fails with `ERR_PNPM_IGNORED_BUILDS`; a test keeps them equal to the core's `peerDependencies` and to the steps of the packed demo build. Getting started says that `init` adds `"type": "module"`, names the `site.yaml` fields that carry the site's name and runs `images public-init` after an edit of the `images` section; customization names the tokens of the accent, light and dark, and the `site.yaml` keys of the favicon's colors; the replacement points say that the home page has neither the header's logo nor the footer; troubleshooting explains `ERR_PNPM_IGNORED_BUILDS` and the empty-collection warnings of a site without content.
+- **Breaking:** `--content-gap-*` of a theme takes one px value each, which the build reads to count a Gallery's columns; a value in another unit fails the build naming the file and the token.
 - `check images-policy`, `check image-files` and `images check-live` no longer compare the `configDigest` of an inactive release descriptor without photos with the config, so a site edits its `origin` or `images` section freely until its first release.
+
+### Fixed
+
+- A Gallery's `sizes` count its columns as the grid does, with the theme's gap between cells and `mobileFirstOnly`, which shows the first photo alone across a phone's width, so near a column threshold a cell no longer asks for a file a column narrower than it renders.
+- Wrap Around never asks for less than the 160px its floated media keeps, so a narrow `width` no longer gets a blurry file.
+- The album mosaic and the `sizes` of the album grid and the Portfolio index follow the width of their page's container from `layout` instead of a fixed 1440px gallery, and the MoreDocuments grid and the contacts image take theirs from `layout.prose`, `medium` and `standard`; the `wide` MoreDocuments block is as wide as `layout.standard`, 1200px by default.
+- `astro dev` restarts the integration's setup when a file is added to or removed from `src/overrides/`, the content of the core or of an enabled module, or `theme.favicon.file`, so a new replacement point, page or favicon is picked up and a wrong one reported without a manual restart; an edit of an existing file restarts nothing.
+- A missing optional site file (`featured/home.yaml`, the image sets, the GPS zones of the places, the fact-check ledger) still means none, while a broken one now names its file, and every schema error of a site file, a content entry, the masters registry and the publication ledger has one format, `<file>: <path>: <message>`.
 
 ## [1.6.19] - 2026-12-04
 

@@ -1,11 +1,8 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-
 import { z } from 'astro/zod'
-import { parse as parseYaml } from 'yaml'
 
 import { KEBAB_CASE_PATTERN } from '../../config/kebab-case.ts'
 import { assertSchemaVersion } from '../../config/schema-version.ts'
+import { readOptionalYaml, validate } from '../../config/yaml-file.ts'
 import { loadPlacesConfig } from '../../lib/content/files.ts'
 
 // coarse place zones, read only by the image commands to propose a placeId from a master's GPS; never
@@ -83,32 +80,21 @@ export function parsePlaceGpsBounds(
 	filePath = PLACE_GPS_BOUNDS_PATH,
 ): PlaceGpsBound[] {
 	assertSchemaVersion(raw, filePath, placeGpsBoundsSchema)
-	const parsed = placeGpsBoundsSchema.safeParse(raw)
-	if (!parsed.success) {
-		const detail = parsed.error.issues
-			.map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`)
-			.join('; ')
-		throw new Error(`${filePath}: ${detail}`)
-	}
+	const parsed = validate(placeGpsBoundsSchema, raw, filePath)
 	const unknown = [
 		...new Set(
-			parsed.data.bounds.map((bound) => bound.placeId).filter((id) => !knownPlaceIds.has(id)),
+			parsed.bounds.map((bound) => bound.placeId).filter((id) => !knownPlaceIds.has(id)),
 		),
 	]
 	if (unknown.length > 0)
 		throw new Error(`${filePath}: unknown placeId ${unknown.map((id) => `"${id}"`).join(', ')}`)
-	return parsed.data.bounds
+	return parsed.bounds
 }
 
 // undefined when the site has no bounds file
 export async function loadPlaceGpsBounds(root: string): Promise<PlaceGpsBound[] | undefined> {
-	let raw: string
-	try {
-		raw = await readFile(path.join(root, PLACE_GPS_BOUNDS_PATH), 'utf8')
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-		throw error
-	}
+	const raw = readOptionalYaml(root, PLACE_GPS_BOUNDS_PATH)
+	if (raw === undefined) return undefined
 	const places = await loadPlacesConfig(root)
-	return parsePlaceGpsBounds(parseYaml(raw), new Set(places.map((place) => place.id)))
+	return parsePlaceGpsBounds(raw, new Set(places.map((place) => place.id)))
 }

@@ -62,7 +62,7 @@ export const TOKEN_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--container-*':
 		'The layout widths (`prose`, `medium`, `standard`, `gallery`), generated into `src/generated/layout-tokens.css` from `layout` of `site.yaml` by `astrum-scena layout-tokens`; the theme never declares them.',
 	'--content-gap-*':
-		'The spacing scale of the content blocks (`none`, `tiny`, `small`, `medium`, `large`), the values of their `gap` attributes and props; CSS lengths, `0px` included, never percentages.',
+		'The spacing scale of the content blocks (`none`, `tiny`, `small`, `medium`, `large`), the values of their `gap` attributes and props; one px value each, `0px` included, which the build reads for the `sizes` of a Gallery.',
 	'--duration-*':
 		'The transition durations: `base` for hovers, `medium` and `long` for the slower reveals.',
 	'--ease-cubic': 'The easing of the core transitions.',
