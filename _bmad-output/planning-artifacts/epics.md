@@ -993,6 +993,8 @@ Objective:
 - [ ] Подсказка `astrum-scena init` без `package.json` даёт ту же команду установки, что README:
       пиры с диапазонами ядра и `pnpm approve-builds esbuild`
       (deferred-work: spec-7-1d-from-scratch-check.md).
+- [ ] Поддержка pnpm 12 решена: README, getting started и проверка сайта из `init` верны для каждой
+      версии pnpm, которую ядро называет поддерживаемой (deferred-work: spec-7-1d-from-scratch-check.md).
 - [ ] Светлая и тёмная палитры демо и шаблона темы `init` дают не меньше 4.5:1 для основного текста,
       ссылок и текста подвала на своём фоне; гейт в `pnpm check` считает контраст этих токенов и
       падает ниже порога (deferred-work: spec-7-1b-site-init-command.md).
