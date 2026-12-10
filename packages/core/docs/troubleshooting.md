@@ -2,6 +2,22 @@
 
 The traps a site meets only when something fails, with the way out of each.
 
+## `pnpm exec` fails with `ERR_PNPM_IGNORED_BUILDS`
+
+pnpm runs the build script of a dependency only when the site allows it in the `allowBuilds` of its
+`pnpm-workspace.yaml`. On a new site `pnpm add` of the core installs every package, then exits with
+`ERR_PNPM_IGNORED_BUILDS` for esbuild and writes `esbuild: set this to true or false` into that
+file; until it is decided, every `pnpm exec`, `astrum-scena --help` and `astrum-scena init` included,
+checks the install first and fails the same way. `pnpm approve-builds esbuild` sets it to `true` and
+runs the script; `init` then adds the other packages the skeleton allows (`sharp`, `workerd`), and
+the `pnpm install` after it runs theirs ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)).
+
+## The build warns that a collection does not exist or is empty
+
+A site without content, such as the skeleton of `astrum-scena init`, builds with a warning from
+Astro for each of its content collections (`The collection "albums" does not exist or is empty`).
+They are expected and go away as each collection gets its first entry; the build passes either way.
+
 ## The Prettier preset does not apply
 
 The preset applies only through `prettier.config.mjs`, which default-exports it

@@ -39,9 +39,9 @@ export type ReplacementPoint = keyof ReplacementPointProps
 // what each point replaces, for the API reference; a Record, so a point added to the props map cannot
 // be left out of the list
 export const POINTS: Record<ReplacementPoint, string> = {
-	logo: "The site's mark in the header's logo slot and in the banner corner below the menu breakpoint. It renders inside the core's home link, which keeps its label, pinning and the swap with the section icon, so it holds no interactive element; `menu.logoSize` and `menu.topLogoSize` scale only an `<svg>` inside it.",
+	logo: "The site's mark in the header's logo slot and in the banner corner below the menu breakpoint. Where `menu.sectionIcon` gives the current section an icon, the header slot shows that icon instead, or, with `menu.sectionIconSwap` and `menu.sticky` on, both, swapping to the mark once the bar is pinned; the banner shows the mark only on a page with a heading while `menu.topLogoSize` is not `off`, and the home page has neither header nor banner. It renders inside the core's home link, which keeps its label, pinning and the swap with the section icon, so it holds no interactive element; `menu.logoSize` and `menu.topLogoSize` scale only an `<svg>` inside it.",
 	'footer-copyright':
-		'The copyright line of the footer. It renders inside the core\'s `<p class="site-footer__copyright">`, so it is phrasing content (`<span>`, `<em>`, text), never a `<div>` or `<p>`.',
+		'The copyright line of the footer, on every page but the home page, which has no footer and keeps the core\'s own line over the slider. It renders inside the core\'s `<p class="site-footer__copyright">`, so it is phrasing content (`<span>`, `<em>`, text), never a `<div>` or `<p>`.',
 }
 
 export const REPLACEMENT_POINTS = (Object.keys(POINTS) as ReplacementPoint[]).sort()

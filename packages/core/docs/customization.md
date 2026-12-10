@@ -110,6 +110,20 @@ the optional `--color-tag`, else the faded link color.
 The gate [`check color-literals`](reference/cli.md#check-color-literals) keeps every color literal of
 the site in its theme file.
 
+**Accent.** The site's brand color is the accent. The skeleton's theme, whose defaults are the dark
+theme, gives it in `--color-accent-fixed`, the accent of the places that keep their color in both
+themes, and points the dark `--color-accent` at it (`var(--color-accent-fixed)`); the light theme
+overrides `--color-accent` in `[data-theme='light']` with a paler shade. So a new accent goes into
+`--color-accent-fixed` and the light `--color-accent`, and also into the tokens the skeleton draws
+in the same color with literals of their own: the `accent` tone of `:::callout`
+(`--callout-accent-fill`, with a `--callout-accent-text` that keeps its contrast), the `outdated`
+tone of `:::note` (`--note-outdated-fill`, `--note-outdated-border`) and, in the light theme,
+`--color-link` and the form's focus ring `--cf-field-ring`, both of them derived from the light
+accent. The favicon is not drawn from the theme: without a file of its own
+([`theme.favicon.file`](reference/site-yaml.md#theme-favicon-file)) the core draws a disc in
+[`theme.favicon.foreground`](reference/site-yaml.md#theme-favicon-foreground) on
+[`theme.favicon.background`](reference/site-yaml.md#theme-favicon-background), set in `site.yaml`.
+
 **Fonts.** The theme declares the font faces and `--font-sans`. The core preloads the regular and
 bold faces of `/fonts/ubuntu/` for the script of each locale
 ([`content.catalog.*.script`](reference/site-yaml.md#content-catalog-script)), so a site serves those
@@ -168,10 +182,10 @@ component in place of its own part, while the element around it, its links, labe
 scripts stay the core's, so the behaviour keeps working through core updates. The points and their
 props are in the [replacement point reference](reference/replacement-points.md):
 
-| Point              | Where                                                 | Props                             | The core keeps                                                                                                         |
-| ------------------ | ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `logo`             | the header's logo slot and the banner logo on a phone | `LogoReplacementProps`            | the home link and its label, pinning, the swap with the section icon; `menu.logoSize` scales only an `<svg>` inside it |
-| `footer-copyright` | the copyright line of the footer                      | `FooterCopyrightReplacementProps` | the `.site-footer__copyright` element                                                                                  |
+| Point              | Where                                                                                                                                                                          | Props                             | The core keeps                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `logo`             | the header's logo slot, where a section icon replaces it or swaps with it once the bar is pinned, and the banner logo on a phone on pages with a heading; not on the home page | `LogoReplacementProps`            | the home link and its label, pinning, the swap with the section icon; `menu.logoSize` scales only an `<svg>` inside it |
+| `footer-copyright` | the copyright line of the footer; not on the home page, which has no footer                                                                                                    | `FooterCopyrightReplacementProps` | the `.site-footer__copyright` element                                                                                  |
 
 The props types come from the package root:
 

@@ -42,14 +42,23 @@ The `demo/` site of the core's repository is a complete example of each of them.
 
 ## A new site with `astrum-scena init`
 
-A site is an Astro project (`"type": "module"`, Node 24 or later) that installs the core from npm
-with its peer dependencies; while the core is `0.x`, a site pins the exact version
-([versions](versions.md)), where `0.y.z` stands for the current release of the core:
+A site starts as a directory with a `package.json`, Node 24 or later and pnpm 11 or later; `init` adds the
+`"type": "module"` the Astro project needs. The site installs the core from npm, pinned to the exact
+version while the core is `0.x` ([versions](versions.md)), where `0.y.z` stands for the current
+release of the core, with its peer dependencies at the ranges the core supports: a peer added without
+a range may take a major the core does not support (`pnpm peers check` names it).
 
 ```sh
-pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z astro react react-dom @astrojs/react
+pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z 'astro@^7.1.1' 'react@^19.2.7' 'react-dom@^19.2.7' '@astrojs/react@^6.0.1'
+pnpm approve-builds esbuild
 pnpm exec astrum-scena init
 ```
+
+pnpm runs no build script of a dependency the site has not allowed: `pnpm add` installs the packages,
+then exits with `ERR_PNPM_IGNORED_BUILDS` for esbuild and writes a `pnpm-workspace.yaml` that leaves
+it undecided, and every `pnpm exec` fails the same way until
+`pnpm approve-builds esbuild` allows it there and runs its script
+([troubleshooting](troubleshooting.md#pnpm-exec-fails-with-err_pnpm_ignored_builds)).
 
 [`astrum-scena init`](reference/cli.md#init), the one command whose root needs no `site.yaml`, only to
 exist, writes the skeleton of a new site: one `en` locale, example values in `site.yaml`, the theme,
@@ -62,12 +71,25 @@ and `astro build` pass (`check` once a `<sha>` is replaced). It adds the missing
 scripts it allows into the `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every
 other file of the skeleton that already exists, writing nothing.
 
-From there, replace the example values of `site.yaml` with the site's own and go on with
-[customization](customization.md).
+From there, replace the example values of `site.yaml` with the site's own, run
+`pnpm exec astrum-scena config resolve`, then `pnpm exec astrum-scena images public-init` when the
+edit touched the `images` section (its `rights` carry the site's name too; after an edit of
+`rights.copyright`, `rights.credit`, `publicOrigin`, `publicPath`, `ladder.widths` or `formats`,
+`check images-public-config` fails until then), and go on with [customization](customization.md). The skeleton writes
+the site's name and owner in several fields, each of which the site replaces:
+[`origin`](reference/site-yaml.md#origin), [`identity.title`](reference/site-yaml.md#identity-title)
+(the name in page titles and the logo's label), [`identity.photoAlt`](reference/site-yaml.md#identity-photoalt),
+[`identity.copyright.holder`](reference/site-yaml.md#identity-copyright-holder),
+[`privacy.controller.name`](reference/site-yaml.md#privacy-controller-name),
+[`seo.description`](reference/site-yaml.md#seo-description) and the
+[`images.rights`](reference/site-yaml.md#images-rights) embedded in every photo (`copyright`,
+`credit`, `licensor`, `imageId`). Until the site has content, `astro build` warns that each content
+collection does not exist or is empty ([troubleshooting](troubleshooting.md#the-build-warns-that-a-collection-does-not-exist-or-is-empty)).
 
 ## Setting up a site by hand
 
-The same result without `init`, step by step, after the `pnpm add` above:
+The same result without `init`, step by step, after the `pnpm add` and `pnpm approve-builds` above,
+in a `package.json` with `"type": "module"`:
 
 1. Enable the integration in `astro.config.mjs`. The integration owns `site` and `i18n`, which come
    from `site.yaml`, so the Astro config sets neither; the build fails when it does. A site's
