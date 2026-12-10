@@ -7,6 +7,8 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-10
+
 ### Added
 
 - `astrum-scena init` writes the skeleton of a new site into a directory where `pnpm add` installed the core and its peers: one `en` locale with example values in `site.yaml`, the theme with every required token, the taxonomy and legal files, the Ubuntu fonts and a watermark, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and a CI workflow pinned to the commit the core was built from; it then writes the lock, the layout tokens, the public images config and an empty release descriptor and runs `install`, so after `pnpm install` `astrum-scena check` and `astro build` pass without an edit. It adds only the missing `type`, `version`, `packageManager` and scripts to `package.json`, merges its `allowBuilds` into the `pnpm-workspace.yaml` that `pnpm add` wrote, and any other existing file of the skeleton stops it with nothing written.
@@ -26,10 +28,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 ### Fixed
 
 - A Gallery's `sizes` count its columns as the grid does, with the theme's gap between cells and `mobileFirstOnly`, which shows the first photo alone across a phone's width, so near a column threshold a cell no longer asks for a file a column narrower than it renders.
-- Wrap Around never asks for less than the 160px its floated media keeps, so a narrow `width` no longer gets a blurry file.
+- Wrap Around never asks for less than the 160px its floated media keeps, so a narrow `width` no longer gets a blurry file, and in a `layout.prose` too narrow to float it asks for the stacked width.
 - The album mosaic and the `sizes` of the album grid and the Portfolio index follow the width of their page's container from `layout` instead of a fixed 1440px gallery, and the MoreDocuments grid and the contacts image take theirs from `layout.prose`, `medium` and `standard`; the `wide` MoreDocuments block is as wide as `layout.standard`, 1200px by default.
-- `astro dev` restarts the integration's setup when a file is added to or removed from `src/overrides/`, the content of the core or of an enabled module, or `theme.favicon.file`, so a new replacement point, page or favicon is picked up and a wrong one reported without a manual restart; an edit of an existing file restarts nothing.
-- A missing optional site file (`featured/home.yaml`, the image sets, the GPS zones of the places, the fact-check ledger) still means none, while a broken one now names its file, and every schema error of a site file, a content entry, the masters registry and the publication ledger has one format, `<file>: <path>: <message>`.
+- `astro dev` restarts the integration's setup when a file is added to or removed from `src/overrides/`, the content of the core or of an enabled module, the taxonomy files of `src/content/config/`, or `theme.favicon.file`, so a new replacement point, page or favicon is picked up and a wrong one reported without a manual restart; an edit of an existing file restarts nothing.
+- A missing optional site file (`featured/home.yaml`, the image sets, the GPS zones of the places, the fact-check ledger) still means none, while a broken one now names its file, and every schema error of a site file, a content entry, the props of a Gallery or a Wrap Around, the masters registry and the publication ledger has one format, `<file>: <path>: <message>`.
 
 ## [1.6.19] - 2026-12-04
 
