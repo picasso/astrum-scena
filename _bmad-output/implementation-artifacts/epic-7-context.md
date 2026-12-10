@@ -8,7 +8,7 @@ Give the core (`@picasso-ai/astrum-scena`) minimal documentation and a single de
 
 ## Stories
 
-- Story 7.1: Core documentation (split by owner decision into 7.1a–7.1e)
+- Story 7.1: Core documentation (split into 7.1a–7.1e; a–d done, e open)
 - Story 7.2: Core extension procedure
 - Story 7.3: Skills operations guide
 - Story 7.4: Core debt after epic 6
@@ -22,7 +22,7 @@ Give the core (`@picasso-ai/astrum-scena`) minimal documentation and a single de
 - Verification from scratch: an agent in an isolated folder with only the docs and the installed package runs `core init`, changes config, theme and one allowed visual part, builds; the log is kept.
 - Extension procedure: draft on a site, then an API-extension request, then a module or core change, then a release whose `UPGRADING.md` carries the draft data transition. CI rejects a public-API change lacking updated snapshot, version, CHANGELOG entry and docs; the core PR template lists the procedure steps.
 - Skills guide: one English guide in core docs, no site named, examples from the demo; per content-ops skill: purpose, when to run, where it stops for the owner, CLI commands it calls; a gate fails if a shipped skill is undescribed. Site-specific notes stay in the site's `docs/` (Russian), linking to the core guide.
-- Debt items in 7.1/7.4: gallery `sizes` fixes (no hard 680 px, grid gap, `mobileFirstOnly`, Wrap Around minimum, mosaic header width); dev restart on changes to `src/overrides/`, module content and the favicon file; optional YAML read via `readYaml` with one schema-error format; core 404 page inside the site shell; API snapshot distinguishing `localizedText(locales)` from the `{ required: true }` form; `siteSchema` import must not pull `node:fs`; one fixture convention excluded by one `files` rule; packed demo builds with a single non-`en` language.
+- Debt items in 7.1e (gallery `sizes` fixes: no hard 680 px, grid gap, `mobileFirstOnly`, Wrap Around minimum, mosaic header width; dev restart on changes to `src/overrides/`, module content and the favicon file; optional YAML read via `readYaml` with one schema-error format) and 7.4: core 404 page inside the site shell; API snapshot distinguishing `localizedText(locales)` from the `{ required: true }` form; `siteSchema` import must not pull `node:fs`; one fixture convention excluded by one `files` rule; packed demo builds with a single non-`en` language; `astrum-scena <command> --help` prints that command's options; the `init` hint without `package.json` gives the same install command as the README (peers with core ranges, `pnpm approve-builds esbuild`).
 - Repo language rule: docs in `docs/` are Russian per AGENTS.md, but the package documentation here is English by owner decision.
 - Core is released as `0.7.1` after the last part of 7.1; any change to a shipped file is a story with its own release and `check:api-breaking` requires a new core version.
 
@@ -37,7 +37,7 @@ Give the core (`@picasso-ai/astrum-scena`) minimal documentation and a single de
 
 ## Cross-Story Dependencies
 
-- 7.1 parts order: b, a, c, d (d after a–c); e anytime; core release `0.7.1` after the last part.
+- 7.1 parts: a–d done; e (core fixes) open and may run anytime; core release `0.7.1` follows the last part.
 - 7.2 builds on the 6.6 collision gate (drafts included) and 6.3 snapshot gates, and its docs check relies on 7.1's documented-API gate.
 - 7.3 follows 6.19 skills; its gate mirrors 7.1's doc-coverage gate.
 - 7.4 must finish before epic 9 story 9.3 (first site cut-over); epic 8 is independent.

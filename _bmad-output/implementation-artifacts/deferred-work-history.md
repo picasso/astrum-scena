@@ -578,3 +578,31 @@
   summary: После правки словаря сайта в `astro dev` заголовки `:::note`/`:::links` в `.md`-документах могут остаться старыми и после перезапуска настройки: glob-лоадер Astro хранит отрендеренный HTML, а заголовки живут в замыканиях mdast-плагинов, не входящих в дайджест конфига; оценка — medium, не проверено.
   evidence: ревью 6.19b (Codex edge E17); dev-проба 6.19b проверяет заголовок только в `.mdx` (рендер на лету); проверить правкой `note.title` при `:::note` в `.md`-документе запущенного dev-сервера.
   closed_by: spec-7-1a-core-docs-and-api-gate.md -- dev-проба 7.1a подтвердила: `.mdx` обновляется сразу, `.md` остаётся старым и после перезапуска `astro dev`, обновляется правкой документа или удалением `.astro/data-store.json`; описано в docs/troubleshooting.md
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: необязательное чтение файла сайта написано руками в обход `readYaml`, без пути файла в ошибке (было три места, ретро-2 A3 нашла четвёртое: `lib/content/factcheck-io.ts:40`).
+  evidence: ретро эпика 6, A4: `lib/featured.ts:38-48`; `lib/blocks/gallery/image-sets.ts:94-103`; `cli/images/place-gps-bounds.ts:80-91`; `config/yaml-file.ts:9`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `readOptionalYaml` в `config/yaml-file.ts`; featured, image-sets, place-gps-bounds и factcheck-io читают через него, ошибка называет файл; тест-гейт в `yaml-file.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: три формата ошибок схемы: `validate()`, ручное форматирование в `place-gps-bounds.ts` и сырой `error.message`.
+  evidence: ретро эпика 6, A5: `cli/images/place-gps-bounds.ts:63-69`; `lib/variant-css.ts:75-76`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- place-gps-bounds, variant-css, factcheck, записи контента (`files.ts`), реестр мастеров и леджер публикаций валидируют через `validate()`; тест-гейт в `yaml-file.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: пороги колонок в `gallerySizes` (`240·(n+1) + 32`) не учитывают промежуток сетки и `mobileFirstOnly`, поэтому около порога `sizes` обещает две колонки, пока сетка ещё в одну.
+  evidence: Codex-ревью 6.18b (blind B1, edge E4): `resolveActualColumns` в `gallery/geometry.ts` считает `floor((W + gap) / (240 + gap))`, а пороги в `sizes.ts` — без `gap`; промежуток — CSS-токен `contentGapVar`, его px при сборке не известен. Было и до 6.18b, обрезка лишь увеличила разницу.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `gallerySizes` считает колонки через `resolveActualColumns` с px промежутка из темы (`theme/content-gaps.ts`) и `mobileFirstOnly`; тест на ширинах 320–2560
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: `wrapAroundSizes` не учитывает CSS-минимум картинки Wrap Around (`--wrap-min-media: 160px`), поэтому узкая картинка обещает меньше, чем рисуется.
+  evidence: Codex-ревью 6.18b (blind B5, edge E2): `width: 20` при prose 600 даёт в `sizes` 114px, а `wrap-around.css` держит не меньше 160px; было и до 6.18b.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `wrapAroundSizes` поднимает каждый участок до 160px; тест на вьюпортах 513–2560
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18b-gallery-and-album-intro-layout.md`
+  summary: `mosaicLayout` подбирает мозаику по шапке 1024 px, а при `layout.gallery` шире 1440 шапка шире, текст ниже, и мозаика может оказаться выше текста.
+  evidence: Codex-ревью 6.18b (blind B7, edge E8): `HEADER_WIDTH_PX = 1024` в `album-intro.ts`; при шапке ~1600 px мозаика 167 px стоит рядом с текстом ~96 px по той же оценке. Демо (1440) не затронуто; допущение было и до 6.18b.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- шапка — `galleryAsideMaxWidth` контейнера страницы альбома из `layout`; сетка альбома и Portfolio тоже
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
+  summary: `moreDocumentsSizes` держит жёсткие 680 px, которые 6.18 AC3 убрал у Gallery и Wrap Around.
+  evidence: ретро-2 эпика 6, S9: `packages/core/src/lib/portfolio/sizes.ts:199`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `moreDocumentsSizes` берёт `layout.prose`/`medium`/`standard`, `wide` в CSS — `--container-standard`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-12-09.md`
+  summary: перезапуск dev не следит за `src/overrides/`, снимком контента модулей и файлом `theme.favicon.file`: новая точка замены или иконка подхватываются только ручным перезапуском.
+  evidence: ретро-2 эпика 6, R2: `packages/core/src/index.ts:116-126`; `overrides/points.ts:65`; `index.ts:186-197,228-236`.
+  closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `dev-restart.ts`: `add`/`unlink` в `src/overrides/`, каталогах контента ядра и включённых модулей и файла favicon перезапускают настройку; тест в `index.test.ts`

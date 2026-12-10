@@ -914,7 +914,7 @@ Objective:
       true })` глобален для zod сайта (deferred-work: epic-6-retro-2026-11-30.md); после правки
       словаря заголовки `:::note`/`:::links` в dev обновляет только сброс кэша контента
       (deferred-work: spec-6-19b-dev-loop.md).
-- [ ] Мелочи ядра, отложенные ретро до выпуска 7.1: `sizes` без жёстких 680 px у `moreDocumentsSizes`
+- [x] Мелочи ядра, отложенные ретро до выпуска 7.1: `sizes` без жёстких 680 px у `moreDocumentsSizes`
       и с учётом промежутка сетки, `mobileFirstOnly`, минимума Wrap Around и ширины шапки мозаики
       (deferred-work: spec-6-18b-gallery-and-album-intro-layout.md); перезапуск dev при изменении
       `src/overrides/`, контента модулей и файла favicon (deferred-work: epic-6-retro-2026-12-09.md);
@@ -993,6 +993,39 @@ Objective:
 - [ ] Подсказка `astrum-scena init` без `package.json` даёт ту же команду установки, что README:
       пиры с диапазонами ядра и `pnpm approve-builds esbuild`
       (deferred-work: spec-7-1d-from-scratch-check.md).
+- [ ] Светлая и тёмная палитры демо и шаблона темы `init` дают не меньше 4.5:1 для основного текста,
+      ссылок и текста подвала на своём фоне; гейт в `pnpm check` считает контраст этих токенов и
+      падает ниже порога (deferred-work: spec-7-1b-site-init-command.md).
+
+### Story 7.5: Image sizes match the CSS layout
+
+_`sizes` картинок совпадает с тем, что рисует CSS: случайная и без-JS justified-галерея, сетка и
+masonry MoreDocuments, карточки Portfolio, justified-альбомы_
+
+Objective:
+
+- Delivery context: владелец любого сайта на ядре и его зрители на экранах 1x.
+- Primary outcome: ни одна поверхность с фото не обещает браузеру меньше, чем рисует, и картинка не
+  приходит мягче нужного.
+- Why it matters: ревью 7.1e нашло шесть мест, где `sizes` расходится с раскладкой CSS ещё со времён
+  эпика 6; занижение вдвое видно на обычных мониторах.
+
+**Acceptance Criteria:**
+
+- [ ] Случайная justified-галерея (`randomCount`) не обещает ячейке меньше, чем та рисует для любой
+      выборки из пула: подсказка с запасом на худшую выборку или `sizes`, выставленный клиентом после
+      раскладки до загрузки (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Justified-галерея без JS (flex-раскладка) получает `sizes` своей раскладки, не раскладки
+      клиента (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Сетка MoreDocuments считает колонки как `card-grid.css`: `auto-fit` ниже 720px контейнера,
+      промежуток и число карточек (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Masonry MoreDocuments учитывает `width` и `columns` блока, как `card-masonry.astro`
+      (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Карточки Portfolio учитывают число альбомов: `auto-fit` с одним альбомом не даёт обложке
+      половину ширины (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
+- [ ] Justified-альбомы берут `sizes` из геометрии строки (высота × аспект), не фиксированные 400px;
+      сетка и мозаика альбома по-прежнему делят одну подсказку
+      (deferred-work: spec-7-1e-core-fixes-after-epic-6.md).
 
 ## Epic 8: Миграция для новых сайтов
 
