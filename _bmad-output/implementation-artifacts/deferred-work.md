@@ -104,3 +104,11 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
   target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: `astrum-scena <command> --help` (`init --help` и любая другая команда) печатает общий usage, а не опции команды (`--root` и другие), поэтому новый владелец узнаёт их только из `docs/reference/cli.md`.
+  evidence: проверка «с нуля» 7.1d, прогон 1, пробел G5 (`7-1d-from-scratch-log.md`); поведение CLI 7.1d не меняет (Never спеки).
+  target: story 7-4-core-debt-after-epic-6
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: `astrum-scena init` в каталоге без `package.json` подсказывает `pnpm add` с пирами без диапазонов и без `pnpm approve-builds esbuild` — ту команду, от которой 7.1d увела README и getting started.
+  evidence: ревью 7.1d, verification-gap V4: `packages/core/src/cli/commands/init.ts:185` печатает `SITE_PEERS.join(' ')`, `init.test.ts:240` ждёт эту строку; прогон 1 показал, что пиры без диапазонов ставят `@astrojs/react` 7.x при `^6.0.1` ядра.
+  target: story 7-4-core-debt-after-epic-6
