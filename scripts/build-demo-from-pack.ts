@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml'
 
 import {
 	BUILD_COMMIT_FILE,
@@ -1228,8 +1228,13 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 
 // the site a new owner starts from the tarball
 export const INIT_SITE = 'init-site'
-// pnpm add fails on the build scripts it ignored; the workspace file init writes allows them
+// pnpm add fails on the build scripts it ignored and leaves esbuild's undecided, which fails every
+// `pnpm exec` until the owner approves it, as getting started says; init allows the others
 export const IGNORED_BUILDS = 'ERR_PNPM_IGNORED_BUILDS'
+export const APPROVE_BUILDS_ARGS = ['approve-builds', 'esbuild'] as const
+// the first command of the core before the approval: it must fail as in the owner's shell, which
+// proves the site's pnpm runs without the setting that skips the install check
+export const UNAPPROVED_PROBE_ARGS = ['exec', BIN, '--help'] as const
 
 export type PnpmRunner = (
 	cwd: string,
@@ -1277,6 +1282,12 @@ export function assertInitSite(
 		throw new Error(
 			`the packed ${CORE} records ${recorded ?? 'no'} ${BUILD_COMMIT_FILE}, not the commit ${commit} it was built from`,
 		)
+	const probe = runners.pnpm(site, UNAPPROVED_PROBE_ARGS)
+	if (probe.status === 0 || !probe.output.includes(IGNORED_BUILDS))
+		throw new Error(
+			`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')} before pnpm ${APPROVE_BUILDS_ARGS.join(' ')} did not fail with ${IGNORED_BUILDS} in the site from init, so its pnpm skips the install check an owner's shell runs:\n${probe.output.slice(-2000)}`,
+		)
+	step(`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`, runners.pnpm(site, APPROVE_BUILDS_ARGS))
 	const init = step(`${BIN} init`, runners.pnpm(site, ['exec', BIN, 'init']))
 	if (init.output.includes('init WARN'))
 		throw new Error(`${BIN} init warned in the site from init:\n${init.output.slice(-2000)}`)
@@ -1322,17 +1333,113 @@ export function assertInitSite(
 		throw new Error(
 			`astro build of the site from init wrote no ${missing.join(', ') || 'font'}`,
 		)
+	assertInitSiteEdits(site, runners)
+}
+
+// the edits getting started and customization lead a new owner to: the site's name and address in
+// site.yaml, the accent of the theme and a replacement point
+export const INIT_EDITS = {
+	origin: 'https://lumen.example.org',
+	title: 'Lumen Field',
+	accent: '#2ec4b6',
+	point: 'footer-copyright',
+} as const
+const ACCENT_TOKEN = /(--color-accent-fixed:\s*)#[\da-f]+;/gi
+const POINT_MARK = `data-init-edit="${INIT_EDITS.point}"`
+const POINT_FILE = join('src', 'overrides', `${INIT_EDITS.point}.astro`)
+const POINT_COMPONENT = `---
+import type { FooterCopyrightReplacementProps } from '${CORE}'
+
+type Props = FooterCopyrightReplacementProps
+const { holder, year } = Astro.props
+---
+
+<span ${POINT_MARK}>{holder}, {year}</span>
+`
+
+// makes the three edits in the built site from init, resolves the config, reruns its gates and
+// builds again; each edit must reach dist, and a failure names the one that did not
+export function assertInitSiteEdits(site: string, runners: InitSiteRunners): void {
+	const step = (what: string, result: BuildResult) => {
+		if (result.status !== 0)
+			throw new Error(
+				`${what} after the edits of the site from init:\n${result.output.slice(-2000)}`,
+			)
+		return result
+	}
+	const configFile = join(site, 'site.yaml')
+	const config = parseDocument(readFileSync(configFile, 'utf8'))
+	const locale = String(config.getIn(['content', 'locales', 0]))
+	config.setIn(['origin'], INIT_EDITS.origin)
+	config.setIn(['identity', 'title', locale], INIT_EDITS.title)
+	writeFileSync(configFile, config.toString({ indent: 4 }))
+	const themeFile = join(site, 'src', 'theme', 'theme.css')
+	const theme = readFileSync(themeFile, 'utf8')
+	if ((theme.match(ACCENT_TOKEN) ?? []).length !== 1)
+		throw new Error(
+			'edit "theme accent": the theme of the site from init does not declare --color-accent-fixed once',
+		)
+	writeFileSync(themeFile, theme.replace(ACCENT_TOKEN, `$1${INIT_EDITS.accent};`))
+	mkdirSync(join(site, 'src', 'overrides'), { recursive: true })
+	writeFileSync(join(site, POINT_FILE), POINT_COMPONENT)
+	step(`${BIN} config resolve`, runners.pnpm(site, ['exec', BIN, 'config', 'resolve']))
+	step(
+		`pnpm ${SITE_GATES_SCRIPT}`,
+		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
+	)
+	step('astro build', runners.build(site))
+	const pageFile = join('dist', locale, 'contacts', 'index.html')
+	const page = readIfFile(join(site, pageFile)) ?? ''
+	const missing: string[] = []
+	const canonical = `<link rel="canonical" href="${INIT_EDITS.origin}/${locale}/contacts/">`
+	if (!new RegExp(`<title>[^<]*${INIT_EDITS.title}</title>`).test(page))
+		missing.push(`"site.yaml" (no ${INIT_EDITS.title} title in ${pageFile})`)
+	if (!page.includes(canonical))
+		missing.push(`"site.yaml" (no ${INIT_EDITS.origin} canonical in ${pageFile})`)
+	const assets = join(site, 'dist', '_astro')
+	const css = (existsSync(assets) ? readdirSync(assets) : [])
+		.filter((file) => file.endsWith('.css'))
+		.map((file) => readFileSync(join(assets, file), 'utf8'))
+	const accent = new RegExp(`--color-accent-fixed:${INIT_EDITS.accent}[;}]`, 'i')
+	if (!css.some((text) => accent.test(text)))
+		missing.push(`"theme accent" (no --color-accent-fixed:${INIT_EDITS.accent} in dist/_astro)`)
+	if (
+		!new RegExp(
+			`class="(?:[^"]*\\s)?site-footer__copyright(?:\\s[^"]*)?"[^>]*>\\s*<span ${POINT_MARK}>`,
+		).test(page)
+	)
+		missing.push(
+			`"${INIT_EDITS.point}" (no ${POINT_MARK} in the footer copyright of ${pageFile})`,
+		)
+	if (missing.length > 0)
+		throw new Error(
+			`edits of the site from init that did not reach dist: ${missing.join('; ')}`,
+		)
 }
 
 // the output of a spawned tool, with the reason it could not start
 const spawnOutput = (result: ReturnType<typeof spawnSync>): string =>
 	`${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? `\n${String(result.error)}` : ''}`
 
+// pnpm gives the scripts it runs, `pnpm demo:packed` among them, a setting that skips the install
+// check of every nested `pnpm exec`; an owner's shell has none, so the site from init runs without it
+// and fails as the owner's would on a step the docs leave out
+export const VERIFY_DEPS_SKIP = 'pnpm_config_verify_deps_before_run'
+
+export const ownerEnv = (
+	env: NodeJS.ProcessEnv,
+	extra: Readonly<Record<string, string>> = {},
+): NodeJS.ProcessEnv => {
+	const owner = { ...env, ...extra }
+	delete owner[VERIFY_DEPS_SKIP]
+	return owner
+}
+
 const runPnpm: PnpmRunner = (cwd, args, env = {}) => {
 	const result = spawnSync('pnpm', args, {
 		cwd,
 		encoding: 'utf8',
-		env: { ...process.env, ...env },
+		env: ownerEnv(process.env, env),
 	})
 	return { status: result.status, output: spawnOutput(result) }
 }

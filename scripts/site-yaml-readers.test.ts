@@ -29,6 +29,10 @@ describe('readers of site.yaml', () => {
 		// the reference generator gives site.yaml a page of its own, and its test edits that schema
 		'scripts/lib/api-docs.ts',
 		'scripts/check-api-docs.test.ts',
+		// the packed demo edits the site.yaml of the site from init as its owner does, then resolves it;
+		// its test writes the part of the skeleton those edits touch
+		'scripts/build-demo-from-pack.ts',
+		'scripts/build-demo-from-pack.test.ts',
 	])
 	const CODE_FILE = /\.(?:[cm]?[jt]sx?|astro)$/
 	// a string literal or the constant; comments name the file in backticks
