@@ -15,6 +15,8 @@ under `node_modules/@picasso-ai/astrum-scena/docs/`, which matches the core it i
 - [Commands, CI and tooling](tooling.md): the `astrum-scena` bin and its gates, the reusable CI
   workflow, ESLint, Prettier, skills and presets.
 - [Contact form](contact-form.md): the Pages Functions behind `/api/contact` and their bindings.
+- [Site infrastructure](infrastructure.md): the hosting project, the image bucket and its tokens,
+  the media domain, the form's Turnstile and secrets, and the order of the two deploys.
 - [Upgrading](upgrading.md): moving a site to a newer core, one breaking release at a time.
 - [Versions and the public API](versions.md): what a version promises and what the API snapshot
   guards.

@@ -137,4 +137,6 @@ The same result without `init`, step by step, after the `pnpm add` above:
 - [Content](content.md): collections, taxonomy, MDX blocks, translations and the image pipeline.
 - [Commands, CI and tooling](tooling.md): the `astrum-scena` bin, the reusable CI workflow, ESLint,
   Prettier, skills and presets.
+- [Site infrastructure](infrastructure.md): what to set up in Cloudflare and GitHub before the site
+  goes live.
 - [Troubleshooting](troubleshooting.md): the traps a site meets only when something fails.

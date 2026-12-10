@@ -177,6 +177,8 @@ A job whose secret is not available, as on a pull request from a fork, skips its
 naming the secret; a job the inputs or the event leave out is named in a notice of `gates`. The
 workflow needs the site's `package.json` to name pnpm in `packageManager`, and its Node version in
 `.nvmrc` (`node-version-file` names another file). Every action it uses is pinned to a commit SHA.
+What each secret and variable holds and where to create it is in
+[site infrastructure](infrastructure.md#ci-secrets-and-variables).
 
 ## Imports and the ESLint preset
 

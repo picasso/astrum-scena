@@ -112,4 +112,5 @@ the ones missing; `prune` and `check-live` open the bucket read-only. They need
 it.
 
 The skills `/add-album` and `/process-images` run the pipeline from local masters to the active
-release.
+release. The bucket, its two tokens, the media domain and the order of an album's deploy are in
+[site infrastructure](infrastructure.md).

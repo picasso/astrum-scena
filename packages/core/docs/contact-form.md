@@ -35,4 +35,5 @@ Pages environment ([reference](reference/env.md)): the secrets `TURNSTILE_SECRET
 missing name, and the optional `TURNSTILE_EXPECTED_ACTION` (`contact` by default) and
 `TURNSTILE_EXPECTED_HOSTNAME` (the request's hostname by default). The widget key
 `PUBLIC_TURNSTILE_SITE_KEY` is a build variable, which the CI workflow takes in `public-env`
-([CI](tooling.md#ci)).
+([CI](tooling.md#ci)). Where to create the widget and set each secret is in
+[site infrastructure](infrastructure.md#the-contact-form-and-turnstile).
