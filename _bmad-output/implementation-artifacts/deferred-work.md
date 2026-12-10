@@ -112,3 +112,16 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: justified-альбомы обещают фиксированные 400px на десктопе, хотя при высокой строке широкое фото рисуется шире.
   evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
   target: story 7-5-image-sizes-match-css-layout
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: публичный API страницы черновика (экспорт `./draft`: оболочка с мета, перевод ключей, пути по локалям, настройка секции `drafts.<id>`) и черновик демо `site-gear` на нём, с e2e и сборкой из `pnpm pack`.
+  evidence: решение владельца 2026-12-10 разбить 7.2a: спека вышла ~3800 токенов; страницы модулей ядра берут `layouts/base.astro`, `i18n/ui.ts`, `config/site.ts` глубокими импортами, публичного способа нарисовать страницу в оболочке нет — это отдельная поставка поверх механизма черновиков.
+  target: story 7-2-core-extension-procedure
+  seen_again: spec-7-2a-site-drafts.md -- ревью 7.2a (R13, R14): sitemap черновика проверен только через хелперы, а загрузка записи его коллекции — только схемой; черновик демо должен дать страницу с записью коллекции в собранном HTML и её URL на каждой локали в sitemap сборки.
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: смена только схемы коллекции в `draft.ts` может не сбросить кеш content layer, и сборка возьмёт записи, разобранные старой схемой.
+  evidence: ревью 7.2a (R15, maybe-false): Astro хеширует `content.config.ts` и его граф Vite, а `draft.ts` импортируется мимо Vite (`modules/drafts.ts` `importDraft`); решит сборка демо-черновика с правкой только схемы и проверкой записи.
+  target: story 7-2-core-extension-procedure
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: `check pages` не видит `.test.astro`/`.spec.astro`, а `coreRoutes` и маршрутизация Astro делают из них страницы.
+  evidence: ревью 7.2a (R16): `packages/core/src/cli/commands/check-pages.ts:12` `TEST_FILE` ловит только js/ts, `integration-parts.ts:35` берёт любой `.astro`; так же для `src/pages` ядра и сайта, было до 7.2a.
+  target: story 7-4-core-debt-after-epic-6
