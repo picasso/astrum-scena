@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.7.1]
+
 ### `--content-gap-*`
 
 **Before:** A theme gives the spacing scale of the content blocks any CSS length, `rem` and `em`
