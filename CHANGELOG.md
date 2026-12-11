@@ -7,6 +7,12 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-11
+
+### Added
+
+- The core's documentation has a content skills guide, `docs/skills.md`: the main rule of editing by hand and validating after, the everyday order of work, what the translation status of `/status/` means, and a section for every skill the core ships with its purpose, when to run it, where it stops for the owner and the commands of the bin it calls; the skills and presets section of the tooling guide and the content guide link to it instead of listing the skills. A test in `pnpm check` fails when a shipped skill has no section, a section has no shipped skill or lacks one of its parts, or the commands a section lists differ from the registry commands the skill's files call. The build from the packed core fails when a guide of the core's documentation is missing from the package.
+
 ## [1.7.2] - 2026-12-11
 
 ### Added

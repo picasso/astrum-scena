@@ -76,8 +76,9 @@ A translation carries `translatedFromDigest`, the digest of the reference body i
 from. [`content translation-marker check`](reference/cli.md#content-translation-marker-check)
 reports each translation as `current` or `needs-review` against it, and
 [`content translation-marker confirm`](reference/cli.md#content-translation-marker-confirm) records
-the marker of a translation the owner confirmed. The content skills `/translate` and `/validate`
-([skills](tooling.md#skills-and-presets)) run these commands.
+the marker of a translation the owner confirmed. The content skills
+[`/translate`](skills.md#translate) and [`/validate`](skills.md#validate) run these commands, and
+[the translation status](skills.md#the-translation-status) explains what `/status/` shows.
 
 ## Fact-check
 
@@ -86,8 +87,9 @@ The optional fact-check ledger `data/factcheck/ledger.yaml`
 reference-locale document, the findings of the research and the decisions of the owner. The
 `content factcheck` commands ([reference](reference/cli.md#content-factcheck-extract)) seed it,
 merge findings, record decisions and write the review packet `data/factcheck/review.md`; the skills
-`/factcheck` and `/factcheck-apply` drive them, and the gate
-[`check factcheck`](reference/cli.md#check-factcheck) keeps the ledger and its packet consistent.
+[`/factcheck`](skills.md#factcheck) and [`/factcheck-apply`](skills.md#factcheck-apply) drive them,
+and the gate [`check factcheck`](reference/cli.md#check-factcheck) keeps the ledger and its packet
+consistent.
 
 ## Photos and the image pipeline
 
@@ -111,6 +113,6 @@ the ones missing; `prune` and `check-live` open the bucket read-only. They need
 (`pnpm add -D @aws-sdk/client-s3`); without it they fail asking for it, and no other command loads
 it.
 
-The skills `/add-album` and `/process-images` run the pipeline from local masters to the active
-release. The bucket, its two tokens, the media domain and the order of an album's deploy are in
-[site infrastructure](infrastructure.md).
+The skills [`/add-album`](skills.md#add-album) and [`/process-images`](skills.md#process-images)
+run the pipeline from local masters to the active release. The bucket, its two tokens, the media
+domain and the order of an album's deploy are in [site infrastructure](infrastructure.md).

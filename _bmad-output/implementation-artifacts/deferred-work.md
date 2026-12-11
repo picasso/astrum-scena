@@ -124,3 +124,11 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: правило стиля в `.cursor/rules/code-style.mdc` разрешает default export только в конфигах инструментов, а пресет ядра с 7.2a2 разрешает его и в `src/drafts/<id>/draft.ts`.
   evidence: ревью 7.2a2 (R9): `packages/core/src/eslint.ts` — `files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts']`; файл правил агента правится отдельно от истории.
   target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-3-skills-operations-guide.md`
+  summary: `front-audit/SKILL.md` называет гейт `check pages` без префикса бина, поэтому гейт гайда по skills (`scripts/skills-guide.test.ts`) не видит его, и раздел `/front-audit` в `docs/skills.md` его не перечисляет.
+  evidence: ревью 7.3 (R16): `packages/core/skills/front-audit/SKILL.md:62` — «`check css-layers`, `check layout-tokens` and `check pages`»; спек 7.3 запрещает менять `SKILL.md`; правка — `astrum-scena check pages` в `SKILL.md` и строка в разделе гайда.
+  target: epic 7
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-3-skills-operations-guide.md`
+  summary: черновик документа без файла одной из локалей, возможно, проходит `check content`, а сборка `/status/` требует все локали — тогда `/validate` даёт зелёные проверки и падающую сборку (не проверено, medium, если верно).
+  evidence: ревью 7.3 (R17, blind); решит сборка демо с черновиком статьи без `.ru.mdx` после зелёного `astrum-scena check content`; поведение ядра старше 7.3.
+  target: triage

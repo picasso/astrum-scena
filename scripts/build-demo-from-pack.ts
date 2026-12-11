@@ -336,10 +336,13 @@ export function missingLegalFiles(packageDir: string): string[] {
 	)
 }
 
-// the documentation ships for the version a site installs: its contents page and every reference page
-// the generator writes, which `check:api-docs` keeps equal to the repository's
+// the documentation ships for the version a site installs: its contents page, every guide and every
+// reference page the generator writes, which `check:api-docs` keeps equal to the repository's
 export const docsFiles = (): string[] => [
-	'docs/README.md',
+	...readdirSync(join(ROOT, 'packages', 'core', 'docs'))
+		.filter((file) => file.endsWith('.md'))
+		.sort()
+		.map((file) => `docs/${file}`),
 	...readdirSync(join(ROOT, 'packages', 'core', 'docs', 'reference'))
 		.filter((file) => file.endsWith('.md'))
 		.sort()
