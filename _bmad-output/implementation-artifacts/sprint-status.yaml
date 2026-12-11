@@ -119,10 +119,10 @@ development_status:
   7-1c-site-infrastructure-guide: done
   7-1d-from-scratch-check: done
   7-1e-core-fixes-after-epic-6: done
-  7-2-core-extension-procedure: in-progress
+  7-2-core-extension-procedure: done
   7-2a-site-drafts: done
   7-2a2-draft-page-api-and-demo: done
-  7-2b-extension-procedure-and-gates: backlog
+  7-2b-extension-procedure-and-gates: done
   7-3-skills-operations-guide: backlog
   7-4-core-debt-after-epic-6: backlog
   7-5-image-sizes-match-css-layout: backlog
