@@ -606,3 +606,12 @@
   summary: перезапуск dev не следит за `src/overrides/`, снимком контента модулей и файлом `theme.favicon.file`: новая точка замены или иконка подхватываются только ручным перезапуском.
   evidence: ретро-2 эпика 6, R2: `packages/core/src/index.ts:116-126`; `overrides/points.ts:65`; `index.ts:186-197,228-236`.
   closed_by: spec-7-1e-core-fixes-after-epic-6.md -- `dev-restart.ts`: `add`/`unlink` в `src/overrides/`, каталогах контента ядра и включённых модулей и файла favicon перезапускают настройку; тест в `index.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: публичный API страницы черновика (экспорт `./draft`: оболочка с мета, перевод ключей, пути по локалям, настройка секции `drafts.<id>`) и черновик демо `site-gear` на нём, с e2e и сборкой из `pnpm pack`.
+  evidence: решение владельца 2026-12-10 разбить 7.2a: спека вышла ~3800 токенов; страницы модулей ядра берут `layouts/base.astro`, `i18n/ui.ts`, `config/site.ts` глубокими импортами, публичного способа нарисовать страницу в оболочке нет — это отдельная поставка поверх механизма черновиков.
+  seen_again: spec-7-2a-site-drafts.md -- ревью 7.2a (R13, R14): sitemap черновика проверен только через хелперы, а загрузка записи его коллекции — только схемой; черновик демо должен дать страницу с записью коллекции в собранном HTML и её URL на каждой локали в sitemap сборки.
+  closed_by: spec-7-2a2-draft-page-api-and-demo.md -- экспорт `./draft` (`DraftPage`, `draftPaths`, `draftTranslations`, `draftConfig`, `draftEntries`, контракт `src/draft/index.d.ts`); черновик демо `site-gear` на нём, `e2e/drafts.spec.ts` проверяет страницу в оболочке, порядок записей и sitemap, сборка из `pnpm pack` — `assertDraftPages` и sitemap в `assertSiteFiles`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: смена только схемы коллекции в `draft.ts` может не сбросить кеш content layer, и сборка возьмёт записи, разобранные старой схемой.
+  evidence: ревью 7.2a (R15, maybe-false): Astro хеширует `content.config.ts` и его граф Vite, а `draft.ts` импортируется мимо Vite (`modules/drafts.ts` `importDraft`); решит сборка демо-черновика с правкой только схемы и проверкой записи.
+  closed_by: spec-7-2a2-draft-page-api-and-demo.md -- подтверждено сборкой демо (правка только схемы оставляла старые записи); загрузчик `modules/draft-loader.ts` сбрасывает store коллекции черновика при смене digest его файлов вне `pages/`; тест в `draft-loader.test.ts`
