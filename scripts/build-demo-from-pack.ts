@@ -51,6 +51,7 @@ import { loadContentSnapshot } from '../packages/core/src/lib/content/files.ts'
 import {
 	albumHref,
 	articleHref,
+	NOT_FOUND_SEGMENT,
 	photoHref,
 	STATUS_PATH,
 } from '../packages/core/src/lib/content/routes.ts'
@@ -100,10 +101,13 @@ const run = (cwd: string, ...args: string[]) =>
 const localePages = (locales: readonly string[], pages: readonly string[]): string[] =>
 	locales.flatMap((locale) => pages.map((page) => `${locale}/${page}index.html`))
 
-// the pages every demo locale gets from the core, and the locale-free service pages
+// the pages every demo locale gets from the core, the locale-free service pages and the not-found
+// pages where Cloudflare Pages looks for them, the root one and each locale's
 export const expectedCorePages = (locales: readonly string[]): string[] => [
 	...localePages(locales, LOCALE_PAGES),
 	...SERVICE_PAGES.map((page) => `${page}index.html`),
+	`${NOT_FOUND_SEGMENT}.html`,
+	...locales.map((locale) => `${locale}/${NOT_FOUND_SEGMENT}.html`),
 ]
 
 export type DemoAlbum = { id: string; photoIds: readonly string[] }
@@ -440,9 +444,11 @@ const readIfFile = (file: string): string | undefined =>
 const slashed = (pathname: string): string => `${pathname.replace(/\/+$/, '')}/`
 
 // the files the core writes next to the pages: the sitemap lists every published path but /status/
-// and no unlisted one, robots.txt names the sitemap index on the site's origin, and `_redirects` sends
-// `/` to the first locale with one rule. The content must have an unlisted article, album and photo in
-// every locale, each built, for the sitemap filter to be checked. Every mismatch is reported at once
+// and no unlisted one or not-found page, each not-found page is a `404.html` where Cloudflare Pages
+// looks for it (the root and every locale), robots.txt names the sitemap index on the site's origin,
+// and `_redirects` sends `/` to the first locale with one rule. The content must have an unlisted
+// article, album and photo in every locale, each built, for the sitemap filter to be checked. Every
+// mismatch is reported at once
 export function assertSiteFiles(
 	dist: string,
 	site: { origin: string; content: { locales: readonly string[] } },
@@ -461,6 +467,10 @@ export function assertSiteFiles(
 	for (const path of [...routes.unlisted].sort())
 		if (!isFile(join(dist, path, 'index.html')))
 			problems.push(`dist lacks the unlisted page ${path}`)
+	const notFoundDirs = ['', ...site.content.locales.map((locale) => `${locale}/`)]
+	for (const dir of notFoundDirs)
+		if (!isFile(join(dist, `${dir}${NOT_FOUND_SEGMENT}.html`)))
+			problems.push(`dist lacks the not-found page /${dir}${NOT_FOUND_SEGMENT}.html`)
 
 	const index = readIfFile(join(dist, SITEMAP_INDEX))
 	const urls = new Set<string>()
@@ -483,6 +493,12 @@ export function assertSiteFiles(
 		if (listed.has(STATUS_PATH)) problems.push(`the sitemap lists ${STATUS_PATH}`)
 		for (const path of [...routes.unlisted].sort())
 			if (listed.has(slashed(path))) problems.push(`the sitemap lists the unlisted ${path}`)
+		for (const dir of notFoundDirs)
+			for (const path of [
+				`/${dir}${NOT_FOUND_SEGMENT}/`,
+				`/${dir}${NOT_FOUND_SEGMENT}.html/`,
+			])
+				if (listed.has(path)) problems.push(`the sitemap lists the not-found page ${path}`)
 	}
 
 	const robots = readIfFile(join(dist, 'robots.txt'))

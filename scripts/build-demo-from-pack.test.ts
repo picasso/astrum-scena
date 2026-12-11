@@ -315,6 +315,9 @@ describe('assertSiteFiles', () => {
 				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/']),
 				'robots.txt': `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap-index.xml\n`,
 				_redirects: '# legacy rules\n/ /en/ 301\n/old /en/ 301\n',
+				'404.html': '',
+				'en/404.html': '',
+				'ru/404.html': '',
 				...Object.fromEntries(UNLISTED.map((path) => [`${path.slice(1)}index.html`, ''])),
 				...overrides,
 			}).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -391,6 +394,25 @@ describe('assertSiteFiles', () => {
 		)
 	})
 
+	it('names a not-found page in the sitemap and one missing from where Pages looks for it', () => {
+		withDist(
+			files({
+				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/', '/404', '/ru/404/']),
+				'en/404.html': undefined,
+				'ru/404/index.html': '',
+				'ru/404.html': undefined,
+			}),
+			(dist) => {
+				const message = failure(dist)
+				expect(message).toContain('the sitemap lists the not-found page /404/')
+				expect(message).toContain('the sitemap lists the not-found page /ru/404/')
+				expect(message).toContain('dist lacks the not-found page /en/404.html')
+				expect(message).toContain('dist lacks the not-found page /ru/404.html')
+				expect(message).not.toContain('dist lacks the not-found page /404.html')
+			},
+		)
+	})
+
 	it('names a sitemap of the index on another origin instead of reading the local file', () => {
 		withDist(
 			files({
@@ -462,7 +484,7 @@ describe('assertSiteFiles', () => {
 })
 
 describe('expectedCorePages', () => {
-	it('expects the home, portfolio, articles, courses and contacts of every locale, then rights and status', () => {
+	it('expects the home, portfolio, articles, courses and contacts of every locale, then rights, status and the not-found pages', () => {
 		expect(expectedCorePages(['en', 'ru'])).toEqual([
 			'en/index.html',
 			'en/portfolio/index.html',
@@ -476,6 +498,9 @@ describe('expectedCorePages', () => {
 			'ru/contacts/index.html',
 			'rights/index.html',
 			'status/index.html',
+			'404.html',
+			'en/404.html',
+			'ru/404.html',
 		])
 	})
 })
