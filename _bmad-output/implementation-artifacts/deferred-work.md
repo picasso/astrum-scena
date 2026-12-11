@@ -120,6 +120,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: невалидный `site.lock.yaml`, записанный во время перезапуска `astro dev`, даёт 500 на каждой странице вместо работы на прежнем конфиге, потому что страницы ядра сами перечитывают lock с диска.
   evidence: полный `pnpm test:e2e` 7.2a2 упал в `assertDevReloadsLock` (`scripts/build-demo-from-pack.ts:1899`): ошибка `devReloadProbe: unrecognized key` из рендера страницы (`src/config/yaml-file.ts:59`, label null), без «Continuing with previous valid configuration». Astro 7.4 `core/dev/restart.js` `shouldRestartContainer` отбрасывает изменение watch-файла при `restartInFlight`, а `config/site.ts` читает lock при загрузке модуля. Воспроизведение: `astro dev` пакетного демо, тронуть `src/drafts/site-gear/draft.ts`, через ~150 мс записать невалидный lock — 6 из 6 запросов 500; без принудительного перезапуска проверка прошла 11 из 11. Механизм старше 7.2a2; исправление — страницы берут конфиг последнего успешного setup (виртуальный модуль), а не читают lock.
   target: story 7-4-core-debt-after-epic-6
+  seen_again: spec-7-4a-core-404-page.md -- первый запуск `pnpm test:e2e` при исправлениях ревью 7.4a упал до Playwright: `assertDevReloadsLock` не дождался `/en/`, Vite терял module runner при перезапуске («transport was disconnected, cannot call fetchModule»); повторный и следующий полный прогон зелёные, изменения 7.4a dev-перезапуск не трогают.
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
   summary: правило стиля в `.cursor/rules/code-style.mdc` разрешает default export только в конфигах инструментов, а пресет ядра с 7.2a2 разрешает его и в `src/drafts/<id>/draft.ts`.
   evidence: ревью 7.2a2 (R9): `packages/core/src/eslint.ts` — `files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts']`; файл правил агента правится отдельно от истории.
@@ -132,3 +133,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: черновик документа без файла одной из локалей, возможно, проходит `check content`, а сборка `/status/` требует все локали — тогда `/validate` даёт зелёные проверки и падающую сборку (не проверено, medium, если верно).
   evidence: ревью 7.3 (R17, blind); решит сборка демо с черновиком статьи без `.ru.mdx` после зелёного `astrum-scena check content`; поведение ядра старше 7.3.
   target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4a-core-404-page.md`
+  summary: `check:api-breaking` помечает новый ключ словаря ядра `[compatible]`, хотя сайт с локалью без словаря ядра (код из `content.catalog`) обязан добавить его в `src/i18n/<locale>.yaml`, иначе сборка падает.
+  evidence: ревью 7.4a (Codex blind B1): `packages/core/src/i18n/dictionaries.ts:20-22` — ключ, которого не даёт ни один источник, роняет сборку локали; прогон `pnpm check:api-breaking` 2026-12-11 вывел `notFound.*` как `[compatible]`; так же гейт оценивал прежние ключи (`note.title`, `links.title`).
+  target: story 7-4-core-debt-after-epic-6
