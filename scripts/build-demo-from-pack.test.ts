@@ -2090,9 +2090,13 @@ describe('missingLegalFiles', () => {
 })
 
 describe('missingDocs', () => {
-	it('lists the contents page and every reference page', () => {
+	it('lists the contents page, every guide and every reference page', () => {
 		expect(docsFiles()).toEqual(
-			expect.arrayContaining(['docs/README.md', 'docs/reference/site-yaml.md']),
+			expect.arrayContaining([
+				'docs/README.md',
+				'docs/skills.md',
+				'docs/reference/site-yaml.md',
+			]),
 		)
 	})
 
