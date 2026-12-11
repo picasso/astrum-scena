@@ -91,6 +91,11 @@ menu:
 modules:
     courses:
         banner: river-valley-panorama
+# the demo's draft src/drafts/site-gear/: its page lists the gear by year rather than by its default
+# order, by name; it has no menu item
+drafts:
+    site-gear:
+        order: year
 social:
     - id: contacts
       href: /{lang}/contacts/

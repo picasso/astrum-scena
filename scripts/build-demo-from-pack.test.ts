@@ -49,6 +49,8 @@ import {
 	assertDemoImages,
 	assertDemoPages,
 	assertDevReloadsLock,
+	assertDraftPages,
+	assertDraftSchemaRebuild,
 	assertFactcheckCommands,
 	assertImageCommands,
 	assertInitSite,
@@ -67,6 +69,7 @@ import {
 	BAD_THEME_ERROR,
 	BAD_THEME_TOKEN,
 	type BinRunner,
+	type BuildResult,
 	BUILT_PROBE,
 	CONTACT_BUNDLE_ARGS,
 	CONTACT_PROBE,
@@ -83,6 +86,7 @@ import {
 	type DevServerStarter,
 	DISABLED_MODULE_CONTENT_ERROR,
 	docsFiles,
+	DRAFT_SCHEMA_PROBE,
 	ESLINT_PROBE,
 	expectedCorePages,
 	expectedDemoPages,
@@ -171,6 +175,113 @@ describe('assertDemoPages', () => {
 			expect(() => assertDemoPages(dist, ['en', 'ru'], ALBUMS)).toThrow(
 				'dist lacks demo pages: ru/privacy/index.html, en/portfolio/dunes/dusk/index.html',
 			),
+		)
+	})
+})
+
+describe('assertDraftPages', () => {
+	const DRAFTS = [{ id: 'site-gear', segments: ['site-gear'] }]
+
+	it("passes when each draft's segment is built in every locale", () => {
+		withDist(emptyPages(['en/site-gear/index.html', 'ru/site-gear/index.html']), (dist) =>
+			expect(() => assertDraftPages(dist, ['en', 'ru'], DRAFTS)).not.toThrow(),
+		)
+	})
+
+	it('names the missing draft pages', () => {
+		withDist(emptyPages(['en/site-gear/index.html']), (dist) =>
+			expect(() => assertDraftPages(dist, ['en', 'ru'], DRAFTS)).toThrow(
+				'dist lacks draft pages: ru/site-gear/index.html',
+			),
+		)
+	})
+
+	it('fails a site without drafts, whose draft pages it cannot check', () => {
+		withDist({}, (dist) =>
+			expect(() => assertDraftPages(dist, ['en'], [])).toThrow(
+				'the demo has no draft page, so its pages go unchecked',
+			),
+		)
+	})
+
+	it('fails when the drafts expect no page', () => {
+		withDist({}, (dist) => {
+			expect(() =>
+				assertDraftPages(dist, ['en'], [{ id: 'site-gear', segments: [] }]),
+			).toThrow('the demo has no draft page, so its pages go unchecked')
+			expect(() => assertDraftPages(dist, [], DRAFTS)).toThrow(
+				'the demo has no draft page, so its pages go unchecked',
+			)
+		})
+	})
+
+	it('counts a directory named index.html as missing', () => {
+		withDist(
+			emptyPages(['en/site-gear/index.html', 'ru/site-gear/index.html/placeholder']),
+			(dist) =>
+				expect(() => assertDraftPages(dist, ['en', 'ru'], DRAFTS)).toThrow(
+					'dist lacks draft pages: ru/site-gear/index.html',
+				),
+		)
+	})
+})
+
+describe('assertDraftSchemaRebuild', () => {
+	// a site whose draft has the probed schema line and one entry; the build renders the entry's name
+	// as the draft's schema at the time of the build would, or keeps the first build's when `stale`
+	const withDraftSite = (
+		check: (site: string, build: () => BuildResult) => void,
+		stale = false,
+	) => {
+		const site = mkdtempSync(join(tmpdir(), 'demo-draft-schema-'))
+		const draftFile = join(site, DRAFT_SCHEMA_PROBE.draft)
+		mkdirSync(dirname(draftFile), { recursive: true })
+		writeFileSync(draftFile, `schema({\n${DRAFT_SCHEMA_PROBE.field}})\n`)
+		mkdirSync(join(site, DRAFT_SCHEMA_PROBE.content), { recursive: true })
+		writeFileSync(join(site, DRAFT_SCHEMA_PROBE.content, 'lens.yaml'), 'name: Wide 24 mm\n')
+		let rendered: string | undefined
+		const build = (): BuildResult => {
+			const transformed = readFileSync(draftFile, 'utf8').includes(
+				DRAFT_SCHEMA_PROBE.transformed,
+			)
+			rendered =
+				stale && rendered !== undefined
+					? rendered
+					: transformed
+						? 'WIDE 24 MM'
+						: 'Wide 24 mm'
+			const page = join(site, 'out', 'en', DRAFT_SCHEMA_PROBE.page)
+			mkdirSync(dirname(page), { recursive: true })
+			writeFileSync(page, `<li>${rendered}</li>`)
+			return { status: 0, output: '' }
+		}
+		try {
+			check(site, build)
+			expect(readFileSync(draftFile, 'utf8')).toBe(
+				`schema({\n${DRAFT_SCHEMA_PROBE.field}})\n`,
+			)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+
+	it('passes when the rebuild renders the entries the edited schema parses', () => {
+		withDraftSite((site, build) =>
+			expect(() =>
+				assertDraftSchemaRebuild(site, 'en', build, join(site, 'out')),
+			).not.toThrow(),
+		)
+	})
+
+	it('names the entries the rebuild keeps from the old schema, and restores the draft', () => {
+		withDraftSite(
+			(site, build) =>
+				expect(() =>
+					assertDraftSchemaRebuild(site, 'en', build, join(site, 'out')),
+				).toThrow(
+					'keeps entries parsed by the old schema of the draft after an edit of the schema alone: Wide 24 mm',
+				),
+			true,
 		)
 	})
 })

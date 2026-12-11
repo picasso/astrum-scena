@@ -78,6 +78,7 @@ describe('extraction from the core sources', () => {
 			'@picasso-ai/astrum-scena',
 			'@picasso-ai/astrum-scena/collections',
 			'@picasso-ai/astrum-scena/contact',
+			'@picasso-ai/astrum-scena/draft',
 			'@picasso-ai/astrum-scena/eslint',
 			'@picasso-ai/astrum-scena/markdownlint.json',
 			'@picasso-ai/astrum-scena/mdx',
