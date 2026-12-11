@@ -1,15 +1,30 @@
 ## Summary
 
-<!-- What the pull request changes and why, in a few sentences. -->
+<!-- What the PR changes and why, in one or two sentences; the story and the core version it releases. -->
+
+## Changes
+
+<!-- Grouped, factual bullets; a heading per theme when the PR spans several. -->
+
+-
+
+## Validation
+
+<!-- The checks that ran and their result: pnpm check, pnpm build, e2e, release:check. -->
+
+-
+
+## Notes
+
+<!-- Limitations, follow-ups, deploy or compatibility caveats; delete the section when there are none. -->
 
 ## Related issues
 
-<!-- Links to the issues it closes or relates to, such as an API extension request. -->
+<!-- Links to the issues it closes; delete the section when there are none. -->
 
 ## Extension procedure
 
-<!-- For a feature on the path of CONTRIBUTING.md, tick the steps it has taken; step 5 lists the checks
-CI holds an API change to. -->
+<!-- Only for a feature on the path of CONTRIBUTING.md: tick the steps it has taken; delete otherwise. -->
 
 - [ ] Start with an idea or a draft
 - [ ] Request an API extension
