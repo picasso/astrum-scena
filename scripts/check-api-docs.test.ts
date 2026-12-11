@@ -5,9 +5,11 @@ import path from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { docsProblems } from './check-api-docs.ts'
 import {
 	collectReference,
 	CORE_README,
+	docsPaths,
 	generateReference,
 	linkProblems,
 	missingDescriptions,
@@ -141,6 +143,17 @@ describe('a name without a description', () => {
 			'site-files: probe',
 		])
 	})
+
+	it('fails the gate on an undescribed name, naming it with its page', async () => {
+		const changed = withSiteFile('site.yaml', (schema) => {
+			schema.properties.probe = { type: 'string' } as unknown as Schema
+		})
+		const paths = docsPaths()
+		const { problems } = await docsProblems(changed, paths)
+		expect(problems).toContain(
+			`site-files: probe has no description (${paths.reference}/site-yaml.md)`,
+		)
+	}, 120_000)
 
 	it('reports a top-level field of a core-written file but not a nested one', () => {
 		const changed = withSiteFile('site.lock.yaml', (schema) => {

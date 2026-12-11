@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import {
 	collectReference,
+	type DocsPaths,
 	docsPaths,
 	GENERATE,
 	generateReference,
@@ -14,7 +15,8 @@ import {
 	readmeHeadingProblems,
 	staleFiles,
 } from './lib/api-docs.ts'
-import { extractSnapshot, SURFACES } from './lib/api-surface.ts'
+import { extractSnapshot, type Snapshot, SURFACES } from './lib/api-surface.ts'
+import { isMain } from './lib/cli.ts'
 
 // always-on gate of the core's documentation: every name of the API snapshot that needs a description
 // has one in its declaration, the generated reference in packages/core/docs/reference/ is what
@@ -36,11 +38,14 @@ const markdownFiles = (dir: string): string[] =>
 				.sort()
 		: []
 
-async function main(): Promise<void> {
-	const paths = docsPaths(packageDirArgument(process.argv.slice(2)))
+// every problem of the docs of the package at `paths` for the snapshot, and the names per surface
+export async function docsProblems(
+	snapshot: Snapshot,
+	paths: DocsPaths,
+): Promise<{ problems: string[]; counts: ReturnType<typeof namesPerSurface> }> {
 	const problems: string[] = []
 
-	const reference = collectReference(await extractSnapshot())
+	const reference = collectReference(snapshot)
 	problems.push(...reference.problems)
 	for (const surface of missingPages(reference.pages))
 		problems.push(`${surface}: the reference generator writes no page for the surface`)
@@ -65,17 +70,23 @@ async function main(): Promise<void> {
 		problems.push(
 			...linkProblems(file, generated.get(file) ?? read(file) ?? '', read, paths.root),
 		)
+	return { problems, counts: namesPerSurface(reference.pages) }
+}
 
+async function main(): Promise<void> {
+	const { problems, counts } = await docsProblems(
+		await extractSnapshot(),
+		docsPaths(packageDirArgument(process.argv.slice(2))),
+	)
 	if (problems.length > 0) {
 		console.error('check:api-docs FAILED:')
 		for (const problem of problems) console.error(`  - ${problem}`)
 		process.exitCode = 1
 		return
 	}
-	const counts = namesPerSurface(reference.pages)
 	console.log(
 		`check:api-docs OK (${SURFACES.map((surface) => `${surface} ${counts[surface] ?? 0}`).join(', ')})`,
 	)
 }
 
-await main()
+if (isMain(import.meta.url)) await main()

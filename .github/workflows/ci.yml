@@ -52,13 +52,14 @@ jobs:
             - name: Build (core, demo against the workspace core)
               run: pnpm build
 
-            # a breaking change of the core's API against the merge base must be named in a
-            # `**Breaking:**` entry under [Unreleased] in CHANGELOG.md (or the section of the repository
-            # version the branch bumps to) and in an UPGRADING.md entry;
+            # any change of the core's API against the merge base needs a CHANGELOG.md entry under
+            # [Unreleased] (or the section of the repository version the branch bumps to) that the merge
+            # base lacks; a breaking one must also be named in a `**Breaking:**` entry there and in an
+            # UPGRADING.md entry;
             # a bump of the core's npm version must match the transitions of UPGRADING.md: under 1.0.0
             # any higher version, breaking when UPGRADING.md has a section for it; from 1.0.0 on semver;
             # a change to a file the core ships needs a new core version, inside a story or not
-            - name: Breaking API changes (against the merge base with main)
+            - name: API changes (against the merge base with main)
               if: github.event_name == 'pull_request'
               run: pnpm check:api-breaking --base origin/main
 

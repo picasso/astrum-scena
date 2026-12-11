@@ -126,12 +126,113 @@ afterEach(() => {
 })
 
 it(
-	'passes a compatible change without a CHANGELOG entry',
+	'fails a compatible change without a new CHANGELOG entry, listing the changes',
 	() => {
 		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
 		const result = run()
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('API changes without a CHANGELOG entry')
+		expect(result.stderr).toContain('i18n: nav.extra — added [compatible]')
+		expect(result.stderr).toContain('under `## [Unreleased]` in CHANGELOG.md')
+	},
+	TIMEOUT,
+)
+
+it(
+	'passes compatible changes with one new CHANGELOG entry that need not name them',
+	() => {
+		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra", "nav.more"]\n')
+		changelog('### Added', '', '- New navigation labels.')
+		const result = run()
 		expect(result.status, result.stderr).toBe(0)
 		expect(result.stdout).toContain('i18n: nav.extra — added [compatible]')
+		expect(result.stdout).toContain('i18n: nav.more — added [compatible]')
+	},
+	TIMEOUT,
+)
+
+it(
+	'passes a compatible change whose entry a repository release moved into its section',
+	() => {
+		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		releasedChangelog('1.6.3', '- New navigation label.')
+		const unbumped = run()
+		expect(unbumped.status).toBe(1)
+		expect(unbumped.stderr).toContain('API changes without a CHANGELOG entry')
+
+		repoVersion('1.6.3')
+		const released = run()
+		expect(released.status, released.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails a compatible change when every [Unreleased] entry is already on the merge base',
+	() => {
+		git('checkout', '-q', 'main')
+		changelog('### Added', '', '- An earlier change.')
+		git('commit', '-q', '-am', 'earlier entry')
+		git('checkout', '-q', 'feature')
+		git('merge', '-q', 'main')
+		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('API changes without a CHANGELOG entry')
+
+		changelog('### Added', '', '- An earlier change.', '- New navigation label.')
+		const passed = run()
+		expect(passed.status, passed.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'reads the CHANGELOG of the merge base, not of the base tip that dropped an entry after the fork',
+	() => {
+		git('checkout', '-q', 'main')
+		changelog('### Added', '', '- An earlier change.')
+		git('commit', '-q', '-am', 'earlier entry')
+		git('checkout', '-q', 'feature')
+		git('merge', '-q', 'main')
+		git('checkout', '-q', 'main')
+		changelog()
+		git('commit', '-q', '-am', 'main drops the entry')
+		git('checkout', '-q', 'feature')
+		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('API changes without a CHANGELOG entry')
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails a breaking change named only by a **Breaking:** entry the merge base already has',
+	() => {
+		git('checkout', '-q', 'main')
+		changelog('### Removed', '', '- **Breaking:** the i18n key `nav.portfolio` is removed.')
+		upgrading([transition('`nav.portfolio`')])
+		git('commit', '-q', '-am', 'announced earlier')
+		git('checkout', '-q', 'feature')
+		git('merge', '-q', 'main')
+		write(`${SNAPSHOT}/i18n.json`, '["nav.home"]\n')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('API changes without a CHANGELOG entry')
+		expect(failed.stderr).toContain('i18n: nav.portfolio — removed [breaking]')
+		expect(failed.stderr).not.toContain('breaking changes without')
+	},
+	TIMEOUT,
+)
+
+it(
+	'passes without an API change and without a CHANGELOG change',
+	() => {
+		write('packages/core/tsconfig.json', '{}\n')
+		const result = run()
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).not.toContain('CHANGELOG')
 	},
 	TIMEOUT,
 )
@@ -232,6 +333,7 @@ it(
 				'astrum-scena check routes',
 			),
 		)
+		changelog('- `astrum-scena check routes` checks the routes.')
 		const added = run()
 		expect(added.status, added.stderr).toBe(0)
 		expect(added.stdout).toContain('cli: astrum-scena check routes — added [compatible]')
@@ -295,7 +397,7 @@ it(
 )
 
 it(
-	'requires an entry for a new required token, not for a new optional one',
+	'requires a **Breaking:** entry for a new required token, not for a new optional one',
 	() => {
 		git('checkout', '-q', 'main')
 		write(`${SNAPSHOT}/tokens.json`, '{ "--color-ink": "required" }\n')
@@ -306,6 +408,7 @@ it(
 		coreVersion('0.3.2')
 
 		write(`${SNAPSHOT}/tokens.json`, '{ "--color-ink": "required", "--gap": "optional" }\n')
+		changelog('- Themes may define `--gap`.')
 		const optional = run()
 		expect(optional.status, optional.stderr).toBe(0)
 		expect(optional.stdout).toContain('tokens: --gap — added (optional) [compatible]')
@@ -341,6 +444,7 @@ it(
 	'leaves compatible changes alone when UPGRADING.md is untouched',
 	() => {
 		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		changelog('- New navigation label.')
 		coreVersion('0.3.2')
 		const result = run()
 		expect(result.status, result.stderr).toBe(0)
@@ -442,6 +546,7 @@ it(
 		write('packages/core/src/pages/__fixtures__/page.md', '# Page\n')
 		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
 		write('packages/core/tsconfig.json', '{}\n')
+		changelog('- New navigation label.')
 		git('add', '.')
 		git('commit', '-q', '-m', 'tests')
 		const result = run()
