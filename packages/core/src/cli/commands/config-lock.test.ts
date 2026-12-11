@@ -1,12 +1,16 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 
 import { buildSiteConfig } from '../../config/fixtures/site-config.ts'
 import { writeSiteConfig } from '../../config/fixtures/site-files.ts'
 import { SITE_LOCK_PATH } from '../../config/lock.ts'
+import { CORE_ROOT } from '../../core-root.ts'
+import { writeDraft } from '../../modules/test-fixtures.ts'
 import { runAstrumScena } from '../test-fixtures.ts'
 
 const STALE = `${SITE_LOCK_PATH} is stale; run astrum-scena config resolve`
@@ -91,5 +95,56 @@ describe('config resolve and its drift gate', () => {
 		expect((await run('check', 'config-lock', '--root', '../other')).stderr).toContain(
 			`${STALE} --root ../other (../other/${SITE_LOCK_PATH})`,
 		)
+	})
+})
+
+describe('config resolve with the drafts of the site', () => {
+	const site = () => path.join(root, 'site')
+
+	it("writes each draft's section into the lock and fails the gate when a draft comes", async () => {
+		expect((await run('config', 'resolve')).status).toBe(0)
+		writeDraft(site(), 'site-gear')
+		const stale = await run('check', 'config-lock')
+		expect(stale.status).toBe(1)
+		expect(stale.stderr).toContain(STALE)
+		const resolved = await run('config', 'resolve')
+		expect(resolved.status, resolved.stderr).toBe(0)
+		expect(parse(readFileSync(lockOf('site'), 'utf8')).site.drafts).toEqual({
+			'site-gear': { order: 'name' },
+		})
+		expect((await run('check', 'config-lock')).status).toBe(0)
+	})
+
+	it('names the draft file that fails, and writes no lock', async () => {
+		writeDraft(site(), 'site-gear', { fields: { segments: "['gear']" } })
+		const resolved = await run('config', 'resolve')
+		expect(resolved.status).toBe(1)
+		expect(resolved.stderr).toContain(
+			'config resolve FAIL: src/drafts/site-gear/draft.ts: segment "gear" does not start with "site-"',
+		)
+		expect(existsSync(lockOf('site'))).toBe(false)
+	})
+
+	// the bin a site runs: the built CLI in its own Node process, which reads `draft.ts` with Node's
+	// type stripping and resolves `defineDraft` from the package's built `dist`, not from this source
+	it('reads draft.ts in the built bin, with defineDraft from the built package', () => {
+		writeDraft(site(), 'site-gear', { define: true })
+		writeSiteConfig(site(), {
+			...buildSiteConfig(),
+			drafts: { 'site-gear': { order: 'year' } },
+		})
+		const bin = path.join(CORE_ROOT, 'bin', 'astrum-scena.js')
+		expect(
+			existsSync(path.join(CORE_ROOT, 'dist', 'modules', 'drafts.js')),
+			'build the core',
+		).toBe(true)
+		execFileSync(process.execPath, [bin, 'config', 'resolve'], {
+			cwd: site(),
+			env: { PATH: process.env.PATH },
+			stdio: 'pipe',
+		})
+		expect(parse(readFileSync(lockOf('site'), 'utf8')).site.drafts).toEqual({
+			'site-gear': { order: 'year' },
+		})
 	})
 })

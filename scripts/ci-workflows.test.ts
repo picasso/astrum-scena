@@ -8,6 +8,7 @@ import { parse } from 'yaml'
 
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { CONSUMER_ENV } from '../packages/core/src/consumer-env.ts'
+import { CHECK_GROUPS } from './check.ts'
 
 type Step = {
 	id?: string
@@ -361,6 +362,28 @@ describe('ci.yml', () => {
 	})
 	const ci = workflow('ci.yml')
 	const FORK = '${{ github.event.pull_request.head.repo.full_name != github.repository }}'
+
+	// the four conditions of an API change: the snapshot and the docs in `pnpm check`, the core
+	// version and the CHANGELOG entry in check:api-breaking against the merge base of the PR
+	it('runs the API gates in the gates job, check:api-breaking on every PR with the full history', () => {
+		const gates = ci.jobs.gates!.steps!
+		const checkout = gates.find((step) => step.uses?.startsWith('actions/checkout@'))
+		expect(checkout?.with?.['fetch-depth']).toBe(0)
+		const check = gates.find((step) => step.run === 'pnpm check')
+		expect(check).toBeDefined()
+		expect(check).not.toHaveProperty('if')
+		expect(check).not.toHaveProperty('continue-on-error')
+		expect(CHECK_GROUPS.flat()).toEqual(
+			expect.arrayContaining(['check:api-snapshot', 'check:api-docs']),
+		)
+		const breaking = gates.find(
+			(step) => step.run === 'pnpm check:api-breaking --base origin/main',
+		)
+		expect(breaking?.if).toBe("github.event_name == 'pull_request'")
+		expect(breaking).not.toHaveProperty('continue-on-error')
+		expect(ci.jobs.gates).not.toHaveProperty('if')
+		expect(ci.jobs.gates).not.toHaveProperty('continue-on-error')
+	})
 
 	it('runs on every PR event that changes its title, body, branch or commits', () => {
 		expect(ci.on.pull_request).toEqual({

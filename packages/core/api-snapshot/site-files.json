@@ -958,6 +958,17 @@
 							"a0a483518163"
 						]
 					},
+					"drafts": {
+						"additionalProperties": {},
+						"description": "The settings of the site's drafts: a section per directory of `src/drafts/`, checked by the schema its `draft.ts` declares; a draft without a section gets its defaults, and a section without a draft fails.",
+						"propertyNames": {
+							"type": "string"
+						},
+						"type": "object",
+						"x-refinements": [
+							"110acb7750b8"
+						]
+					},
 					"factcheck": {
 						"additionalProperties": false,
 						"default": {},
@@ -1771,7 +1782,7 @@
 											"type": "object"
 										},
 										"segment": {
-											"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or the slug of a published page.",
+											"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -3782,6 +3793,17 @@
 					"a0a483518163"
 				]
 			},
+			"drafts": {
+				"additionalProperties": {},
+				"description": "The settings of the site's drafts: a section per directory of `src/drafts/`, checked by the schema its `draft.ts` declares; a draft without a section gets its defaults, and a section without a draft fails.",
+				"propertyNames": {
+					"type": "string"
+				},
+				"type": "object",
+				"x-refinements": [
+					"110acb7750b8"
+				]
+			},
 			"factcheck": {
 				"additionalProperties": false,
 				"default": {},
@@ -4541,7 +4563,7 @@
 									"type": "object"
 								},
 								"segment": {
-									"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or the slug of a published page.",
+									"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.",
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
 								}

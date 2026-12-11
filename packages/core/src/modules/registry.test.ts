@@ -70,7 +70,7 @@ const withoutCourses = {
 const resolveError = (site: object): string => {
 	const root = writeSiteConfig(makeRoot(), site)
 	try {
-		resolveSiteLock(root)
+		resolveSiteLock(root, [])
 	} catch (error) {
 		return (error as Error).message
 	}

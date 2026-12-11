@@ -49,6 +49,7 @@ it.each([
 	'../core/src/pages/status.spec.tsx',
 	'../core/src/modules/courses/pages/[locale]/courses/index.test.ts',
 	'src/pages/about.test.ts',
+	'src/drafts/site-gear/pages/[locale]/site-gear/index.test.ts',
 ])('fails on %s and names the file', async (file) => {
 	write(path.posix.join('site', file))
 	const result = await run()
@@ -62,4 +63,12 @@ it('reads the site pages from --root', async () => {
 	expect(result.status).toBe(1)
 	expect(result.stderr).toContain('  - ../other/src/pages/x.test.mjs')
 	expect((await run()).status).toBe(0)
+})
+
+it("scans a draft's pages only, not the rest of the draft", async () => {
+	write('site/src/drafts/site-gear/draft.test.ts')
+	write('site/src/drafts/site-gear/pages/[locale]/site-gear/index.astro')
+	const result = await run()
+	expect(result.status, result.stderr).toBe(0)
+	expect(result.stdout).toContain('src/drafts/site-gear/pages/')
 })

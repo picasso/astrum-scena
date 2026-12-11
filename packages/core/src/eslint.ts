@@ -178,8 +178,8 @@ async function importStylePeers(importPeer: StylePeerImport): Promise<StylePeers
 }
 
 // the code style the core and its sites share: typescript-eslint's recommended rules, sorted imports
-// and exports, no `any`, enum, interface, JSDoc or default export (but in tool configs `*.config.*`),
-// lowercase comments and no inline config. `importPeer` is for tests; a site calls it without arguments
+// and exports, no `any`, enum, interface, JSDoc or default export (but in tool configs `*.config.*`
+// and a draft's `src/drafts/<id>/draft.ts`), lowercase comments and no inline config. `importPeer` is for tests; a site calls it without arguments
 export async function astrumScenaStyle(
 	importPeer: StylePeerImport = (name) => import(name),
 ): Promise<FlatConfig[]> {
@@ -228,8 +228,9 @@ export async function astrumScenaStyle(
 			},
 		},
 		{
-			// tool configs default-export
-			files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}'],
+			// tool configs default-export, and a draft declares itself by the default export of its
+			// `draft.ts`
+			files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts'],
 			rules: { 'no-restricted-exports': 'off' },
 		},
 	]

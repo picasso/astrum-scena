@@ -1,6 +1,6 @@
 {
 	"name": "@picasso-ai/astrum-scena",
-	"version": "0.7.1",
+	"version": "0.7.2",
 	"description": "Astrum Scena: an Astro integration for photography sites",
 	"license": "MIT",
 	"type": "module",
@@ -26,6 +26,10 @@
 		"./contact": {
 			"types": "./dist/contact.d.ts",
 			"default": "./dist/contact.js"
+		},
+		"./draft": {
+			"types": "./src/draft/index.d.ts",
+			"default": "./src/draft/index.ts"
 		},
 		"./eslint": {
 			"types": "./dist/eslint.d.ts",

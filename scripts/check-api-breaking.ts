@@ -9,6 +9,7 @@ import {
 	SNAPSHOT_DIR,
 	snapshotDirArg,
 	unannouncedBreaking,
+	unloggedChanges,
 	unnamedBreaking,
 } from './lib/api-surface.ts'
 import { flagValue, git } from './lib/cli.ts'
@@ -23,11 +24,11 @@ import {
 } from './lib/upgrading.ts'
 
 // PR gate: compares the committed API snapshot with the one at the merge base with `--base <ref>`
-// (`origin/main` by default). Every breaking change must be named in a `**Breaking:**` entry under
-// `## [Unreleased]` of CHANGELOG.md (or of the section of the repository version this branch bumps to)
-// and in an entry under `## [Unreleased]` of UPGRADING.md (or of the section of the version this branch
-// bumps the core to); compatible changes are only listed. A surface
-// the merge base has no snapshot of is new, not changed. A changed npm version of the core must follow
+// (`origin/main` by default). Any change needs an entry under `## [Unreleased]` of CHANGELOG.md (or of
+// the section of the repository version this branch bumps to) that the merge base does not have; one
+// entry covers them all. Every breaking change must also be named in a `**Breaking:**` entry there and
+// in an entry under `## [Unreleased]` of UPGRADING.md (or of the section of the version this branch
+// bumps the core to). A surface the merge base has no snapshot of is new, not changed. A changed npm version of the core must follow
 // the version policy against UPGRADING.md, and a change to a file the core ships (its `files`, plus
 // what npm always packs) must bump the core's npm version too, inside a story or not.
 
@@ -102,11 +103,20 @@ function main(): void {
 			? [toRepoVersion]
 			: []),
 	]
-	const unannounced = unannouncedBreaking(
+	const changelog = readFileSync('CHANGELOG.md', 'utf8')
+	const unlogged = unloggedChanges(
 		changes,
-		readFileSync('CHANGELOG.md', 'utf8'),
+		changelog,
+		showAt(mergeBase, 'CHANGELOG.md') ?? '',
 		changelogSections,
 	)
+	if (unlogged.length > 0)
+		report(
+			'API changes without a CHANGELOG entry',
+			unlogged.map(formatChange),
+			`Add an entry under \`## [${changelogSections.at(-1)}]\` in CHANGELOG.md that the merge base does not have; one entry covers every change of the branch.`,
+		)
+	const unannounced = unannouncedBreaking(changes, changelog, changelogSections)
 	if (unannounced.length > 0)
 		report(
 			'breaking changes without a CHANGELOG entry',

@@ -1,0 +1,38 @@
+---
+import {
+	draftConfig,
+	draftEntries,
+	DraftPage,
+	draftPaths,
+	draftTranslations,
+} from '@picasso-ai/astrum-scena/draft'
+
+import draft from '../../../draft.ts'
+
+export const getStaticPaths = draftPaths
+
+const t = draftTranslations(draft, Astro.props.locale)
+const { order } = draftConfig(draft)
+const gear = (await draftEntries(draft, 'site-gear')).toSorted((a, b) =>
+	order === 'year' ? a.data.year - b.data.year : a.data.name.localeCompare(b.data.name),
+)
+---
+
+<DraftPage
+	draft={draft}
+	title={t('site-gear.title')}
+	heading={t('site-gear.heading')}
+	description={t('site-gear.description')}
+	width="prose"
+>
+	<p>{t('site-gear.intro')}</p>
+	<ul class="site-gear">
+		{
+			gear.map(({ id, data }) => (
+				<li data-entry={id}>
+					{data.name}, {t(`site-gear.kind.${data.kind}`)}, {data.year}
+				</li>
+			))
+		}
+	</ul>
+</DraftPage>

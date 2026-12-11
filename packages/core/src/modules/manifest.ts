@@ -47,3 +47,49 @@ export type ModuleManifest<Id extends string = string, Config extends z.ZodType 
 export const defineModule = <const Id extends string, Config extends z.ZodType>(
 	manifest: ModuleManifest<Id, Config>,
 ): ModuleManifest<Id, Config> => manifest
+
+// every name a draft of the site declares starts with it, and no name of the core or of its modules
+export const DRAFT_PREFIX = 'site-'
+
+// a collection of a draft: the directory and pattern its loader reads, relative to the site root, and
+// the schema of an entry. It has no versions, since the lock records none for a draft
+export type DraftCollection = {
+	source: { readonly base: string; readonly pattern: string }
+	schema: z.ZodType
+}
+
+// what a draft of the site declares about itself in `src/drafts/<id>/draft.ts`: the part of a module a
+// site may own, every name in `site-*`. Its pages are `src/drafts/<id>/pages`, routed like a module's
+export type DraftManifest<
+	Id extends `site-${string}` = `site-${string}`,
+	Config extends z.ZodType = z.ZodType,
+> = {
+	id: Id
+	collections: Readonly<Record<`site-${string}`, DraftCollection>>
+	// the first path segments under `/{locale}/` that the draft's pages own
+	segments: readonly string[]
+	// the segments a site may put in `menu.items`
+	menu: readonly string[]
+	// the schema of `drafts.<id>`, with the draft's defaults
+	config: Config
+	// every key starts with `<namespace>.`
+	i18n: { namespace: string; dictionaries: Readonly<Partial<Record<Locale, ModuleDictionary>>> }
+}
+
+// the draft contract is written out for the API snapshot; this fails to compile once a draft no
+// longer fits the module the core reads it as
+type Assert<T extends true> = T
+export type DraftFitsModule = Assert<
+	DraftManifest extends Pick<ModuleManifest, 'id' | 'segments' | 'menu' | 'config' | 'i18n'>
+		? DraftCollection extends Omit<ModuleCollection, 'versions'>
+			? true
+			: false
+		: false
+>
+
+// the default export of a site's `src/drafts/<id>/draft.ts`: its collections, route segments, menu
+// segments, the schema of its section `drafts.<id>` of site.yaml and its dictionaries. The manifest keeps
+// its literal type, so the page API (`@picasso-ai/astrum-scena/draft`) types the draft's dictionary keys,
+// its settings and the entries of its collections from it
+export const defineDraft = <const Manifest extends DraftManifest>(manifest: Manifest): Manifest =>
+	manifest

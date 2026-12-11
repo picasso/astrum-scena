@@ -181,6 +181,9 @@ site:
                 kind: list
                 ratio: vista
             banner: river-valley-panorama
+    drafts:
+        site-gear:
+            order: year
     moreDocs:
         article:
             source: siblings

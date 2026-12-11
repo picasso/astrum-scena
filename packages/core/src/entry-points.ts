@@ -7,6 +7,8 @@ export const ENTRY_POINT_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'The content collections of the core and of the enabled modules, which `src/content.config.ts` declares with one `defineCoreCollections()` call.',
 	'./contact':
 		"The contact form handler and the host guard that the site's Cloudflare Pages Functions wrap. Its graph never reaches the integration, Node modules or Astro's virtual modules, so it bundles for the Workers runtime.",
+	'./draft':
+		"The API of the pages of a site's draft: `DraftPage`, the page in the site's shell, `draftPaths` for its routes, and `draftTranslations`, `draftConfig` and `draftEntries`, which read the draft's texts, its section `drafts.<id>` and its collections, typed from its manifest.",
 	'./eslint':
 		"The ESLint presets: `astrumScenaEslint()`, which bans imports of the core's internals and inline config comments, and `astrumScenaStyle()`, the code style of the core.",
 	'./mdx':

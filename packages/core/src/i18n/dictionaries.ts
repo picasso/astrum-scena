@@ -7,7 +7,7 @@ import type { Locale } from '../config/locale-schema.ts'
 import { assertSchemaVersion, SCHEMA_VERSION_KEY } from '../config/schema-version.ts'
 import { readYaml, validate } from '../config/yaml-file.ts'
 import type { CoursesUIKey } from '../modules/courses/manifest.ts'
-import type { ModuleManifest } from '../modules/manifest.ts'
+import { DRAFT_PREFIX, type ModuleManifest } from '../modules/manifest.ts'
 import { MODULES } from '../modules/registry.ts'
 import en from './en.json' with { type: 'json' }
 import ru from './ru.json' with { type: 'json' }
@@ -49,7 +49,7 @@ export function languageKey(code: Locale): CoreUIKey {
 export const CORE_DICTIONARIES: Dictionaries = { en, ru }
 
 // a module's key set is every key of its dictionaries, so a key one locale lacks is reported missing
-export const moduleKeys = (module: ModuleManifest): UIKey[] =>
+export const moduleKeys = (module: Pick<ModuleManifest, 'i18n'>): UIKey[] =>
 	[
 		...new Set(
 			Object.values(module.i18n.dictionaries).flatMap((texts) => Object.keys(texts ?? {})),
@@ -63,9 +63,15 @@ export const uiKeys = (modules: readonly ModuleManifest[]): UIKey[] => [
 ]
 
 // the core's dictionaries with those of the given modules, per locale
+// a module or draft may bring a locale the core has no dictionary for
 export const coreDictionaries = (modules: readonly ModuleManifest[]): Dictionaries =>
 	Object.fromEntries(
-		Object.keys(CORE_DICTIONARIES).map((locale) => [
+		[
+			...new Set([
+				...Object.keys(CORE_DICTIONARIES),
+				...modules.flatMap((module) => Object.keys(module.i18n.dictionaries)),
+			]),
+		].map((locale) => [
 			locale,
 			Object.assign(
 				{},
@@ -120,11 +126,22 @@ const disabledModuleKeyErrors = (
 	})
 }
 
+// `draftKeys: 'checked'` leaves the `site-*` keys out: a caller without the drafts (the runtime, which
+// cannot import a draft synchronously) reads a file the setup already checked against them
+export type DraftKeys = 'parse' | 'checked'
+
+const withoutDraftKeys = (value: unknown): unknown =>
+	value !== null && typeof value === 'object' && !Array.isArray(value)
+		? Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith(DRAFT_PREFIX)))
+		: value
+
 export const parseSiteDictionary = (
-	value: unknown,
+	raw: unknown,
 	filePath: string,
 	modules: readonly ModuleManifest[] = MODULES,
+	draftKeys: DraftKeys = 'parse',
 ): PartialDictionary => {
+	const value = draftKeys === 'checked' ? withoutDraftKeys(raw) : raw
 	const schema = siteDictionarySchemaFor(modules)
 	assertSchemaVersion(value, filePath, schema)
 	const disabled = disabledModuleKeyErrors(value, filePath, modules)
@@ -132,6 +149,23 @@ export const parseSiteDictionary = (
 	const texts: Record<string, unknown> = { ...validate(schema, value, filePath) }
 	delete texts[SCHEMA_VERSION_KEY]
 	return texts as PartialDictionary
+}
+
+// the texts of a draft's namespace in the site's dictionary of a locale (`site-gear.*`), each a key the
+// draft declares; the other keys of the file are the core's, a module's or another draft's
+export function draftSiteTexts(
+	raw: unknown,
+	filePath: string,
+	i18n: ModuleManifest['i18n'],
+): Readonly<Record<string, string>> {
+	if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
+	const own = Object.fromEntries(
+		Object.entries(raw).filter(([key]) => key.startsWith(`${i18n.namespace}.`)),
+	)
+	const schema = z.strictObject(
+		Object.fromEntries(moduleKeys({ i18n }).map((key) => [key, text.optional()])),
+	)
+	return validate(schema, own, filePath) as Readonly<Record<string, string>>
 }
 
 export function mergeDictionaries(
@@ -158,6 +192,7 @@ export function loadDictionaries(
 	root: string,
 	locales: readonly Locale[],
 	modules: readonly ModuleManifest[] = [],
+	draftKeys: DraftKeys = 'parse',
 ): Partial<Record<Locale, Dictionary>> {
 	const dir = path.resolve(root, SITE_DICTIONARY_DIR)
 	// hidden files (`.DS_Store`) are the system's, not the site's
@@ -178,7 +213,10 @@ export function loadDictionaries(
 			.filter((locale) => files.includes(`${locale}${SITE_DICTIONARY_EXTENSION}`))
 			.map((locale) => {
 				const filePath = siteDictionaryPath(locale)
-				return [locale, parseSiteDictionary(readYaml(root, filePath), filePath, modules)]
+				return [
+					locale,
+					parseSiteDictionary(readYaml(root, filePath), filePath, modules, draftKeys),
+				]
 			}),
 	)
 	return mergeDictionaries(locales, site, coreDictionaries(modules), uiKeys(modules))

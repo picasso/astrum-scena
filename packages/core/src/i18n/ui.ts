@@ -9,7 +9,7 @@ export type Lang = Locale
 export type { UIKey }
 
 // the core's and the enabled modules' dictionaries with the site's overrides, one per locale of
-// `content.locales`; a missing
+// `content.locales`; the keys of the site's drafts, which the setup checked, are left out. A missing
 // key fails the build, so `t` never falls back to another locale. Loaded on first use rather than on
 // import: tests swap the config singleton per case, and its locales key the cache
 let loaded:
@@ -20,7 +20,7 @@ const siteDictionaries = () => {
 	if (loaded?.locales !== locales)
 		loaded = {
 			locales,
-			dictionaries: loadDictionaries(siteRoot, locales, enabledModules(site)),
+			dictionaries: loadDictionaries(siteRoot, locales, enabledModules(site), 'checked'),
 		}
 	return loaded.dictionaries
 }

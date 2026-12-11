@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'astro/zod'
 import { parse, stringify } from 'yaml'
 
+import type { ModuleManifest } from '../modules/manifest.ts'
 import {
 	enabledModules,
 	moduleCollections,
@@ -209,14 +210,79 @@ const lockedCollections = (
 	)
 }
 
-// the text of site.lock.yaml for the site at `root`: deterministic (keys in schema order), so a rerun
-// on the same inputs is byte-identical and the drift gate can compare bytes
-export function resolveSiteLock(root: string): string {
+// a draft is identified by its id; its section is checked with the schema it declares
+type DraftSections = readonly Pick<ModuleManifest, 'id' | 'config'>[]
+
+const knownDrafts = (drafts: DraftSections): string =>
+	drafts.map((draft) => draft.id).join(', ') || 'none'
+
+// the section `drafts.<id>` of every draft with its defaults, by the drafts' order; a section of no
+// draft and then a value the draft's schema rejects fail, named by their site.yaml key
+function resolveDraftSections(
+	written: Readonly<Record<string, unknown>>,
+	drafts: DraftSections,
+): Record<string, unknown> {
+	const unknown = Object.keys(written).filter((id) => !drafts.some((draft) => draft.id === id))
+	if (unknown.length > 0)
+		throw siteConfigError(
+			unknown.map((id) => ({
+				path: ['drafts', id],
+				message: `unknown draft; known: ${knownDrafts(drafts)}`,
+			})),
+		)
+	const schema = z.object({
+		drafts: z.object(Object.fromEntries(drafts.map((draft) => [draft.id, draft.config]))),
+	})
+	// only an absent section takes the defaults; a written `null` is the draft's schema to reject
+	const sections = Object.fromEntries(
+		drafts.map((draft) => [
+			draft.id,
+			Object.hasOwn(written, draft.id) ? written[draft.id] : {},
+		]),
+	)
+	return validate(schema, { drafts: sections }, SITE_CONFIG_PATH).drafts
+}
+
+// the lock the build reads holds the section of every draft the site has, in its resolved form; a
+// draft added, removed or edited since the lock was resolved fails until resolve runs again
+export const lockedDraftErrors = (
+	site: { drafts?: Readonly<Record<string, unknown>> | undefined },
+	drafts: DraftSections,
+	filePath: string,
+): string[] =>
+	draftLockIssues(site, drafts).map((issue) => `${filePath}: ${issue}; ${RESOLVE_HINT}`)
+
+function draftLockIssues(
+	site: { drafts?: Readonly<Record<string, unknown>> | undefined },
+	drafts: DraftSections,
+): string[] {
+	const locked = site.drafts ?? {}
+	return [
+		...Object.keys(locked)
+			.filter((id) => !drafts.some((draft) => draft.id === id))
+			.map((id) => `drafts.${id}: no draft ${id} in src/drafts`),
+		...drafts.flatMap((draft) => {
+			if (!Object.hasOwn(locked, draft.id)) return [`drafts.${draft.id}: missing`]
+			const result = draft.config.safeParse(locked[draft.id])
+			return result.success && isDeepStrictEqual(result.data, locked[draft.id])
+				? []
+				: [`drafts.${draft.id}: not in its resolved form`]
+		}),
+	]
+}
+
+// the text of site.lock.yaml for the site at `root` with its drafts (modules/drafts.ts loadDrafts):
+// deterministic (keys in schema order), so a rerun on the same inputs is byte-identical and the drift
+// gate can compare bytes
+export function resolveSiteLock(root: string, drafts: DraftSections): string {
 	assertNoRetiredFiles(root)
 	const raw = readYaml(root, SITE_CONFIG_PATH)
 	assertSchemaVersion(raw, SITE_CONFIG_PATH, siteSchema.in, UPGRADE_HINT)
-	// parsing the effective config again puts a key a transform appended back in schema order
-	const site = siteSchema.parse(validate(siteSchema, raw, SITE_CONFIG_PATH))
+	const { drafts: draftsWritten, ...rest } = validate(siteSchema, raw, SITE_CONFIG_PATH)
+	const sections = resolveDraftSections(draftsWritten ?? {}, drafts)
+	// parsing the effective config again puts a key a transform appended back in schema order, and the
+	// drafts' sections at their place; a site without drafts has no `drafts` key
+	const site = siteSchema.parse(drafts.length > 0 ? { ...rest, drafts: sections } : rest)
 	const iconIssues = dimensionIconIssues(site.content.taxonomy.dimensions)
 	if (iconIssues.length > 0) throw siteConfigError(iconIssues)
 	// a version carried over from the lock fails here as it would in the loader
@@ -229,5 +295,11 @@ export function resolveSiteLock(root: string): string {
 	const written = (parse(text) as { site: unknown }).site
 	const found = divergence(siteSchema.parse(written), written, ['site'])
 	if (found) throw new Error(`the core resolved ${SITE_CONFIG_PATH} to no fixed point: ${found}`)
+	// a draft's schema with a transform would write a section the build then rejects
+	const unstable = draftLockIssues(written as { drafts?: Record<string, unknown> }, drafts)
+	if (unstable.length > 0)
+		throw new Error(
+			`the draft's schema resolves ${SITE_CONFIG_PATH} to no fixed point: ${unstable.join('; ')}`,
+		)
 	return text
 }

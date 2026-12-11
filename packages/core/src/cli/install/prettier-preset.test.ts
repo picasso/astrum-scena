@@ -15,6 +15,7 @@ import {
 	IMAGES_PUBLIC_RELATIVE_PATH,
 	serializeImagePublicConfig,
 } from '../../lib/images/public-config.ts'
+import { loadDrafts } from '../../modules/drafts.ts'
 import { AGENT_ROOTS, readCoreBundle, SKILL_ROOTS } from './bundle.ts'
 
 // a site's Prettier on the core's preset leaves the files the core's commands write as they are
@@ -74,7 +75,7 @@ async function survives(file: string, text: string, root = site): Promise<boolea
 
 describe('the Prettier preset on the files the core writes', () => {
 	it('leaves the config lock of the demo as config resolve writes it', async () => {
-		const text = resolveSiteLock(demoRoot)
+		const text = resolveSiteLock(demoRoot, await loadDrafts(demoRoot))
 		for (const root of [site, workspaceSite])
 			expect([root, await survives('site.lock.yaml', text, root)]).toEqual([root, true])
 	})

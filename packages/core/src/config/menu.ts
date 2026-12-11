@@ -77,7 +77,7 @@ const menuItemSchema = z
 			})
 			.meta({
 				description:
-					'The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or the slug of a published page.',
+					'The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.',
 			}),
 		label: localizedLabelSchema.meta({
 			description: 'The text of the item in each locale of `content.locales`.',

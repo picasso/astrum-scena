@@ -11,11 +11,21 @@ import type { AstroIntegration } from 'astro'
 
 import { loadSiteConfig, siteLockPath } from './config/loader.ts'
 import type { Locale } from './config/locale-schema.ts'
-import { RESOLVE_HINT, SITE_CONFIG_PATH, siteConfigError } from './config/lock.ts'
+import {
+	lockedDraftErrors,
+	RESOLVE_HINT,
+	SITE_CONFIG_PATH,
+	siteConfigError,
+} from './config/lock.ts'
 import { dimensionIconIssues, lucideIconsDir } from './config/lucide-icons.ts'
 import { defaultLocale, type SiteConfig } from './config/site-schema.ts'
 import { CORE_ROOT } from './core-root.ts'
-import { setupRestartListener, type SetupRestartPaths, setupRestartPaths } from './dev-restart.ts'
+import {
+	draftEditListener,
+	setupRestartListener,
+	type SetupRestartPaths,
+	setupRestartPaths,
+} from './dev-restart.ts'
 import { loadDictionaries } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import {
@@ -47,6 +57,7 @@ import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
 import { variantCssPlugin } from './lib/variant-css.ts'
 import { moduleCollisions, slugCollisions } from './modules/collisions.ts'
+import { draftFiles, draftRoutes, loadDrafts } from './modules/drafts.ts'
 import type { ModuleManifest } from './modules/manifest.ts'
 import {
 	disabledModuleContentErrors,
@@ -56,6 +67,7 @@ import {
 import { type ReplacementPoint, siteReplacements } from './overrides/points.ts'
 import { themeTokensPlugin } from './theme/tokens-plugin.ts'
 
+export { defineDraft, type DraftCollection, type DraftManifest } from './modules/manifest.ts'
 export type {
 	FooterCopyrightReplacementProps,
 	LogoReplacementProps,
@@ -105,6 +117,16 @@ function overridesModule(replacements: ReadonlyMap<ReplacementPoint, string>) {
 	}
 }
 
+// the package root in the site's Vite graph: `defineDraft` alone (src/draft/root.ts)
+function draftRootModule() {
+	const root = path.join(CORE_ROOT, 'src', 'draft', 'root.ts')
+	return {
+		name: 'astrum-scena:draft-root',
+		enforce: 'pre' as const,
+		resolveId: (id: string) => (id === INTEGRATION_NAME ? root : undefined),
+	}
+}
+
 function siteSources(siteRoot: string) {
 	return {
 		name: 'astrum-scena:site-sources',
@@ -118,15 +140,22 @@ function siteSources(siteRoot: string) {
 // also reloads the config and i18n modules that read the same files from disk where Vite cannot see
 // it. A dictionary is watched for every locale of `content.locales`, so adding one restarts as well;
 // site.yaml is not among them: it reaches the site only through `astrum-scena config resolve`. The
-// files astro:config:setup lists from directories (src/overrides, the content of the core and of
-// the enabled modules) and the favicon file restart it when one is added or removed
-// (dev-restart.ts)
+// files astro:config:setup lists from directories (src/overrides, src/drafts, the content of the
+// core, of the enabled modules and of the drafts) and the favicon file restart it when one is added
+// or removed (dev-restart.ts); an edit of a draft's `draft.ts` restarts it as well
 function setupWatchFiles(siteRoot: string, locales: readonly Locale[]): string[] {
 	return [
 		siteLockPath(),
 		IMAGES_PUBLIC_RELATIVE_PATH,
 		...locales.map((locale) => siteDictionaryPath(locale)),
+		...draftFiles(siteRoot),
 	].map((file) => path.resolve(siteRoot, file))
+}
+
+// the lock holds the resolved section of every draft the site has and of no other
+function assertLockedDrafts(site: SiteConfig, drafts: readonly ModuleManifest[]) {
+	const errors = lockedDraftErrors(site, drafts, siteLockPath())
+	if (errors.length > 0) throw new Error(errors.join('\n'))
 }
 
 // content of a module the site has not enabled, and a moreDocs target of such a module, would be
@@ -140,11 +169,13 @@ async function assertModuleContent(siteRoot: string, modules: readonly ModuleMan
 	if (errors.length > 0) throw new Error(errors.join('\n'))
 }
 
-// a name of an enabled module that the core or another module owns, and a page the `[slug]` route
-// would build under a segment a static route serves, published or unlisted, fail together
+// a name of an enabled module or a draft that the core, a module or another draft owns, and a page the
+// `[slug]` route would build under a segment a static route serves, published or unlisted, fail
+// together
 function assertNoCollisions(
 	site: SiteConfig,
 	modules: readonly ModuleManifest[],
+	drafts: readonly ModuleManifest[],
 	snapshot: ContentSnapshot,
 ) {
 	const pages = collectPublishedDocuments(
@@ -152,12 +183,16 @@ function assertNoCollisions(
 		site.content,
 		(data) => data.slug !== 'home',
 	).map((page) => ({ id: page.translationKey, slug: page.slug }))
-	const errors = [...moduleCollisions(modules), ...slugCollisions(pages, modules)]
+	const errors = [
+		...moduleCollisions(modules, undefined, drafts),
+		...slugCollisions(pages, modules, drafts),
+	]
 	if (errors.length > 0) throw new Error(`name collisions:\n  ${errors.join('\n  ')}`)
 }
 
 // a menu item links to `/{locale}/<segment>/`, which exists for a section of the core, an enabled
-// module's section or a published page; the segment of a disabled module already fails its schema
+// module's or a draft's section or a published page; the segment of a disabled module already fails
+// its schema
 function assertMenuSegments(
 	site: SiteConfig,
 	modules: readonly ModuleManifest[],
@@ -211,7 +246,7 @@ function assertFaviconFile(site: SiteConfig, siteRoot: string, publicDir: URL) {
 export default function astrumScena(): AstroIntegration {
 	let siteConfigFile: string | undefined
 	let watchFiles: string[] = []
-	let restartPaths: SetupRestartPaths = { dirs: [], files: [] }
+	let restartPaths: SetupRestartPaths = { dirs: [], files: [], drafts: '' }
 	return {
 		name: INTEGRATION_NAME,
 		hooks: {
@@ -232,12 +267,17 @@ export default function astrumScena(): AstroIntegration {
 				if (iconIssues.length > 0) throw siteConfigError(iconIssues)
 				assertFaviconFile(site, siteRoot, config.publicDir)
 
-				// the modules the lock enables, read once; their content, names, routes and menu
-				// segments are checked here, before anything compiles
+				// the modules the lock enables and the site's drafts, read once; their content, names,
+				// routes and menu segments are checked here, before anything compiles. A draft takes
+				// every path of a module but the content snapshot, which reads the core's documents
 				const modules = enabledModules(site)
+				const drafts = await loadDrafts(siteRoot)
+				assertLockedDrafts(site, drafts)
+				const sections = [...modules, ...drafts]
+				const routesOfDrafts = draftRoutes(siteRoot, drafts)
 				restartPaths = setupRestartPaths(
 					siteRoot,
-					modules,
+					sections,
 					faviconPath(site, config.publicDir),
 				)
 				await assertModuleContent(siteRoot, modules)
@@ -247,12 +287,12 @@ export default function astrumScena(): AstroIntegration {
 					content.locales,
 					content.taxonomy,
 				)
-				assertNoCollisions(site, modules, snapshot)
-				assertMenuSegments(site, modules, snapshot)
+				assertNoCollisions(site, modules, drafts, snapshot)
+				assertMenuSegments(site, sections, snapshot)
 				// unlisted documents, albums and photos are built but kept out of the sitemap (ADR-0010)
-				const { unlisted } = buildRedirectRouteSets(snapshot, content, modules)
+				const { unlisted } = buildRedirectRouteSets(snapshot, content, sections)
 				// the default titles of the directive blocks come from the site's dictionaries
-				const dictionaries = loadDictionaries(siteRoot, content.locales, modules)
+				const dictionaries = loadDictionaries(siteRoot, content.locales, sections)
 
 				// every locale is prefixed (/{locale}/…); the production root redirect to the default
 				// locale is appended to `_redirects` at build time (siteFiles)
@@ -312,6 +352,7 @@ export default function astrumScena(): AstroIntegration {
 							siteRootModule(siteRoot),
 							lucideIconsModule(lucideIconsDir()),
 							overridesModule(replacements),
+							draftRootModule(),
 							siteSources(siteRoot),
 							themeTokensPlugin(siteRoot, Object.keys(content.taxonomy.dimensions)),
 							tailwindcss(),
@@ -340,6 +381,7 @@ export default function astrumScena(): AstroIntegration {
 				for (const route of coreRoutes()) injectRoute(route)
 				for (const module of modules)
 					for (const route of coreRoutes(module.pagesDir)) injectRoute(route)
+				for (const route of routesOfDrafts) injectRoute(route)
 			},
 			// the global MDX component types reach the site's tsconfig through .astro/types.d.ts
 			'astro:config:done': ({ injectTypes }) => {
@@ -365,6 +407,10 @@ export default function astrumScena(): AstroIntegration {
 				)
 				server.watcher.on('add', restart)
 				server.watcher.on('unlink', restart)
+				server.watcher.on(
+					'change',
+					draftEditListener(restartPaths, () => server.watcher.emit('change', lock)),
+				)
 				const hint = (file: string) => {
 					if (path.resolve(file) === siteConfig)
 						logger.warn(`${SITE_CONFIG_PATH} changed; ${RESOLVE_HINT}`)

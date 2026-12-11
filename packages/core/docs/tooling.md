@@ -252,9 +252,10 @@ The presets are entry points of the package, so the site's lockfile pins them wi
 
 - `@picasso-ai/astrum-scena/eslint`: `astrumScenaEslint()` (above) and `astrumScenaStyle()`, the code
   style of the core: typescript-eslint's recommended rules, sorted imports and exports, no `any`, enum,
-  interface, JSDoc, `@ts-ignore` or default export outside `*.config.*`, lowercase comments and
-  `prefer-const`. The style needs `typescript-eslint` and `eslint-plugin-simple-import-sort`, optional
-  peers of the core it imports only when called; without them it fails asking for them;
+  interface, JSDoc, `@ts-ignore` or default export outside `*.config.*` and `src/drafts/<id>/draft.ts`,
+  lowercase comments and `prefer-const`. The style needs `typescript-eslint` and
+  `eslint-plugin-simple-import-sort`, optional peers of the core it imports only when called; without
+  them it fails asking for them;
 - `@picasso-ai/astrum-scena/prettier`: `astrumScenaPrettier`, with `prettier-plugin-astro`, an
   optional peer, when the site has it. The preset leaves the files the core's commands write and its
   gates compare byte for byte as they are, so `prettier --write .` keeps the gates passing: it formats

@@ -223,10 +223,15 @@ takes effect after a restart; an edit of an existing replacement reloads as usua
 
 ## 5. The site's own pages and features
 
-What none of the levels above can say is a draft of the site: its own pages and features, written in
-the site on the public API alone, under names of its own (`site-*` for its collections, route
-segments and dictionary keys), so that they never collide with a name the core takes later. A need
-for an internal of the core is a request to extend the API, not a deep import. When a draft is
-needed by a second site it may move into the core as a [module](modules.md); the release that moves
-it describes in `UPGRADING.md` how the draft's data moves, and the site then deletes its draft. The
-core does not check the `site-*` names yet.
+What none of the levels above can say is a [draft](drafts.md) of the site: its own pages and
+features, written in the site on the public API alone, under names of its own (`site-*` for its
+collections, route segments, menu segments and dictionary keys), so that they never collide with a
+name the core takes later. A draft is a directory `src/drafts/<id>/` whose `draft.ts` declares it
+with `defineDraft`; the core finds it, wires its collections, routes, menu segments and dictionaries
+like a module's, takes its settings from `drafts.<id>` of `site.yaml` and fails the build on a name
+outside `site-*` or one the core, a module or another draft owns. Its pages render in the site's shell
+through [`@picasso-ai/astrum-scena/draft`](drafts.md#its-pages), which types the draft's texts,
+settings and entries from its manifest. A need for an internal of the core
+is a request to extend the API, not a deep import. When a draft is needed by a second site it may
+move into the core as a [module](modules.md); the release that moves it describes in `UPGRADING.md`
+how the draft's data moves, and the site then deletes its draft.

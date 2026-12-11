@@ -210,7 +210,7 @@ describe('the inline config ban of the base preset', () => {
 })
 
 describe('astrumScenaStyle', () => {
-	it('bans JSDoc, enum, interface, any and default exports outside tool configs', async () => {
+	it('bans JSDoc, enum, interface, any and default exports outside tool configs and drafts', async () => {
 		const style = defineConfig(
 			...((await astrumScenaStyle()) as never[]),
 			...astrumScenaEslint({ syntax: [enumDeclaration] }),
@@ -227,6 +227,12 @@ describe('astrumScenaStyle', () => {
 		)
 		expect(ids('export default {}\n')).toContain('no-restricted-exports')
 		expect(ids('export default {}\n', 'astro.config.mjs')).not.toContain(
+			'no-restricted-exports',
+		)
+		expect(ids('export default {}\n', 'src/drafts/site-gear/draft.ts')).not.toContain(
+			'no-restricted-exports',
+		)
+		expect(ids('export default {}\n', 'src/drafts/site-gear/schema.ts')).toContain(
 			'no-restricted-exports',
 		)
 		expect(ids("import b from 'b'\nimport a from 'a'\nexport { a, b }\n")).toContain(

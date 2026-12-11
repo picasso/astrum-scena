@@ -258,10 +258,13 @@ export default defineConfig(
 		// flat config: the exceptions must live in this same object, since a separate ignores-only block
 		// does not turn off a rule already applied here. Only bracketed dynamic Astro routes are excluded
 		// (`index.astro` and `404.astro` already satisfy KEBAB_CASE; a literal `[` in minimatch is `[[]`),
-		// in the core's and the site's `src/pages` and in a module's own `pages`.
+		// in the core's and the site's `src/pages`, in a module's own `pages` and in a site draft's.
 		ignores: [
 			'**/src/pages/**/[[]*].astro',
 			'**/src/pages/**/[[]*]/**',
+			'**/src/drafts/*/pages/**/[[]*].astro',
+			// `*` for the draft's directory misses a route directory named like it (minimatch 10)
+			'**/src/drafts/**/pages/**/[[]*]/**',
 			`${CORE}/modules/*/pages/**/[[]*].astro`,
 			`${CORE}/modules/*/pages/**/[[]*]/**`,
 		],

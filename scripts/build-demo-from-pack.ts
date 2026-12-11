@@ -64,6 +64,8 @@ import {
 	buildRedirectRouteSets,
 	type RedirectRouteSets,
 } from '../packages/core/src/lib/redirects/contract.ts'
+import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
+import type { ModuleManifest } from '../packages/core/src/modules/manifest.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { flagValue, isMain } from './lib/cli.ts'
 
@@ -373,8 +375,10 @@ async function assertBuiltFromTarball(site: string): Promise<void> {
 	assertDemoPages(dist, locales, albums)
 	assertDemoImages(dist, locales, albums, loadFeaturedSlideCount(site))
 	assertCoreOnlyClass(dist)
+	const drafts = await loadDrafts(site)
+	assertDraftPages(dist, locales, drafts)
 	const config = loadSiteConfig(site)
-	assertSiteFiles(dist, config, await siteRouteSets(site, config))
+	assertSiteFiles(dist, config, await siteRouteSets(site, config, drafts))
 }
 
 export const UNLISTED_KINDS = ['article', 'album', 'photo'] as const
@@ -386,7 +390,11 @@ export type SiteRoutes = Pick<RedirectRouteSets, 'published' | 'unlisted'> & {
 
 // the published and unlisted paths of the site's content, as the core splits them, and the routes of
 // its unlisted articles, albums and the photos in those albums
-export async function siteRouteSets(site: string, config: SiteConfig): Promise<SiteRoutes> {
+export async function siteRouteSets(
+	site: string,
+	config: SiteConfig,
+	drafts: readonly ModuleManifest[],
+): Promise<SiteRoutes> {
 	const modules = enabledModules(config)
 	const { content } = config
 	const snapshot = await loadContentSnapshot(site, modules, content.locales, content.taxonomy)
@@ -400,7 +408,7 @@ export async function siteRouteSets(site: string, config: SiteConfig): Promise<S
 	const inLocales = (paths: (locale: (typeof content.locales)[number]) => string[]) =>
 		content.locales.flatMap((locale) => paths(locale))
 	return {
-		...buildRedirectRouteSets(snapshot, content, modules),
+		...buildRedirectRouteSets(snapshot, content, [...modules, ...drafts]),
 		unlistedByKind: {
 			article: inLocales((locale) =>
 				articles.map((document) => articleHref(document.slug, locale)),
@@ -508,6 +516,87 @@ export function assertDemoPages(
 		(page) => !existsSync(join(dist, page)),
 	)
 	if (missing.length > 0) throw new Error(`dist lacks demo pages: ${missing.join(', ')}`)
+}
+
+// the pages of the site's drafts, built from the tarball on its public API alone: the index of every
+// segment of every draft in every locale, each a file. The demo has a draft page, or the check would
+// see nothing
+export function assertDraftPages(
+	dist: string,
+	locales: readonly string[],
+	drafts: readonly Pick<ModuleManifest, 'id' | 'segments'>[],
+): void {
+	const pages = drafts.flatMap((draft) =>
+		localePages(
+			locales,
+			draft.segments.map((segment) => `${segment}/`),
+		),
+	)
+	if (pages.length === 0) throw new Error('the demo has no draft page, so its pages go unchecked')
+	const missing = pages.filter(
+		(page) => statSync(join(dist, page), { throwIfNoEntry: false })?.isFile() !== true,
+	)
+	if (missing.length > 0) throw new Error(`dist lacks draft pages: ${missing.join(', ')}`)
+}
+
+// the demo's draft, whose schema alone the check below edits: a transform of the entries' names,
+// which reaches the page only when the content layer parses the entries again
+export const DRAFT_SCHEMA_PROBE = {
+	draft: join('src', 'drafts', 'site-gear', 'draft.ts'),
+	content: join('src', 'content', 'site-gear'),
+	page: join('site-gear', 'index.html'),
+	field: '\t\t\t\tname: z.string(),\n',
+	transformed: '\t\t\t\tname: z.string().transform((name) => name.toUpperCase()),\n',
+}
+
+// astro keeps a collection's entries between builds with the same config and content.config.ts, and
+// a draft's schema lives outside that file: two builds into the same `outDir`, the second after an
+// edit of the draft's schema alone, must render the entries the new schema parses. The draft is
+// restored whatever happens
+export function assertDraftSchemaRebuild(
+	site: string,
+	locale: string,
+	build: () => BuildResult,
+	outDir: string,
+): void {
+	const draftFile = join(site, DRAFT_SCHEMA_PROBE.draft)
+	const original = readFileSync(draftFile, 'utf8')
+	if (original.split(DRAFT_SCHEMA_PROBE.field).length !== 2)
+		throw new Error(
+			`${DRAFT_SCHEMA_PROBE.draft}: expected one line ${DRAFT_SCHEMA_PROBE.field.trim()}`,
+		)
+	const contentDir = join(site, DRAFT_SCHEMA_PROBE.content)
+	const names = readdirSync(contentDir)
+		.filter((file) => file.endsWith('.yaml'))
+		.map(
+			(file) =>
+				(parseYaml(readFileSync(join(contentDir, file), 'utf8')) as { name: string }).name,
+		)
+	if (!names.some((name) => name !== name.toUpperCase()))
+		throw new Error(`${DRAFT_SCHEMA_PROBE.content}: no entry name the transform changes`)
+	const page = join(outDir, locale, DRAFT_SCHEMA_PROBE.page)
+	expectBuilt(build(), "the packed demo before the edit of its draft's schema")
+	const before = readFileSync(page, 'utf8')
+	const missing = names.filter((name) => !before.includes(name))
+	if (missing.length > 0)
+		throw new Error(
+			`${locale}/${DRAFT_SCHEMA_PROBE.page} lacks entries before the edit of the draft's schema: ${missing.join(', ')}`,
+		)
+	try {
+		writeFileSync(
+			draftFile,
+			original.replace(DRAFT_SCHEMA_PROBE.field, DRAFT_SCHEMA_PROBE.transformed),
+		)
+		expectBuilt(build(), "the packed demo after the edit of its draft's schema")
+		const html = readFileSync(page, 'utf8')
+		const stale = names.filter((name) => !html.includes(name.toUpperCase()))
+		if (stale.length > 0)
+			throw new Error(
+				`${locale}/${DRAFT_SCHEMA_PROBE.page} keeps entries parsed by the old schema of the draft after an edit of the schema alone: ${stale.join(', ')}`,
+			)
+	} finally {
+		writeFileSync(draftFile, original)
+	}
 }
 
 const MEDIA_URL = /\/media\/[^\s"'&,)]+/g
@@ -2082,6 +2171,10 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 			'the packed demo without the courses module',
 		)
 		assertNoCourses(outDir, loadSiteSection(site, 'content').locales)
+	})
+	scratch(site, 'draft-schema-dist', (build, outDir) => {
+		console.log("rebuilding the packed demo after an edit of its draft's schema alone")
+		assertDraftSchemaRebuild(site, defaultLocale(loadSiteConfig(site)), build, outDir)
 	})
 	scratch(site, 'one-locale-dist', (build, outDir) => {
 		console.log('building the packed demo with one locale')

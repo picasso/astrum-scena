@@ -7,6 +7,18 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-11
+
+### Added
+
+- The core reads a site's drafts: each directory `src/drafts/<id>/` with a `draft.ts` that declares it through the new `defineDraft` export of `@picasso-ai/astrum-scena` is wired like a module, with its collections, its routes from `src/drafts/<id>/pages/`, its menu segments, its dictionaries and its settings in the new optional `drafts.<id>` section of `site.yaml`, which `astrum-scena config resolve` writes into the lock with the draft's defaults. Every name of a draft must start with `site-`, which no name of the core or of its modules does, and the collision gate covers drafts with the core, the modules and the slugs of the content; a site without drafts resolves and builds as before.
+- The new entry point `@picasso-ai/astrum-scena/draft` gives a draft's pages the site's shell without deep imports: `DraftPage` renders the header, menu, footer, title, canonical URL and language alternates around a text hero and the page's content, `draftPaths` routes a page once per locale, and `draftTranslations`, `draftConfig` and `draftEntries` read the draft's texts with the site's keys of its namespace laid over them, its section `drafts.<id>` and the entries of its collections, typed from the manifest that `defineDraft` now keeps as written. An edit of a draft's files outside `pages/` drops the cached entries of its collections, so a changed schema parses them anew, and the core's ESLint style preset allows the default export of `src/drafts/<id>/draft.ts`. The demo has a draft, `site-gear`, on this API alone, which the e2e suite and the build from the packed core check.
+- `CONTRIBUTING.md` describes the extension procedure, the path of a feature from an idea or a site's draft through an API extension request and the maintainer's decision to a module or a change of the core, its pull request checks, the release whose `UPGRADING.md` entry moves the draft's data to the module or the core, and the removal of the draft; the new pull request template lists the same steps as a checklist, a test keeps the two equal, and the core's drafts guide points to the procedure.
+
+### Changed
+
+- `check:api-breaking` requires a `CHANGELOG.md` entry for every change of the public API, compatible ones included: when the snapshot differs from the merge base, `## [Unreleased]` (or the section of the repository version the branch bumps to) must hold an entry the merge base does not have, and one entry covers every change of the branch; a breaking change must still be named in a `**Breaking:**` entry and in `UPGRADING.md`.
+
 ## [1.7.1] - 2026-12-10
 
 ### Added

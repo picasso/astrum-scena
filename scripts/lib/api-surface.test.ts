@@ -45,6 +45,7 @@ import {
 	TRANSFORMS,
 	unannouncedBreaking,
 	undeclaredEnv,
+	unloggedChanges,
 } from './api-surface.ts'
 
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({
@@ -63,18 +64,22 @@ beforeAll(async () => {
 })
 
 describe('extraction from the core sources', () => {
-	it('exports the integration and the props types of the replacement points from the package root', () => {
+	it('exports the integration, the draft manifest and the props types of the replacement points from the package root', () => {
 		const exports = snapshot.exports as Record<string, Record<string, unknown>>
 		expect(Object.keys(exports['@picasso-ai/astrum-scena']!).sort()).toEqual([
+			'DraftCollection',
+			'DraftManifest',
 			'FooterCopyrightReplacementProps',
 			'LogoReplacementProps',
 			'ReplacementPointProps',
 			'default',
+			'defineDraft',
 		])
 		expect(Object.keys(exports).sort()).toEqual([
 			'@picasso-ai/astrum-scena',
 			'@picasso-ai/astrum-scena/collections',
 			'@picasso-ai/astrum-scena/contact',
+			'@picasso-ai/astrum-scena/draft',
 			'@picasso-ai/astrum-scena/eslint',
 			'@picasso-ai/astrum-scena/markdownlint.json',
 			'@picasso-ai/astrum-scena/mdx',
@@ -1132,5 +1137,67 @@ describe('CHANGELOG entries for breaking changes', () => {
 				changelog,
 			).map((c) => c.name),
 		).toEqual(['other', 'old.key'])
+	})
+})
+
+describe('a CHANGELOG entry for any API change', () => {
+	const change: Change = { surface: 'i18n', name: 'nav.extra', breaking: false, detail: 'added' }
+	const log = (unreleased: string[], ...released: [string, ...string[]][]) =>
+		[
+			'# Changelog',
+			'',
+			'## [Unreleased]',
+			'',
+			...unreleased,
+			'',
+			...released.flatMap(([version, ...entries]) => [
+				`## [${version}] - 2026-12-01`,
+				'',
+				...entries,
+				'',
+			]),
+		].join('\n')
+	const base = log(['### Added', '', '- An earlier change.'], ['1.6.2', '- A released change.'])
+
+	it('asks nothing without a change', () => {
+		expect(unloggedChanges([], base, base)).toEqual([])
+	})
+
+	it('returns every change while the sections hold only entries of the merge base', () => {
+		expect(unloggedChanges([change, change], base, base)).toHaveLength(2)
+		expect(unloggedChanges([change], log(['### Added', '', '### Fixed']), base)).toEqual([
+			change,
+		])
+	})
+
+	it('takes one new list item in the given sections as covering all the changes', () => {
+		const added = log(['### Added', '', '- An earlier change.', '- Not about the name.'])
+		expect(unloggedChanges([change, change], added, base)).toEqual([])
+	})
+
+	it('does not take an entry a release moved out of [Unreleased] as new', () => {
+		const moved = log([], ['1.6.3', '- An earlier change.'], ['1.6.2', '- A released change.'])
+		expect(unloggedChanges([change], moved, base, ['Unreleased', '1.6.3'])).toEqual([change])
+		const withNew = log(
+			[],
+			['1.6.3', '- An earlier change.', '- A new change.'],
+			['1.6.2', '- A released change.'],
+		)
+		expect(unloggedChanges([change], withNew, base, ['Unreleased', '1.6.3'])).toEqual([])
+		expect(unloggedChanges([change], withNew, base)).toEqual([change])
+	})
+
+	it('does not take a rewrapped entry of the merge base as new', () => {
+		const rewrapped = log(['### Added', '', '- An earlier', '  change.'])
+		expect(unloggedChanges([change], rewrapped, base)).toEqual([change])
+	})
+
+	it('does not take an entry of a released section of the merge base as new', () => {
+		expect(unloggedChanges([change], log(['- A released change.']), base)).toEqual([change])
+	})
+
+	it('skips a list item inside a code fence', () => {
+		const fenced = log(['```md', '- A fenced example.', '```'])
+		expect(unloggedChanges([change], fenced, base)).toEqual([change])
 	})
 })

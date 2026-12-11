@@ -1533,9 +1533,11 @@ export function releaseSection(markdown: string, heading: string): MarkdownLine[
 	return lines.slice(start + 1, end === -1 ? undefined : end)
 }
 
-// the entries of the given sections (`## [Unreleased]` by default) that carry `**Breaking:**`; an
-// entry is a list item with its continuation lines
-export function changelogBreakingEntries(
+const isListItem = (line: string): boolean => /^\s*[-*] /.test(line)
+
+// the entries of the given sections (`## [Unreleased]` by default): a list item with its continuation
+// lines, or another line that is not blank
+export function changelogEntries(
 	changelog: string,
 	sections: readonly string[] = ['Unreleased'],
 ): string[] {
@@ -1543,13 +1545,45 @@ export function changelogBreakingEntries(
 	for (const section of sections) {
 		const first = entries.length
 		for (const { text } of releaseSection(changelog, section) ?? []) {
-			if (/^\s*[-*] /.test(text)) entries.push(text)
+			if (isListItem(text)) entries.push(text)
 			else if (/^\s+\S/.test(text) && entries.length > first)
 				entries[entries.length - 1] += `\n${text}`
 			else if (!/^\s*$/.test(text)) entries.push(text)
 		}
 	}
-	return entries.filter((entry) => entry.includes('**Breaking:**'))
+	return entries
+}
+
+// the entries that carry `**Breaking:**`
+export const changelogBreakingEntries = (
+	changelog: string,
+	sections?: readonly string[],
+): string[] =>
+	changelogEntries(changelog, sections).filter((entry) => entry.includes('**Breaking:**'))
+
+// the names of every `## [<name>]` section
+export const releaseSectionNames = (markdown: string): string[] =>
+	unfencedLines(markdown).flatMap(({ text }) => /^## \[([^\]]+)\]/.exec(text)?.[1] ?? [])
+
+// every change when the given sections hold no list item that the CHANGELOG of the merge base lacks
+// in all of its sections (an entry a release moves out of [Unreleased] is not new); one new entry
+// covers all the changes of a branch, and the names in it are not checked
+export function unloggedChanges(
+	changes: readonly Change[],
+	changelog: string,
+	baseChangelog: string,
+	sections?: readonly string[],
+): Change[] {
+	if (changes.length === 0) return []
+	// a rewrapped entry is the same entry
+	const normalized = (entry: string) => entry.replace(/\s+/g, ' ').trim()
+	const before = new Set(
+		changelogEntries(baseChangelog, releaseSectionNames(baseChangelog)).map(normalized),
+	)
+	const logged = changelogEntries(changelog, sections).some(
+		(entry) => isListItem(entry) && !before.has(normalized(entry)),
+	)
+	return logged ? [] : [...changes]
 }
 
 // the whole name: `nav.home` is not named by `nav.homepage`, `--color-accent` by
