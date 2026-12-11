@@ -134,6 +134,8 @@ mark: name it in a `**Breaking:**` entry of `CHANGELOG.md` and in `UPGRADING.md`
 compatible (an addition, a widening) or breaking (a removal, a narrowing, anything it does not
 recognise). After an intended change, regenerate the snapshot with `pnpm api:snapshot` and commit it
 with the change. On a pull request, CI compares the snapshot with the one at the merge base with
-`main`; every breaking change must be named in a `**Breaking:**` entry under `## [Unreleased]` in
-`CHANGELOG.md` (or under the section of the repository version the branch bumps to, where a story
-release moves it) and in an entry of `UPGRADING.md` ([versions](#versions)).
+`main`. Any change, compatible or breaking, needs an entry under `## [Unreleased]` in `CHANGELOG.md`
+(or under the section of the repository version the branch bumps to, where a story release moves
+it) that the merge base does not have; one entry covers every change of the branch, and the names in
+it are not checked. Every breaking change must also be named in a `**Breaking:**` entry there and in
+an entry of `UPGRADING.md` ([versions](#versions)).

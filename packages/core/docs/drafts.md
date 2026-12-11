@@ -179,3 +179,17 @@ a module.
 In `astro dev` a draft or a content file of its collections added or removed, and an edit of its
 `draft.ts`, restart the setup. `astrum-scena check pages` fails on a test file under a draft's
 `pages/`.
+
+## When a draft needs more
+
+A draft relies only on the public API. When it needs a name the API does not give, the site requests
+an API extension: the core may add only that name, and the draft stays in the site and uses it. When
+the feature itself belongs in the core and the maintainer accepts, it becomes a
+[module](modules.md), its settings under `modules.<module-id>`, or a part of the core itself, its
+settings under a section of the core's own. The release that ships it has an entry in `UPGRADING.md`
+that maps the draft's data to the new names: `drafts.<draft-id>` to the new section (a module is
+enabled only by its section, so a site that used the draft's defaults writes `modules.<module-id>: {}`),
+its content and collections, the keys of its namespace, its route segments and the `menu.items` that
+name them, and the links to its old URLs. The site then follows the [upgrade steps](upgrading.md),
+which re-pin its CI and rerun `astrum-scena install`, applies the entry and deletes the draft. The
+steps are the extension procedure in `CONTRIBUTING.md` at the root of the core's repository.
