@@ -256,10 +256,12 @@ export default defineConfig(
 	{
 		files: [`${CORE}/**/*.{ts,tsx,astro}`, `${SITE}/src/**/*.{ts,tsx,astro}`],
 		// flat config: the exceptions must live in this same object, since a separate ignores-only block
-		// does not turn off a rule already applied here. Only bracketed dynamic Astro routes are excluded
-		// (`index.astro` and `404.astro` already satisfy KEBAB_CASE; a literal `[` in minimatch is `[[]`),
-		// in the core's and the site's `src/pages`, in a module's own `pages` and in a site draft's.
+		// does not turn off a rule already applied here. Bracketed dynamic Astro routes are excluded (a
+		// literal `[` in minimatch is `[[]`) in the core's and the site's `src/pages`, in a module's own
+		// `pages` and in a site draft's, and so is the core's `404.astro`, a name Astro fixes that starts
+		// with a digit; `index.astro` already satisfies KEBAB_CASE.
 		ignores: [
+			`${CORE}/pages/404.astro`,
 			'**/src/pages/**/[[]*].astro',
 			'**/src/pages/**/[[]*]/**',
 			'**/src/drafts/*/pages/**/[[]*].astro',

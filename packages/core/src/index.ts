@@ -47,6 +47,7 @@ import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
+import { NOT_FOUND_SEGMENT } from './lib/content/routes.ts'
 import {
 	externalImageOrigin,
 	IMAGES_PUBLIC_RELATIVE_PATH,
@@ -201,7 +202,12 @@ function assertMenuSegments(
 	const pages = collectPublishedDocuments(snapshot.pages, site.content)
 		.map((page) => page.slug)
 		.filter((slug) => slug !== 'home')
-	const known = [...coreSegments(), ...modules.flatMap((module) => module.menu), ...pages]
+	// the not-found page answers unknown paths; a menu item never links to it
+	const known = [
+		...coreSegments().filter((segment) => segment !== NOT_FOUND_SEGMENT),
+		...modules.flatMap((module) => module.menu),
+		...pages,
+	]
 	const issues = unknownMenuSegmentIssues(site.menu.items, known)
 	if (issues.length > 0) throw siteConfigError(issues)
 }
@@ -343,6 +349,7 @@ export default function astrumScena(): AstroIntegration {
 						siteFiles({
 							origin,
 							defaultLocale: defaultLocale({ content }),
+							locales: content.locales,
 							imagesOrigin,
 							turnstileOrigin: new URL(TURNSTILE_SRC).origin,
 						}),

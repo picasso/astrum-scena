@@ -7760,6 +7760,22 @@
 				"pattern": "\\S",
 				"type": "string"
 			},
+			"notFound.heading": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.home": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.text": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.title": {
+				"pattern": "\\S",
+				"type": "string"
+			},
 			"note.title": {
 				"pattern": "\\S",
 				"type": "string"

@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- The core has a not-found page: `/{locale}/404.html` for each locale and `/404.html` on the default locale, which Cloudflare Pages serves with status 404 for an unknown path under them, in the site's shell with the header, menu and footer, no language switcher, `noindex,follow` and no sitemap entry. Its texts are the new dictionary keys `notFound.title`, `notFound.heading`, `notFound.text` and `notFound.home`, which a site overrides like any UI text, and `404` becomes a route segment of the core that no page, module or draft may take; the build from the packed core checks that the pages are where Pages looks for them and out of the sitemap.
+
 ## [1.7.3] - 2026-12-11
 
 ### Added

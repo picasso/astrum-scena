@@ -23,7 +23,7 @@ demo's `src/content/` has an example of each.
   fields shared by every translation (`coverId`, `publishedAt`, `unlisted`, the source of a
   document) sit on the reference locale (`content.referenceLocale`) only. A page is served at
   `/{locale}/<slug>/`, and its slug may not take a route segment of the core or of an enabled
-  module.
+  module; `404` is one, the core's [not-found page](customization.md#the-not-found-page).
 - **Legal texts**, `src/content/legal/<key>.<locale>.md`
   ([fields](reference/site-files.md#srccontentlegalmdmdx-frontmatter)), such as the `/rights/` page.
 - **Featured slides**, `src/content/featured/home.yaml`

@@ -1,0 +1,16 @@
+---
+import NotFoundPage from '../../components/not-found/not-found-page.astro'
+import type { Locale } from '../../config/locale-schema.ts'
+import { site } from '../../config/site.ts'
+import { localizedStaticPaths } from '../../lib/content/routes.ts'
+
+export function getStaticPaths() {
+	return localizedStaticPaths(site.content.locales)
+}
+
+type Props = { locale: Locale }
+
+const { locale } = Astro.props
+---
+
+<NotFoundPage locale={locale} />

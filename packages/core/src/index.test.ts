@@ -144,6 +144,8 @@ describe('astrumScena integration', () => {
 		const patterns = coreRoutes().map((route) => route.pattern)
 		expect(patterns).toContain('/[locale]')
 		expect(patterns).not.toContain('/[locale]/index')
+		expect(patterns).toContain('/404')
+		expect(patterns).toContain('/[locale]/404')
 		expect(patterns).toHaveLength(new Set(patterns).size)
 	})
 
@@ -871,6 +873,16 @@ describe('modules in the integration', () => {
 		writeSiteFiles(root, site)
 		await expect(setUp(root)).rejects.toThrow(
 			'site.yaml: menu.items.4.segment: "tours" is not a known segment; known: articles, blocks, contacts, courses, portfolio, privacy',
+		)
+	})
+
+	it("fails on a menu item that links the core's not-found page", async () => {
+		const root = copyDemo()
+		const site = readSite(root)
+		site.menu.items = [...site.menu.items, { ...site.menu.items[0]!, segment: '404' }]
+		writeSiteFiles(root, site)
+		await expect(setUp(root)).rejects.toThrow(
+			'site.yaml: menu.items.4.segment: "404" is not a known segment',
 		)
 	})
 

@@ -53,5 +53,9 @@
 	"contact.invalidEmail": "Please give a valid email address.",
 	"contact.challenge": "Please complete the verification and try again.",
 	"note.title": "What has changed since this was written",
-	"links.title": "Links"
+	"links.title": "Links",
+	"notFound.title": "Page not found",
+	"notFound.heading": "Page not found",
+	"notFound.text": "There is no page at this address: it may have moved or never existed.",
+	"notFound.home": "Go to the home page"
 }

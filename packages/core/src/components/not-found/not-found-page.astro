@@ -1,0 +1,27 @@
+---
+import type { Locale } from '../../config/locale-schema.ts'
+import { localizedHref, useTranslations } from '../../i18n/ui.ts'
+import Base from '../../layouts/base.astro'
+import { footerPromoContext } from '../../lib/portfolio/footer-promo-build.ts'
+
+// the page Cloudflare Pages serves with status 404 for an unknown path: the nearest `404.html` up the
+// tree, so `/{locale}/…` gets its locale's page and a path outside every locale the root one. It has
+// no canonical, no alternates and no language switcher, since its URL is whatever was requested and
+// the same path in another locale is just as missing
+type Props = { locale: Locale }
+
+const { locale } = Astro.props as Props
+const t = useTranslations(locale)
+---
+
+<Base
+	footerPromo={footerPromoContext('surface:not-found')}
+	title={t('notFound.title')}
+	robots="noindex,follow"
+	localeNeutral
+	width="prose"
+	heading={t('notFound.heading')}
+>
+	<p>{t('notFound.text')}</p>
+	<p><a href={localizedHref(locale, '')}>{t('notFound.home')}</a></p>
+</Base>
