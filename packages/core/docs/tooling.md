@@ -218,18 +218,8 @@ in a site's MDX and fails on an internal path.
 `astrum-scena install` installs, with the version stamp of the core in every file:
 
 - the skills, with `astrum-scena-shared`, the rules they share, into `.agents/skills/` (Codex and
-  other agents) and `.claude/skills/` (Claude Code); each runs only `pnpm exec astrum-scena …` commands
-  of the installed core and is invoked explicitly (`/name` in Claude Code, `$name` in Codex):
-    - `validate` checks the content the owner edited, records the translation markers the owner confirms
-      and builds; `fixcontent` applies one targeted correction; `sync-mdx` aligns the MDX block structure
-      of a document's locales;
-    - `factcheck` researches and reviews the external claims of a document into the fact-check ledger,
-      and `factcheck-apply` applies the findings the owner accepted;
-    - `translate` translates one document into another locale with two independent reviews;
-    - `add-album` creates an album from local masters, and `process-images` runs the image pipeline
-      from a build to the active release;
-    - `front-audit` audits the changed frontend surface against the site's rules and a catalog of Astro
-      traps, which a site extends in a catalog of its own;
+  other agents) and `.claude/skills/` (Claude Code); what each skill does, when to run it and where
+  it stops for the owner is in [content skills](skills.md);
 - the agents `factcheck-researcher` and `factcheck-reviewer` of `/factcheck`, and `translator` and
   `translation-reviewer` of `/translate` and `/factcheck-apply`, into `.claude/agents/` and
   `.codex/agents/`;
