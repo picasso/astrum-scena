@@ -52,7 +52,7 @@ import {
 import { type AssetsInlineLimit, keepScriptsExternal } from './lib/site-files.ts'
 import { createSitemapFilter } from './lib/sitemap.ts'
 import { coursesModule } from './modules/courses/manifest.ts'
-import { draftPagesDir, loadDrafts } from './modules/drafts.ts'
+import { draftFiles, draftPagesDir, loadDrafts } from './modules/drafts.ts'
 import { writeDraft } from './modules/test-fixtures.ts'
 
 type SetupHook = NonNullable<AstroIntegration['hooks']['astro:config:setup']>
@@ -104,7 +104,7 @@ describe('astrumScena integration', () => {
 		expect(Object.keys(await import('./index.ts')).sort()).toEqual(['default', 'defineDraft'])
 	})
 
-	it('injects every core route from the package, not from the site', async () => {
+	it("injects every core route from the package, and only a draft's from the site", async () => {
 		const { routes } = await setUp(siteRoot)
 		expect(routes.map((route) => route.pattern)).toEqual(
 			expect.arrayContaining([
@@ -117,7 +117,11 @@ describe('astrumScena integration', () => {
 				'/status',
 			]),
 		)
-		const pageDirs = [path.join(CORE_ROOT, 'src', 'pages'), coursesModule.pagesDir]
+		const pageDirs = [
+			path.join(CORE_ROOT, 'src', 'pages'),
+			coursesModule.pagesDir,
+			...(await loadDrafts(siteRoot)).map((draft) => draft.pagesDir),
+		]
 		for (const route of routes) {
 			const entrypoint = String(route.entrypoint)
 			expect(pageDirs.some((dir) => entrypoint.startsWith(dir + path.sep))).toBe(true)
@@ -162,6 +166,15 @@ describe('astrumScena integration', () => {
 		expect(module.load!(resolved)).toBe(`export const siteRoot = ${JSON.stringify(siteRoot)}`)
 	})
 
+	it("gives the site's Vite graph defineDraft alone as the package root, not the integration", async () => {
+		const { plugins } = await setUp(siteRoot)
+		const module = plugins.find((plugin) => plugin.name === 'astrum-scena:draft-root')!
+		const resolved = module.resolveId!(INTEGRATION_NAME) as string
+		expect(resolved).toBe(path.join(CORE_ROOT, 'src', 'draft', 'root.ts'))
+		expect(Object.keys(await import(resolved))).toEqual(['defineDraft'])
+		expect(module.resolveId!(`${INTEGRATION_NAME}/draft`)).toBeUndefined()
+	})
+
 	it("restarts the setup on the lock, the image config and every locale's dictionary, not site.yaml", async () => {
 		const { watched } = await setUp(siteRoot)
 		expect(watched).toEqual([
@@ -170,6 +183,7 @@ describe('astrumScena integration', () => {
 			...loadSiteSection(siteRoot, 'content').locales.map((locale) =>
 				path.resolve(siteRoot, siteDictionaryPath(locale)),
 			),
+			...draftFiles(siteRoot),
 		])
 	})
 
@@ -638,6 +652,8 @@ describe('astro config', () => {
 			taxonomy: loadSiteSection(siteRoot, 'content').taxonomy,
 		},
 		menu: { ...base.menu, items: base.menu.items.filter((item) => item.segment !== 'about') },
+		// the demo's draft, whose section the lock must hold
+		drafts: loadSiteConfig(siteRoot).drafts,
 	})
 
 	async function configFor() {
@@ -830,7 +846,10 @@ describe('modules in the integration', () => {
 		const { routes } = await setUp(withoutCourses())
 		const patterns = routes.map((route) => route.pattern)
 		expect(patterns.filter((pattern) => pattern.includes('courses'))).toEqual([])
-		expect(patterns).toEqual(coreRoutes().map((route) => route.pattern))
+		// the demo's draft keeps its route
+		expect(patterns.filter((pattern) => !pattern.includes('site-gear'))).toEqual(
+			coreRoutes().map((route) => route.pattern),
+		)
 	})
 
 	it('fails on content of a disabled module, naming its directory and section', async () => {
@@ -897,6 +916,7 @@ describe('modules in the integration', () => {
 		const root = writeDraft(copyDemo(), 'site-gear', { page: true })
 		const site = readSite(root)
 		site.menu.items = [...site.menu.items, { ...site.menu.items[0]!, segment: 'site-gear' }]
+		if (options.resolve === false) delete site.drafts
 		writeSiteFiles(root, site, options.resolve === false ? [] : await loadDrafts(root))
 		return root
 	}

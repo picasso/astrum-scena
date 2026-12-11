@@ -88,7 +88,8 @@ export type DraftFitsModule = Assert<
 >
 
 // the default export of a site's `src/drafts/<id>/draft.ts`: its collections, route segments, menu
-// segments, the schema of its section `drafts.<id>` of site.yaml and its dictionaries
-export const defineDraft = <const Id extends `site-${string}`, Config extends z.ZodType>(
-	manifest: DraftManifest<Id, Config>,
-): DraftManifest<Id, Config> => manifest
+// segments, the schema of its section `drafts.<id>` of site.yaml and its dictionaries. The manifest keeps
+// its literal type, so the page API (`@picasso-ai/astrum-scena/draft`) types the draft's dictionary keys,
+// its settings and the entries of its collections from it
+export const defineDraft = <const Manifest extends DraftManifest>(manifest: Manifest): Manifest =>
+	manifest

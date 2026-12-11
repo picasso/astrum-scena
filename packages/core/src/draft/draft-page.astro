@@ -1,0 +1,34 @@
+---
+import type { ContentWidth } from '../config/site.ts'
+import { site } from '../config/site.ts'
+import Base from '../layouts/base.astro'
+import { footerPromoContext } from '../lib/portfolio/footer-promo-build.ts'
+import { buildLocaleMeta } from '../lib/portfolio/page-meta.ts'
+import type { DraftManifest } from '../modules/manifest.ts'
+
+// a page of a draft in the site's shell, as a page of a module renders it: no banner, cards or more
+// documents, only the text hero and the page's own content
+
+type Props = {
+	draft: DraftManifest
+	title: string
+	heading: string
+	description?: string
+	width?: ContentWidth
+}
+
+const { draft, title, heading, description, width } = Astro.props
+const meta = buildLocaleMeta(Astro.url.pathname, Astro.site!.href, site.content.locales)
+---
+
+<Base
+	footerPromo={footerPromoContext(`draft:${draft.id}`)}
+	title={title}
+	description={description}
+	canonical={meta.canonical}
+	alternates={meta.alternates}
+	width={width}
+	heading={heading}
+>
+	<slot />
+</Base>

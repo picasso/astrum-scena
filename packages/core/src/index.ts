@@ -117,6 +117,16 @@ function overridesModule(replacements: ReadonlyMap<ReplacementPoint, string>) {
 	}
 }
 
+// the package root in the site's Vite graph: `defineDraft` alone (src/draft/root.ts)
+function draftRootModule() {
+	const root = path.join(CORE_ROOT, 'src', 'draft', 'root.ts')
+	return {
+		name: 'astrum-scena:draft-root',
+		enforce: 'pre' as const,
+		resolveId: (id: string) => (id === INTEGRATION_NAME ? root : undefined),
+	}
+}
+
 function siteSources(siteRoot: string) {
 	return {
 		name: 'astrum-scena:site-sources',
@@ -342,6 +352,7 @@ export default function astrumScena(): AstroIntegration {
 							siteRootModule(siteRoot),
 							lucideIconsModule(lucideIconsDir()),
 							overridesModule(replacements),
+							draftRootModule(),
 							siteSources(siteRoot),
 							themeTokensPlugin(siteRoot, Object.keys(content.taxonomy.dimensions)),
 							tailwindcss(),

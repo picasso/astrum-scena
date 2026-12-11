@@ -229,7 +229,9 @@ collections, route segments, menu segments and dictionary keys), so that they ne
 name the core takes later. A draft is a directory `src/drafts/<id>/` whose `draft.ts` declares it
 with `defineDraft`; the core finds it, wires its collections, routes, menu segments and dictionaries
 like a module's, takes its settings from `drafts.<id>` of `site.yaml` and fails the build on a name
-outside `site-*` or one the core, a module or another draft owns. A need for an internal of the core
+outside `site-*` or one the core, a module or another draft owns. Its pages render in the site's shell
+through [`@picasso-ai/astrum-scena/draft`](drafts.md#its-pages), which types the draft's texts,
+settings and entries from its manifest. A need for an internal of the core
 is a request to extend the API, not a deep import. When a draft is needed by a second site it may
 move into the core as a [module](modules.md); the release that moves it describes in `UPGRADING.md`
 how the draft's data moves, and the site then deletes its draft.

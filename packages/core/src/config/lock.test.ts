@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse, stringify } from 'yaml'
 
+import { loadDrafts } from '../modules/drafts.ts'
 import { COLLECTION_SOURCES } from './collection-sources.ts'
 import { buildSiteConfig } from './fixtures/site-config.ts'
 import { writeSiteConfig, writeSiteFiles } from './fixtures/site-files.ts'
@@ -63,15 +64,15 @@ afterEach(() => {
 })
 
 describe('resolveSiteLock', () => {
-	it("gives the demo's committed lock byte for byte, its site the parsed site.yaml", () => {
-		const text = resolveSiteLock(siteRoot, [])
+	it("gives the demo's committed lock byte for byte, its site the parsed site.yaml", async () => {
+		const text = resolveSiteLock(siteRoot, await loadDrafts(siteRoot))
 
 		expect(readFileSync(path.join(siteRoot, SITE_LOCK_PATH), 'utf8')).toBe(text)
 		expect(parse(text).site).toEqual(siteSchema.parse(readSiteYaml(siteRoot)))
 	})
 
-	it('starts with the generated header and holds its version, the collections and the site', () => {
-		const text = resolveSiteLock(siteRoot, [])
+	it('starts with the generated header and holds its version, the collections and the site', async () => {
+		const text = resolveSiteLock(siteRoot, await loadDrafts(siteRoot))
 		const lock = parse(text) as Lock
 
 		expect(text.split('\n')[0]).toBe(

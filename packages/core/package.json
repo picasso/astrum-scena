@@ -27,6 +27,10 @@
 			"types": "./dist/contact.d.ts",
 			"default": "./dist/contact.js"
 		},
+		"./draft": {
+			"types": "./src/draft/index.d.ts",
+			"default": "./src/draft/index.ts"
+		},
 		"./eslint": {
 			"types": "./dist/eslint.d.ts",
 			"default": "./dist/eslint.js"

@@ -17,7 +17,7 @@ import { DRAFT_PREFIX, type ModuleManifest } from './manifest.ts'
 export const DRAFTS_DIR = 'src/drafts'
 export const DRAFT_FILE = 'draft.ts'
 
-const draftDir = (root: string, id: string): string => path.resolve(root, DRAFTS_DIR, id)
+export const draftDir = (root: string, id: string): string => path.resolve(root, DRAFTS_DIR, id)
 
 // the label of a draft's file in errors, relative to the site root
 const draftLabel = (id: string, file = DRAFT_FILE): string => `${DRAFTS_DIR}/${id}/${file}`

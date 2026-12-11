@@ -25,7 +25,7 @@
 			"kind": "value"
 		},
 		"defineDraft": {
-			"declaration": "<const Id extends `site-${string}`, Config extends import(\"astro/zod\").ZodType>(manifest: import(\"./modules/manifest.ts\").DraftManifest<Id, Config>) => import(\"./modules/manifest.ts\").DraftManifest<Id, Config>",
+			"declaration": "<const Manifest extends import(\"./modules/manifest.ts\").DraftManifest>(manifest: Manifest) => Manifest",
 			"kind": "value"
 		}
 	},
@@ -54,6 +54,56 @@
 		},
 		"handleContact": {
 			"declaration": "(request: Request, env: ContactEnv) => Promise<Response>",
+			"kind": "value"
+		}
+	},
+	"@picasso-ai/astrum-scena/draft": {
+		"DraftCollectionName": {
+			"declaration": "<Draft extends DraftManifest>keyof Draft['collections'] & string",
+			"kind": "type"
+		},
+		"DraftEntry": {
+			"declaration": "<Draft extends DraftManifest, Collection extends DraftCollectionName<Draft>>{ id: string; data: z.output<Draft['collections'][Collection]['schema']>; }",
+			"kind": "type"
+		},
+		"DraftKey": {
+			"declaration": "<Draft extends DraftManifest>{ [Locale in keyof Draft['i18n']['dictionaries']]: keyof NonNullable<Draft['i18n']['dictionaries'][Locale]>; }[keyof Draft['i18n']['dictionaries']] & string",
+			"kind": "type"
+		},
+		"DraftPage": {
+			"declaration": "(props: DraftPageProps) => astroHTML.JSX.Element",
+			"kind": "value"
+		},
+		"DraftPageProps": {
+			"declaration": "{ draft: DraftManifest; title: string; heading: string; description?: string; width?: 'prose' | 'medium' | 'standard' | 'gallery'; }",
+			"kind": "type"
+		},
+		"DraftPath": {
+			"declaration": "{ params: { locale: string; }; props: DraftRouteProps; }",
+			"kind": "type"
+		},
+		"DraftRouteProps": {
+			"declaration": "{ locale: string; }",
+			"kind": "type"
+		},
+		"DraftSettings": {
+			"declaration": "<Draft extends DraftManifest>z.output<Draft['config']>",
+			"kind": "type"
+		},
+		"draftConfig": {
+			"declaration": "<Draft extends DraftManifest>(draft: Draft) => DraftSettings<Draft>",
+			"kind": "value"
+		},
+		"draftEntries": {
+			"declaration": "<Draft extends DraftManifest, Collection extends DraftCollectionName<Draft>>(draft: Draft, collection: Collection) => Promise<DraftEntry<Draft, Collection>[]>",
+			"kind": "value"
+		},
+		"draftPaths": {
+			"declaration": "() => DraftPath[]",
+			"kind": "value"
+		},
+		"draftTranslations": {
+			"declaration": "<Draft extends DraftManifest>(draft: Draft, locale: string) => (key: DraftKey<Draft>) => string",
 			"kind": "value"
 		}
 	},

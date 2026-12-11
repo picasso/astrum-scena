@@ -49,7 +49,7 @@ export function languageKey(code: Locale): CoreUIKey {
 export const CORE_DICTIONARIES: Dictionaries = { en, ru }
 
 // a module's key set is every key of its dictionaries, so a key one locale lacks is reported missing
-export const moduleKeys = (module: ModuleManifest): UIKey[] =>
+export const moduleKeys = (module: Pick<ModuleManifest, 'i18n'>): UIKey[] =>
 	[
 		...new Set(
 			Object.values(module.i18n.dictionaries).flatMap((texts) => Object.keys(texts ?? {})),
@@ -149,6 +149,23 @@ export const parseSiteDictionary = (
 	const texts: Record<string, unknown> = { ...validate(schema, value, filePath) }
 	delete texts[SCHEMA_VERSION_KEY]
 	return texts as PartialDictionary
+}
+
+// the texts of a draft's namespace in the site's dictionary of a locale (`site-gear.*`), each a key the
+// draft declares; the other keys of the file are the core's, a module's or another draft's
+export function draftSiteTexts(
+	raw: unknown,
+	filePath: string,
+	i18n: ModuleManifest['i18n'],
+): Readonly<Record<string, string>> {
+	if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
+	const own = Object.fromEntries(
+		Object.entries(raw).filter(([key]) => key.startsWith(`${i18n.namespace}.`)),
+	)
+	const schema = z.strictObject(
+		Object.fromEntries(moduleKeys({ i18n }).map((key) => [key, text.optional()])),
+	)
+	return validate(schema, own, filePath) as Readonly<Record<string, string>>
 }
 
 export function mergeDictionaries(
