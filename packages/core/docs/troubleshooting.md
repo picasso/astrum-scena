@@ -2,15 +2,23 @@
 
 The traps a site meets only when something fails, with the way out of each.
 
-## `pnpm exec` fails with `ERR_PNPM_IGNORED_BUILDS`
+## `pnpm add` stops with `ERR_PNPM_IGNORED_BUILDS`
 
 pnpm runs the build script of a dependency only when the site allows it in the `allowBuilds` of its
 `pnpm-workspace.yaml`. On a new site `pnpm add` of the core installs every package, then exits with
-`ERR_PNPM_IGNORED_BUILDS` for esbuild and writes `esbuild: set this to true or false` into that
-file; until it is decided, every `pnpm exec`, `astrum-scena --help` and `astrum-scena init` included,
-checks the install first and fails the same way. `pnpm approve-builds esbuild` sets it to `true` and
-runs the script; `init` then adds the other packages the skeleton allows (`sharp`, `workerd`), and
-the `pnpm install` after it runs theirs ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)).
+`ERR_PNPM_IGNORED_BUILDS` (pnpm 12 prints it as `Error: ERR_PNPM_IGNORED_BUILDS`) for esbuild; the
+packages are installed and `pnpm exec` works. `pnpm approve-builds esbuild` sets esbuild to `true` in
+that file and runs its script; `init` then adds the other packages the skeleton allows (`sharp`,
+`workerd`), and the `pnpm install` after it runs theirs
+([getting started](getting-started.md#a-new-site-with-astrum-scena-init)). pnpm before 11.28, which
+the core does not support, also fails every `pnpm exec` until the approval.
+
+## pnpm 12 may list the core under `Packages awaiting approval`
+
+pnpm 12 can end `pnpm add`, `pnpm install` and `pnpm exec` with `Packages awaiting approval:` naming the
+core with `skills`, and `Run "pnpm approve" to review the packages awaiting approval.` The core ships
+agent skills, which pnpm reports; the message is harmless, nothing fails, and the site needs no
+`pnpm approve`: `astrum-scena install` copies the skills into the site.
 
 ## The build warns that a collection does not exist or is empty
 

@@ -256,7 +256,8 @@ export const optionName = (option: string): string => option.split(' ')[0]!
 export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--root':
 		'The site root the command works on; the current directory by default. A root without `site.yaml` fails with its path, except for `init`.',
-	'--help': 'Lists the commands with their options.',
+	'--help':
+		'Prints the help of the command it follows, with its purpose and each option; after the words of a group, such as `images` or `content factcheck`, the commands of the group with their options; alone, every command. Runs nothing.',
 	'--masters':
 		"The directory of the photo masters; `IMAGES_MASTERS_ROOT` from the environment or the site's `.env` by default.",
 	'--archive':
@@ -304,6 +305,42 @@ const COLUMN = 28
 const ownOptions = (options: readonly string[]): string =>
 	options.filter((option) => option !== ROOT_OPTION).join(' ') || '(none)'
 
+const optionLine = (option: string): string =>
+	`  ${option.padEnd(COLUMN)} ${OPTION_DESCRIPTIONS[optionName(option)]}`
+
+// the usage line, the purpose and every option of one command, `--help` included
+export const commandHelp = ({ name, summary, options }: CommandSpec): string =>
+	[
+		`usage: ${BIN} ${name} [${ROOT_OPTION}] [options]`,
+		'',
+		summary,
+		'',
+		'options:',
+		...[...options, HELP_OPTION].map(optionLine),
+	].join('\n')
+
+// the commands of a group, `<prefix> <word>…`, with their own options; empty when no command is in it
+export const groupCommands = (prefix: string): CommandSpec[] =>
+	COMMANDS.filter(({ name }) => name.startsWith(`${prefix} `))
+
+export function groupHelp(prefix: string): string {
+	const commands = groupCommands(prefix)
+	const repeated = commands.some(({ options }) => options.some((option) => option.endsWith('…')))
+	return [
+		`usage: ${BIN} ${prefix} <command> [${ROOT_OPTION}] [options]`,
+		'',
+		`commands of ${prefix}${repeated ? ' (… may be given more than once)' : ''}:`,
+		...commands.flatMap(({ name, summary, options }) => [
+			`  ${name.padEnd(COLUMN)} ${summary}`,
+			...(options.some((option) => option !== ROOT_OPTION)
+				? [`  ${''.padEnd(COLUMN)} options: ${ownOptions(options)}`]
+				: []),
+		]),
+		'',
+		`${BIN} ${prefix} <command> ${HELP_OPTION} describes each option of the command.`,
+	].join('\n')
+}
+
 export const usage = (): string =>
 	[
 		`usage: ${BIN} <command> [${ROOT_OPTION}] [options]`,
@@ -313,7 +350,7 @@ export const usage = (): string =>
 		'',
 		'options:',
 		`  ${ROOT_OPTION.padEnd(COLUMN)} the site root (default: the current directory)`,
-		`  ${HELP_OPTION.padEnd(COLUMN)} show this help`,
+		`  ${HELP_OPTION.padEnd(COLUMN)} show this help; after a command or a group, its own help`,
 		'',
 		'options of the images commands:',
 		...IMAGE_COMMANDS.map(

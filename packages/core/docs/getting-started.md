@@ -42,7 +42,7 @@ The `demo/` site of the core's repository is a complete example of each of them.
 
 ## A new site with `astrum-scena init`
 
-A site starts as a directory with a `package.json`, Node 24 or later and pnpm 11 or later; `init` adds the
+A site starts as a directory with a `package.json`, Node 24 or later and pnpm 11.28 or later, or 12; `init` adds the
 `"type": "module"` the Astro project needs. The site installs the core from npm, pinned to the exact
 version while the core is `0.x` ([versions](versions.md)), where `0.y.z` stands for the current
 release of the core, with its peer dependencies at the ranges the core supports: a peer added without
@@ -55,10 +55,10 @@ pnpm exec astrum-scena init
 ```
 
 pnpm runs no build script of a dependency the site has not allowed: `pnpm add` installs the packages,
-then exits with `ERR_PNPM_IGNORED_BUILDS` for esbuild and writes a `pnpm-workspace.yaml` that leaves
-it undecided, and every `pnpm exec` fails the same way until
-`pnpm approve-builds esbuild` allows it there and runs its script
-([troubleshooting](troubleshooting.md#pnpm-exec-fails-with-err_pnpm_ignored_builds)).
+then exits with `ERR_PNPM_IGNORED_BUILDS` for esbuild; `pnpm exec` already works, and
+`pnpm approve-builds esbuild` allows the script in `pnpm-workspace.yaml` and runs it
+([troubleshooting](troubleshooting.md#pnpm-add-stops-with-err_pnpm_ignored_builds)). pnpm 12 may also
+list the core under `Packages awaiting approval` with `skills`; nothing needs approving there.
 
 [`astrum-scena init`](reference/cli.md#init), the one command whose root needs no `site.yaml`, only to
 exist, writes the skeleton of a new site: one `en` locale, example values in `site.yaml`, the theme,

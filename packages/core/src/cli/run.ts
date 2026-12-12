@@ -44,10 +44,13 @@ import { imagesSync } from './images/commands/images-sync.ts'
 import { checkSkills } from './install/commands/check-skills.ts'
 import { install } from './install/commands/install.ts'
 import {
+	commandHelp,
 	COMMANDS,
 	type CommandSpec,
 	type Gate,
 	GATES,
+	groupCommands,
+	groupHelp,
 	HELP_OPTION,
 	INIT,
 	type OptionForm,
@@ -211,6 +214,23 @@ function foreignOption(args: ParsedArgs, spec: CommandSpec | undefined): string 
 	return Object.keys(args.options).find((name) => !own.has(name))
 }
 
+// the help the words name: a command's own, a group's commands, or the bin's usage when there are none
+function help(command: string, env: CliEnv): number {
+	const spec = COMMANDS.find(({ name }) => name === command)
+	const group = command === '' ? [] : groupCommands(command)
+	if (command !== '' && !spec && group.length === 0) {
+		env.err(`unknown command: ${command}`)
+		env.err(usage())
+		return 2
+	}
+	const parts = [
+		...(spec ? [commandHelp(spec)] : []),
+		...(group.length > 0 ? [groupHelp(command)] : []),
+	]
+	env.out(parts.length > 0 ? parts.join('\n\n') : usage())
+	return 0
+}
+
 export async function runCli(argv: readonly string[], env: CliEnv): Promise<number> {
 	let args: ParsedArgs
 	try {
@@ -220,10 +240,7 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
 		env.err(usage())
 		return 2
 	}
-	if (args.help) {
-		env.out(usage())
-		return 0
-	}
+	if (args.help) return help(args.command, env)
 	const spec = commandOf(args.command)
 	const foreign = foreignOption(args, spec)
 	if (foreign !== undefined) {

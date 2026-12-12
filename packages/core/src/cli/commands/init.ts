@@ -67,6 +67,26 @@ export const SITE_SCRIPTS: Readonly<Record<string, string>> = {
 // the peers of the core a site installs with it
 export const SITE_PEERS = ['astro', 'react', 'react-dom', '@astrojs/react'] as const
 
+// the build script pnpm ignores until the site allows it, which init needs before it runs
+export const APPROVE_BUILDS_ARGS = ['approve-builds', 'esbuild'] as const
+
+type InstallManifest = CoreManifest & { peerDependencies?: Record<string, string> }
+
+// the commands that install the core and its peers at the core's ranges, then run init: the hint of
+// init without package.json and the install block of the README and getting started
+export function installCommands(core: InstallManifest): string[] {
+	const peers = SITE_PEERS.map((name) => {
+		const range = core.peerDependencies?.[name]
+		if (range === undefined) throw new Error(`${core.name} declares no peer ${name}`)
+		return `'${name}@${range}'`
+	})
+	return [
+		`pnpm add --save-exact ${core.name}@${core.version} ${peers.join(' ')}`,
+		`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
+		`pnpm exec ${BIN} ${NAME}`,
+	]
+}
+
 type SiteManifest = {
 	type?: unknown
 	version?: unknown
@@ -176,13 +196,13 @@ function writeDescriptor(context: CliContext): void {
 export async function init(context: CliContext): Promise<number> {
 	const core = JSON.parse(
 		readFileSync(path.join(context.coreRoot, 'package.json'), 'utf8'),
-	) as CoreManifest
+	) as InstallManifest
 	const manifestFile = path.join(context.root, 'package.json')
 	if (!existsSync(manifestFile)) {
 		context.err(
 			`${NAME} FAIL: ${label(context, manifestFile)}: missing; install the core and its peers first:`,
 		)
-		context.err(`  pnpm add --save-exact ${core.name}@${core.version} ${SITE_PEERS.join(' ')}`)
+		for (const line of installCommands(core)) context.err(`  ${line}`)
 		return 1
 	}
 	const manifestText = readFileSync(manifestFile, 'utf8')
