@@ -6,6 +6,11 @@ declare module 'virtual:astrum-scena/site-root' {
 	export const siteRoot: string
 }
 
+// served by the integration (src/index.ts): the config its astro:config:setup parsed from the lock
+declare module 'virtual:astrum-scena/site-config' {
+	export const site: import('./config/site-schema.ts').SiteConfig
+}
+
 // served by the integration (src/index.ts) from the site's `src/overrides/<point>.astro`
 declare module 'virtual:astrum-scena/overrides' {
 	type Props = import('./overrides/points.ts').ReplacementPointProps

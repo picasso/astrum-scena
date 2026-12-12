@@ -1,7 +1,7 @@
 import { UPGRADE_HINT } from '../config/lock.ts'
 import { assertSchemaVersion } from '../config/schema-version.ts'
 import { readOptionalYaml, validate } from '../config/yaml-file.ts'
-import { FEATURED_HOME_PATH, lockedLocales } from './content/files'
+import { FEATURED_HOME_PATH } from './content/files'
 import type { ContentEntry, ContentSnapshot } from './content/model'
 import { contentHref } from './content/routes'
 import {
@@ -25,10 +25,11 @@ import { cleanText, truncateSentences } from './text'
 // through `resolvePhotoMedia` and `resolveDocumentExcerpt`
 
 // a site without the file (one with no photos yet) gets a home page without the slider; a file that
-// exists must still hold at least one valid slide
+// exists must still hold at least one valid slide. The locales come from the caller's config, never
+// from the lock on disk, which `astro dev` may hold unaccepted
 export async function loadFeaturedHome(
 	root: string,
-	locales: readonly Locale[] = lockedLocales(root),
+	locales: readonly Locale[],
 ): Promise<FeaturedConfig | undefined> {
 	const value = readOptionalYaml(root, FEATURED_HOME_PATH)
 	if (value === undefined) return undefined

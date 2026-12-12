@@ -66,6 +66,17 @@ and start of `astro dev`: Astro caches the rendered HTML of a `.md` entry until 
 changes. Either edit the document, or stop `astro dev`, delete the content cache
 `.astro/data-store.json` and start it again. A build in a fresh checkout, as in CI, has no cache.
 
+## An invalid lock in `astro dev`
+
+When `site.lock.yaml` changes, `astro dev` restarts its setup, which reads the lock again. A lock
+the schema rejects fails that setup: the log shows its error and `Continuing with previous valid
+configuration`, and the pages keep the config of the last setup that succeeded; they never read the
+lock themselves. This holds for a lock saved while `astro dev` is already restarting, say after an
+edit of a draft's `draft.ts`, which Astro itself would ignore: the integration repeats the change
+until a setup reads it, logging `the lock changed while astro dev restarted; restarting again`. Fix the lock, usually with
+[`astrum-scena config resolve`](reference/cli.md#config-resolve), and the next setup applies it
+without a restart by hand. `astro build`, and `astro dev` at its start, fail on an invalid lock.
+
 ## A change `astro dev` does not pick up
 
 The integration reads some files only when the dev server starts, so after these changes restart

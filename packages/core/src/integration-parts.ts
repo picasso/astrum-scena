@@ -15,6 +15,7 @@ const PAGES_DIR = path.join(CORE_SRC, 'pages')
 export const GLOBAL_CSS = path.join(CORE_SRC, 'styles', 'global.css')
 
 export const SITE_ROOT_MODULE = 'virtual:astrum-scena/site-root'
+export const SITE_CONFIG_MODULE = 'virtual:astrum-scena/site-config'
 export const OVERRIDES_MODULE = 'virtual:astrum-scena/overrides'
 export const LUCIDE_ICONS_MODULE = 'virtual:astrum-scena/lucide-icons'
 

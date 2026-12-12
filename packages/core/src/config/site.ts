@@ -1,7 +1,6 @@
-import { loadSiteConfig } from './loader.ts'
-import { siteRoot } from './site-root.ts'
-
 export * from './site-schema.ts'
 
-// fails the build on an invalid config
-export const site = loadSiteConfig(siteRoot)
+// the config the last successful astro:config:setup parsed from the lock (src/index.ts), so a lock
+// written while `astro dev` restarts never reaches a page before a setup accepted it; the build fails
+// on an invalid lock in that setup
+export { site } from 'virtual:astrum-scena/site-config'

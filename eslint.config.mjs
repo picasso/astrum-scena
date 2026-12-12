@@ -110,6 +110,27 @@ const configLoaderImport = {
 	message: 'lib takes the site config as an argument; only tests read it through the loader.',
 }
 
+// the pages render on the config astro:config:setup parsed (virtual:astrum-scena/site-config): a module
+// they load that read the lock from disk would serve, in `astro dev`, a lock no setup accepted. The
+// rule bans the loader and the lock readers of lib/content/files.ts by name; the lock defaults of that
+// module's loaders are beyond it, so a runtime caller passes them the site's values itself
+const runtimeLoaderImport = {
+	regex: '((^|/)config/|^\\./)loader(\\.(ts|mts|cts|js|mjs|cjs))?$',
+	message:
+		'Pages and the modules they load take the site config from config/site.ts, never the lock on disk.',
+}
+const LOCK_READERS = '/^(lockedLocales|lockedTaxonomy|lockedModules)$/'
+const lockReaders = {
+	patterns: [],
+	syntax: [
+		{
+			selector: `:matches(ImportSpecifier[imported.name=${LOCK_READERS}], ExportSpecifier[local.name=${LOCK_READERS}], MemberExpression[computed=false] > Identifier.property[name=${LOCK_READERS}])`,
+			message:
+				"Pages and the modules they load pass the site config's values, never read them from the lock on disk.",
+		},
+	],
+}
+
 // besides the config layer, the declarations of the dictionaries the core ships: one JSON per
 // locale of the default catalog, imported by name
 const TAXONOMY_EXEMPT = [`${CORE}/config/**`, '**/*.test.{ts,tsx}', '**/__fixtures__/**']
@@ -354,4 +375,23 @@ export default defineConfig(
 			],
 		)
 	}),
+	// last, so each keeps the restrictions of its directory above
+	...boundaries(
+		[
+			...['pages', 'components', 'layouts', 'i18n'].map((dir) => `${CORE}/${dir}/**`),
+			`${CORE}/modules/*/pages/**`,
+		],
+		[scriptsImport, cliImport, runtimeLoaderImport],
+		lockReaders,
+	),
+	...boundaries(
+		[`${CORE}/config/site.ts`, `${CORE}/config/seo.ts`],
+		[scriptsImport, cliImport, libImport, runtimeLoaderImport],
+		lockReaders,
+	),
+	...boundaries(
+		[`${CORE}/lib/featured.ts`],
+		[scriptsImport, cliImport, componentsImport, runtimeLoaderImport],
+		lockReaders,
+	),
 )

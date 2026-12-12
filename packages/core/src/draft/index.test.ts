@@ -9,6 +9,7 @@ import { stringify } from 'yaml'
 
 import { buildSiteConfig, contentConfig } from '../config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from '../config/__fixtures__/site-files.ts'
+import { loadSiteConfig } from '../config/loader.ts'
 import { siteDictionaryPath } from '../i18n/site-dictionary-path.ts'
 import { defineDraft } from '../modules/manifest.ts'
 
@@ -51,10 +52,12 @@ const site = {
 const roots: string[] = []
 afterEach(() => {
 	vi.doUnmock('../config/site-root.ts')
+	vi.doUnmock('../config/site.ts')
 	for (const root of roots.splice(0)) rmSync(root, { force: true, recursive: true })
 })
 
-// the API on a site at a fresh root with these site.yaml settings and dictionaries
+// the API on a site at a fresh root with these site.yaml settings and dictionaries, its config parsed
+// as astro:config:setup would
 async function apiFor(
 	config: object,
 	dictionaries: Readonly<Record<string, object>> = {},
@@ -69,6 +72,11 @@ async function apiFor(
 			stringify({ schemaVersion: 1, ...texts }),
 		)
 	vi.doMock('../config/site-root.ts', () => ({ siteRoot: root }))
+	const parsed = loadSiteConfig(root)
+	vi.doMock('../config/site.ts', async () => ({
+		...(await import('../config/site-schema.ts')),
+		site: parsed,
+	}))
 	vi.resetModules()
 	return import('./index.ts')
 }
