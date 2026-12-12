@@ -151,8 +151,9 @@ jobs:
 
             - run: pnpm install --frozen-lockfile
 
+            # demo-site runs the packed demo's checks; a shard only builds it
             - name: Build the demo from the packed core and run its shard of Playwright
-              run: pnpm test:e2e --shard="$SHARD/2"
+              run: pnpm test:e2e --no-demo-checks --shard="$SHARD/2"
               env:
                   SHARD: ${{ matrix.shard }}
 

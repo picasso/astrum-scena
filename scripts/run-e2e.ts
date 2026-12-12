@@ -13,14 +13,21 @@ import { isMain } from './lib/cli.ts'
 
 // `pnpm test:e2e`: builds the demo from the packed core into PACKED_DEMO_DIR, then runs Playwright
 // against `astro preview` of that build and, for the `pages` project, `wrangler pages dev` of it.
-// `--no-build` reuses the last build; every other argument goes to `playwright test`.
+// `--no-build` reuses the last build, `--no-demo-checks` builds without the packed demo's checks (CI's
+// e2e shards, whose demo-site job runs them); every other argument goes to `playwright test`.
 
 export const NO_BUILD = '--no-build'
+export const NO_DEMO_CHECKS = '--no-demo-checks'
 
-export function parseE2EArgs(argv: readonly string[]): { build: boolean; playwright: string[] } {
+export function parseE2EArgs(argv: readonly string[]): {
+	build: boolean
+	checks: boolean
+	playwright: string[]
+} {
 	return {
 		build: !argv.includes(NO_BUILD),
-		playwright: argv.filter((arg) => arg !== NO_BUILD),
+		checks: !argv.includes(NO_DEMO_CHECKS),
+		playwright: argv.filter((arg) => arg !== NO_BUILD && arg !== NO_DEMO_CHECKS),
 	}
 }
 
@@ -33,8 +40,8 @@ export function missingBuild(site: string): string | undefined {
 }
 
 async function main(): Promise<void> {
-	const { build, playwright } = parseE2EArgs(process.argv.slice(2))
-	if (build) await buildPackedDemo({ out: PACKED_DEMO_DIR })
+	const { build, checks, playwright } = parseE2EArgs(process.argv.slice(2))
+	if (build) await buildPackedDemo({ out: PACKED_DEMO_DIR, checks })
 	const missing = missingBuild(packedSite(PACKED_DEMO_DIR))
 	if (missing) {
 		console.error(missing)

@@ -413,7 +413,7 @@ describe('ci.yml', () => {
 		const count = (shards.strategy!.matrix.shard as number[]).length
 		expect(count).toBeGreaterThan(1)
 		const run = shards.steps!.find((step) => step.run?.includes('pnpm test:e2e'))!
-		expect(run.run!.trim()).toBe(`pnpm test:e2e --shard="$SHARD/${count}"`)
+		expect(run.run!.trim()).toBe(`pnpm test:e2e --no-demo-checks --shard="$SHARD/${count}"`)
 		expect(run.env).toEqual({ SHARD: '${{ matrix.shard }}' })
 		const gate = ci.jobs.e2e!
 		expect(gate.needs).toBe('e2e-shard')

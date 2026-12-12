@@ -2443,19 +2443,33 @@ export function outArg(argv: readonly string[]): string | undefined {
 	return value === undefined ? undefined : resolve(value)
 }
 
-// before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay
+// before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay.
+// `checks: false` only installs and builds the site, for e2e in CI, whose demo-site job runs the
+// checks on the same tarball
 export async function buildPackedDemo({
 	out,
 	initPnpm = initPnpmVersion([], repositoryPackageManager()),
+	checks = true,
 }: {
 	out: string
 	initPnpm?: string
+	checks?: boolean
 }): Promise<string> {
 	mkdirSync(out, { recursive: true })
 	const work = realpathSync(out)
 	rmSync(packedSite(work), { recursive: true, force: true })
 	const site = prepareSite(work)
 	run(site, 'install', '--no-frozen-lockfile')
+	if (!checks) {
+		const install = runSiteBin(site, ['install'], {})
+		if (install.status !== 0)
+			throw new Error(
+				`${BIN} install failed in the packed demo:\n${install.output.slice(-2000)}`,
+			)
+		execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
+		console.log(`demo built from the packed ${CORE} without its checks in ${site}`)
+		return site
+	}
 	assertPackageExports(site)
 	assertInstall(site, runSiteBin)
 	assertInstallWritesContactWrappers(site, runSiteBin)
