@@ -11,6 +11,7 @@ export const GATES = [
 	'config-lock',
 	'layout-tokens',
 	'color-literals',
+	'contrast',
 	'css-layers',
 	'pages',
 	'image-files',
@@ -41,6 +42,11 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	},
 	'color-literals': {
 		contract: 'no CSS outside the theme file carries a color literal',
+		writer: OWNER,
+	},
+	contrast: {
+		contract:
+			'the body text, links and footer text of the theme reach 4.5:1 on their background in both themes',
 		writer: OWNER,
 	},
 	'css-layers': {

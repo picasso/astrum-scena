@@ -4,6 +4,7 @@ import path from 'node:path'
 import { SITE_CONFIG_PATH } from '../config/lock.ts'
 import { checkColorLiterals } from './commands/check-color-literals.ts'
 import { checkConfigLock } from './commands/check-config-lock.ts'
+import { checkContrast } from './commands/check-contrast.ts'
 import { checkCoreVersion } from './commands/check-core-version.ts'
 import { checkCssLayers } from './commands/check-css-layers.ts'
 import { checkImageFiles } from './commands/check-image-files.ts'
@@ -66,6 +67,7 @@ const GATE_RUNNERS: Record<Gate, Runner> = {
 	'config-lock': checkConfigLock,
 	'layout-tokens': checkLayoutTokens,
 	'color-literals': checkColorLiterals,
+	contrast: checkContrast,
 	'css-layers': checkCssLayers,
 	pages: checkPages,
 	'image-files': checkImageFiles,

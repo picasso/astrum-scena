@@ -5,31 +5,18 @@ import { describe, expect, it } from 'vitest'
 
 import { siteRoot } from '../../../config/site-root.ts'
 import { CORE_ROOT } from '../../../core-root.ts'
+import { contrastRatio, parseColor } from '../../../theme/contrast.ts'
 import { CALLOUT_TONES } from './schema.ts'
 import { CALLOUT_FILL_PAIRS, type CalloutColorPair } from './tokens.ts'
 
-// WCAG relative luminance + contrast ratio (sRGB)
-function channel(value: number): number {
-	const c = value / 255
-	return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+function color(value: string) {
+	const parsed = parseColor(value)
+	if (!parsed || parsed.alpha < 1) throw new Error(`not an opaque color: ${value}`)
+	return parsed
 }
 
-function luminance(hex: string): number {
-	const m = /^#([0-9a-f]{6})$/i.exec(hex)
-	if (!m) throw new Error(`expected #rrggbb, got ${hex}`)
-	const n = parseInt(m[1]!, 16)
-	return (
-		0.2126 * channel((n >> 16) & 255) +
-		0.7152 * channel((n >> 8) & 255) +
-		0.0722 * channel(n & 255)
-	)
-}
-
-function contrast({ fill, text }: CalloutColorPair): number {
-	const a = luminance(fill)
-	const b = luminance(text)
-	return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-}
+const contrast = ({ fill, text }: CalloutColorPair): number =>
+	contrastRatio(color(fill), color(text))
 
 describe('callout tone contrast', () => {
 	it('keeps the approved live-site default palette in both themes', () => {

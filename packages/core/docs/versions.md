@@ -99,7 +99,9 @@ surface, each derived from the source the core itself reads:
   `--color-dimension-<id>`, the color of its chips, with no fallback to the tags' color; a
   `--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags
   take the optional `--color-tag`, else the faded link color;
-- `i18n.json` — the keys of the core dictionaries, the ones a site dictionary may override;
+- `i18n.json` — the keys of the core dictionaries, the ones a site dictionary may override; an added
+  key is breaking as well as a removed one, since a site locale without a core dictionary must define
+  every key in its own;
 - `replacement-points.json` — the names of the replacement points a site may fill in
   `src/overrides/`; removing or renaming one is breaking, and their props are types in `exports.json`;
 - `modules.json` — each module of the registry as a site relies on it: its collections (source and
@@ -123,9 +125,14 @@ transform (`transform`, `preprocess`, `overwrite` and the built-in `.trim()`, `.
 `.toUpperCase()`, `.normalize()`) goes into `x-transforms`: any change is breaking, its removal too,
 since a transform widens what a site may write (the Gallery shorthand `images: ['id']`).
 
-The gate sees no more than that. A digest covers the text of the callback, not the helpers,
-constants or modules it calls, so tightening `isValidIsoDate` or a list a callback reads changes no
-digest. Of a directive, the gate sees the declared attributes (their names, whether each is required
+A digest covers the text of the callback and the primitive values (a boolean, number, string or
+`null`) its closure captured under a name the text uses, so `localizedText(locales, { required: true })`
+and `localizedText(locales)` differ by their captured `required`; a callback that captures none is
+digested by its text alone.
+
+The gate sees no more than that. A digest covers neither the helpers, constants or modules the
+callback calls nor an object or a list it captured, so tightening `isValidIsoDate` or a list a
+callback reads changes no digest. Of a directive, the gate sees the declared attributes (their names, whether each is required
 and the enumerated values), not the rest of its parser's logic, such as the syntax of `claim` or a
 non-empty `title`. A change that narrows what a site may write through such code is the author's to
 mark: name it in a `**Breaking:**` entry of `CHANGELOG.md` and in `UPGRADING.md` by hand.

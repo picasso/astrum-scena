@@ -8,6 +8,8 @@
 	"astrum-scena check config-lock --root <dir>",
 	"astrum-scena check content",
 	"astrum-scena check content --root <dir>",
+	"astrum-scena check contrast",
+	"astrum-scena check contrast --root <dir>",
 	"astrum-scena check core-version",
 	"astrum-scena check core-version --root <dir>",
 	"astrum-scena check css-layers",
