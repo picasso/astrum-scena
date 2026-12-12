@@ -114,7 +114,7 @@ spine and `EH-*` are items from the streamline catalog.
   A flake that recurs is fixed in the current story or goes to `deferred-work.md` with a `target:`.
 - Keep `typescript` on `^6` until `@astrojs/check` accepts TS 7 (its peer range) — TS 7 has no
   compiler API yet, so `astro check` and typescript-eslint fail on it (ADR-0005).
-- pnpm 11 reads `allowBuilds` from `pnpm-workspace.yaml`; add packages with build scripts there (the
+- pnpm 11 and 12 read `allowBuilds` from `pnpm-workspace.yaml`; add packages with build scripts there (the
   packed demo build copies that section into its site).
 
 ## Local paths
