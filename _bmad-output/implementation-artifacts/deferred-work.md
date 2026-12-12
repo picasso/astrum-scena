@@ -77,12 +77,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
   target: story 7-5-image-sizes-match-css-layout
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
-  summary: невалидный `site.lock.yaml`, записанный во время перезапуска `astro dev`, даёт 500 на каждой странице вместо работы на прежнем конфиге, потому что страницы ядра сами перечитывают lock с диска.
-  evidence: полный `pnpm test:e2e` 7.2a2 упал в `assertDevReloadsLock` (`scripts/build-demo-from-pack.ts:1899`): ошибка `devReloadProbe: unrecognized key` из рендера страницы (`src/config/yaml-file.ts:59`, label null), без «Continuing with previous valid configuration». Astro 7.4 `core/dev/restart.js` `shouldRestartContainer` отбрасывает изменение watch-файла при `restartInFlight`, а `config/site.ts` читает lock при загрузке модуля. Воспроизведение: `astro dev` пакетного демо, тронуть `src/drafts/site-gear/draft.ts`, через ~150 мс записать невалидный lock — 6 из 6 запросов 500; без принудительного перезапуска проверка прошла 11 из 11. Механизм старше 7.2a2; исправление — страницы берут конфиг последнего успешного setup (виртуальный модуль), а не читают lock.
-  target: story 7-4-core-debt-after-epic-6
-  seen_again: spec-7-4a-core-404-page.md -- первый запуск `pnpm test:e2e` при исправлениях ревью 7.4a упал до Playwright: `assertDevReloadsLock` не дождался `/en/`, Vite терял module runner при перезапуске («transport was disconnected, cannot call fetchModule»); повторный и следующий полный прогон зелёные, изменения 7.4a dev-перезапуск не трогают.
-  seen_again: spec-7-4d-config-layer-and-one-locale.md -- при планировании 7.4d отделено в историю 7.4e (`7-4e-dev-keeps-last-config`, критерии 9 и 11), запись закрывает она.
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
   summary: правило стиля в `.cursor/rules/code-style.mdc` разрешает default export только в конфигах инструментов, а пресет ядра с 7.2a2 разрешает его и в `src/drafts/<id>/draft.ts`.
   evidence: ревью 7.2a2 (R9): `packages/core/src/eslint.ts` — `files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts']`; файл правил агента правится отдельно от истории.
   target: triage
@@ -98,8 +92,3 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: на pnpm 11.28 в интерактивной оболочке `pnpm exec` до `pnpm approve-builds esbuild`, возможно, видит недорешённый `allowBuilds`, переустанавливает и падает, хотя документация 7.4c говорит, что `exec` уже работает (не проверено, medium, если верно).
   evidence: ревью 7.4c (blind); замер 7.4c шёл неинтерактивно; решит `pnpm exec astrum-scena --help` в TTY на pnpm 11.28.0 после `pnpm add` с тарболом до одобрения.
   target: triage
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-4c-cli-help-and-install-path.md`
-  summary: `ASTRO_DISABLE_UPDATE_CHECK=true` в `startSiteDev` (`scripts/build-demo-from-pack.ts`) ничем не охраняется: без него `assertDevReloadsLock` локально на томе Dropbox снова падает через раз, а CI этого не видит, потому что Astro в CI обновления не проверяет.
-  evidence: ревью 7.4c (verification-gap); диагностика 7.4c: первый `astro dev` пишет `.astro/settings.json`, Dropbox даёт второе событие FSEvents, Astro перезапускается посреди синхронизации контента (2 из 3 падений, с переменной 0 из 2).
-  target: story 7-4-core-debt-after-epic-6
-  seen_again: spec-7-4d-config-layer-and-one-locale.md -- при планировании 7.4d отделено в историю 7.4e (`7-4e-dev-keeps-last-config`, критерии 9 и 11), запись закрывает она.
