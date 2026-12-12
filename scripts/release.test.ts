@@ -323,7 +323,7 @@ describe('release.yml', () => {
 		expect(ci.name).toBeTruthy()
 		expect(workflow.on.pull_request).toEqual({
 			branches: ['main'],
-			types: ['opened', 'edited', 'synchronize', 'reopened'],
+			types: ['opened', 'synchronize', 'reopened'],
 		})
 		expect(workflow.on.workflow_run).toEqual({
 			workflows: [ci.name],

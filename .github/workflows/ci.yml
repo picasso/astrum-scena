@@ -3,16 +3,18 @@ name: CI
 on:
     push:
         branches: [main]
-    # `edited` (title, body or base changed) reruns every job, not only pr-text: a job skipped on an
-    # edit would report success to the ruleset for the head it never checked
+    # an edit of the title, body or base runs nothing here: pr-text.yml checks the text, and the head
+    # these jobs checked has not changed. A job skipped on an edit would report success to the ruleset
+    # over its earlier result, so the event is left out instead of skipped; a PR retargeted to main
+    # gets these checks on its next push or a reopen
     pull_request:
         branches: [main]
-        types: [opened, edited, synchronize, reopened]
+        types: [opened, synchronize, reopened]
 
 permissions:
     contents: read
 
-# A new push to a PR, or an edit of it, cancels its stale run; pushes to main are grouped by sha and
+# A new push to a PR cancels its stale run; pushes to main are grouped by sha and
 # never cancelled.
 concurrency:
     group: ci-${{ github.event.pull_request.number || github.sha }}
@@ -179,23 +181,3 @@ jobs:
                   IDENTITY_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
                   BASE_SHA: ${{ github.event.pull_request.base.sha }}
                   HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-
-    # The title, the body and the branch of a PR are published with it, so they pass the identity
-    # rules of commit messages. The script reads them from the event file (GITHUB_EVENT_PATH): a
-    # `${{ }}` in `run` would put the text into the shell script, and step env is printed in the log.
-    pr-text:
-        if: github.event_name == 'pull_request'
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version-file: .nvmrc
-
-            - name: Check the title, body and branch of the PR
-              run: node --experimental-strip-types scripts/check-pr-text.ts
-              env:
-                  IDENTITY_DENYLIST: ${{ secrets.IDENTITY_DENYLIST }}
-                  IDENTITY_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}

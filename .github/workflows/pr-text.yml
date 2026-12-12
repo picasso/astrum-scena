@@ -1,0 +1,35 @@
+name: PR text
+
+# the only check an edit of a PR runs: its title, body and branch are published with it. CI and Release
+# leave `edited` out, since the head they checked has not changed
+on:
+    pull_request:
+        branches: [main]
+        types: [opened, edited, synchronize, reopened]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: pr-text-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+jobs:
+    # The title, the body and the branch of a PR pass the identity rules of commit messages. The script
+    # reads them from the event file (GITHUB_EVENT_PATH): a `${{ }}` in `run` would put the text into
+    # the shell script, and step env is printed in the log.
+    pr-text:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: .nvmrc
+
+            - name: Check the title, body and branch of the PR
+              run: node --experimental-strip-types scripts/check-pr-text.ts
+              env:
+                  IDENTITY_DENYLIST: ${{ secrets.IDENTITY_DENYLIST }}
+                  IDENTITY_FORK_PR: ${{ github.event.pull_request.head.repo.full_name != github.repository }}

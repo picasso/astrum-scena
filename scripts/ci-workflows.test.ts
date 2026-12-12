@@ -379,6 +379,8 @@ describe('ci.yml', () => {
 		)
 	})
 	const ci = workflow('ci.yml')
+	const prText = workflow('pr-text.yml')
+	const prJobs = Object.entries({ ...ci.jobs, ...prText.jobs })
 	const FORK = '${{ github.event.pull_request.head.repo.full_name != github.repository }}'
 
 	// the four conditions of an API change: the snapshot and the docs in `pnpm check`, the core
@@ -403,16 +405,27 @@ describe('ci.yml', () => {
 		expect(ci.jobs.gates).not.toHaveProperty('continue-on-error')
 	})
 
-	it('runs on every PR event that changes its title, body, branch or commits', () => {
+	it('runs on a PR event that changes its commits, and only pr-text on an edit of its text', () => {
 		expect(ci.on.pull_request).toEqual({
+			branches: ['main'],
+			types: ['opened', 'synchronize', 'reopened'],
+		})
+		expect(prText.on.pull_request).toEqual({
 			branches: ['main'],
 			types: ['opened', 'edited', 'synchronize', 'reopened'],
 		})
+		expect(Object.keys(prText.jobs)).toEqual(['pr-text'])
+		// a job skipped on an edit would report success over the result of the head it checked
+		for (const file of WORKFLOWS.filter((name) => name !== 'pr-text.yml'))
+			expect(
+				(workflow(file).on.pull_request as { types?: string[] } | undefined)?.types ?? [],
+				file,
+			).not.toContain('edited')
 	})
 
 	it('checks the title, body and branch of a PR from the event file, failing the job on a leak', () => {
-		const job = ci.jobs['pr-text']!
-		expect(job.if).toBe("github.event_name == 'pull_request'")
+		const job = prText.jobs['pr-text']!
+		expect(job).not.toHaveProperty('if')
 		const step = job.steps!.find((step) => step.run?.includes('scripts/check-pr-text.ts'))!
 		// nothing after the command, so its exit status is the step's
 		expect(step.run!.trim()).toBe('node --experimental-strip-types scripts/check-pr-text.ts')
@@ -427,7 +440,7 @@ describe('ci.yml', () => {
 
 	// the runner prints step env into the log, and a long body may exceed one variable
 	it('passes no PR text through the env of any step or job', () => {
-		for (const [name, job] of Object.entries(ci.jobs)) {
+		for (const [name, job] of prJobs) {
 			const envs = [job.env, ...(job.steps ?? []).map((step) => step.env)]
 			for (const env of envs)
 				for (const value of Object.values(env ?? {}))
@@ -438,13 +451,13 @@ describe('ci.yml', () => {
 	})
 
 	it('puts no expression into a run script', () => {
-		for (const [name, job] of Object.entries(ci.jobs))
+		for (const [name, job] of prJobs)
 			for (const step of job.steps ?? []) expect(step.run ?? '', name).not.toContain('${{')
 	})
 
 	it('tells every identity check whether the PR comes from a fork', () => {
-		const identitySteps = Object.values(ci.jobs)
-			.flatMap((job) => job.steps ?? [])
+		const identitySteps = prJobs
+			.flatMap(([, job]) => job.steps ?? [])
 			.filter((step) => step.env?.IDENTITY_DENYLIST !== undefined)
 		expect(identitySteps).toHaveLength(3)
 		for (const step of identitySteps) {
