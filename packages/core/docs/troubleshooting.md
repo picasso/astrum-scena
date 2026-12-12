@@ -77,6 +77,12 @@ until a setup reads it, logging `the lock changed while astro dev restarted; res
 [`astrum-scena config resolve`](reference/cli.md#config-resolve), and the next setup applies it
 without a restart by hand. `astro build`, and `astro dev` at its start, fail on an invalid lock.
 
+When that restart had already read the previous lock and succeeded, the content layer it restarts
+reads the new lock itself and logs the same error once more, as `Error loading content config.
+Skipping sync.` followed by the lock's error. It is not a separate problem with the content: the
+pages and the content stay as the last valid setup left them, and the next setup after the lock is
+fixed syncs the content again.
+
 ## A change `astro dev` does not pick up
 
 The integration reads some files only when the dev server starts, so after these changes restart
