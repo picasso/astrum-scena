@@ -18,12 +18,12 @@ const TAXONOMY_FILE =
 	/(?<![\w.-])(?:categories|places|tags)\.ya?ml(?![\w.-])|content\/config\/\$\{[^}]*\}/g
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|astro)$/
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
-const FIXTURE_NAMES = new Set(['test-fixtures', '__fixtures__'])
+const FIXTURE_DIR = '__fixtures__'
 
 export function isScanned(file: string): boolean {
 	if (file === LOADER_FILE || file === GATE_FILE) return false
 	if (!CODE_FILE.test(file) || TEST_FILE.test(file)) return false
-	return !file.split('/').some((segment) => FIXTURE_NAMES.has(segment.replace(/\..*$/, '')))
+	return !file.split('/').includes(FIXTURE_DIR)
 }
 
 export function findTaxonomyReaders(

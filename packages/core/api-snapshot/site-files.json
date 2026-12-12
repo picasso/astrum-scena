@@ -7558,7 +7558,7 @@
 	},
 	"src/i18n/<locale>.yaml": {
 		"additionalProperties": false,
-		"description": "The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled.",
+		"description": "The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled. `language.<code>` names a locale of `content.locales` the core has no text for, in every dictionary of the site.",
 		"properties": {
 			"contact.challenge": {
 				"pattern": "\\S",
@@ -7689,6 +7689,11 @@
 				"type": "string"
 			},
 			"home.copyright.rights": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"language.<code>": {
+				"description": "The name of the language `<code>` of `content.locales` in the language of this file; required in the dictionary of every locale when the core has no text for it.",
 				"pattern": "\\S",
 				"type": "string"
 			},

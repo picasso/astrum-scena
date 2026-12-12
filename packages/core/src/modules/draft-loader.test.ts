@@ -5,9 +5,9 @@ import path from 'node:path'
 import type { LoaderContext } from 'astro/loaders'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { writeDraft } from './__fixtures__/index.ts'
 import { DRAFT_DIGEST_KEY, draftDigest, draftLoader } from './draft-loader.ts'
 import { DRAFT_FILE, draftDir } from './drafts.ts'
-import { writeDraft } from './test-fixtures.ts'
 
 const roots: string[] = []
 afterEach(() => {

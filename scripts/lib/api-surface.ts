@@ -641,8 +641,7 @@ export function extractCliCommands(coreDir = CORE_DIR): string[] {
 }
 
 // the files the published package ships (package.json `files` leaves tests and fixtures out)
-const UNSHIPPED =
-	/\.test\.tsx?$|(?:^|\/)(?:__fixtures__|test-fixtures|config\/fixtures)\/|(?:^|\/)test-fixtures\.ts$/
+const UNSHIPPED = /\.test\.tsx?$|(?:^|\/)__fixtures__\//
 
 export function coreSources(extensions: RegExp, coreDir = CORE_DIR): SourceFile[] {
 	const src = path.join(coreDir, 'src')

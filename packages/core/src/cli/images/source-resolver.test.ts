@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { siteRoot } from '../../config/site-root.ts'
 import { type ImageConfig, loadImageConfig } from '../../lib/images/build/config.ts'
+import { masterBytes, sha256 } from './__fixtures__/index.ts'
 import type { RegistryRow } from './masters.ts'
 import {
 	describeError,
@@ -14,7 +15,6 @@ import {
 	masterRequestFromSource,
 	resolveMaster,
 } from './source-resolver.ts'
-import { masterBytes, sha256 } from './test-fixtures.ts'
 
 // synthetic masters and archive copies in a temporary directory; the config is the demo's
 

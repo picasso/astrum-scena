@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
 
-import { writeSiteFiles } from '../../../config/fixtures/site-files.ts'
+import { writeSiteFiles } from '../../../config/__fixtures__/site-files.ts'
 import { loadSiteConfig, loadSiteSection } from '../../../config/loader.ts'
 import { siteRoot as demoRoot } from '../../../config/site-root.ts'
 import { loadDimensionConfig, lockedModules } from '../../../lib/content/files.ts'
@@ -17,7 +17,7 @@ import {
 	COURSES_MODULE_ID,
 	COURSES_SEGMENT,
 } from '../../../modules/courses/manifest.ts'
-import { runAstrumScena } from '../../test-fixtures.ts'
+import { runAstrumScena } from '../../__fixtures__/index.ts'
 import { loadDocumentFiles } from '../documents.ts'
 import { PRETTIER_PACKAGE } from '../prettier.ts'
 

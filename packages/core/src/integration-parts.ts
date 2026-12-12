@@ -41,6 +41,10 @@ export function coreRoutes(pagesDir = PAGES_DIR): { pattern: string; entrypoint:
 		})
 }
 
+// the absolute pages directory of a module; a draft's is absolute already
+export const modulePagesDir = (module: { pagesDir: string }): string =>
+	path.resolve(CORE_SRC, module.pagesDir)
+
 // the first segments under `/{locale}/` that the core's own pages serve (`portfolio`, `articles`, …);
 // a dynamic segment such as `[slug]` is not one
 export const coreSegments = (pagesDir = PAGES_DIR): string[] => [

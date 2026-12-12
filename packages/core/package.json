@@ -58,10 +58,7 @@
 		"THIRD_PARTY_NOTICES.md",
 		"!src/**/*.test.ts",
 		"!src/**/*.test.tsx",
-		"!src/**/__fixtures__",
-		"!src/**/test-fixtures",
-		"!src/**/test-fixtures.ts",
-		"!src/config/fixtures"
+		"!src/**/__fixtures__"
 	],
 	"publishConfig": {
 		"access": "public"

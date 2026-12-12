@@ -16,8 +16,8 @@ import type { AstroIntegration, AstroUserConfig, InjectedRoute } from 'astro'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
-import { buildSiteConfig, contentConfig } from './config/fixtures/site-config.ts'
-import { writeSiteFiles } from './config/fixtures/site-files.ts'
+import { buildSiteConfig, contentConfig } from './config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from './config/__fixtures__/site-files.ts'
 import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV } from './config/loader.ts'
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from './config/lock.ts'
 import { siteRoot } from './config/site-root.ts'
@@ -28,6 +28,7 @@ import astrumScena from './index.ts'
 import {
 	coreRoutes,
 	INTEGRATION_NAME,
+	modulePagesDir,
 	OVERRIDES_MODULE,
 	SITE_ROOT_MODULE,
 	siteSourcesCss,
@@ -51,9 +52,9 @@ import {
 } from './lib/security-headers.ts'
 import { type AssetsInlineLimit, keepScriptsExternal } from './lib/site-files.ts'
 import { createSitemapFilter } from './lib/sitemap.ts'
+import { writeDraft } from './modules/__fixtures__/index.ts'
 import { coursesModule } from './modules/courses/manifest.ts'
 import { draftFiles, draftPagesDir, loadDrafts } from './modules/drafts.ts'
-import { writeDraft } from './modules/test-fixtures.ts'
 
 type SetupHook = NonNullable<AstroIntegration['hooks']['astro:config:setup']>
 type Plugin = {
@@ -119,7 +120,7 @@ describe('astrumScena integration', () => {
 		)
 		const pageDirs = [
 			path.join(CORE_ROOT, 'src', 'pages'),
-			coursesModule.pagesDir,
+			modulePagesDir(coursesModule),
 			...(await loadDrafts(siteRoot)).map((draft) => draft.pagesDir),
 		]
 		for (const route of routes) {
@@ -137,7 +138,7 @@ describe('astrumScena integration', () => {
 			'/[locale]/courses/[slug]',
 		])
 		for (const route of courses)
-			expect(String(route.entrypoint).startsWith(coursesModule.pagesDir)).toBe(true)
+			expect(String(route.entrypoint).startsWith(modulePagesDir(coursesModule))).toBe(true)
 	})
 
 	it('maps file-based routing: index names its directory', () => {

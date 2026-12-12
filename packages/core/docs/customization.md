@@ -188,6 +188,20 @@ blank text, a missing or unsupported `schemaVersion` and any entry of `src/i18n/
 build with the file. A key that neither the core nor the site gives a locale fails the build too
 (`i18n (ru): missing keys: footer.quote`): a text never falls back to another locale.
 
+The language switcher, the fullscreen viewer and the rights page name each locale with the key
+`language.<code>`. The core has the names of the locales it ships dictionaries for (`language.en`,
+`language.ru`), which a site may override like any key. For any other locale of `content.locales` the
+site writes its name in the dictionary of every one of its locales, each in the language of that
+file; a dictionary without it fails the build (`i18n (de): missing keys: language.de`), and a
+`language.<code>` for a code the core has no name for and `content.locales` does not list is an
+unrecognized key:
+
+```yaml
+# src/i18n/de.yaml
+schemaVersion: 1
+language.de: Deutsch
+```
+
 A changed `note.title` or `links.title` reaches a `.md` document in `astro dev` only after a reset
 of the content cache ([troubleshooting](troubleshooting.md#a-dictionary-edit-leaves-old-note-and-links-headings-in-md)).
 

@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { editSiteConfig } from '../../../config/fixtures/site-files.ts'
+import { editSiteConfig } from '../../../config/__fixtures__/site-files.ts'
 import { computeConfigDigest, loadImageConfig } from '../../../lib/images/build/config.ts'
 import {
 	buildEmptyManifest,
@@ -18,14 +18,7 @@ import {
 	releaseManifestPath,
 	serializeReleaseDescriptor,
 } from '../../../lib/images/release.ts'
-import { runAstrumScena, type RunOptions } from '../../test-fixtures.ts'
-import { endExifTool } from '../exiftool.ts'
-import { JSONL_HEADER } from '../jsonl.ts'
-import { PUBLICATION_LEDGER_PATH } from '../ledger.ts'
-import type { FetchLike } from '../public-domain-check.ts'
-import { type BucketOptions, IMMUTABLE_CACHE_CONTROL } from '../r2-client.ts'
-import { R2_ENV_VARS } from '../r2-env.ts'
-import { openS3Bucket, S3_PACKAGE } from '../s3-client.ts'
+import { runAstrumScena, type RunOptions } from '../../__fixtures__/index.ts'
 import {
 	addMaster,
 	createFakeR2Client,
@@ -35,7 +28,14 @@ import {
 	rootsOptions,
 	sha256,
 	syntheticManifest,
-} from '../test-fixtures.ts'
+} from '../__fixtures__/index.ts'
+import { endExifTool } from '../exiftool.ts'
+import { JSONL_HEADER } from '../jsonl.ts'
+import { PUBLICATION_LEDGER_PATH } from '../ledger.ts'
+import type { FetchLike } from '../public-domain-check.ts'
+import { type BucketOptions, IMMUTABLE_CACHE_CONTROL } from '../r2-client.ts'
+import { R2_ENV_VARS } from '../r2-env.ts'
+import { openS3Bucket, S3_PACKAGE } from '../s3-client.ts'
 
 // sync, prune and check-live on a temporary site whose derivatives a bucket serves, against an
 // in-memory bucket and HTTP client: no test reaches the network

@@ -27,8 +27,8 @@ import {
 	themeTokenProblems,
 } from '../../theme/tokens.ts'
 import { CORE_TOKENS_FILE } from '../../theme/tokens-plugin.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
 import { GATES } from '../registry.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
 import { type CoreManifest, coreRepository } from './check-core-version.ts'
 import {
 	BUILD_COMMIT_FILE,

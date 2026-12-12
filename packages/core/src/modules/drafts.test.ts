@@ -5,14 +5,14 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse, stringify } from 'yaml'
 
-import { buildSiteConfig } from '../config/fixtures/site-config.ts'
-import { writeSiteConfig } from '../config/fixtures/site-files.ts'
+import { buildSiteConfig } from '../config/__fixtures__/site-config.ts'
+import { writeSiteConfig } from '../config/__fixtures__/site-files.ts'
 import type { Locale } from '../config/locale-schema.ts'
 import { lockedDraftErrors, resolveSiteLock } from '../config/lock.ts'
 import { CORE_DICTIONARIES, loadDictionaries } from '../i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../i18n/site-dictionary-path.ts'
+import { writeDraft } from './__fixtures__/index.ts'
 import { draftFiles, draftPagesDir, DRAFTS_DIR, loadDrafts } from './drafts.ts'
-import { writeDraft } from './test-fixtures.ts'
 
 const roots: string[] = []
 const makeRoot = (): string => {
@@ -269,7 +269,7 @@ describe("a draft's dictionaries", () => {
 		const fr = 'fr' as Locale
 		writeFileSync(
 			path.join(root, siteDictionaryPath(fr)),
-			stringify({ schemaVersion: 1, ...CORE_DICTIONARIES.en }),
+			stringify({ schemaVersion: 1, ...CORE_DICTIONARIES.en, 'language.fr': 'Français' }),
 		)
 		const dictionaries = loadDictionaries(root, [fr], await loadDrafts(root))
 		expect(dictionaries[fr]?.['site-gear.title' as never]).toBe('Matériel')

@@ -7,8 +7,8 @@ import { z } from 'astro/zod'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { stringify } from 'yaml'
 
-import { buildSiteConfig, contentConfig } from '../config/fixtures/site-config.ts'
-import { writeSiteFiles } from '../config/fixtures/site-files.ts'
+import { buildSiteConfig, contentConfig } from '../config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from '../config/__fixtures__/site-files.ts'
 import { siteDictionaryPath } from '../i18n/site-dictionary-path.ts'
 import { defineDraft } from '../modules/manifest.ts'
 

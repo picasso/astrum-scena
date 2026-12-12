@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { siteRoot } from '../config/site-root.ts'
+import { runAstrumScena } from './__fixtures__/index.ts'
 import {
 	cliSurface,
 	commandHelp,
@@ -22,7 +23,6 @@ import {
 	usage,
 } from './registry.ts'
 import { OPTION_FORMS, parseArgs } from './run.ts'
-import { runAstrumScena } from './test-fixtures.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-cli-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))

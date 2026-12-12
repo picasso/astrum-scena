@@ -1,7 +1,4 @@
-import path from 'node:path'
-
 import { LOCALIZED_DOCUMENT_PATTERN } from '../../config/collection-sources.ts'
-import { CORE_SRC } from '../../integration-parts.ts'
 import { defineModule, type ModuleManifest } from '../manifest.ts'
 import en from './en.json' with { type: 'json' }
 import ru from './ru.json' with { type: 'json' }
@@ -23,7 +20,7 @@ export const coursesModule: ModuleManifest<typeof COURSES_MODULE_ID, typeof cour
 				versions: [1],
 			},
 		},
-		pagesDir: path.join(CORE_SRC, 'modules', 'courses', 'pages'),
+		pagesDir: 'modules/courses/pages',
 		segments: [COURSES_SEGMENT],
 		config: coursesConfigSchema,
 		i18n: { namespace: 'courses', dictionaries: { en, ru } },

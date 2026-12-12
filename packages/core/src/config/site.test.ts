@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSiteConfig, keepLocales } from './fixtures/site-config.ts'
+import { buildSiteConfig, keepLocales } from './__fixtures__/site-config.ts'
 import { LANGUAGE_SWITCHER_MODES, switcherDisplay } from './language-switcher.ts'
 import { DEFAULT_LOCALE_CATALOG, SERVICE_COPY_LOCALE } from './locale-schema.ts'
 import { MENU_ANIMATIONS, MENU_THEME_MODES, MENU_WIDTH_LADDER, MENU_WIDTH_MODES } from './menu.ts'

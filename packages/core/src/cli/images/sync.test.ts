@@ -7,17 +7,17 @@ import { afterAll, describe, expect, it } from 'vitest'
 import type { ImageConfig } from '../../lib/images/build/config.ts'
 import { serializeManifest } from '../../lib/images/manifest.ts'
 import { releaseManifestPath } from '../../lib/images/release.ts'
-import type { CheckResult } from './check-derivatives.ts'
-import { JSONL_HEADER } from './jsonl.ts'
-import { ledgerKey, ledgerPath, readLedger } from './ledger.ts'
-import { IMMUTABLE_CACHE_CONTROL } from './r2-client.ts'
-import { type SyncOptions, syncRelease } from './sync.ts'
 import {
 	createFakeR2Client,
 	type FakeR2Client,
 	sha256,
 	syntheticManifest,
-} from './test-fixtures.ts'
+} from './__fixtures__/index.ts'
+import type { CheckResult } from './check-derivatives.ts'
+import { JSONL_HEADER } from './jsonl.ts'
+import { ledgerKey, ledgerPath, readLedger } from './ledger.ts'
+import { IMMUTABLE_CACHE_CONTROL } from './r2-client.ts'
+import { type SyncOptions, syncRelease } from './sync.ts'
 
 // the sync contract on an in-memory bucket, with the exiftool-backed integrity gate stubbed
 

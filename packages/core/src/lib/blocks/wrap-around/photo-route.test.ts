@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { albums, photosById } from './__fixtures__/index.ts'
 import { resolveWrapPhotoHref } from './photo-route.ts'
-import { albums, photosById } from './test-fixtures.ts'
 
 const base = { albums, photosById, locale: 'en' as const }
 

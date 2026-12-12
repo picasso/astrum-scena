@@ -87,12 +87,14 @@ nav.home: Startseite
 ```
 
 **After:** That dictionary also gives the four texts of the not-found page; a site whose locales all
-have a core dictionary needs no edit, and may still override the texts:
+have a core dictionary needs no edit, and may still override the texts. A locale without a core
+dictionary also names its own language, `language.<code>`, in the dictionary of every locale of the site:
 
 ```yaml
 # src/i18n/de.yaml (excerpt)
 schemaVersion: 1
 nav.home: Startseite
+language.de: Deutsch
 notFound.title: Seite nicht gefunden
 notFound.heading: Seite nicht gefunden
 notFound.text: Unter dieser Adresse gibt es keine Seite.

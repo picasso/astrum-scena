@@ -7,10 +7,10 @@ import { loadRenderers } from 'astro:container'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { CORE_ROOT } from '../../core-root.ts'
+import { Content as FixtureContent } from './__fixtures__/block-render-path.mdx'
+import TestBlock from './__fixtures__/test-block.astro'
 import DocumentBody from './document-body.astro'
 import { MDX_COMPONENTS } from './mdx-components.ts'
-import { Content as FixtureContent } from './test-fixtures/block-render-path.mdx'
-import TestBlock from './test-fixtures/test-block.astro'
 
 let container: AstroContainer
 

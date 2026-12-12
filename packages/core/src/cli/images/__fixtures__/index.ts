@@ -5,13 +5,13 @@ import { Readable } from 'node:stream'
 
 import sharp from 'sharp'
 
-import { siteRoot as demoRoot } from '../../config/site-root.ts'
-import type { Manifest, PhotoManifestEntry } from '../../lib/images/manifest.ts'
-import { writeTags } from './exiftool.ts'
-import { JSONL_HEADER } from './jsonl.ts'
-import { MASTERS_REGISTRY_PATH } from './masters.ts'
-import { PLACE_GPS_BOUNDS_PATH } from './place-gps-bounds.ts'
-import { IMMUTABLE_CACHE_CONTROL, type R2Client } from './r2-client.ts'
+import { siteRoot as demoRoot } from '../../../config/site-root.ts'
+import type { Manifest, PhotoManifestEntry } from '../../../lib/images/manifest.ts'
+import { writeTags } from '../exiftool.ts'
+import { JSONL_HEADER } from '../jsonl.ts'
+import { MASTERS_REGISTRY_PATH } from '../masters.ts'
+import { PLACE_GPS_BOUNDS_PATH } from '../place-gps-bounds.ts'
+import { IMMUTABLE_CACHE_CONTROL, type R2Client } from '../r2-client.ts'
 
 // a temporary site for the image commands: the demo's files, a synthetic masters root and archive
 // outside it, and a master registry that starts empty

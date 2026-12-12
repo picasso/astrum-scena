@@ -1,10 +1,10 @@
 import path from 'node:path'
 
-import { CORE_ROOT } from '../core-root.ts'
-import type { PrettierImport } from './content/prettier.ts'
-import type { FetchLike } from './images/public-domain-check.ts'
-import type { BucketOpener } from './images/r2-client.ts'
-import { runCli } from './run.ts'
+import { CORE_ROOT } from '../../core-root.ts'
+import type { PrettierImport } from '../content/prettier.ts'
+import type { FetchLike } from '../images/public-domain-check.ts'
+import type { BucketOpener } from '../images/r2-client.ts'
+import { runCli } from '../run.ts'
 
 export type CliResult = { status: number; stdout: string; stderr: string }
 

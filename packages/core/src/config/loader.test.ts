@@ -5,9 +5,9 @@ import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse, stringify } from 'yaml'
 
-import { withCoursesModule } from './fixtures/courses-module-upgrade.ts'
-import { buildSiteConfig, contentConfig } from './fixtures/site-config.ts'
-import { writeSiteConfig, writeSiteFiles } from './fixtures/site-files.ts'
+import { withCoursesModule } from './__fixtures__/courses-module-upgrade.ts'
+import { buildSiteConfig, contentConfig } from './__fixtures__/site-config.ts'
+import { writeSiteConfig, writeSiteFiles } from './__fixtures__/site-files.ts'
 import {
 	loadSeoConfig,
 	loadSiteConfig,

@@ -5,11 +5,11 @@ import path from 'node:path'
 import type { z } from 'astro/zod'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { buildSiteConfig, keepLocales } from './config/fixtures/site-config.ts'
-import { writeSiteFiles } from './config/fixtures/site-files.ts'
+import { buildSiteConfig, keepLocales } from './config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from './config/__fixtures__/site-files.ts'
 import { SITE_LOCK_ENV } from './config/loader.ts'
 import { SITE_LOCK_PATH } from './config/lock.ts'
-import { writeDraft } from './modules/test-fixtures.ts'
+import { writeDraft } from './modules/__fixtures__/index.ts'
 
 // the builder reads the enabled modules from the lock, here a fixture lock that SITE_LOCK_PATH points
 // the loader at

@@ -8,7 +8,7 @@ import HomePage from '../pages/[locale]/index.astro'
 // in for it so the test sees only which branch the home page takes
 vi.mock('../lib/featured.ts', () => ({ loadFeaturedHome: async () => ({ slides: [] }) }))
 vi.mock('./hero-slider.astro', async () => ({
-	default: (await import('./test-fixtures/hero-slider-stub.astro')).default,
+	default: (await import('./__fixtures__/hero-slider-stub.astro')).default,
 }))
 
 let container: AstroContainer

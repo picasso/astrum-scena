@@ -78,8 +78,7 @@ describe('isScanned', () => {
 		'scripts/check-taxonomy-readers.ts',
 		'packages/core/src/lib/content/files.test.ts',
 		'scripts/lib/example.spec.tsx',
-		'packages/core/src/lib/blocks/gallery/test-fixtures.ts',
-		'packages/core/src/lib/test-fixtures/site.ts',
+		'packages/core/src/lib/blocks/gallery/__fixtures__/index.ts',
 		'scripts/__fixtures__/site/src/content/config/places.ts',
 		'packages/core/src/config/places.yaml',
 	])('skips %s', (file) => {
@@ -91,7 +90,7 @@ describe('check:taxonomy-readers CLI', () => {
 	it('passes when only the loader names the files', async () => {
 		await writeRepoFile('packages/core/src/lib/content/files.ts', READER)
 		await writeRepoFile('packages/core/src/lib/content/files.test.ts', READER)
-		await writeRepoFile('packages/core/src/lib/test-fixtures/site.ts', READER)
+		await writeRepoFile('packages/core/src/lib/__fixtures__/site.ts', READER)
 		const result = runGate()
 		expect(result.status, result.stderr).toBe(0)
 		expect(result.stdout).toContain('check:taxonomy-readers OK')

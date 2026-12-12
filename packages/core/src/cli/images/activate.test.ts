@@ -25,7 +25,8 @@ import {
 	releaseManifestPath,
 	serializeReleaseDescriptor,
 } from '../../lib/images/release.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
+import { makeImageSite } from './__fixtures__/index.ts'
 import {
 	activateRelease,
 	listActivationJournals,
@@ -35,7 +36,6 @@ import {
 import { imagesCacheDir } from './cache-path.ts'
 import type { CheckResult } from './check-derivatives.ts'
 import { acquireLock, releaseLock } from './locking.ts'
-import { makeImageSite } from './test-fixtures.ts'
 
 // the release here has no derivative files, so the integrity check is stubbed; the command tests run
 // the real one

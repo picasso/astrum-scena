@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { syntheticManifest } from './__fixtures__/index.ts'
 import { checkPublicDomain, type FetchLike } from './public-domain-check.ts'
 import { IMMUTABLE_CACHE_CONTROL } from './r2-client.ts'
-import { syntheticManifest } from './test-fixtures.ts'
 
 const ORIGIN = 'https://img.example.com'
 const BYTES = Buffer.from('x'.repeat(100))

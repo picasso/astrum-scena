@@ -169,7 +169,7 @@ describe('eslint.config.mjs style rules', () => {
 		for (const file of [
 			`${CORE}/config/probe.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/lib/blocks/probe/test-fixtures.ts`,
+			`${CORE}/lib/blocks/probe/__fixtures__/index.ts`,
 		]) {
 			expect(await ruleIds(literal, file), file).not.toContain(rule)
 		}
@@ -214,7 +214,7 @@ describe('eslint.config.mjs style rules', () => {
 		for (const file of [
 			`${CORE}/config/probe.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/lib/blocks/probe/test-fixtures.ts`,
+			`${CORE}/lib/blocks/probe/__fixtures__/index.ts`,
 			'scripts/probe.ts',
 		])
 			expect(banned(await messagesOf("export const kind = 'country'\n", file)), file).toBe(
@@ -244,7 +244,7 @@ describe('eslint.config.mjs style rules', () => {
 		for (const file of [
 			`${CORE}/config/probe.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/lib/blocks/probe/test-fixtures.ts`,
+			`${CORE}/lib/blocks/probe/__fixtures__/index.ts`,
 			'scripts/probe.ts',
 		])
 			expect(banned(await messagesOf(named, file)), file).toBe(false)
@@ -290,7 +290,7 @@ describe('eslint.config.mjs style rules', () => {
 			`${CORE}/config/probe.ts`,
 			`${CORE}/i18n/dictionaries.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/config/fixtures/probe.ts`,
+			`${CORE}/config/__fixtures__/probe.ts`,
 		])
 			expect(
 				banned(

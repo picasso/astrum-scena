@@ -1,9 +1,9 @@
-import type { AlbumData, PhotoData, Place } from '../../content/schemas.ts'
-import type { ImageCatalog } from '../../images/catalog.ts'
-import { type ManifestV3, parseManifestV3 } from '../../images/manifest.ts'
-import { type AlbumEntry, indexById, type PhotoEntry } from '../../portfolio/publication.ts'
-import type { GalleryBuildContext } from './build-data.ts'
-import type { ImageSetsConfig } from './image-sets.ts'
+import type { AlbumData, PhotoData, Place } from '../../../content/schemas.ts'
+import type { ImageCatalog } from '../../../images/catalog.ts'
+import { type ManifestV3, parseManifestV3 } from '../../../images/manifest.ts'
+import { type AlbumEntry, indexById, type PhotoEntry } from '../../../portfolio/publication.ts'
+import type { GalleryBuildContext } from '../build-data.ts'
+import type { ImageSetsConfig } from '../image-sets.ts'
 
 // every embeddable photo gets both the `grid` (cell) and `viewer` (lightbox) roles; the data
 // mirrors the content shape, not real content

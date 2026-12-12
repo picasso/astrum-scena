@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildSiteConfig } from '../config/fixtures/site-config.ts'
+import { buildSiteConfig } from '../config/__fixtures__/site-config.ts'
 import { siteRoot } from '../config/site-root.ts'
 import type { SiteConfig } from '../config/site-schema.ts'
 import { languageName, useTranslations } from '../i18n/ui.ts'

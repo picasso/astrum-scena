@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSiteConfig } from '../../config/fixtures/site-config.ts'
+import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
 import {
 	type BannerTarget,
 	listSurfaceBannerAssignments,

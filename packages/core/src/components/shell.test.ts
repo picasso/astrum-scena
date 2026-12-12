@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -6,15 +6,16 @@ import type { SSRManifest } from 'astro'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import type { z } from 'astro/zod'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stringify } from 'yaml'
 
-import { buildSiteConfig, contentConfig } from '../config/fixtures/site-config.ts'
-import { DEFAULT_LOCALE_CATALOG, type Locale } from '../config/locale-schema.ts'
+import { buildSiteConfig, contentConfig } from '../config/__fixtures__/site-config.ts'
+import { DEFAULT_LOCALE_CATALOG, effectiveCatalog, type Locale } from '../config/locale-schema.ts'
 import type { seoSchema } from '../config/seo-schema.ts'
 import { siteRoot } from '../config/site-root.ts'
 import { defaultLocale, type SiteConfig } from '../config/site-schema.ts'
 import { readYaml } from '../config/yaml-file.ts'
 import { CORE_ROOT } from '../core-root.ts'
-import { CORE_DICTIONARIES } from '../i18n/dictionaries.ts'
+import { CORE_DICTIONARIES, coreDictionaries } from '../i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../i18n/site-dictionary-path.ts'
 import { languageName, useTranslations } from '../i18n/ui.ts'
 import Base from '../layouts/base.astro'
@@ -25,6 +26,7 @@ import { parseManifest } from '../lib/images/manifest.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../lib/images/public-config.ts'
 import { footerPromoContext } from '../lib/portfolio/footer-promo-build.ts'
 import { resolveSurfaceMedia } from '../lib/portfolio/surface.ts'
+import { enabledModules } from '../modules/registry.ts'
 import { fontPreloads, localeScript } from '../theme/fonts.ts'
 import FooterCurve from './footer-curve.astro'
 import LanguageSwitcher from './language-switcher.astro'
@@ -412,6 +414,70 @@ describe('one-locale site', () => {
 		expect(html).toContain(`>${useTranslations('en')('footer.privacy')}</a>`)
 		expect(html).not.toContain('(EN)')
 		expect(html).not.toContain('hreflang=')
+	})
+})
+
+// a locale the core ships no dictionary for takes its name from the site's dictionaries, each in the
+// language of its page
+describe('a site with a locale the core has no text for', () => {
+	const NAMES = { ru: 'Немецкий', de: 'Deutsch' }
+	const writeYaml = (dir: string, file: string, value: object) => {
+		mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+		writeFileSync(path.join(dir, file), stringify(value))
+	}
+	beforeEach(() => {
+		const demoRoot = siteRoot
+		root.override = mkdtempSync(path.join(tmpdir(), 'site-language-'))
+		cpSync(
+			path.join(demoRoot, IMAGES_PUBLIC_RELATIVE_PATH),
+			path.join(root.override, IMAGES_PUBLIC_RELATIVE_PATH),
+		)
+		const locales: [Locale, Locale] = ['ru', 'de']
+		config.site = buildSiteConfig({
+			content: {
+				...contentConfig(['ru'], 'ru'),
+				locales,
+				catalog: effectiveCatalog(locales, { de: DEFAULT_LOCALE_CATALOG.ru }),
+			},
+		})
+		config.site.footer = { ...config.site.footer, recentWorks: 'off' }
+		const texts = coreDictionaries(enabledModules(config.site)).ru
+		writeYaml(root.override, siteDictionaryPath('ru'), {
+			schemaVersion: 1,
+			'language.de': NAMES.ru,
+		})
+		writeYaml(root.override, siteDictionaryPath('de'), {
+			schemaVersion: 1,
+			...texts,
+			'language.de': NAMES.de,
+		})
+	})
+	afterEach(() => {
+		if (root.override) rmSync(root.override, { force: true, recursive: true })
+		root.override = undefined
+	})
+
+	it("names the locale in the site's text of each page language", () => {
+		expect(languageName('ru', 'de')).toBe(NAMES.ru)
+		expect(languageName('de', 'de')).toBe(NAMES.de)
+		expect(languageName('de', 'ru')).toBe(CORE_DICTIONARIES.ru!['language.ru'])
+	})
+
+	it('writes the name in the language switch of the header and the fullscreen home', async () => {
+		// the fixture's labels are English and Russian, so the pages render in Russian; the switcher
+		// shows the name, which its link also carries as its accessible name
+		config.site.menu = { ...config.site.menu, lang: 'full' }
+		const header = await container.renderToString(SiteHeader, { props: { lang: 'ru' } })
+		const home = await container.renderToString(Fullscreen, {
+			props: {},
+			request: new Request('https://site.test/ru/'),
+		})
+		for (const html of [header, home]) {
+			const switcher = html.match(/<nav[^>]*class="lang-switch[\s\S]*?<\/nav>/)?.[0] ?? ''
+			const link = switcher.match(/<a[^>]*hreflang="de"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? ''
+			expect(link).toContain(`aria-label="${NAMES.ru}"`)
+			expect(link).toMatch(new RegExp(`</span>\\s*${NAMES.ru}\\s*</a>$`))
+		}
 	})
 })
 

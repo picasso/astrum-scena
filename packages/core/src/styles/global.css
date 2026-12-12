@@ -12,9 +12,6 @@
 @source not '../**/*.test.ts';
 @source not '../**/*.test.tsx';
 @source not '../**/__fixtures__';
-@source not '../**/test-fixtures';
-@source not '../**/test-fixtures.ts';
-@source not '../config/fixtures';
 
 /* The theme and the layout tokens are site files: a leading `/` resolves from the Vite root, which is
  * the site root. */

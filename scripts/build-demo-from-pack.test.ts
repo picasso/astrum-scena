@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 
 import {
 	APPROVE_BUILDS_ARGS,
@@ -27,13 +28,16 @@ import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
-import { CORE_DICTIONARIES } from '../packages/core/src/i18n/dictionaries.ts'
+import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
 import { coursesModule } from '../packages/core/src/modules/courses/manifest.ts'
+import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
+import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { REPLACEMENT_POINTS } from '../packages/core/src/overrides/points.ts'
 import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
+	asReferenceDocument,
 	assertBuildIgnoredByFormatter,
 	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
@@ -114,9 +118,12 @@ import {
 	MDX_TYPES_REFERENCE,
 	missingDocs,
 	missingLegalFiles,
+	ONE_LOCALE,
+	ONE_LOCALE_NAME,
 	outArg,
 	ownerEnv,
 	packageExportProblems,
+	packedFixtures,
 	portableManifest,
 	presetProblems,
 	presetVerdicts,
@@ -622,7 +629,7 @@ describe('assertCoreOnlyClass', () => {
 			.filter(
 				(file) =>
 					/\.(?:astro|tsx?|css|mdx?|ya?ml)$/.test(file) &&
-					!/\.test\.tsx?$|__fixtures__|test-fixtures|config\/fixtures/.test(file),
+					!/\.test\.tsx?$|__fixtures__/.test(file),
 			)
 			.map((file) => readFileSync(join(directory, file), 'utf8'))
 
@@ -1156,20 +1163,17 @@ describe('the demo without the courses module', () => {
 		})
 	})
 
-	it("keeps the site's taxonomy in the one-locale config, a dimension's label in the reference locale", () => {
+	it("keeps the site's taxonomy in the one-locale config, a dimension's label in its locale", () => {
 		withDemoCopy((site) => {
-			const { referenceLocale, taxonomy } = loadSiteConfig(site).content
+			const { taxonomy } = loadSiteConfig(site).content
 			expect(Object.keys(taxonomy.dimensions)).not.toEqual([])
-			withOneLocale(site, () => {
+			withOneLocale(site, [], () => {
 				expect(loadSiteConfig(site).content.taxonomy).toEqual({
 					...taxonomy,
 					dimensions: Object.fromEntries(
 						Object.entries(taxonomy.dimensions).map(([id, dimension]) => [
 							id,
-							{
-								...dimension,
-								label: { [referenceLocale]: dimension.label[referenceLocale] },
-							},
+							{ ...dimension, label: { [ONE_LOCALE]: dimension.label.ru } },
 						]),
 					),
 				})
@@ -1228,26 +1232,36 @@ describe('the demo without the courses module', () => {
 
 describe('the demo with one locale', () => {
 	const files = (site: string) => readdirSync(site, { recursive: true, encoding: 'utf8' })
+	const SOURCE = 'ru'
 
-	it('keeps only the reference locale in the config, the YAML content and the documents', () => {
+	it('has a locale the core ships no dictionary for', () => {
+		expect(Object.keys(CORE_DICTIONARIES)).not.toContain(ONE_LOCALE)
+	})
+
+	it('keeps the Russian under its locale in the config, the YAML content and the documents', async () => {
+		const drafts = await loadDrafts('demo')
 		withDemoCopy((site) => {
-			const { locales, referenceLocale } = loadSiteSection(site, 'content')
-			const others = locales.filter((locale) => locale !== referenceLocale)
-			expect(others.length).toBeGreaterThan(0)
+			const { locales } = loadSiteSection(site, 'content')
 			const before = snapshot(site)
-			withOneLocale(site, () => {
+			const russian = readFileSync(join(site, 'src/content/legal/rights.ru.md'), 'utf8')
+			withOneLocale(site, drafts, () => {
 				const config = loadSiteConfig(site)
-				expect(config.content.locales).toEqual([referenceLocale])
+				expect(config.content.locales).toEqual([ONE_LOCALE])
+				expect(config.content.referenceLocale).toBe(ONE_LOCALE)
 				// the catalog also keeps the language of the service pages
 				expect(Object.keys(config.content.catalog)).toEqual([
-					...new Set([referenceLocale, SERVICE_COPY_LOCALE]),
+					ONE_LOCALE,
+					SERVICE_COPY_LOCALE,
 				])
+				expect(config.content.catalog[ONE_LOCALE]).toEqual(
+					loadSiteSection('demo', 'content').catalog[SOURCE],
+				)
 				expect(config.identity.title).toEqual({
-					[referenceLocale]: expect.any(String),
+					[ONE_LOCALE]: loadSiteConfig('demo').identity.title[SOURCE],
 				})
 				const tags = readFileSync(join(site, 'src/content/config/tags.yaml'), 'utf8')
-				expect(tags).toContain(`${referenceLocale}:`)
-				for (const locale of others) {
+				expect(tags).toMatch(new RegExp(`^\\s*${ONE_LOCALE}:`, 'm'))
+				for (const locale of locales) {
 					expect(JSON.stringify({ ...config, content: undefined })).not.toContain(
 						`"${locale}":`,
 					)
@@ -1256,9 +1270,32 @@ describe('the demo with one locale', () => {
 					expect(existsSync(join(site, 'src/i18n', `${locale}.yaml`))).toBe(false)
 				}
 				expect(
-					files(site).filter((file) => file.includes(`.${referenceLocale}.md`)).length,
-				).toBeGreaterThan(0)
-				expect(existsSync(join(site, 'src/i18n', `${referenceLocale}.yaml`))).toBe(true)
+					readFileSync(join(site, `src/content/legal/rights.${ONE_LOCALE}.md`), 'utf8'),
+				).toBe(russian)
+				// the reference fields come from the English, the marker of a translation goes
+				const article = readFileSync(
+					join(site, `src/content/articles/after-the-shoot.${ONE_LOCALE}.mdx`),
+					'utf8',
+				)
+				expect(article).toContain(`locale: ${ONE_LOCALE}\n`)
+				expect(article).toContain('publishedAt:')
+				expect(article).not.toContain('translatedFromDigest')
+				// every key a page reads is in the German dictionary: the core's, the modules', the
+				// drafts' and the name of the language
+				const dictionaries = loadDictionaries(
+					site,
+					[ONE_LOCALE],
+					[...enabledModules(config), ...drafts],
+				)
+				expect(dictionaries[ONE_LOCALE]?.[`language.${ONE_LOCALE}`]).toBe(ONE_LOCALE_NAME)
+				expect(dictionaries[ONE_LOCALE]?.['footer.quote']).toBe(
+					(
+						parseYaml(readFileSync('demo/src/i18n/ru.yaml', 'utf8')) as Record<
+							string,
+							string
+						>
+					)['footer.quote'],
+				)
 			})
 			expect(snapshot(site)).toBe(before)
 		})
@@ -1268,7 +1305,7 @@ describe('the demo with one locale', () => {
 		withDemoCopy((site) => {
 			const before = snapshot(site)
 			expect(() =>
-				withOneLocale(site, () => {
+				withOneLocale(site, [], () => {
 					throw new Error('spawn failed')
 				}),
 			).toThrow('spawn failed')
@@ -1276,35 +1313,83 @@ describe('the demo with one locale', () => {
 		})
 	})
 
-	it('finds an hreflang, another locale, the translation metric or a missing page in the build', () => {
+	const GEAR = [{ id: 'site-gear', segments: ['site-gear'] }]
+	const gearPage = `${ONE_LOCALE}/site-gear/index.html`
+
+	it('requires the page of every draft in its locale', () => {
 		withDemoCopy((site) => {
-			const { locales, referenceLocale: ref } = loadSiteSection(site, 'content')
-			const other = locales.find((locale) => locale !== ref)!
-			const pages = expectedDemoPages([ref], loadDemoAlbums(site))
+			const pages = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
+			const built = {
+				...emptyPages(pages),
+				'rights/index.html': `<h2>${ONE_LOCALE_NAME}</h2>`,
+			}
+			withDist({ ...built, [gearPage]: '' }, (dist) =>
+				expect(() => assertOneLocaleBuild(dist, site, GEAR)).not.toThrow(),
+			)
+			withDist(built, (dist) =>
+				expect(() => assertOneLocaleBuild(dist, site, GEAR)).toThrow(
+					`dist lacks draft pages: ${gearPage}`,
+				),
+			)
+		})
+	})
+
+	it('finds an hreflang, a locale of the demo, the translation metric, a missing page or a missing language name in the build', () => {
+		withDemoCopy((site) => {
+			const { locales } = loadSiteSection(site, 'content')
+			const pages = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
 			const status = 'status/index.html'
+			const rights = 'rights/index.html'
 			withDist(
-				{ ...emptyPages(pages), [status]: '<span class="site-status__metric-value">' },
-				(dist) => expect(() => assertOneLocaleBuild(dist, site)).not.toThrow(),
+				{
+					...emptyPages([...pages, gearPage]),
+					[status]: '<span class="site-status__metric-value">',
+					[rights]: `<h2>${ONE_LOCALE_NAME}</h2>`,
+				},
+				(dist) => expect(() => assertOneLocaleBuild(dist, site, GEAR)).not.toThrow(),
 			)
 			withDist(
 				{
-					...emptyPages(pages.filter((page) => page !== `${ref}/privacy/index.html`)),
-					[`${ref}/index.html`]: `<link rel="alternate" hreflang="${ref}" href="/${ref}/">`,
-					[`${other}/index.html`]: '',
+					...emptyPages(
+						pages.filter((page) => page !== `${ONE_LOCALE}/privacy/index.html`),
+					),
+					[`${ONE_LOCALE}/index.html`]: `<link rel="alternate" hreflang="${ONE_LOCALE}" href="/${ONE_LOCALE}/">`,
+					[`${locales[0]}/index.html`]: '',
 					[status]: `<span class="${TRANSLATIONS_METRIC}">`,
+					[rights]: '<h2>language.de</h2>',
+					[gearPage]: '',
 				},
 				(dist) =>
-					expect(() => assertOneLocaleBuild(dist, site)).toThrow(
+					expect(() => assertOneLocaleBuild(dist, site, GEAR)).toThrow(
 						[
 							'the packed demo with one locale:',
-							`dist lacks ${ref}/privacy/index.html`,
-							`dist has ${other}/`,
-							`${ref}/index.html has an hreflang attribute`,
+							`dist lacks ${ONE_LOCALE}/privacy/index.html`,
+							`dist has ${locales[0]}/`,
+							`${ONE_LOCALE}/index.html has an hreflang attribute`,
 							`status/index.html shows ${TRANSLATIONS_METRIC}`,
+							`rights/index.html does not name the language "${ONE_LOCALE_NAME}"`,
 						].join('\n  '),
 					),
 			)
 		})
+	})
+})
+
+describe('asReferenceDocument', () => {
+	it("lays the translation's fields over the reference's, with its locale and without the marker", () => {
+		expect(
+			asReferenceDocument(
+				'---\nlocale: ru\ntitle: Т\ntranslatedFromDigest: abc\n---\n\nТекст\n',
+				'---\nlocale: en\ntitle: T\npublishedAt: 2026-11-20\n---\n\nText\n',
+				'de',
+			),
+		).toBe('---\nlocale: de\ntitle: Т\npublishedAt: 2026-11-20\n---\n\nТекст\n')
+	})
+
+	it('keeps a document without a locale field or a reference as it is', () => {
+		expect(asReferenceDocument('---\ntitle: Т\n---\nТекст\n', undefined, 'de')).toBe(
+			'---\ntitle: Т\n---\nТекст\n',
+		)
 	})
 })
 
@@ -2168,6 +2253,30 @@ describe('missingDocs', () => {
 			writeFileSync(join(dir, 'docs', 'README.md'), '')
 			expect(missingDocs(dir, ['docs/README.md', 'docs/reference/cli.md'])).toEqual([
 				'docs/reference/cli.md is not in the package',
+			])
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+})
+
+describe('packedFixtures', () => {
+	it('names each test and each file under __fixtures__ the package holds', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'packed-fixtures-'))
+		try {
+			for (const file of [
+				'src/index.ts',
+				'src/a/b.test.ts',
+				'src/a/__fixtures__/c.ts',
+				'src/a/__fixtures__/d/e.json',
+				'src/fixtures-note.ts',
+			]) {
+				mkdirSync(join(dir, file, '..'), { recursive: true })
+				writeFileSync(join(dir, file), '')
+			}
+			expect(packedFixtures(dir)).toEqual([
+				'src/a/__fixtures__ is a test or fixture, which the package must not ship',
+				'src/a/b.test.ts is a test or fixture, which the package must not ship',
 			])
 		} finally {
 			rmSync(dir, { recursive: true, force: true })

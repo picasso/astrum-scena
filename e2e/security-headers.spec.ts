@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 
 import { faviconType } from '../packages/core/src/config/site-schema.ts'
-import { coreRoutes, coreSegments } from '../packages/core/src/integration-parts.ts'
+import { coreRoutes, coreSegments, modulePagesDir } from '../packages/core/src/integration-parts.ts'
 import {
 	NOT_FOUND_SEGMENT,
 	RIGHTS_PATH,
@@ -56,7 +56,7 @@ const lang = referenceLocale
 const modules = enabledModules(demoConfig)
 const templates = [
 	...coreRoutes(),
-	...modules.flatMap((module) => coreRoutes(module.pagesDir)),
+	...modules.flatMap((module) => coreRoutes(modulePagesDir(module))),
 ].map((route) => route.pattern)
 
 const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean)

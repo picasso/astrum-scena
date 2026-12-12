@@ -8,8 +8,8 @@ import { SITE_LOCK_PATH } from '../config/lock.ts'
 import { siteRoot } from '../config/site-root.ts'
 import Base from '../layouts/base.astro'
 import { footerPromoContext } from '../lib/portfolio/footer-promo-build.ts'
+import LogoReplacement from './__fixtures__/logo-replacement.astro'
 import SiteHeader from './site-header.astro'
-import LogoReplacement from './test-fixtures/logo-replacement.astro'
 
 // runs in the `core-no-brand` project, whose site has no `src/assets/brand/`; the brand-logo test
 // of the `core` project renders the same markup with the demo's logos

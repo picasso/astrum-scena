@@ -1,7 +1,7 @@
-import type { AlbumData, PhotoData, Place } from '../../content/schemas.ts'
-import type { ImageCatalog } from '../../images/catalog.ts'
-import { type ManifestV3, parseManifestV3 } from '../../images/manifest.ts'
-import { type AlbumEntry, indexById, type PhotoEntry } from '../../portfolio/publication.ts'
+import type { AlbumData, PhotoData, Place } from '../../../content/schemas.ts'
+import type { ImageCatalog } from '../../../images/catalog.ts'
+import { type ManifestV3, parseManifestV3 } from '../../../images/manifest.ts'
+import { type AlbumEntry, indexById, type PhotoEntry } from '../../../portfolio/publication.ts'
 
 // synthetic, independent of real content: only the shape the view-model and photo-route need
 

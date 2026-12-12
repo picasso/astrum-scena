@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { wrapContext } from './__fixtures__/index.ts'
 import { parseWrapAroundProps } from './schema.ts'
-import { wrapContext } from './test-fixtures.ts'
 import { resolveWrapAround } from './view-model.ts'
 
 function resolve(input: Record<string, unknown>) {

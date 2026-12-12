@@ -30,7 +30,7 @@ import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
-import { writeSiteFiles } from '../packages/core/src/config/fixtures/site-files.ts'
+import { writeSiteFiles } from '../packages/core/src/config/__fixtures__/site-files.ts'
 import {
 	loadSiteConfig,
 	loadSiteSection,
@@ -40,7 +40,11 @@ import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
-import { loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
+import {
+	coreDictionaries,
+	languageKey,
+	loadDictionaries,
+} from '../packages/core/src/i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../packages/core/src/i18n/site-dictionary-path.ts'
 import {
 	collectPublishedDocuments,
@@ -362,6 +366,22 @@ export function missingDocs(packageDir: string, files: readonly string[] = docsF
 		.map((file) => `${file} is not in the package`)
 }
 
+// the package `files` leaves out every test and every `__fixtures__` directory of the core's sources
+export function packedFixtures(packageDir: string): string[] {
+	const found = readdirSync(join(packageDir, 'src'), {
+		recursive: true,
+		encoding: 'utf8',
+	}).flatMap((file) => {
+		const segments = ['src', ...file.split(sep)]
+		const fixtures = segments.indexOf('__fixtures__')
+		if (fixtures >= 0) return [segments.slice(0, fixtures + 1).join('/')]
+		return /\.test\.tsx?$/.test(file) ? [segments.join('/')] : []
+	})
+	return [...new Set(found)]
+		.sort()
+		.map((file) => `${file} is a test or fixture, which the package must not ship`)
+}
+
 function assertPackageExports(site: string): void {
 	const packageDir = installedCore(site)
 	const manifest = JSON.parse(
@@ -373,6 +393,7 @@ function assertPackageExports(site: string): void {
 		...presetProblems(manifest, presetVerdicts(site, specifiers)),
 		...missingLegalFiles(packageDir),
 		...missingDocs(packageDir),
+		...packedFixtures(packageDir),
 	]
 	if (problems.length > 0) throw new Error(`packed ${CORE} exports:\n  ${problems.join('\n  ')}`)
 }
@@ -949,10 +970,27 @@ export function assertNoCourses(dist: string, locales: readonly string[]): void 
 		throw new Error(`the packed demo without the courses module:\n  ${problems.join('\n  ')}`)
 }
 
-// the demo with its reference locale only: a localized value is an object whose every key is a locale
-// of the site, and it keeps the reference key alone, in the config (written from the lock's effective
-// config and resolved again) and in the YAML content; the documents and the dictionary of the other
-// locales leave the site. Everything is restored whatever `action` does
+// the demo on one locale the core ships no dictionary for, `de`, made of its Russian: a localized value
+// is an object whose every key is a locale of the site, and it keeps the Russian text under `de`, in
+// the config (written from the lock's effective config and resolved again) and in the YAML content;
+// the Russian documents become the German ones, with the fields only a reference document has taken
+// from the English, and the other documents and dictionaries leave the site. The German dictionary
+// is the core's, the modules' and the drafts' Russian under the demo's own Russian texts, with the name
+// of the language, which the core does not have. Everything is restored whatever `action` does
+export const ONE_LOCALE = 'de'
+export const ONE_LOCALE_NAME = 'Deutsch'
+
+// the demo's one translation, which the German is made of
+export function translationLocale(content: {
+	locales: readonly string[]
+	referenceLocale: string
+}) {
+	const translations = content.locales.filter((locale) => locale !== content.referenceLocale)
+	if (translations.length !== 1)
+		throw new Error(`the demo has ${translations.length} translations, expected one`)
+	return translations[0]!
+}
+
 const CONTENT_DIR = join('src', 'content')
 
 const isLocalized = (value: object, locales: readonly string[]): boolean => {
@@ -960,13 +998,18 @@ const isLocalized = (value: object, locales: readonly string[]): boolean => {
 	return keys.length > 0 && keys.every((key) => locales.includes(key))
 }
 
-export function keepLocale(value: unknown, locales: readonly string[], keep: string): unknown {
-	if (Array.isArray(value)) return value.map((item) => keepLocale(item, locales, keep))
+export function keepLocale(
+	value: unknown,
+	locales: readonly string[],
+	keep: string,
+	as: string = keep,
+): unknown {
+	if (Array.isArray(value)) return value.map((item) => keepLocale(item, locales, keep, as))
 	if (!value || typeof value !== 'object') return value
 	if (isLocalized(value, locales))
-		return Object.fromEntries(Object.entries(value).filter(([key]) => key === keep))
+		return Object.hasOwn(value, keep) ? { [as]: (value as Record<string, unknown>)[keep] } : {}
 	return Object.fromEntries(
-		Object.entries(value).map(([key, item]) => [key, keepLocale(item, locales, keep)]),
+		Object.entries(value).map(([key, item]) => [key, keepLocale(item, locales, keep, as)]),
 	)
 }
 
@@ -978,68 +1021,132 @@ const filesUnder = (site: string, dir: string): string[] =>
 				.sort()
 		: []
 
-export function withOneLocale<T>(site: string, action: () => T): T {
-	const { locales, referenceLocale, catalog } = loadSiteSection(site, 'content')
-	const others = locales.filter((locale) => locale !== referenceLocale)
+const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/
+
+const frontmatterOf = (text: string): Record<string, unknown> =>
+	(parseYaml(FRONTMATTER.exec(text)?.[1] ?? '') as Record<string, unknown> | null) ?? {}
+
+// a translation made the reference document of `locale`: its own fields over the reference's, without
+// the marker only a translation has
+export function asReferenceDocument(
+	translation: string,
+	reference: string | undefined,
+	locale: string,
+): string {
+	const match = FRONTMATTER.exec(translation)
+	if (!match) throw new Error('a localized document without frontmatter')
+	const own = frontmatterOf(translation)
+	const data: Record<string, unknown> = {
+		...(reference === undefined ? {} : frontmatterOf(reference)),
+		...own,
+		...(own.locale === undefined ? {} : { locale }),
+	}
+	delete data.translatedFromDigest
+	return `---\n${stringifyYaml(data)}---\n${translation.slice(match[0].length)}`
+}
+
+export function withOneLocale<T>(
+	site: string,
+	drafts: readonly ModuleManifest[],
+	action: () => T,
+): T {
+	const content = loadSiteSection(site, 'content')
+	const { locales, referenceLocale, catalog } = content
+	const translation = translationLocale(content)
+	const documentOf = (locale: string) => new RegExp(`\\.${locale}(\\.mdx?)$`)
 	const contentFiles = filesUnder(site, CONTENT_DIR)
 	const yamlFiles = contentFiles.filter((file) => YAML_FILE.test(file))
-	const dropped = [
-		...contentFiles.filter((file) =>
-			others.some((locale) => new RegExp(`\\.${locale}\\.mdx?$`).test(file)),
-		),
-		...others
-			.map((locale) => join(DICTIONARY_DIR, `${locale}.yaml`))
-			.filter((file) => isFile(join(site, file))),
-	]
+	const documents = contentFiles.filter((file) =>
+		locales.some((locale) => documentOf(locale).test(file)),
+	)
+	const dictionaries = locales
+		.map((locale) => join(DICTIONARY_DIR, `${locale}.yaml`))
+		.filter((file) => isFile(join(site, file)))
+	// each German document with the Russian it is made of and the reference document of the demo
+	const created = documents
+		.filter((file) => documentOf(translation).test(file))
+		.map((file) => ({
+			file: file.replace(documentOf(translation), `.${ONE_LOCALE}$1`),
+			from: file,
+			reference: file.replace(documentOf(translation), `.${referenceLocale}$1`),
+		}))
+	const dictionaryFile = join(DICTIONARY_DIR, `${ONE_LOCALE}.yaml`)
 	const rootFiles = readdirSync(site).filter((file) => YAML_FILE.test(file))
 	const saved = new Map(
-		[...rootFiles, ...yamlFiles, ...dropped].map((file) => [
+		[...rootFiles, ...yamlFiles, ...documents, ...dictionaries].map((file) => [
 			file,
 			readFileSync(join(site, file), 'utf8'),
 		]),
 	)
-	const oneLocale = (text: string): string =>
-		stringifyYaml(keepLocale(parseYaml(text), locales, referenceLocale))
+	const relocalized = (value: unknown): unknown =>
+		keepLocale(value, locales, translation, ONE_LOCALE)
+	const source = join(DICTIONARY_DIR, `${translation}.yaml`)
+	const config = relocalized(loadSiteConfig(site)) as SiteConfig
+	const dictionary = {
+		...coreDictionaries([...enabledModules(config), ...drafts])[translation],
+		...(saved.has(source) ? (parseYaml(saved.get(source)!) as Record<string, unknown>) : {}),
+		schemaVersion: 1,
+		[languageKey(ONE_LOCALE)]: ONE_LOCALE_NAME,
+	}
 	try {
-		const config = keepLocale(loadSiteConfig(site), locales, referenceLocale) as SiteConfig
 		writeSiteFiles(site, {
 			...config,
-			// the catalog keeps the service copy's language, which need not be the reference locale
+			// the catalog keeps the service copy's language, which need not be the site's
 			content: {
-				locales: [referenceLocale],
-				referenceLocale,
-				catalog: effectiveCatalog([referenceLocale], catalog),
-				// the dimensions' labels keep the reference text like any other config text
+				locales: [ONE_LOCALE],
+				referenceLocale: ONE_LOCALE,
+				catalog: effectiveCatalog([ONE_LOCALE], {
+					[ONE_LOCALE]: catalog[translation]!,
+				}),
+				// the dimensions' labels keep their text like any other config text
 				taxonomy: config.content.taxonomy,
 			},
 		})
-		for (const file of yamlFiles) writeFileSync(join(site, file), oneLocale(saved.get(file)!))
-		for (const file of dropped) rmSync(join(site, file))
+		for (const file of yamlFiles)
+			writeFileSync(join(site, file), stringifyYaml(relocalized(parseYaml(saved.get(file)!))))
+		for (const file of [...documents, ...dictionaries]) rmSync(join(site, file))
+		for (const { file, from, reference } of created)
+			writeFileSync(
+				join(site, file),
+				asReferenceDocument(saved.get(from)!, saved.get(reference), ONE_LOCALE),
+			)
+		writeFileSync(join(site, dictionaryFile), stringifyYaml(dictionary))
 		return action()
 	} finally {
+		for (const file of [...created.map(({ file }) => file), dictionaryFile])
+			rmSync(join(site, file), { force: true })
 		for (const [file, text] of saved) writeFileSync(join(site, file), text)
 	}
 }
 
 export const TRANSLATIONS_METRIC = 'site-status__tone-translations'
 
-// the one-locale build has every page of the reference locale, no directory of another locale, no
-// hreflang anywhere and no translation freshness on /status/; `site` is the restored demo, whose other
-// locales the build must lack
-export function assertOneLocaleBuild(dist: string, site: string): void {
-	const { locales, referenceLocale } = loadSiteSection(site, 'content')
-	const problems = expectedDemoPages([referenceLocale], loadDemoAlbums(site))
+const RIGHTS_PAGE = join('rights', 'index.html')
+
+// the one-locale build has every page of its locale, no directory of the demo's locales, no hreflang
+// anywhere, no translation freshness on /status/, the site's name of its language on /rights/ and the
+// page of every draft; `site` is the restored demo, whose locales the build must lack
+export function assertOneLocaleBuild(
+	dist: string,
+	site: string,
+	drafts: readonly Pick<ModuleManifest, 'id' | 'segments'>[],
+): void {
+	assertDraftPages(dist, [ONE_LOCALE], drafts)
+	const { locales } = loadSiteSection(site, 'content')
+	const problems = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
 		.filter((page) => !existsSync(join(dist, page)))
 		.map((page) => `dist lacks ${page}`)
 	for (const locale of locales)
-		if (locale !== referenceLocale && existsSync(join(dist, locale)))
-			problems.push(`dist has ${locale}/`)
+		if (existsSync(join(dist, locale))) problems.push(`dist has ${locale}/`)
 	for (const file of htmlFiles(dist))
 		if (/\shreflang=/.test(readFileSync(join(dist, file), 'utf8')))
 			problems.push(`${file} has an hreflang attribute`)
 	const status = join(dist, 'status', 'index.html')
 	if (existsSync(status) && readFileSync(status, 'utf8').includes(TRANSLATIONS_METRIC))
 		problems.push(`status/index.html shows ${TRANSLATIONS_METRIC}`)
+	const rights = join(dist, RIGHTS_PAGE)
+	if (existsSync(rights) && !readFileSync(rights, 'utf8').includes(`>${ONE_LOCALE_NAME}<`))
+		problems.push(`${RIGHTS_PAGE} does not name the language "${ONE_LOCALE_NAME}"`)
 	if (problems.length > 0)
 		throw new Error(`the packed demo with one locale:\n  ${problems.join('\n  ')}`)
 }
@@ -2266,10 +2373,11 @@ export async function buildPackedDemo({
 		console.log("rebuilding the packed demo after an edit of its draft's schema alone")
 		assertDraftSchemaRebuild(site, defaultLocale(loadSiteConfig(site)), build, outDir)
 	})
+	const drafts = await loadDrafts(site)
 	scratch(site, 'one-locale-dist', (build, outDir) => {
-		console.log('building the packed demo with one locale')
-		expectBuilt(withOneLocale(site, build), 'the packed demo with one locale')
-		assertOneLocaleBuild(outDir, site)
+		console.log(`building the packed demo with the one locale ${ONE_LOCALE}`)
+		expectBuilt(withOneLocale(site, drafts, build), 'the packed demo with one locale')
+		assertOneLocaleBuild(outDir, site, drafts)
 	})
 	buildInitSite(site, initPnpm)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)

@@ -15,9 +15,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { parse, stringify } from 'yaml'
 
 import { loadDrafts } from '../modules/drafts.ts'
+import { buildSiteConfig } from './__fixtures__/site-config.ts'
+import { writeSiteConfig, writeSiteFiles } from './__fixtures__/site-files.ts'
 import { COLLECTION_SOURCES } from './collection-sources.ts'
-import { buildSiteConfig } from './fixtures/site-config.ts'
-import { writeSiteConfig, writeSiteFiles } from './fixtures/site-files.ts'
 import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV } from './loader.ts'
 import {
 	COLLECTION_VERSIONS,

@@ -13,9 +13,9 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { writeSiteConfig } from '../../config/fixtures/site-files.ts'
+import { writeSiteConfig } from '../../config/__fixtures__/site-files.ts'
 import { CORE_ROOT } from '../../core-root.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
 import { AGENTS_FILE, BLOCK_BEGIN, BLOCK_END, withBlock } from './agents-md.ts'
 import { readCoreBundle, SKILL_ROOTS, stampVersion } from './bundle.ts'
 import { PRESET_CONFIGS } from './configs.ts'

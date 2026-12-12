@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { createFakeR2Client, sha256, syntheticManifest } from './__fixtures__/index.ts'
 import { checkLive } from './live-check.ts'
 import { decideLiveGate } from './live-gate.ts'
 import { planPrune } from './prune.ts'
 import { verifyRemoteObject } from './remote-verify.ts'
-import { createFakeR2Client, sha256, syntheticManifest } from './test-fixtures.ts'
 
 const BODY = Buffer.from('final-derivative-bytes')
 const HASH = sha256(BODY)

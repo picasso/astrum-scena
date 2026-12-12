@@ -5,8 +5,8 @@ import { localizedLabel } from '../config/localized-label.ts'
 import { site } from '../config/site.ts'
 import { useTranslations } from '../i18n/ui'
 import { footerPromoContext } from '../lib/portfolio/footer-promo-build.ts'
+import Replacement from './__fixtures__/footer-copyright-replacement.astro'
 import SiteFooter from './site-footer.astro'
-import Replacement from './test-fixtures/footer-copyright-replacement.astro'
 
 // the demo replaces no footer point, so the replacement comes from the fixture through the module
 const state = vi.hoisted(() => ({ overrides: {} as Record<string, unknown> }))

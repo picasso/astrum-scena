@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { buildSiteConfig, contentConfig } from '../../config/fixtures/site-config.ts'
+import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import { loadSiteSection } from '../../config/loader.ts'
 import { siteRoot } from '../../config/site-root.ts'
 import { loadContentSnapshot } from '../content/files.ts'

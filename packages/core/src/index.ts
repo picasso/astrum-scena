@@ -34,6 +34,7 @@ import {
 	GLOBAL_CSS,
 	INTEGRATION_NAME,
 	LUCIDE_ICONS_MODULE,
+	modulePagesDir,
 	OVERRIDES_MODULE,
 	overridesModuleSource,
 	SITE_ROOT_MODULE,
@@ -58,13 +59,10 @@ import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
 import { variantCssPlugin } from './lib/variant-css.ts'
 import { moduleCollisions, slugCollisions } from './modules/collisions.ts'
+import { disabledModuleContentErrors } from './modules/content-files.ts'
 import { draftFiles, draftRoutes, loadDrafts } from './modules/drafts.ts'
 import type { ModuleManifest } from './modules/manifest.ts'
-import {
-	disabledModuleContentErrors,
-	enabledModules,
-	unknownMenuSegmentIssues,
-} from './modules/registry.ts'
+import { enabledModules, unknownMenuSegmentIssues } from './modules/registry.ts'
 import { type ReplacementPoint, siteReplacements } from './overrides/points.ts'
 import { themeTokensPlugin } from './theme/tokens-plugin.ts'
 
@@ -387,7 +385,7 @@ export default function astrumScena(): AstroIntegration {
 				})
 				for (const route of coreRoutes()) injectRoute(route)
 				for (const module of modules)
-					for (const route of coreRoutes(module.pagesDir)) injectRoute(route)
+					for (const route of coreRoutes(modulePagesDir(module))) injectRoute(route)
 				for (const route of routesOfDrafts) injectRoute(route)
 			},
 			// the global MDX component types reach the site's tsconfig through .astro/types.d.ts

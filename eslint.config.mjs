@@ -112,12 +112,7 @@ const configLoaderImport = {
 
 // besides the config layer, the declarations of the dictionaries the core ships: one JSON per
 // locale of the default catalog, imported by name
-const TAXONOMY_EXEMPT = [
-	`${CORE}/config/**`,
-	'**/*.test.{ts,tsx}',
-	'**/test-fixtures.ts',
-	'**/fixtures/**',
-]
+const TAXONOMY_EXEMPT = [`${CORE}/config/**`, '**/*.test.{ts,tsx}', '**/__fixtures__/**']
 // the declarations of the shipped dictionaries, exempt from the locale bans only
 const LOCALE_DECLARATIONS = [`${CORE}/i18n/dictionaries.ts`, `${CORE}/modules/*/manifest.ts`]
 const LOCALE_EXEMPT = [...TAXONOMY_EXEMPT, ...LOCALE_DECLARATIONS]
@@ -278,9 +273,12 @@ export default defineConfig(
 				// ui.test.ts and *.en.mdx are checked by the base name before the first dot
 				{ ignoreMiddleExtensions: true },
 			],
+			// a test fixture sits in a `__fixtures__` directory beside its tests, the one name the
+			// package's `files` leaves out
 			'check-file/folder-naming-convention': [
 				'error',
 				{ [`${CORE}/**/`]: 'KEBAB_CASE', [`${SITE}/src/**/`]: 'KEBAB_CASE' },
+				{ ignoreWords: ['__fixtures__'] },
 			],
 		},
 	},

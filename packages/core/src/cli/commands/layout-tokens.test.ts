@@ -4,10 +4,10 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, expect, it } from 'vitest'
 
-import { buildSiteConfig } from '../../config/fixtures/site-config.ts'
-import { writeSiteFiles } from '../../config/fixtures/site-files.ts'
+import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
 import { LAYOUT_TOKENS_RELATIVE_PATH as TOKENS } from '../../lib/layout-tokens.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
 
 let root: string
 
