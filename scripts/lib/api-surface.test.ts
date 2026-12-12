@@ -10,6 +10,7 @@ import { cliSurface } from '../../packages/core/src/cli/registry.ts'
 import { MDX_COMPONENT_PROPS } from '../../packages/core/src/components/content/mdx-component-props.ts'
 import { COLLECTION_SOURCES } from '../../packages/core/src/config/collection-sources.ts'
 import { DERIVED_FROM_KEYWORD } from '../../packages/core/src/config/images-schema.ts'
+import { localizedText } from '../../packages/core/src/config/localized-text.ts'
 import { CONSUMER_ENV } from '../../packages/core/src/consumer-env.ts'
 import { moduleKeys } from '../../packages/core/src/i18n/dictionaries.ts'
 import { DIRECTIVES } from '../../packages/core/src/lib/blocks/directives.ts'
@@ -415,7 +416,7 @@ describe('classification', () => {
 		expect(compareSnapshots(snapshot, snapshot)).toEqual([])
 	})
 
-	it('takes an added export, optional field or i18n key as compatible', () => {
+	it('takes an added export or optional field as compatible', () => {
 		const exports = {
 			pkg: { a: { kind: 'value', declaration: '() => void' } },
 		}
@@ -435,8 +436,20 @@ describe('classification', () => {
 				),
 			),
 		).toEqual([{ name: 'b', breaking: false }])
-		expect(only(compareSurface('i18n', ['a'], ['a', 'b']))).toEqual([
+		expect(only(compareSurface('cli', ['a'], ['a', 'b']))).toEqual([
 			{ name: 'b', breaking: false },
+		])
+	})
+
+	// a site locale the core has no dictionary for defines every core key in its own dictionary
+	it('takes an added i18n key as breaking', () => {
+		expect(compareSurface('i18n', ['a'], ['a', 'b'])).toEqual([
+			{
+				surface: 'i18n',
+				name: 'b',
+				breaking: true,
+				detail: 'added; a site locale without a core dictionary must define it',
+			},
 		])
 	})
 
@@ -926,6 +939,39 @@ describe('checks JSON Schema cannot express', () => {
 		)
 		expect(digest((value) => value > 0)).toEqual([refinementDigest('(value) => value > 0')])
 		expect(digest((value) => value >= 0)).not.toEqual(digest((value) => value > 0))
+	})
+
+	it('digests the primitives a check captured, and a check without them by its source alone', () => {
+		const locales = ['en', 'ru'] as const
+		const digests = (schema: z.ZodType) =>
+			(jsonSchema(schema) as Record<string, unknown>)[REFINEMENTS] as string[]
+		const plain = digests(localizedText(locales))
+		const required = digests(localizedText(locales, { required: true }))
+		expect(required).not.toEqual(plain)
+		const photo = (snapshot['site-files'] as Record<string, { properties: object }>)[
+			'src/content/photos/**/*.{yaml,yml}'
+		]!.properties as Record<string, Record<string, unknown>>
+		expect(photo.title![REFINEMENTS]).toEqual(required)
+		expect(photo.description![REFINEMENTS]).toEqual(plain)
+
+		const limit = (min: number) => z.number().refine((value) => value > min)
+		expect(digests(limit(0))).not.toEqual(digests(limit(1)))
+		expect(digests(limit(0))).toEqual([refinementDigest('(value) => value > min', ['min=0'])])
+		// a captured string keeps its spaces, unlike the source
+		const titled = (title: string) => z.string().refine((value) => value !== title)
+		expect(digests(titled('Harbour at dawn'))).not.toEqual(digests(titled('Harbour  at dawn')))
+		// a bound check has no scopes of its own and is digested by its source
+		const bound = function (this: { min: number }, value: number) {
+			return value > this.min
+		}.bind({ min: 0 })
+		expect(digests(z.number().refine(bound))).toEqual([refinementDigest(String(bound))])
+		// a name the closure holds only for a sibling closure does not count
+		const sibling = (n: number) => {
+			const other = () => n
+			return [other, z.number().refine((value) => value > 0)] as const
+		}
+		expect(digests(sibling(1)[1])).toEqual([refinementDigest('(value) => value > 0')])
+		expect(digests(sibling(1)[1])).toEqual(digests(sibling(2)[1]))
 	})
 
 	it('takes an added or changed check as breaking by the field path, a removed one as compatible', () => {

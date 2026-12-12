@@ -10,6 +10,17 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 ### Added
 
 - The core has a not-found page: `/{locale}/404.html` for each locale and `/404.html` on the default locale, which Cloudflare Pages serves with status 404 for an unknown path under them, in the site's shell with the header, menu and footer, no language switcher, `noindex,follow` and no sitemap entry. Its texts are the new dictionary keys `notFound.title`, `notFound.heading`, `notFound.text` and `notFound.home`, which a site overrides like any UI text, and `404` becomes a route segment of the core that no page, module or draft may take; the build from the packed core checks that the pages are where Pages looks for them and out of the sitemap.
+- **Breaking:** `astrum-scena check contrast`, a gate of `astrum-scena check` and of the demo's `pnpm check:contrast`, fails when the body text (`--color-foreground`) or the links (`--color-link`) on `--color-background`, or the footer text (`--color-footer-text`) on `--color-surface`, fall below 4.5:1 in the dark or the light theme of `src/theme/theme.css`, naming the theme, the pair, the file and the ratio; a translucent text is blended over its background first, `var()` resolves in the same theme, and an undeclared token or a value that is not a hex or `rgb()` color fails with its name. A test of the core runs it on the theme `astrum-scena init` writes.
+
+### Changed
+
+- **Breaking:** an added key of the core dictionaries is breaking, since a site locale without a core dictionary must define every key in its own: the keys `notFound.title`, `notFound.heading`, `notFound.text` and `notFound.home` of the not-found page are such keys, and `check:api-breaking` now lists an added `i18n` key as breaking.
+- **Breaking:** the digest of a check in the API snapshot covers the primitive values its closure captured, so a field of `localizedText(locales, { required: true })` differs from one of `localizedText(locales)`; the digests of the localized texts change once, with no change to what they accept: `title`, `description` and `excerpt` of an album, `title`, `description`, `caption` and `alt` of a photo, `categories[].label`, `tags[].label`, `places[].name`, `<dimension>[].label`, `slides[].copy.title` and `slides[].copy.description`.
+- The light palette of the demo and of the site `astrum-scena init` writes reaches 4.5:1: the body text `--color-foreground` is `#767676`, the links `--color-link` `#9f5a26` and the footer text `--color-footer-text` `#6b6b6b`, the same hues darker; the plain tags, which take the faded link color, darken with it.
+
+### Fixed
+
+- `check pages` also fails on a test file with an extension Astro builds a page from, such as `foo.test.astro`, `foo.spec.mdx` or `foo.test.html`, under a pages directory of the core, a module, the site or a draft, which became a route as a `.test.ts` does.
 
 ## [1.7.3] - 2026-12-11
 
