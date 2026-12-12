@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.7.4]
+
 ### `--color-foreground`, `--color-link`, `--color-footer-text`
 
 **Before:** The light theme of a site gives its body text, links and footer text any color, and
