@@ -643,3 +643,24 @@
   summary: с pnpm 12 `pnpm exec` до `pnpm approve-builds esbuild` не падает с `ERR_PNPM_IGNORED_BUILDS`, а только предупреждает, поэтому README и getting started («pnpm 11 or later», каждый `pnpm exec` падает до одобрения) для pnpm 12 неверны, а проверка сайта из `init` (`assertInitSite` в `build-demo-from-pack.ts`) у владельца с pnpm 12 падает.
   evidence: прогон `pnpm test:e2e:docker` 2026-12-10: во временном сайте без `packageManager` corepack поставил pnpm 12.28.0, `pnpm add` вывел «Ignored build scripts: esbuild», а `pnpm exec astrum-scena --help` вышел с 0; CI ставит pnpm 11.14.0 через `pnpm/action-setup` и этого не видит, docker-команды e2e теперь закрепляют pnpm репо.
   closed_by: spec-7-4c-cli-help-and-install-path.md -- замер: поведение меняется на pnpm 11.28.0, а не между мажорами (`pnpm add` падает с `ERR_PNPM_IGNORED_BUILDS` везде, `pnpm exec` с 11.28 и на 12 работает); ядро поддерживает pnpm 11.28+ и 12 (`SUPPORTED_PNPM`), README, getting started и troubleshooting описывают это поведение, проба `exec` из `assertInitSite` убрана, сайт из `init` проверяется на pnpm репо (12) и на 11.29.1 (`--init-pnpm`, `--init-site-only` в CI)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: одноязычный вариант проверяется CLI только с опорной `en`; сайт с одним `ru` или `de` (где `/status/` показывает служебный английский) не собирается ни разу.
+  evidence: ретро эпика 6, R5 (CONFIRMED, пробел покрытия, 6.10 × 6.11 × CLI): `build-demo-from-pack.ts:641,1234-1244`; `config/locale-schema.ts:61-64`.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- шаг `one-locale-dist` в `scripts/build-demo-from-pack.ts` собирает демо из тарбола на одной `de` из `ru`-контента (`withOneLocale`), у которой нет словаря ядра; `assertOneLocaleBuild` проверяет её страницы, отсутствие `en/`, `ru/` и `hreflang`, имя языка из словаря сайта на `/rights/`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: слой config зависит от modules, а тот читает ФС (`node:fs`), поэтому каждый импортёр `siteSchema` тянет fs.
+  evidence: ретро эпика 6, A6: `config/site-schema.ts:8`; `config/lock.ts:13`; `modules/registry.ts`.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- `disabledModuleContentErrors` вынесен в `modules/content-files.ts`, `pagesDir` модуля ядра хранится относительно `src/` (абсолютный даёт `modulePagesDir` в `integration-parts.ts`), проверка пути водяного знака — `config/posix-path.ts`; гард `config/site-schema-bundle.test.ts` бандлит `site-schema.ts` esbuild для платформы `neutral` и падает на node-встроенном модуле
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: четыре соглашения для фикстур тестов (`__fixtures__/`, `fixtures/`, `test-fixtures/`, `test-fixtures.ts`); `files` в `package.json` ядра исключает каждое по отдельности.
+  evidence: ретро эпика 6, A7: `packages/core/package.json`.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- все фикстуры ядра в `__fixtures__/` своей папки (`git mv`), `files` исключает их одним правилом `!src/**/__fixtures__`; гард `scripts/core-fixtures.test.ts`, тарбол проверяет `packedFixtures` в `demo:packed`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4b-gates-catch-missed-cases.md`
+  summary: Сайт с локалью без словаря ядра (например `de`) не собирается: `languageKey` (`packages/core/src/i18n/dictionaries.ts:41`) бросает на `language.de`, которого нет в ядре и которое сайт не может дать своим словарём, — пример `de` в записи `notFound.*` из `UPGRADING.md` поэтому не проверяем.
+  evidence: ревью 7.4b (blind); `isCoreUIKey` проверяет только ключи `en` ядра, а `rights.astro:45` зовёт `languageName(locale, locale)` для каждой локали сайта.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- имя языка без ключа ядра сайт пишет ключом `language.<код>` в словаре каждой своей локали: `loadDictionaries` требует его, схема словаря принимает только коды `content.locales`, `languageKey` отдаёт ключ любой локали; тесты в `dictionaries.test.ts`, `shell.test.ts`, сборка `de` из тарбола
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-17b-csp-and-packed-demo-checks.md`
+  summary: у ядра нет страницы 404: неизвестный путь сайта получает ответ хостинга, а не страницу в оболочке сайта с его навигацией и языком.
+  evidence: решение владельца 2026-12-02 по 6.17b; в `packages/core/src/pages` и в демо нет `404.astro`, поэтому e2e CSP проверяет только, что `wrangler pages dev` отвечает на неизвестный путь 404 с заголовками общего правила `_headers`.
+  target: story 7-4-core-debt-after-epic-6
+  closed_by: spec-7-4a-core-404-page.md

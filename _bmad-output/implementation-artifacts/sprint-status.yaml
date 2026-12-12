@@ -128,7 +128,8 @@ development_status:
   7-4a-core-404-page: done
   7-4b-gates-catch-missed-cases: done
   7-4c-cli-help-and-install-path: done
-  7-4d-config-layer-and-dev-lock: backlog
+  7-4d-config-layer-and-one-locale: done
+  7-4e-dev-keeps-last-config: backlog
   7-5-image-sizes-match-css-layout: backlog
   epic-7-retrospective: optional
 
