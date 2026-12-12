@@ -121,8 +121,14 @@ jobs:
 
     # Functional e2e and the visual baselines of the core on the demo built from the packed core, in the
     # Playwright image whose version matches @playwright/test (scripts/run-e2e.test.ts checks the tag).
-    # CI only compares the baselines; they are rendered with `pnpm test:e2e:docker:update`.
-    e2e:
+    # CI only compares the baselines; they are rendered with `pnpm test:e2e:docker:update`. The specs
+    # run in two shards side by side: the runner's four cores are already busy with two workers, so
+    # more workers only slowed each test down.
+    e2e-shard:
+        name: e2e ${{ matrix.shard }}/2
+        strategy:
+            matrix:
+                shard: [1, 2]
         runs-on: ubuntu-latest
         timeout-minutes: 20
         container:
@@ -145,19 +151,35 @@ jobs:
 
             - run: pnpm install --frozen-lockfile
 
-            - name: Build the demo from the packed core and run Playwright
-              run: pnpm test:e2e
+            - name: Build the demo from the packed core and run its shard of Playwright
+              run: pnpm test:e2e --shard="$SHARD/2"
+              env:
+                  SHARD: ${{ matrix.shard }}
 
             # test-results/ holds the actual and diff PNGs of a failed snapshot
             - name: Upload the Playwright report
               if: failure()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: e2e-playwright-report
+                  name: e2e-playwright-report-${{ matrix.shard }}
                   path: |
                       playwright-report/
                       test-results/
                   retention-days: 7
+
+    # the one check the ruleset requires for e2e, so the shard count can change without touching it. A
+    # job whose needs failed is skipped, and a skipped check passes the ruleset, so this one always
+    # runs and fails unless every shard passed.
+    e2e:
+        needs: e2e-shard
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Require every e2e shard to pass
+              run: test "$SHARDS" = success
+              env:
+                  SHARDS: ${{ needs.e2e-shard.result }}
 
     # The commit-msg hook runs only where it is installed, so every commit of the PR (base..head) is
     # checked again here.

@@ -222,7 +222,7 @@ ruleset после своего первого прогона:
 | `gates`           | `CI` (`ci.yml`)           | `pnpm check`, `pnpm build`, `check:api-breaking` против merge base |
 | `demo-site`       | `CI`                      | демо собирается из упакованного ядра                               |
 | `demo / gates`    | `CI` → `site.yml`         | демо проходит CI сайта, как сайт на ядре                           |
-| `e2e`             | `CI`                      | e2e и визуальные эталоны в образе Playwright                       |
+| `e2e`             | `CI`                      | все шарды e2e и визуальных эталонов в образе Playwright прошли     |
 | `commit-messages` | `CI`                      | сообщения всех коммитов PR                                         |
 | `pr-text`         | `PR text` (`pr-text.yml`) | заголовок, тело и ветка PR без строк списка identity               |
 | `release`         | `Release` (`release.yml`) | пакеты собираются и проходят `npm publish --dry-run`               |

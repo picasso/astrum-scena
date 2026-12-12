@@ -31,6 +31,7 @@ type Job = {
 	concurrency?: Record<string, unknown>
 	container?: { image: string }
 	'timeout-minutes'?: number
+	strategy?: { matrix: Record<string, unknown> }
 	steps?: Step[]
 }
 type Workflow = {
@@ -403,6 +404,23 @@ describe('ci.yml', () => {
 		expect(breaking).not.toHaveProperty('continue-on-error')
 		expect(ci.jobs.gates).not.toHaveProperty('if')
 		expect(ci.jobs.gates).not.toHaveProperty('continue-on-error')
+	})
+
+	// the ruleset requires `e2e` by name; a skipped job reports success, so the gate must run and fail
+	// whenever a shard did not pass
+	it('runs the e2e specs in shards behind one e2e check that fails unless every shard passed', () => {
+		const shards = ci.jobs['e2e-shard']!
+		const count = (shards.strategy!.matrix.shard as number[]).length
+		expect(count).toBeGreaterThan(1)
+		const run = shards.steps!.find((step) => step.run?.includes('pnpm test:e2e'))!
+		expect(run.run!.trim()).toBe(`pnpm test:e2e --shard="$SHARD/${count}"`)
+		expect(run.env).toEqual({ SHARD: '${{ matrix.shard }}' })
+		const gate = ci.jobs.e2e!
+		expect(gate.needs).toBe('e2e-shard')
+		expect(gate.if).toBe('always()')
+		expect(gate.steps).toHaveLength(1)
+		expect(gate.steps![0]!.run!.trim()).toBe('test "$SHARDS" = success')
+		expect(gate.steps![0]!.env).toEqual({ SHARDS: '${{ needs.e2e-shard.result }}' })
 	})
 
 	it('runs on a PR event that changes its commits, and only pr-text on an edit of its text', () => {

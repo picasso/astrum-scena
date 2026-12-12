@@ -58,8 +58,6 @@ export default defineConfig({
 	// `*.test.ts` in e2e/ are the Vitest tests of the helpers
 	testMatch: '**/*.spec.ts',
 	fullyParallel: true,
-	// the default in CI is half the runner's 4 cores, which left the e2e job at ~4 minutes of tests
-	workers: isCI ? 4 : undefined,
 	forbidOnly: isCI,
 	// CI retries only to record a trace; a test that passes on a retry still fails the run
 	retries: isCI ? 2 : 0,
