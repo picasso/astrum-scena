@@ -29,6 +29,7 @@
 		"check:config-lock": "pnpm --filter astrum-scena-demo check:config-lock",
 		"check:layout-tokens": "pnpm --filter astrum-scena-demo check:layout-tokens",
 		"check:color-literals": "pnpm --filter astrum-scena-demo check:color-literals",
+		"check:contrast": "pnpm --filter astrum-scena-demo check:contrast",
 		"check:css-layers": "pnpm --filter astrum-scena-demo check:css-layers",
 		"check:pages": "pnpm --filter astrum-scena-demo check:pages",
 		"check:images-policy": "pnpm --filter astrum-scena-demo check:images-policy",
