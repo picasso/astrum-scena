@@ -68,7 +68,7 @@ jobs:
     # tarball, a relative link to it and the lockfile, is the artifact the `demo` job builds.
     demo-site:
         runs-on: ubuntu-latest
-        timeout-minutes: 6
+        timeout-minutes: 8
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -83,6 +83,11 @@ jobs:
 
             - name: Build the demo from the packed core
               run: pnpm demo:packed --out .cache/demo-site
+
+            # the build above checked the site from init on the repository's pnpm 12; the core also
+            # supports 11 from 11.28, so the same check runs again on the tarball it left, without the demo
+            - name: Check the site from init on pnpm 11
+              run: pnpm demo:packed --out .cache/demo-site --init-site-only --init-pnpm 11.29.1
 
             # what a site repository holds: no installed packages and no build outputs
             - name: Drop the install and the build of the demo site

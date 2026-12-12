@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+	APPROVE_BUILDS_ARGS,
 	BUILD_COMMIT_FILE,
 	CI_WORKFLOW,
 	SITE_PEERS,
@@ -33,7 +34,6 @@ import { REPLACEMENT_POINTS } from '../packages/core/src/overrides/points.ts'
 import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
-	APPROVE_BUILDS_ARGS,
 	assertBuildIgnoredByFormatter,
 	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
@@ -94,6 +94,7 @@ import {
 	IGNORED_BUILDS,
 	INIT_EDITS,
 	INIT_SITE,
+	initPnpmVersion,
 	initSiteAddArgs,
 	type InitSiteRunners,
 	INLINE_CONFIG_RULE,
@@ -130,8 +131,9 @@ import {
 	type SiteRoutes,
 	SLUG_COLLISION_ERROR,
 	SLUG_COLLISION_PAGE,
+	SUPPORTED_PNPM,
+	supportedPnpmText,
 	TRANSLATIONS_METRIC,
-	UNAPPROVED_PROBE_ARGS,
 	UNKNOWN_POINT_ERROR,
 	UNKNOWN_POINT_FILE,
 	VERIFY_DEPS_SKIP,
@@ -917,6 +919,40 @@ describe('outArg', () => {
 	it('fails on --out without a directory', () => {
 		for (const argv of [['--out'], ['--out', '--keep']])
 			expect(() => outArg(argv)).toThrow('--out needs a directory')
+	})
+})
+
+describe('initPnpmVersion', () => {
+	const ROOT_PNPM = 'pnpm@12.29.0'
+
+	it("takes the repository's pnpm without --init-pnpm", () =>
+		expect(initPnpmVersion(['node', 'build-demo-from-pack.ts'], ROOT_PNPM)).toBe('12.29.0'))
+
+	it('takes the version --init-pnpm names', () =>
+		expect(initPnpmVersion(['--init-pnpm', '11.29.1', '--keep'], ROOT_PNPM)).toBe('11.29.1'))
+
+	it('supports pnpm 11 from 11.28.0, and 12', () => {
+		expect(SUPPORTED_PNPM).toEqual({ majors: [11, 12], floor: '11.28.0' })
+		expect(supportedPnpmText()).toBe('pnpm 11.28 or later, or 12')
+		for (const version of ['11.28.0', '11.28.13', '12.0.0'])
+			expect(initPnpmVersion(['--init-pnpm', version], ROOT_PNPM)).toBe(version)
+	})
+
+	it('fails on a version the core does not support, naming it', () => {
+		for (const version of ['11.27.1', '11.14.0', '10.33.0', '13.0.0'])
+			expect(() => initPnpmVersion(['--init-pnpm', version], ROOT_PNPM)).toThrow(
+				`pnpm ${version} is not supported`,
+			)
+		expect(() => initPnpmVersion([], 'pnpm@11.9.0')).toThrow('pnpm 11.9.0 is not supported')
+	})
+
+	it('fails on --init-pnpm without a version x.y.z', () => {
+		expect(() => initPnpmVersion(['--init-pnpm'], ROOT_PNPM)).toThrow(
+			'--init-pnpm needs a pnpm version',
+		)
+		expect(() => initPnpmVersion(['--init-pnpm', '12'], ROOT_PNPM)).toThrow(
+			'needs a version x.y.z of pnpm, not 12',
+		)
 	})
 })
 
@@ -2445,6 +2481,9 @@ describe('assertInitSite', () => {
 	const DEMO: SiteManifest = {
 		dependencies: Object.fromEntries(SITE_PEERS.map((name) => [name, '^1.0.0'])),
 	}
+	// as pnpm 12.29.0 prints it
+	const ignoredBuilds = (packages: string) =>
+		`Error: ${IGNORED_BUILDS}\n\n  × adding a new package\n  ╰─▶ Ignored build scripts: ${packages}\n`
 	const ok = (output = '') => ({ status: 0, output })
 	const workflow = (uses: string) => `jobs:\n  site:\n    uses: ${uses}\n    permissions: {}\n`
 	const expectedUses = (commit: string) =>
@@ -2453,6 +2492,7 @@ describe('assertInitSite', () => {
 	type Fake = {
 		recorded?: string
 		addFails?: string
+		addPasses?: boolean
 		initOutput?: string
 		uses?: string
 		packageManager?: string | null
@@ -2460,7 +2500,6 @@ describe('assertInitSite', () => {
 		failGate?: string
 		fonts?: readonly string[]
 		lost?: InitEdit
-		probePasses?: boolean
 	}
 	const write = (file: string, text = '') => {
 		mkdirSync(dirname(file), { recursive: true })
@@ -2491,10 +2530,10 @@ describe('assertInitSite', () => {
 						write(join(core, 'templates/site/public/fonts/ubuntu', font))
 					if (fake.recorded !== undefined)
 						write(join(core, BUILD_COMMIT_FILE), `${fake.recorded}\n`)
-					return fake.addFails === undefined ? ok() : { status: 1, output: fake.addFails }
+					return fake.addPasses
+						? ok('Ignored build scripts: esbuild')
+						: { status: 1, output: fake.addFails ?? ignoredBuilds('esbuild@0.28.2') }
 				}
-				if (args.join(' ') === UNAPPROVED_PROBE_ARGS.join(' '))
-					return fake.probePasses ? ok('usage') : { status: 1, output: IGNORED_BUILDS }
 				if (args[0] === 'exec' && args[2] === 'init') {
 					writeSkeleton(site)
 					const packageManager =
@@ -2548,11 +2587,10 @@ describe('assertInitSite', () => {
 	})
 
 	it('runs add, approve-builds, init, install, check:site in CI and the build, then the edits', () =>
-		runFake({ recorded: COMMIT, addFails: IGNORED_BUILDS }, (site, runners, calls) => {
+		runFake({ recorded: COMMIT }, (site, runners, calls) => {
 			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
 			expect(calls).toEqual([
 				`pnpm ${initSiteAddArgs(TARBALL, DEMO).join(' ')}`,
-				`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')}`,
 				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
 				'pnpm exec astrum-scena init',
 				'pnpm install',
@@ -2575,8 +2613,8 @@ describe('assertInitSite', () => {
 			)
 		}))
 
-	it("fails when the core's first command passes before the approval of esbuild", () =>
-		rejects({ probePasses: true }, `pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')}`))
+	it('fails when pnpm add exits with 0 before the approval of esbuild', () =>
+		rejects({ addPasses: true }, `pnpm add exited with 0`))
 
 	it('fails naming an edit the build loses', () => {
 		rejects({ lost: 'title' }, '"site.yaml"')
@@ -2587,6 +2625,9 @@ describe('assertInitSite', () => {
 
 	it('fails on another failure of pnpm add', () =>
 		rejects({ addFails: 'ERR_PNPM_FETCH_404' }, 'pnpm add'))
+
+	it('fails when the ignored build scripts of pnpm add do not name esbuild', () =>
+		rejects({ addFails: ignoredBuilds('sharp@0.34.5') }, 'pnpm add'))
 
 	it('fails when the packed core records no build commit or another one', () => {
 		runFake({}, (site, runners) =>

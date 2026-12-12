@@ -457,7 +457,7 @@ function cliPage(bin: string): Page {
 					{
 						name: '--help',
 						anchor: 'option-help',
-						cells: [code('--help'), 'the bin alone'],
+						cells: [code('--help'), 'every command'],
 						description: OPTION_DESCRIPTIONS['--help'],
 						required: true,
 					},

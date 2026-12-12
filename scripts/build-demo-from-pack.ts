@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml'
 
 import {
+	APPROVE_BUILDS_ARGS,
 	BUILD_COMMIT_FILE,
 	CI_WORKFLOW,
 	SITE_PEERS,
@@ -77,7 +78,9 @@ import { flagValue, isMain } from './lib/cli.ts'
 // as strings, so a symlinked temp dir (macOS) breaks the build.
 // `--keep` leaves the directory for inspection; `--out <dir>` builds into a lasting directory instead,
 // which the e2e suite previews and whose `site/`, without node_modules and build outputs, CI hands to
-// the core's site.yml as the demo site.
+// the core's site.yml as the demo site. `--init-pnpm <version>` runs the site from init on that pnpm
+// instead of the repository's; with `--init-site-only` and `--out <dir>` of an earlier build it runs
+// only that site, on the tarball the build left there.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // the lasting build of `pnpm test:e2e`; `.cache/` is gitignored. `E2E_DEMO_DIR` points the runner
@@ -1336,13 +1339,9 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 
 // the site a new owner starts from the tarball
 export const INIT_SITE = 'init-site'
-// pnpm add fails on the build scripts it ignored and leaves esbuild's undecided, which fails every
-// `pnpm exec` until the owner approves it, as getting started says; init allows the others
+// pnpm add exits with this code on the build scripts it ignored, naming esbuild's, until the owner
+// approves it, as getting started says; init allows the others
 export const IGNORED_BUILDS = 'ERR_PNPM_IGNORED_BUILDS'
-export const APPROVE_BUILDS_ARGS = ['approve-builds', 'esbuild'] as const
-// the first command of the core before the approval: it must fail as in the owner's shell, which
-// proves the site's pnpm runs without the setting that skips the install check
-export const UNAPPROVED_PROBE_ARGS = ['exec', BIN, '--help'] as const
 
 export type PnpmRunner = (
 	cwd: string,
@@ -1383,17 +1382,20 @@ export function assertInitSite(
 		return result
 	}
 	const added = runners.pnpm(site, initSiteAddArgs(tarball, demo))
-	step('pnpm add', added, added.status === 0 || added.output.includes(IGNORED_BUILDS))
+	if (added.status === 0)
+		throw new Error(
+			`pnpm add exited with 0 in the site from init, not with ${IGNORED_BUILDS} as getting started says:\n${added.output.slice(-2000)}`,
+		)
+	step(
+		'pnpm add',
+		added,
+		added.output.includes(IGNORED_BUILDS) && added.output.includes('esbuild'),
+	)
 	const installed = join(site, 'node_modules', ...CORE.split('/'))
 	const recorded = readIfFile(join(installed, BUILD_COMMIT_FILE))?.trim()
 	if (recorded !== commit)
 		throw new Error(
 			`the packed ${CORE} records ${recorded ?? 'no'} ${BUILD_COMMIT_FILE}, not the commit ${commit} it was built from`,
-		)
-	const probe = runners.pnpm(site, UNAPPROVED_PROBE_ARGS)
-	if (probe.status === 0 || !probe.output.includes(IGNORED_BUILDS))
-		throw new Error(
-			`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')} before pnpm ${APPROVE_BUILDS_ARGS.join(' ')} did not fail with ${IGNORED_BUILDS} in the site from init, so its pnpm skips the install check an owner's shell runs:\n${probe.output.slice(-2000)}`,
 		)
 	step(`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`, runners.pnpm(site, APPROVE_BUILDS_ARGS))
 	const init = step(`${BIN} init`, runners.pnpm(site, ['exec', BIN, 'init']))
@@ -1543,14 +1545,57 @@ export const ownerEnv = (
 	return owner
 }
 
-const runPnpm: PnpmRunner = (cwd, args, env = {}) => {
-	const result = spawnSync('pnpm', args, {
-		cwd,
-		encoding: 'utf8',
-		env: ownerEnv(process.env, env),
-	})
-	return { status: result.status, output: spawnOutput(result) }
+// the pnpm the core supports: these majors from the floor on, the docs name them and the site from
+// init is checked on each major. Below the floor every `pnpm exec` fails until the approval of esbuild
+export const SUPPORTED_PNPM = { majors: [11, 12], floor: '11.28.0' } as const
+
+// how the guides name the supported pnpm: `pnpm 11.28 or later, or 12`
+export const supportedPnpmText = (): string =>
+	`pnpm ${SUPPORTED_PNPM.floor.replace(/\.0$/, '')} or later, or ${SUPPORTED_PNPM.majors.slice(1).join(', or ')}`
+
+const PNPM_VERSION = /^(\d+)\.(\d+)\.(\d+)$/
+
+const versionParts = (version: string): number[] | undefined =>
+	PNPM_VERSION.exec(version)?.slice(1).map(Number)
+
+const below = (a: readonly number[], b: readonly number[]): boolean => {
+	const index = a.findIndex((part, i) => part !== b[i])
+	return index !== -1 && a[index]! < b[index]!
 }
+
+const repositoryPackageManager = (): string =>
+	(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { packageManager: string })
+		.packageManager
+
+// the pnpm the site from init runs: `--init-pnpm <version>`, else the repository's packageManager
+export function initPnpmVersion(argv: readonly string[], packageManager: string): string {
+	const version =
+		flagValue(argv, '--init-pnpm', 'a pnpm version') ?? packageManager.replace(/^pnpm@/, '')
+	const parts = versionParts(version)
+	if (parts === undefined)
+		throw new Error(`--init-pnpm needs a version x.y.z of pnpm, not ${version}`)
+	if (
+		!(SUPPORTED_PNPM.majors as readonly number[]).includes(parts[0]!) ||
+		below(parts, versionParts(SUPPORTED_PNPM.floor)!)
+	)
+		throw new Error(
+			`pnpm ${version} is not supported: the core supports ${supportedPnpmText()}`,
+		)
+	return version
+}
+
+// that pnpm through corepack, as an owner's shell with that version runs it; init then writes it as
+// the site's packageManager
+export const pnpmRunner =
+	(version: string): PnpmRunner =>
+	(cwd, args, env = {}) => {
+		const result = spawnSync('corepack', [`pnpm@${version}`, ...args], {
+			cwd,
+			encoding: 'utf8',
+			env: ownerEnv(process.env, { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', ...env }),
+		})
+		return { status: result.status, output: spawnOutput(result) }
+	}
 
 const buildSite = (site: string): BuildResult => {
 	const result = spawnSync(siteAstroBin(site), ['build'], { cwd: site, encoding: 'utf8' })
@@ -1559,11 +1604,17 @@ const buildSite = (site: string): BuildResult => {
 
 // in a temp directory outside the repository, since pnpm would take a directory under it for a
 // package of the repository's workspace until init writes the site's own pnpm-workspace.yaml
-function buildInitSite(site: string): void {
-	console.log('building a site from astrum-scena init on the packed core')
+// reruns only the site from init on the tarball of an earlier `--out` build, on another pnpm
+export const INIT_SITE_ONLY = '--init-site-only'
+
+function buildInitSite(site: string, pnpmVersion: string): void {
+	console.log(
+		`building a site from astrum-scena init on the packed core with pnpm ${pnpmVersion}`,
+	)
 	const initSite = realpathSync(mkdtempSync(join(tmpdir(), `astrum-scena-${INIT_SITE}-`)))
 	try {
-		const tarball = readdirSync(site).find((file) => file.endsWith('.tgz'))!
+		const tarball = readdirSync(site).find((file) => file.endsWith('.tgz'))
+		if (tarball === undefined) throw new Error(`no packed core in ${site}`)
 		cpSync(join(site, tarball), join(initSite, tarball))
 		const manifest = { name: INIT_SITE, private: true }
 		writeFileSync(join(initSite, 'package.json'), `${JSON.stringify(manifest, null, '\t')}\n`)
@@ -1574,7 +1625,18 @@ function buildInitSite(site: string): void {
 			cwd: ROOT,
 			encoding: 'utf8',
 		}).trim()
-		assertInitSite(initSite, tarball, demo, commit, { pnpm: runPnpm, build: buildSite })
+		assertInitSite(initSite, tarball, demo, commit, {
+			pnpm: pnpmRunner(pnpmVersion),
+			build: buildSite,
+		})
+		const { packageManager } = JSON.parse(
+			readFileSync(join(initSite, 'package.json'), 'utf8'),
+		) as { packageManager?: string }
+		if (packageManager !== `pnpm@${pnpmVersion}`)
+			throw new Error(
+				`the site from init ran on ${packageManager}, not on the pnpm ${pnpmVersion} it was given`,
+			)
+		console.log(`the site from init passed on pnpm ${pnpmVersion}`)
 	} finally {
 		rmSync(initSite, { recursive: true, force: true })
 	}
@@ -2044,6 +2106,9 @@ const startSiteDev: DevServerStarter = async (site) => {
 			cwd: site,
 			detached: true,
 			stdio: ['ignore', 'pipe', 'pipe'],
+			// the first dev of a fresh site writes the update check into .astro/settings.json; a synced
+			// volume (Dropbox) reports that write twice, and Astro restarts mid content sync on the second
+			env: { ...process.env, ASTRO_DISABLE_UPDATE_CHECK: 'true' },
 		},
 	)
 	await new Promise<void>((done, fail) => {
@@ -2143,7 +2208,13 @@ export function outArg(argv: readonly string[]): string | undefined {
 }
 
 // before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay
-export async function buildPackedDemo({ out }: { out: string }): Promise<string> {
+export async function buildPackedDemo({
+	out,
+	initPnpm = initPnpmVersion([], repositoryPackageManager()),
+}: {
+	out: string
+	initPnpm?: string
+}): Promise<string> {
 	mkdirSync(out, { recursive: true })
 	const work = realpathSync(out)
 	rmSync(packedSite(work), { recursive: true, force: true })
@@ -2200,7 +2271,7 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 		expectBuilt(withOneLocale(site, build), 'the packed demo with one locale')
 		assertOneLocaleBuild(outDir, site)
 	})
-	buildInitSite(site)
+	buildInitSite(site, initPnpm)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site
@@ -2208,13 +2279,19 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 
 async function main(): Promise<void> {
 	const out = outArg(process.argv)
+	const initPnpm = initPnpmVersion(process.argv, repositoryPackageManager())
+	if (process.argv.includes(INIT_SITE_ONLY)) {
+		if (!out) throw new Error(`${INIT_SITE_ONLY} needs --out <dir> of a packed demo`)
+		buildInitSite(packedSite(realpathSync(out)), initPnpm)
+		return
+	}
 	if (out) {
-		await buildPackedDemo({ out })
+		await buildPackedDemo({ out, initPnpm })
 		return
 	}
 	const work = realpathSync(mkdtempSync(join(tmpdir(), 'astrum-scena-demo-')))
 	try {
-		await buildPackedDemo({ out: work })
+		await buildPackedDemo({ out: work, initPnpm })
 	} finally {
 		if (process.argv.includes('--keep')) console.log(`kept ${work}`)
 		else rmSync(work, { recursive: true, force: true })

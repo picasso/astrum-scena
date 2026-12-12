@@ -8,6 +8,7 @@ import { parse } from 'yaml'
 
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { CONSUMER_ENV } from '../packages/core/src/consumer-env.ts'
+import { INIT_SITE_ONLY, initPnpmVersion, SUPPORTED_PNPM } from './build-demo-from-pack.ts'
 import { CHECK_GROUPS } from './check.ts'
 
 type Step = {
@@ -358,6 +359,23 @@ describe('ci.yml', () => {
 		expect(upload?.uses).toMatch(/^actions\/upload-artifact@/)
 		expect(producer.steps!.some((step) => step.run?.startsWith('pnpm demo:packed --out'))).toBe(
 			true,
+		)
+	})
+	it('checks the site from init on each supported major of pnpm, building the demo once', () => {
+		const producer = workflow('ci.yml').jobs['demo-site']!.steps!
+		const runs = producer
+			.map((step) => step.run ?? '')
+			.filter((run) => run.startsWith('pnpm demo:packed'))
+		expect(runs.filter((run) => !run.includes(INIT_SITE_ONLY))).toHaveLength(1)
+		const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+			packageManager: string
+		}
+		const versions = runs.map((run) => {
+			const argv = run.split(' ')
+			return initPnpmVersion(argv, packageManager)
+		})
+		expect(new Set(versions.map((version) => Number(version.split('.')[0])))).toEqual(
+			new Set(SUPPORTED_PNPM.majors),
 		)
 	})
 	const ci = workflow('ci.yml')
