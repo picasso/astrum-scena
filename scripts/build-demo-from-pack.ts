@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml'
@@ -39,6 +39,7 @@ import {
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
+import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import {
 	coreDictionaries,
@@ -70,7 +71,7 @@ import {
 	buildRedirectRouteSets,
 	type RedirectRouteSets,
 } from '../packages/core/src/lib/redirects/contract.ts'
-import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
+import { draftFiles, loadDrafts } from '../packages/core/src/modules/drafts.ts'
 import type { ModuleManifest } from '../packages/core/src/modules/manifest.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { flagValue, isMain } from './lib/cli.ts'
@@ -2007,22 +2008,49 @@ export type DevServer = { origin: string; output: () => string; stop: () => Prom
 export type DevServerStarter = (site: string) => Promise<DevServer>
 // the page's HTML, or undefined while the server does not answer it
 export type PageFetcher = (url: string) => Promise<string | undefined>
-export type DevReloadTimeouts = { startMs: number; reloadMs: number; intervalMs: number }
-// a failing run (start, then three reloads) stays well inside the CI job that runs it
+// `raceMs` is the delay between Astro's log of the restart a draft's edit causes and the lock saved
+// during that restart; `settleMs` lets the restart that restores the lock end before the next race
+export type DevReloadTimeouts = {
+	startMs: number
+	reloadMs: number
+	intervalMs: number
+	raceMs: number
+	settleMs: number
+}
+// a failing run (start, then a few reloads) stays well inside the CI job that runs it
 export const DEV_RELOAD_TIMEOUTS: DevReloadTimeouts = {
 	startMs: 60_000,
 	reloadMs: 30_000,
 	intervalMs: 500,
+	raceMs: 10,
+	settleMs: 2_000,
 }
+// the lines Astro logs when it restarts the setup and when that setup failed (`core/dev/restart.js`)
+export const ASTRO_RESTART_LOG = 'Restarting...'
+export const ASTRO_SETUP_FAILED_LOG = 'Continuing with previous valid configuration'
+// the requests of the home page after the lock saved during a restart is reported
+const RACE_REQUESTS = 3
+const RACE_POLL_MS = 5
+// the window of a race is a few tens of ms wide, so a race that missed it, which left the core no
+// dropped change to replay, is run again
+export const RACE_ATTEMPTS = 5
 export const DEV_RELOAD_TITLE = 'Dev Reload Probe'
 export const DEV_RELOAD_NOTE = 'Dev Reload Note'
 export const DEV_RELOAD_INVALID_KEY = 'devReloadProbe'
+// the title of the invalid lock, which a page rendering the rejected lock would show
+export const DEV_RELOAD_INVALID_TITLE = 'Dev Reload Rejected'
 const NOTE_KEY = 'note.title'
 const NOTE_KEY_LINE = /^note\.title:.*$/m
 // a note that takes its title from the dictionary: no `title` or `notitle` attribute
 const DEFAULT_NOTE = /^:::note(?:\{(?![^}]*\b(?:title|notitle)\b)[^}]*\})?[ \t]*$/m
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+const restartLine = (log: string): string | undefined =>
+	log
+		.replace(ANSI, '')
+		.split('\n')
+		.find((line) => line.includes(ASTRO_RESTART_LOG))
 
 // the first line of the loader's error for the site's lock, or undefined when the lock loads
 function lockError(site: string): string | undefined {
@@ -2088,8 +2116,14 @@ async function pollPage(
 
 // in a running `astro dev`, without a manual restart: a lock the schema rejects is reported in the
 // log while the pages keep the previous configuration; the next edit of the site title in the lock
-// reaches the home page, and an edit of `note.title` in the site's dictionary reaches a note. The lock
-// and the dictionary are restored and the server stopped whatever happens
+// reaches the home page, and an edit of `note.title` in the site's dictionary reaches a note. Then the
+// race: an invalid lock saved while the edit of a draft restarts the server, an event Astro drops, is
+// replayed by the core and reported, and the pages keep the config of the last setup that succeeded;
+// a valid lock saved the same way is replayed and reaches the home page. A race that missed the
+// restart is run again, a few times. A restart nothing of
+// the check caused fails it first, since it would make every step pass or fail by chance; that Astro
+// logs its restarts is checked on the check's own edit. The lock, the dictionary and the draft are
+// restored and the server stopped whatever happens
 export async function assertDevReloadsLock(
 	site: string,
 	startDev: DevServerStarter,
@@ -2111,6 +2145,10 @@ export async function assertDevReloadsLock(
 		locale
 	]?.[NOTE_KEY]
 	if (noteTitle === undefined) throw new Error(`no ${NOTE_KEY} for ${locale}`)
+	const draftFile = draftFiles(site)[0]
+	if (draftFile === undefined)
+		throw new Error('the packed demo has no draft whose edit restarts astro dev')
+	const draft = readFileSync(draftFile, 'utf8')
 	console.log('checking that astro dev of the packed demo reloads an edit of the lock')
 	const server = await startDev(site)
 	const url = `${server.origin}/${locale}/`
@@ -2130,26 +2168,45 @@ export async function assertDevReloadsLock(
 			throw new Error(
 				`astro dev did not serve ${url} with the title "${title}" from the lock:\n${log()}`,
 			)
+		const foreign = restartLine(server.output())
+		if (foreign !== undefined)
+			throw new Error(
+				`astro dev restarted before the check edited anything ("${foreign.trim()}"): a watched file changed under it, such as a second write of .astro/settings.json by Astro's update check (ASTRO_DISABLE_UPDATE_CHECK) on a synced volume:\n${log()}`,
+			)
 		const logged = server.output().length
-		writeFileSync(lockFile, `${original}${DEV_RELOAD_INVALID_KEY}: true\n`)
+		const invalidLock = `${original.replace(line, `: ${DEV_RELOAD_INVALID_TITLE}\n`)}${DEV_RELOAD_INVALID_KEY}: true\n`
+		const keepsTitle = (html: string) =>
+			html.includes(title) && !html.includes(DEV_RELOAD_INVALID_TITLE)
+		writeFileSync(lockFile, invalidLock)
 		const schemaError = lockError(site)
 		if (schemaError === undefined)
 			throw new Error(`${SITE_LOCK_PATH} with ${DEV_RELOAD_INVALID_KEY} passes the schema`)
-		const reported = await pollUntil(
-			() => server.output().slice(logged).replace(ANSI, '').includes(schemaError),
-			timeouts.reloadMs,
-			timeouts.intervalMs,
-		)
-		if (!reported)
-			throw new Error(
-				`astro dev did not report "${schemaError}" ${timeouts.reloadMs} ms after the lock became invalid:\n${log()}`,
+		// the setup's own rejection: the content layer, which reads the lock itself after a restart that
+		// succeeded, logs the same schema error without it
+		const reportedAfter = (offset: number) =>
+			pollUntil(
+				() => {
+					const since = server.output().slice(offset).replace(ANSI, '')
+					return since.includes(schemaError) && since.includes(ASTRO_SETUP_FAILED_LOG)
+				},
+				timeouts.reloadMs,
+				timeouts.intervalMs,
 			)
-		const kept = await reload(url, (html) => html.includes(title))
+		if (!(await reportedAfter(logged)))
+			throw new Error(
+				`astro dev did not report "${schemaError}" with "${ASTRO_SETUP_FAILED_LOG}" ${timeouts.reloadMs} ms after the lock became invalid:\n${log()}`,
+			)
+		if (restartLine(server.output().slice(logged)) === undefined)
+			throw new Error(
+				`astro dev logged no "${ASTRO_RESTART_LOG}" after the lock changed, so the check cannot tell a restart it did not cause:\n${log()}`,
+			)
+		const kept = await reload(url, keepsTitle)
 		if (kept === undefined)
 			throw new Error(
-				`astro dev did not keep serving ${url} with the previous title "${title}" while the lock was invalid:\n${log()}`,
+				`astro dev did not keep serving ${url} with the previous title "${title}" (and not "${DEV_RELOAD_INVALID_TITLE}") while the lock was invalid:\n${log()}`,
 			)
-		writeFileSync(lockFile, original.replace(line, `: ${DEV_RELOAD_TITLE}\n`))
+		const titledLock = original.replace(line, `: ${DEV_RELOAD_TITLE}\n`)
+		writeFileSync(lockFile, titledLock)
 		if ((await reload(url, (html) => html.includes(DEV_RELOAD_TITLE))) === undefined)
 			throw new Error(
 				`astro dev still serves ${url} without "${DEV_RELOAD_TITLE}" ${timeouts.reloadMs} ms after the lock changed:\n${log()}`,
@@ -2164,10 +2221,82 @@ export async function assertDevReloadsLock(
 			throw new Error(
 				`astro dev still serves ${noteUrl} without the note title "${DEV_RELOAD_NOTE}" ${timeouts.reloadMs} ms after ${siteDictionaryPath(locale)} changed:\n${log()}`,
 			)
+		// the lock back to the original, and that restart over, before a race
+		const restore = async () => {
+			const restored = server.output().length
+			writeFileSync(lockFile, original)
+			const restarted = await pollUntil(
+				() => restartLine(server.output().slice(restored)) !== undefined,
+				timeouts.reloadMs,
+				timeouts.intervalMs,
+			)
+			const page = await reload(
+				url,
+				(html) => keepsTitle(html) && !html.includes(DEV_RELOAD_TITLE),
+			)
+			if (!restarted || page === undefined)
+				throw new Error(
+					`astro dev did not serve ${url} with the title "${title}" again ${timeouts.reloadMs} ms after the lock was restored:\n${log()}`,
+				)
+			await sleep(timeouts.settleMs)
+		}
+		const draftLabel = relative(site, draftFile)
+		// `settled` waits for the outcome of the lock saved during the draft's restart; a race passes
+		// only when the core logged that it replayed the change Astro dropped
+		const race = async (
+			text: string,
+			what: string,
+			settled: (offset: number) => Promise<void>,
+		) => {
+			for (let attempt = 1; attempt <= RACE_ATTEMPTS; attempt++) {
+				await restore()
+				const raced = server.output().length
+				writeFileSync(draftFile, draft)
+				// the restart reads the lock early and stays in flight for a few tens of ms more, so the
+				// lock is saved a fixed delay after Astro logs the restart, not after the edit, whose
+				// event comes late
+				const restarting = await pollUntil(
+					() => restartLine(server.output().slice(raced)) !== undefined,
+					timeouts.reloadMs,
+					RACE_POLL_MS,
+				)
+				if (!restarting)
+					throw new Error(
+						`astro dev did not restart ${timeouts.reloadMs} ms after ${draftLabel} changed:\n${log()}`,
+					)
+				await sleep(timeouts.raceMs)
+				writeFileSync(lockFile, text)
+				await settled(raced)
+				if (server.output().slice(raced).includes(LOCK_REPLAY_LOG)) return
+			}
+			throw new Error(
+				`astro dev never logged "${LOCK_REPLAY_LOG}" for ${what} saved while ${draftLabel} restarted it, in ${RACE_ATTEMPTS} attempts: each save missed the restart, or the core did not replay a change Astro dropped:\n${log()}`,
+			)
+		}
+		await race(invalidLock, 'an invalid lock', async (raced) => {
+			if (!(await reportedAfter(raced)))
+				throw new Error(
+					`astro dev did not report "${schemaError}" with "${ASTRO_SETUP_FAILED_LOG}" ${timeouts.reloadMs} ms after the lock became invalid while ${draftLabel} restarted it, so no setup read it:\n${log()}`,
+				)
+			for (let request = 1; request <= RACE_REQUESTS; request++) {
+				const html = await fetchPage(url)
+				if (html === undefined || !keepsTitle(html))
+					throw new Error(
+						`astro dev did not keep serving ${url} with the title "${title}" of the last valid setup (request ${request} of ${RACE_REQUESTS}) after a lock saved during a restart:\n${log()}`,
+					)
+			}
+		})
+		await race(titledLock, 'a valid lock', async () => {
+			if ((await reload(url, (html) => html.includes(DEV_RELOAD_TITLE))) === undefined)
+				throw new Error(
+					`astro dev still serves ${url} without "${DEV_RELOAD_TITLE}" ${timeouts.reloadMs} ms after a valid lock was saved while ${draftLabel} restarted it:\n${log()}`,
+				)
+		})
 	} finally {
 		try {
 			writeFileSync(lockFile, original)
 			writeFileSync(dictionaryFile, dictionary)
+			writeFileSync(draftFile, draft)
 		} finally {
 			await server.stop()
 		}
@@ -2201,6 +2330,13 @@ const signalGroup = (pid: number, signal: NodeJS.Signals | 0): boolean => {
 const STOP_GRACE_MS = 10_000
 const STOP_KILL_MS = 5_000
 
+// the first dev of a fresh site writes the update check into .astro/settings.json; a synced volume
+// (Dropbox) reports that write twice, and Astro restarts mid content sync on the second
+export const siteDevEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+	...env,
+	ASTRO_DISABLE_UPDATE_CHECK: 'true',
+})
+
 // `astro dev` of the site in its own process group, so stopping it stops whatever it started.
 // `--ignore-lock` keeps it in the foreground: run by an AI agent, Astro would otherwise detach the
 // server into a background process this script could not stop
@@ -2209,14 +2345,7 @@ const startSiteDev: DevServerStarter = async (site) => {
 	const child = spawn(
 		siteAstroBin(site),
 		['dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
-		{
-			cwd: site,
-			detached: true,
-			stdio: ['ignore', 'pipe', 'pipe'],
-			// the first dev of a fresh site writes the update check into .astro/settings.json; a synced
-			// volume (Dropbox) reports that write twice, and Astro restarts mid content sync on the second
-			env: { ...process.env, ASTRO_DISABLE_UPDATE_CHECK: 'true' },
-		},
+		{ cwd: site, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: siteDevEnv() },
 	)
 	await new Promise<void>((done, fail) => {
 		child.once('spawn', done)

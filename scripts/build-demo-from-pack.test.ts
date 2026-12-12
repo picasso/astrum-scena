@@ -27,6 +27,7 @@ import {
 import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
+import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
@@ -70,6 +71,8 @@ import {
 	assertSiteGates,
 	ASTRO_CONFIG_ERROR,
 	ASTRO_CONFIG_FIELDS,
+	ASTRO_RESTART_LOG,
+	ASTRO_SETUP_FAILED_LOG,
 	BAD_THEME_ERROR,
 	BAD_THEME_TOKEN,
 	type BinRunner,
@@ -85,6 +88,7 @@ import {
 	defaultNotePage,
 	type DemoAlbum,
 	DEV_RELOAD_INVALID_KEY,
+	DEV_RELOAD_INVALID_TITLE,
 	DEV_RELOAD_NOTE,
 	DEV_RELOAD_TITLE,
 	type DevServerStarter,
@@ -129,10 +133,12 @@ import {
 	presetVerdicts,
 	PRETTIER_PROBE,
 	PRETTIER_PROBE_FORMATTED,
+	RACE_ATTEMPTS,
 	resolveFromSite,
 	SITE_GATES_SCRIPT,
 	SITE_LINT_PACKAGES,
 	siteCoreBin,
+	siteDevEnv,
 	siteLintDevDependencies,
 	type SiteManifest,
 	type SiteRoutes,
@@ -2373,12 +2379,14 @@ describe('assertMdxComponentTypes', () => {
 
 describe('assertDevReloadsLock', () => {
 	const DEMO = resolve(import.meta.dirname, '..', 'demo')
-	const TIMEOUTS = { startMs: 200, reloadMs: 200, intervalMs: 10 }
+	const TIMEOUTS = { startMs: 200, reloadMs: 200, intervalMs: 10, raceMs: 1, settleMs: 1 }
+	const RESTART = `\u001b[2m19:00:00\u001b[22m Configuration file updated. ${ASTRO_RESTART_LOG}\n`
 	const ORIGIN = 'http://127.0.0.1:4321'
 	const NOTE_ARTICLE = `---\nslug: note-probe\nstatus: published\n---\n\n:::note{claim="probe"}\nText.\n:::\n`
 
-	type Site = { site: string; lock: string; dictionary: string; locale: string }
-	// a site with the demo's lock and dictionary of the default locale, and one article with a note
+	type Site = { site: string; lock: string; dictionary: string; draft: string; locale: string }
+	// a site with the demo's lock and dictionary of the default locale, one article with a note and
+	// one draft
 	const withSite = async (check: (site: Site) => Promise<void>) => {
 		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-dev-'))
 		try {
@@ -2391,25 +2399,70 @@ describe('assertDevReloadsLock', () => {
 			const articles = join(site, 'src', 'content', 'articles')
 			mkdirSync(articles, { recursive: true })
 			writeFileSync(join(articles, `note-probe.${locale}.mdx`), NOTE_ARTICLE)
-			await check({ site, lock, dictionary, locale })
+			const draft = join(site, 'src', 'drafts', 'probe', 'draft.ts')
+			mkdirSync(dirname(draft), { recursive: true })
+			writeFileSync(draft, 'export default {}\n')
+			await check({ site, lock, dictionary, draft, locale })
 		} finally {
 			rmSync(site, { recursive: true, force: true })
 		}
 	}
-	// a server that restarts on every read of its log: with `reports`, a lock the loader rejects
-	// appends the loader's error, colored as Astro's logger does
-	const server = (stopped: string[], reports = true): DevServerStarter => {
+	// a server that restarts on a read of its log after the lock or the draft changed, logging Astro's
+	// restart line unless `restarts` is false (`draftRestarts` false: for the draft only): a lock the loader rejects appends the loader's error, colored as
+	// Astro's logger does, on every restart with `reports: 'always'` and on the first one with 'first';
+	// with 'content', the later ones log only the content layer's error, as after a restart whose setup
+	// read the previous lock
+	const server = (
+		stopped: string[],
+		{
+			reports = 'always',
+			restarts = true,
+			draftRestarts = true,
+			replayFrom = 1,
+		}: {
+			reports?: 'always' | 'first' | 'content' | 'never'
+			restarts?: boolean
+			draftRestarts?: boolean
+			// the race, counted from 1, from which the core logs that it replayed the lock's change
+			replayFrom?: number
+		} = {},
+	): DevServerStarter => {
 		return async (site) => {
 			let log = 'dev server log\n'
+			let lockText = readFileSync(join(site, 'site.lock.yaml'), 'utf8')
+			const draftFile = join(site, 'src', 'drafts', 'probe', 'draft.ts')
+			const draftTime = () => statSync(draftFile, { bigint: true }).mtimeNs
+			let draftEdited = draftTime()
+			let reported = 0
+			let racing = false
+			let races = 0
 			return {
 				origin: ORIGIN,
 				output: () => {
-					if (reports)
-						try {
-							loadSiteConfig(site)
-						} catch (error) {
-							log += `\u001b[31m[config]\u001b[39m ${(error as Error).message}\n`
-						}
+					if (draftTime() !== draftEdited) {
+						draftEdited = draftTime()
+						if (restarts && draftRestarts) log += RESTART
+						racing = true
+					}
+					const current = readFileSync(join(site, 'site.lock.yaml'), 'utf8')
+					if (current === lockText) return log
+					lockText = current
+					if (racing) {
+						racing = false
+						races += 1
+						if (races >= replayFrom) log += `${LOCK_REPLAY_LOG} (site.lock.yaml)\n`
+					}
+					if (restarts) log += RESTART
+					try {
+						loadSiteConfig(site)
+					} catch (error) {
+						reported += 1
+						const { message } = error as Error
+						if (reports === 'always' || (reports !== 'never' && reported === 1))
+							log += `\u001b[31m[config]\u001b[39m ${message}\n${ASTRO_SETUP_FAILED_LOG}\n`
+						else if (reports === 'content')
+							log += `Error loading content config. Skipping sync.\n${message}\n`
+					}
 					return log
 				},
 				stop: async () => {
@@ -2418,17 +2471,34 @@ describe('assertDevReloadsLock', () => {
 			}
 		}
 	}
-	// pages that follow the files: the home page shows the lock, a note the dictionary's title or the
-	// core's; `invalid` answers while the lock fails the schema
-	const pages =
-		({ lock, dictionary, locale }: Site, invalid: 'keep' | 'error' = 'keep') =>
-		async (url: string): Promise<string | undefined> => {
+	// pages that follow the files: the home page shows the last valid lock, a note the dictionary's
+	// title or the core's. `invalid` answers while the lock fails the schema; 'race' renders the
+	// rejected lock from its second time on, as pages that read the lock themselves would after a lock
+	// saved during a restart; 'stale' keeps the previous lock once the draft was edited, as a server
+	// that never applied a valid lock saved during a restart
+	const pages = (
+		{ lock, dictionary, draft, locale }: Site,
+		invalid: 'keep' | 'error' | 'race' | 'stale' = 'keep',
+	) => {
+		let episodes = 0
+		let wasInvalid = false
+		let lastValid = readFileSync(lock, 'utf8')
+		const draftTime = () => statSync(draft, { bigint: true, throwIfNoEntry: false })?.mtimeNs
+		const untouched = draftTime()
+		return async (url: string): Promise<string | undefined> => {
 			const lockText = readFileSync(lock, 'utf8')
-			if (invalid === 'error' && lockText.includes(DEV_RELOAD_INVALID_KEY)) return undefined
-			if (url === `${ORIGIN}/${locale}/`) return lockText
+			const isInvalid = lockText.includes(DEV_RELOAD_INVALID_KEY)
+			if (isInvalid && !wasInvalid) episodes += 1
+			wasInvalid = isInvalid
+			if (isInvalid && invalid === 'error') return undefined
+			if (isInvalid && invalid === 'race' && episodes > 1) return lockText
+			const stale = invalid === 'stale' && draftTime() !== untouched
+			if (!isInvalid && !stale) lastValid = lockText
+			if (url === `${ORIGIN}/${locale}/`) return lastValid
 			const own = /^note\.title: (.*)$/m.exec(readFileSync(dictionary, 'utf8'))?.[1]
 			return `<p>${own ?? CORE_DICTIONARIES[locale]!['note.title']}</p>`
 		}
+	}
 
 	it('finds the article whose note takes its title from the dictionary', async () => {
 		await withSite(async ({ site, locale }) => {
@@ -2450,10 +2520,11 @@ describe('assertDevReloadsLock', () => {
 		)
 	})
 
-	it('passes when the pages follow the lock and the dictionary, then restores both and stops the server', async () => {
+	it('passes when the pages follow the lock and the dictionary, then restores the files and stops the server', async () => {
 		await withSite(async (files) => {
 			const lockText = readFileSync(files.lock, 'utf8')
 			const dictionaryText = readFileSync(files.dictionary, 'utf8')
+			const draftText = readFileSync(files.draft, 'utf8')
 			const stopped: string[] = []
 			const urls = new Set<string>()
 			const fetchPage = pages(files)
@@ -2472,6 +2543,7 @@ describe('assertDevReloadsLock', () => {
 			])
 			expect(readFileSync(files.lock, 'utf8')).toBe(lockText)
 			expect(readFileSync(files.dictionary, 'utf8')).toBe(dictionaryText)
+			expect(readFileSync(files.draft, 'utf8')).toBe(draftText)
 			expect(stopped).toEqual(['stopped'])
 		})
 	})
@@ -2520,7 +2592,12 @@ describe('assertDevReloadsLock', () => {
 			const original = readFileSync(files.lock, 'utf8')
 			const stopped: string[] = []
 			await expect(
-				assertDevReloadsLock(files.site, server(stopped, false), pages(files), TIMEOUTS),
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { reports: 'never' }),
+					pages(files),
+					TIMEOUTS,
+				),
 			).rejects.toThrow('astro dev did not report')
 			expect(readFileSync(files.lock, 'utf8')).toBe(original)
 			expect(stopped).toEqual(['stopped'])
@@ -2567,6 +2644,170 @@ describe('assertDevReloadsLock', () => {
 				assertDevReloadsLock(files.site, starter, pages(files), TIMEOUTS),
 			).rejects.toThrow('astro dev did not report')
 			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when astro dev restarted before the first edit of the check', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			const starter: DevServerStarter = async (site) => {
+				const started = await server(stopped)(site)
+				return { ...started, output: () => `${RESTART}${started.output()}` }
+			}
+			await expect(
+				assertDevReloadsLock(files.site, starter, pages(files), TIMEOUTS),
+			).rejects.toThrow(`astro dev restarted before the check edited anything`)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it("fails when astro dev logs no restart after the check's own edit of the lock", async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { restarts: false }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`astro dev logged no "${ASTRO_RESTART_LOG}"`)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when a lock saved during a restart is not reported', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { reports: 'first' }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow('while src/drafts/probe/draft.ts restarted it')
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the edit of the draft does not restart astro dev', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { draftRestarts: false }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(
+				'astro dev did not restart 200 ms after src/drafts/probe/draft.ts changed',
+			)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('runs the race again when the replay line does not come, and passes on a later attempt', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await assertDevReloadsLock(
+				files.site,
+				server(stopped, { replayFrom: RACE_ATTEMPTS }),
+				pages(files),
+				TIMEOUTS,
+			)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when no race attempt logs the replay of the lock change', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { replayFrom: Infinity }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`never logged "${LOCK_REPLAY_LOG}" for an invalid lock`)
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when a valid lock saved during a restart never reaches the home page', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files, 'stale'), TIMEOUTS),
+			).rejects.toThrow(
+				'after a valid lock was saved while src/drafts/probe/draft.ts restarted it',
+			)
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the page renders the rejected lock while it is invalid', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			const fetchPage = pages(files)
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped),
+					async (url) => {
+						const html = await fetchPage(url)
+						return url.endsWith(`/${files.locale}/`)
+							? `${html}${readFileSync(files.lock, 'utf8')}`
+							: html
+					},
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`(and not "${DEV_RELOAD_INVALID_TITLE}")`)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it("does not take the content layer's error for the setup's report of a lock saved during a restart", async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { reports: 'content' }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow('so no setup read it')
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the pages answer a lock saved during a restart instead of the last valid setup', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files, 'race'), TIMEOUTS),
+			).rejects.toThrow('of the last valid setup (request 1 of 3)')
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the site has no draft to restart astro dev with', async () => {
+		await withSite(async (files) => {
+			rmSync(join(files.site, 'src', 'drafts'), { recursive: true })
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files), TIMEOUTS),
+			).rejects.toThrow('no draft whose edit restarts astro dev')
+			expect(stopped).toEqual([])
 		})
 	})
 
@@ -2883,6 +3124,15 @@ describe('assertInitSiteEdits', () => {
 			expect(() => assertInitSiteEdits(site, failing)).toThrow(
 				`pnpm ${SITE_GATES_SCRIPT} after the edits`,
 			)
+		}))
+})
+
+describe('siteDevEnv', () => {
+	// without it, the first dev of a fresh site on a synced volume restarts mid content sync
+	it("turns off Astro's update check and keeps the rest of the environment", () =>
+		expect(siteDevEnv({ PATH: '/bin' })).toEqual({
+			PATH: '/bin',
+			ASTRO_DISABLE_UPDATE_CHECK: 'true',
 		}))
 })
 
