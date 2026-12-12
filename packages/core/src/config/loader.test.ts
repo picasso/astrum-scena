@@ -5,21 +5,17 @@ import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parse, stringify } from 'yaml'
 
-import { withCoursesModule } from './fixtures/courses-module-upgrade.ts'
-import { buildSiteConfig, contentConfig } from './fixtures/site-config.ts'
-import { writeSiteConfig, writeSiteFiles } from './fixtures/site-files.ts'
-import {
-	loadSeoConfig,
-	loadSiteConfig,
-	loadSiteSection,
-	SITE_LOCK_ENV,
-	siteLockPath,
-} from './loader.ts'
+import { withCoursesModule } from './__fixtures__/courses-module-upgrade.ts'
+import { buildSiteConfig, contentConfig } from './__fixtures__/site-config.ts'
+import { writeSiteConfig, writeSiteFiles } from './__fixtures__/site-files.ts'
+import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV, siteLockPath } from './loader.ts'
 import { effectiveCatalog } from './locale-schema.ts'
 import { COLLECTION_VERSIONS, RETIRED_CONFIG_FILES, SITE_LOCK_PATH } from './lock.ts'
 import { siteRoot } from './site-root.ts'
 import { type SiteConfig, siteSchema } from './site-schema.ts'
 import { DEFAULT_TAXONOMY } from './taxonomy.ts'
+
+const loadSeo = (root: string) => loadSiteSection(root, 'seo')
 
 // loadImageConfig of lib/images/build is this slice; config tests do not import lib
 const loadImageConfig = (root: string) => loadSiteSection(root, 'images')
@@ -79,7 +75,7 @@ describe('config loader', () => {
 
 		for (const key of Object.keys(siteSchema.in.shape) as (keyof typeof tree)[])
 			expect(loadSiteSection(siteRoot, key)).toEqual(tree[key])
-		expect(loadSeoConfig(siteRoot)).toEqual(tree.seo)
+		expect(loadSiteSection(siteRoot, 'seo')).toEqual(tree.seo)
 		expect(loadImageConfig(siteRoot)).toEqual(tree.images)
 	})
 
@@ -106,7 +102,7 @@ describe('config loader', () => {
 		unlinkSync(path.join(root, SITE_LOCK_PATH))
 		const message = `${SITE_LOCK_PATH}: missing; run astrum-scena config resolve`
 
-		for (const load of [loadSiteConfig, loadSeoConfig, loadImageConfig])
+		for (const load of [loadSiteConfig, loadSeo, loadImageConfig])
 			expect(() => load(root)).toThrow(message)
 		expect(() => loadSiteConfig(makeRoot())).toThrow(message)
 	})
@@ -146,7 +142,7 @@ describe('config loader', () => {
 		// a branch a transform fills in rather than a field default
 		const images = lockedRoot((lock) => delete object(lock.site.images).publicPath)
 
-		for (const load of [loadSiteConfig, loadSeoConfig])
+		for (const load of [loadSiteConfig, loadSeo])
 			expect(() => load(viewer)).toThrow(
 				`${SITE_LOCK_PATH}: site.viewer.counter: missing; run astrum-scena config resolve`,
 			)
@@ -195,7 +191,7 @@ describe('config loader', () => {
 		const root = lockedRoot((lock) => (object(lock.collections).albums = 1))
 		const supported = COLLECTION_VERSIONS.albums!.join(', ')
 
-		for (const load of [loadSiteConfig, loadSeoConfig])
+		for (const load of [loadSiteConfig, loadSeo])
 			expect(() => load(root)).toThrow(
 				`${SITE_LOCK_PATH}: collections.albums: version 1 is not supported; supported: ${supported}; see UPGRADING.md`,
 			)
@@ -254,7 +250,7 @@ describe('config loader', () => {
 			mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
 			writeFileSync(path.join(root, file), 'schemaVersion: 1\n')
 
-			for (const load of [loadSiteConfig, loadSeoConfig, loadImageConfig])
+			for (const load of [loadSiteConfig, loadSeo, loadImageConfig])
 				expect(() => load(root)).toThrow(`${file}: ${fate}; see UPGRADING.md`)
 		},
 	)
@@ -316,7 +312,7 @@ describe('upgrade from the three-file shape', () => {
 			without(withCoursesModule(unversioned('src/config/site.yaml')), 'schemaVersion'),
 		)
 		expect(seo).toEqual(unversioned('src/config/seo.yaml'))
-		expect(loadSeoConfig(root)).toEqual(seo)
+		expect(loadSiteSection(root, 'seo')).toEqual(seo)
 		expect(images).toEqual(unversioned('config/images.yaml'))
 		expect(loadImageConfig(root)).toEqual(images)
 		// since the merge the demo has declared its own taxonomy, and later its own album

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { gallerySizes } from '../../portfolio/sizes.ts'
+import { galleryContext } from './__fixtures__/index.ts'
 import { resolveGallery } from './build-data.ts'
 import { parseGalleryProps } from './schema.ts'
-import { galleryContext } from './test-fixtures.ts'
 
 const ids = (candidates: { imageId: string }[]): string[] => candidates.map((c) => c.imageId)
 

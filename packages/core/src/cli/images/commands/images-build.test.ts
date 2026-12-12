@@ -13,10 +13,16 @@ import {
 	releaseManifestPath,
 	serializeReleaseDescriptor,
 } from '../../../lib/images/release.ts'
-import { runAstrumScena } from '../../test-fixtures.ts'
+import { runAstrumScena } from '../../__fixtures__/index.ts'
+import {
+	addMaster,
+	type ImageSite,
+	makeImageSite,
+	rootsOptions,
+	sha256,
+} from '../__fixtures__/index.ts'
 import { endExifTool, readNamespacedTags, writeTags } from '../exiftool.ts'
 import { PLACE_GPS_BOUNDS_PATH } from '../place-gps-bounds.ts'
-import { addMaster, type ImageSite, makeImageSite, rootsOptions, sha256 } from '../test-fixtures.ts'
 import { timestampReleaseId } from './images-build.ts'
 
 // the pipeline on a synthetic master in a temporary site: build, check, activate, then the gates

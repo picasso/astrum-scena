@@ -21,6 +21,14 @@ import { dimensionIconIssues, lucideIconsDir } from './config/lucide-icons.ts'
 import { defaultLocale, type SiteConfig } from './config/site-schema.ts'
 import { CORE_ROOT } from './core-root.ts'
 import {
+	LOCK_REPLAY_LOG,
+	LOCK_RETRY_ATTEMPTS,
+	LOCK_RETRY_INTERVAL_MS,
+	lockEditListener,
+	recordSetupLock,
+	retryUnreadLock,
+} from './dev-lock.ts'
+import {
 	draftEditListener,
 	setupRestartListener,
 	type SetupRestartPaths,
@@ -34,8 +42,10 @@ import {
 	GLOBAL_CSS,
 	INTEGRATION_NAME,
 	LUCIDE_ICONS_MODULE,
+	modulePagesDir,
 	OVERRIDES_MODULE,
 	overridesModuleSource,
+	SITE_CONFIG_MODULE,
 	SITE_ROOT_MODULE,
 	siteSourcesCss,
 } from './integration-parts.ts'
@@ -47,6 +57,7 @@ import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
+import { NOT_FOUND_SEGMENT } from './lib/content/routes.ts'
 import {
 	externalImageOrigin,
 	IMAGES_PUBLIC_RELATIVE_PATH,
@@ -57,13 +68,10 @@ import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
 import { variantCssPlugin } from './lib/variant-css.ts'
 import { moduleCollisions, slugCollisions } from './modules/collisions.ts'
+import { disabledModuleContentErrors } from './modules/content-files.ts'
 import { draftFiles, draftRoutes, loadDrafts } from './modules/drafts.ts'
 import type { ModuleManifest } from './modules/manifest.ts'
-import {
-	disabledModuleContentErrors,
-	enabledModules,
-	unknownMenuSegmentIssues,
-} from './modules/registry.ts'
+import { enabledModules, unknownMenuSegmentIssues } from './modules/registry.ts'
 import { type ReplacementPoint, siteReplacements } from './overrides/points.ts'
 import { themeTokensPlugin } from './theme/tokens-plugin.ts'
 
@@ -77,6 +85,7 @@ export type {
 const MDX_TYPES_FILE = 'mdx.d.ts'
 const MDX_TYPES_REFERENCE = '/// <reference types="@picasso-ai/astrum-scena/mdx" />'
 const RESOLVED_SITE_ROOT_MODULE = `\0${SITE_ROOT_MODULE}`
+const RESOLVED_SITE_CONFIG_MODULE = `\0${SITE_CONFIG_MODULE}`
 const RESOLVED_OVERRIDES_MODULE = `\0${OVERRIDES_MODULE}`
 const RESOLVED_LUCIDE_ICONS_MODULE = `\0${LUCIDE_ICONS_MODULE}`
 
@@ -89,6 +98,21 @@ function siteRootModule(siteRoot: string) {
 		load: (id: string) =>
 			id === RESOLVED_SITE_ROOT_MODULE
 				? `export const siteRoot = ${JSON.stringify(siteRoot)}`
+				: undefined,
+	}
+}
+
+// the config this setup parsed, which runtime modules import from here (src/config/site.ts) instead of
+// reading the lock: a lock saved in `astro dev` reaches the pages only through a setup that accepted it.
+// It is parsed JSON, not an object literal, where a `__proto__` key would set the prototype
+function siteConfigModule(site: SiteConfig) {
+	return {
+		name: 'astrum-scena:site-config',
+		resolveId: (id: string) =>
+			id === SITE_CONFIG_MODULE ? RESOLVED_SITE_CONFIG_MODULE : undefined,
+		load: (id: string) =>
+			id === RESOLVED_SITE_CONFIG_MODULE
+				? `export const site = JSON.parse(${JSON.stringify(JSON.stringify(site))})`
 				: undefined,
 	}
 }
@@ -137,12 +161,13 @@ function siteSources(siteRoot: string) {
 }
 
 // the site files astro:config:setup reads; an edit of one in `astro dev` restarts the setup, which
-// also reloads the config and i18n modules that read the same files from disk where Vite cannot see
-// it. A dictionary is watched for every locale of `content.locales`, so adding one restarts as well;
-// site.yaml is not among them: it reaches the site only through `astrum-scena config resolve`. The
-// files astro:config:setup lists from directories (src/overrides, src/drafts, the content of the
-// core, of the enabled modules and of the drafts) and the favicon file restart it when one is added
-// or removed (dev-restart.ts); an edit of a draft's `draft.ts` restarts it as well
+// serves the new config to the pages and reloads the i18n modules that read the dictionaries from
+// disk where Vite cannot see it. A dictionary is watched for every locale of `content.locales`, so
+// adding one restarts as well; site.yaml is not among them: it reaches the site only through
+// `astrum-scena config resolve`. The files astro:config:setup lists from directories (src/overrides,
+// src/drafts, the content of the core, of the enabled modules and of the drafts) and the favicon file
+// restart it when one is added or removed (dev-restart.ts); an edit of a draft's `draft.ts` restarts
+// it as well
 function setupWatchFiles(siteRoot: string, locales: readonly Locale[]): string[] {
 	return [
 		siteLockPath(),
@@ -201,7 +226,12 @@ function assertMenuSegments(
 	const pages = collectPublishedDocuments(snapshot.pages, site.content)
 		.map((page) => page.slug)
 		.filter((slug) => slug !== 'home')
-	const known = [...coreSegments(), ...modules.flatMap((module) => module.menu), ...pages]
+	// the not-found page answers unknown paths; a menu item never links to it
+	const known = [
+		...coreSegments().filter((segment) => segment !== NOT_FOUND_SEGMENT),
+		...modules.flatMap((module) => module.menu),
+		...pages,
+	]
 	const issues = unknownMenuSegmentIssues(site.menu.items, known)
 	if (issues.length > 0) throw siteConfigError(issues)
 }
@@ -254,6 +284,7 @@ export default function astrumScena(): AstroIntegration {
 				assertNoCoreOwnedConfig(config)
 				const siteRoot = fileURLToPath(config.root)
 				siteConfigFile = path.resolve(siteRoot, SITE_CONFIG_PATH)
+				recordSetupLock(path.resolve(siteRoot, siteLockPath()))
 				// the only gate of point names: an unknown point or a file that is not a component fails
 				// the build and `astro dev` before anything compiles
 				const replacements = siteReplacements(siteRoot)
@@ -343,6 +374,7 @@ export default function astrumScena(): AstroIntegration {
 						siteFiles({
 							origin,
 							defaultLocale: defaultLocale({ content }),
+							locales: content.locales,
 							imagesOrigin,
 							turnstileOrigin: new URL(TURNSTILE_SRC).origin,
 						}),
@@ -350,6 +382,7 @@ export default function astrumScena(): AstroIntegration {
 					vite: {
 						plugins: [
 							siteRootModule(siteRoot),
+							siteConfigModule(site),
 							lucideIconsModule(lucideIconsDir()),
 							overridesModule(replacements),
 							draftRootModule(),
@@ -359,8 +392,7 @@ export default function astrumScena(): AstroIntegration {
 							variantCssPlugin({
 								coreRoot: CORE_ROOT,
 								siteRoot,
-								siteConfigFile: path.resolve(siteRoot, siteLockPath()),
-								loadSite: () => loadSiteConfig(siteRoot),
+								loadSite: () => site,
 							}),
 						],
 						// astro builds with target `esnext`, so lightningcss minifies without targets and
@@ -380,7 +412,7 @@ export default function astrumScena(): AstroIntegration {
 				})
 				for (const route of coreRoutes()) injectRoute(route)
 				for (const module of modules)
-					for (const route of coreRoutes(module.pagesDir)) injectRoute(route)
+					for (const route of coreRoutes(modulePagesDir(module))) injectRoute(route)
 				for (const route of routesOfDrafts) injectRoute(route)
 			},
 			// the global MDX component types reach the site's tsconfig through .astro/types.d.ts
@@ -391,7 +423,9 @@ export default function astrumScena(): AstroIntegration {
 			// root alone, so a lock outside it (SITE_LOCK_PATH) is added explicitly. site.yaml only gets a
 			// hint: the setup reads the lock, which only the author's command writes; a save that replaces
 			// site.yaml arrives as `add` rather than `change`. A new or removed file under a restart path
-			// restarts the setup as a change of the lock would: Astro's own listener takes that event
+			// restarts the setup as a change of the lock would: Astro's own listener takes that event. A
+			// change of the lock Astro dropped during a restart is emitted again until a setup reads it
+			// (dev-lock.ts); the check at start covers a lock saved during the restart that made this server
 			'astro:server:setup': ({ server, logger }) => {
 				const siteConfig = siteConfigFile
 				if (siteConfig === undefined) return
@@ -417,6 +451,26 @@ export default function astrumScena(): AstroIntegration {
 				}
 				server.watcher.on('change', hint)
 				server.watcher.on('add', hint)
+				const retry = () =>
+					retryUnreadLock(
+						lock,
+						() => {
+							logger.info(`${LOCK_REPLAY_LOG} (${siteLockPath()})`)
+							server.watcher.emit('change', lock)
+						},
+						{
+							intervalMs: LOCK_RETRY_INTERVAL_MS,
+							attempts: LOCK_RETRY_ATTEMPTS,
+							giveUp: () =>
+								logger.warn(
+									`${siteLockPath()} changed while astro dev restarted and no restart read it; restart astro dev`,
+								),
+						},
+					)
+				server.watcher.on('change', lockEditListener(lock, retry))
+				server.watcher.on('add', lockEditListener(lock, retry))
+				server.watcher.on('unlink', lockEditListener(lock, retry))
+				retry()
 			},
 		},
 	}

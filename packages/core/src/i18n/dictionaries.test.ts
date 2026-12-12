@@ -12,6 +12,7 @@ import { coursesModule } from '../modules/courses/manifest.ts'
 import {
 	CORE_DICTIONARIES,
 	coreDictionaries,
+	languageKey,
 	loadDictionaries,
 	mergeDictionaries,
 	moduleKeys,
@@ -135,6 +136,66 @@ describe('loadDictionaries', () => {
 		expect(() => loadDictionaries(root, [en])).toThrow(
 			`${siteDictionaryPath(en)}: schemaVersion 2 is not supported; supported: 1`,
 		)
+	})
+})
+
+// a locale the core ships no dictionary for: the site writes every key, and the name of the language
+// in each of its dictionaries
+describe('a site locale without a core dictionary', () => {
+	const de: Locale = 'de'
+	const complete = (extra: Record<string, string> = {}) => ({
+		schemaVersion: 1,
+		...CORE_DICTIONARIES[ru],
+		...extra,
+	})
+
+	it("takes the language's name from the site's dictionaries", () => {
+		const root = makeRoot({
+			[siteDictionaryPath(de)]: complete({ 'language.de': 'Deutsch' }),
+			[siteDictionaryPath(ru)]: { schemaVersion: 1, 'language.de': 'Немецкий' },
+		})
+		const dictionaries = loadDictionaries(root, [ru, de])
+		expect(dictionaries[de]?.[languageKey(de)]).toBe('Deutsch')
+		expect(dictionaries[ru]?.[languageKey(de)]).toBe('Немецкий')
+	})
+
+	it('fails a dictionary without the name, naming the key and the locale', () => {
+		const alone = makeRoot({ [siteDictionaryPath(de)]: complete() })
+		expect(() => loadDictionaries(alone, [de])).toThrow(
+			/^i18n \(de\): missing keys: language\.de$/,
+		)
+		const withRu = makeRoot({
+			[siteDictionaryPath(de)]: complete({ 'language.de': 'Deutsch' }),
+		})
+		expect(() => loadDictionaries(withRu, [ru, de])).toThrow(
+			/^i18n \(ru\): missing keys: language\.de$/,
+		)
+	})
+
+	it('rejects the name of a code outside content.locales, with the file', () => {
+		const root = makeRoot({
+			[siteDictionaryPath(de)]: complete({
+				'language.de': 'Deutsch',
+				'language.fr': 'Französisch',
+			}),
+		})
+		expect(() => loadDictionaries(root, [de])).toThrow(
+			`${siteDictionaryPath(de)}: language.fr: unrecognized key`,
+		)
+	})
+
+	it("lets the site override the core's name of a language", () => {
+		const root = makeRoot({
+			[siteDictionaryPath(en)]: { schemaVersion: 1, 'language.en': 'English (UK)' },
+		})
+		expect(loadDictionaries(root, [en, ru])[en]?.[languageKey(en)]).toBe('English (UK)')
+	})
+
+	it('leaves the required keys of a site on the core locales as they are', () => {
+		expect(loadDictionaries(makeRoot(), [en, ru])).toEqual({
+			[en]: CORE_DICTIONARIES[en],
+			[ru]: CORE_DICTIONARIES[ru],
+		})
 	})
 })
 

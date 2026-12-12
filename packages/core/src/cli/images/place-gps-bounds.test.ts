@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 
-import { writeSiteFiles } from '../../config/fixtures/site-files.ts'
+import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
 import { loadSiteConfig } from '../../config/loader.ts'
 import { RESERVED_DIMENSION_IDS } from '../../config/taxonomy.ts'
 import { IMAGE_SETS_CONFIG_PATH } from '../../lib/blocks/gallery/image-sets.ts'
@@ -15,13 +15,13 @@ import {
 	PLACES_CONFIG_PATH,
 	TAGS_CONFIG_PATH,
 } from '../../lib/content/files.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
+import { makeImageSite, upgradePlaceGpsBounds } from './__fixtures__/index.ts'
 import {
 	loadPlaceGpsBounds,
 	parsePlaceGpsBounds,
 	PLACE_GPS_BOUNDS_PATH,
 } from './place-gps-bounds.ts'
-import { makeImageSite, upgradePlaceGpsBounds } from './test-fixtures.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-gps-bounds-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))

@@ -10,10 +10,10 @@ on:
         workflows: [CI]
         types: [completed]
         branches: [main]
-    # the same types as CI: retargeting a PR to main (`edited`) must also run this required check
+    # the same types as CI: an edit of the PR's title, body or base changes no package
     pull_request:
         branches: [main]
-        types: [opened, edited, synchronize, reopened]
+        types: [opened, synchronize, reopened]
     workflow_dispatch:
 
 permissions:

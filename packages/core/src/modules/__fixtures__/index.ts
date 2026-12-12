@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { CORE_ROOT } from '../core-root.ts'
-import { INTEGRATION_NAME } from '../integration-parts.ts'
-import { DRAFT_FILE, DRAFTS_DIR } from './drafts.ts'
+import { CORE_ROOT } from '../../core-root.ts'
+import { INTEGRATION_NAME } from '../../integration-parts.ts'
+import { DRAFT_FILE, DRAFTS_DIR } from '../drafts.ts'
 
 // a draft of a fixture site as a site writes it: `src/drafts/<id>/draft.ts`, which imports `astro/zod`
 // (and, when it says so, the core), so the site gets both packages linked into its `node_modules`

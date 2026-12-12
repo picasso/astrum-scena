@@ -15,12 +15,13 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml'
 
 import {
+	APPROVE_BUILDS_ARGS,
 	BUILD_COMMIT_FILE,
 	CI_WORKFLOW,
 	SITE_PEERS,
@@ -29,7 +30,7 @@ import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
-import { writeSiteFiles } from '../packages/core/src/config/fixtures/site-files.ts'
+import { writeSiteFiles } from '../packages/core/src/config/__fixtures__/site-files.ts'
 import {
 	loadSiteConfig,
 	loadSiteSection,
@@ -38,8 +39,13 @@ import {
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
+import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
-import { loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
+import {
+	coreDictionaries,
+	languageKey,
+	loadDictionaries,
+} from '../packages/core/src/i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../packages/core/src/i18n/site-dictionary-path.ts'
 import {
 	collectPublishedDocuments,
@@ -51,6 +57,7 @@ import { loadContentSnapshot } from '../packages/core/src/lib/content/files.ts'
 import {
 	albumHref,
 	articleHref,
+	NOT_FOUND_SEGMENT,
 	photoHref,
 	STATUS_PATH,
 } from '../packages/core/src/lib/content/routes.ts'
@@ -64,7 +71,7 @@ import {
 	buildRedirectRouteSets,
 	type RedirectRouteSets,
 } from '../packages/core/src/lib/redirects/contract.ts'
-import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
+import { draftFiles, loadDrafts } from '../packages/core/src/modules/drafts.ts'
 import type { ModuleManifest } from '../packages/core/src/modules/manifest.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { flagValue, isMain } from './lib/cli.ts'
@@ -76,7 +83,9 @@ import { flagValue, isMain } from './lib/cli.ts'
 // as strings, so a symlinked temp dir (macOS) breaks the build.
 // `--keep` leaves the directory for inspection; `--out <dir>` builds into a lasting directory instead,
 // which the e2e suite previews and whose `site/`, without node_modules and build outputs, CI hands to
-// the core's site.yml as the demo site.
+// the core's site.yml as the demo site. `--init-pnpm <version>` runs the site from init on that pnpm
+// instead of the repository's; with `--init-site-only` and `--out <dir>` of an earlier build it runs
+// only that site, on the tarball the build left there.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // the lasting build of `pnpm test:e2e`; `.cache/` is gitignored. `E2E_DEMO_DIR` points the runner
@@ -100,10 +109,13 @@ const run = (cwd: string, ...args: string[]) =>
 const localePages = (locales: readonly string[], pages: readonly string[]): string[] =>
 	locales.flatMap((locale) => pages.map((page) => `${locale}/${page}index.html`))
 
-// the pages every demo locale gets from the core, and the locale-free service pages
+// the pages every demo locale gets from the core, the locale-free service pages and the not-found
+// pages where Cloudflare Pages looks for them, the root one and each locale's
 export const expectedCorePages = (locales: readonly string[]): string[] => [
 	...localePages(locales, LOCALE_PAGES),
 	...SERVICE_PAGES.map((page) => `${page}index.html`),
+	`${NOT_FOUND_SEGMENT}.html`,
+	...locales.map((locale) => `${locale}/${NOT_FOUND_SEGMENT}.html`),
 ]
 
 export type DemoAlbum = { id: string; photoIds: readonly string[] }
@@ -355,6 +367,22 @@ export function missingDocs(packageDir: string, files: readonly string[] = docsF
 		.map((file) => `${file} is not in the package`)
 }
 
+// the package `files` leaves out every test and every `__fixtures__` directory of the core's sources
+export function packedFixtures(packageDir: string): string[] {
+	const found = readdirSync(join(packageDir, 'src'), {
+		recursive: true,
+		encoding: 'utf8',
+	}).flatMap((file) => {
+		const segments = ['src', ...file.split(sep)]
+		const fixtures = segments.indexOf('__fixtures__')
+		if (fixtures >= 0) return [segments.slice(0, fixtures + 1).join('/')]
+		return /\.test\.tsx?$/.test(file) ? [segments.join('/')] : []
+	})
+	return [...new Set(found)]
+		.sort()
+		.map((file) => `${file} is a test or fixture, which the package must not ship`)
+}
+
 function assertPackageExports(site: string): void {
 	const packageDir = installedCore(site)
 	const manifest = JSON.parse(
@@ -366,6 +394,7 @@ function assertPackageExports(site: string): void {
 		...presetProblems(manifest, presetVerdicts(site, specifiers)),
 		...missingLegalFiles(packageDir),
 		...missingDocs(packageDir),
+		...packedFixtures(packageDir),
 	]
 	if (problems.length > 0) throw new Error(`packed ${CORE} exports:\n  ${problems.join('\n  ')}`)
 }
@@ -440,9 +469,11 @@ const readIfFile = (file: string): string | undefined =>
 const slashed = (pathname: string): string => `${pathname.replace(/\/+$/, '')}/`
 
 // the files the core writes next to the pages: the sitemap lists every published path but /status/
-// and no unlisted one, robots.txt names the sitemap index on the site's origin, and `_redirects` sends
-// `/` to the first locale with one rule. The content must have an unlisted article, album and photo in
-// every locale, each built, for the sitemap filter to be checked. Every mismatch is reported at once
+// and no unlisted one or not-found page, each not-found page is a `404.html` where Cloudflare Pages
+// looks for it (the root and every locale), robots.txt names the sitemap index on the site's origin,
+// and `_redirects` sends `/` to the first locale with one rule. The content must have an unlisted
+// article, album and photo in every locale, each built, for the sitemap filter to be checked. Every
+// mismatch is reported at once
 export function assertSiteFiles(
 	dist: string,
 	site: { origin: string; content: { locales: readonly string[] } },
@@ -461,6 +492,10 @@ export function assertSiteFiles(
 	for (const path of [...routes.unlisted].sort())
 		if (!isFile(join(dist, path, 'index.html')))
 			problems.push(`dist lacks the unlisted page ${path}`)
+	const notFoundDirs = ['', ...site.content.locales.map((locale) => `${locale}/`)]
+	for (const dir of notFoundDirs)
+		if (!isFile(join(dist, `${dir}${NOT_FOUND_SEGMENT}.html`)))
+			problems.push(`dist lacks the not-found page /${dir}${NOT_FOUND_SEGMENT}.html`)
 
 	const index = readIfFile(join(dist, SITEMAP_INDEX))
 	const urls = new Set<string>()
@@ -483,6 +518,12 @@ export function assertSiteFiles(
 		if (listed.has(STATUS_PATH)) problems.push(`the sitemap lists ${STATUS_PATH}`)
 		for (const path of [...routes.unlisted].sort())
 			if (listed.has(slashed(path))) problems.push(`the sitemap lists the unlisted ${path}`)
+		for (const dir of notFoundDirs)
+			for (const path of [
+				`/${dir}${NOT_FOUND_SEGMENT}/`,
+				`/${dir}${NOT_FOUND_SEGMENT}.html/`,
+			])
+				if (listed.has(path)) problems.push(`the sitemap lists the not-found page ${path}`)
 	}
 
 	const robots = readIfFile(join(dist, 'robots.txt'))
@@ -930,10 +971,27 @@ export function assertNoCourses(dist: string, locales: readonly string[]): void 
 		throw new Error(`the packed demo without the courses module:\n  ${problems.join('\n  ')}`)
 }
 
-// the demo with its reference locale only: a localized value is an object whose every key is a locale
-// of the site, and it keeps the reference key alone, in the config (written from the lock's effective
-// config and resolved again) and in the YAML content; the documents and the dictionary of the other
-// locales leave the site. Everything is restored whatever `action` does
+// the demo on one locale the core ships no dictionary for, `de`, made of its Russian: a localized value
+// is an object whose every key is a locale of the site, and it keeps the Russian text under `de`, in
+// the config (written from the lock's effective config and resolved again) and in the YAML content;
+// the Russian documents become the German ones, with the fields only a reference document has taken
+// from the English, and the other documents and dictionaries leave the site. The German dictionary
+// is the core's, the modules' and the drafts' Russian under the demo's own Russian texts, with the name
+// of the language, which the core does not have. Everything is restored whatever `action` does
+export const ONE_LOCALE = 'de'
+export const ONE_LOCALE_NAME = 'Deutsch'
+
+// the demo's one translation, which the German is made of
+export function translationLocale(content: {
+	locales: readonly string[]
+	referenceLocale: string
+}) {
+	const translations = content.locales.filter((locale) => locale !== content.referenceLocale)
+	if (translations.length !== 1)
+		throw new Error(`the demo has ${translations.length} translations, expected one`)
+	return translations[0]!
+}
+
 const CONTENT_DIR = join('src', 'content')
 
 const isLocalized = (value: object, locales: readonly string[]): boolean => {
@@ -941,13 +999,18 @@ const isLocalized = (value: object, locales: readonly string[]): boolean => {
 	return keys.length > 0 && keys.every((key) => locales.includes(key))
 }
 
-export function keepLocale(value: unknown, locales: readonly string[], keep: string): unknown {
-	if (Array.isArray(value)) return value.map((item) => keepLocale(item, locales, keep))
+export function keepLocale(
+	value: unknown,
+	locales: readonly string[],
+	keep: string,
+	as: string = keep,
+): unknown {
+	if (Array.isArray(value)) return value.map((item) => keepLocale(item, locales, keep, as))
 	if (!value || typeof value !== 'object') return value
 	if (isLocalized(value, locales))
-		return Object.fromEntries(Object.entries(value).filter(([key]) => key === keep))
+		return Object.hasOwn(value, keep) ? { [as]: (value as Record<string, unknown>)[keep] } : {}
 	return Object.fromEntries(
-		Object.entries(value).map(([key, item]) => [key, keepLocale(item, locales, keep)]),
+		Object.entries(value).map(([key, item]) => [key, keepLocale(item, locales, keep, as)]),
 	)
 }
 
@@ -959,68 +1022,132 @@ const filesUnder = (site: string, dir: string): string[] =>
 				.sort()
 		: []
 
-export function withOneLocale<T>(site: string, action: () => T): T {
-	const { locales, referenceLocale, catalog } = loadSiteSection(site, 'content')
-	const others = locales.filter((locale) => locale !== referenceLocale)
+const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/
+
+const frontmatterOf = (text: string): Record<string, unknown> =>
+	(parseYaml(FRONTMATTER.exec(text)?.[1] ?? '') as Record<string, unknown> | null) ?? {}
+
+// a translation made the reference document of `locale`: its own fields over the reference's, without
+// the marker only a translation has
+export function asReferenceDocument(
+	translation: string,
+	reference: string | undefined,
+	locale: string,
+): string {
+	const match = FRONTMATTER.exec(translation)
+	if (!match) throw new Error('a localized document without frontmatter')
+	const own = frontmatterOf(translation)
+	const data: Record<string, unknown> = {
+		...(reference === undefined ? {} : frontmatterOf(reference)),
+		...own,
+		...(own.locale === undefined ? {} : { locale }),
+	}
+	delete data.translatedFromDigest
+	return `---\n${stringifyYaml(data)}---\n${translation.slice(match[0].length)}`
+}
+
+export function withOneLocale<T>(
+	site: string,
+	drafts: readonly ModuleManifest[],
+	action: () => T,
+): T {
+	const content = loadSiteSection(site, 'content')
+	const { locales, referenceLocale, catalog } = content
+	const translation = translationLocale(content)
+	const documentOf = (locale: string) => new RegExp(`\\.${locale}(\\.mdx?)$`)
 	const contentFiles = filesUnder(site, CONTENT_DIR)
 	const yamlFiles = contentFiles.filter((file) => YAML_FILE.test(file))
-	const dropped = [
-		...contentFiles.filter((file) =>
-			others.some((locale) => new RegExp(`\\.${locale}\\.mdx?$`).test(file)),
-		),
-		...others
-			.map((locale) => join(DICTIONARY_DIR, `${locale}.yaml`))
-			.filter((file) => isFile(join(site, file))),
-	]
+	const documents = contentFiles.filter((file) =>
+		locales.some((locale) => documentOf(locale).test(file)),
+	)
+	const dictionaries = locales
+		.map((locale) => join(DICTIONARY_DIR, `${locale}.yaml`))
+		.filter((file) => isFile(join(site, file)))
+	// each German document with the Russian it is made of and the reference document of the demo
+	const created = documents
+		.filter((file) => documentOf(translation).test(file))
+		.map((file) => ({
+			file: file.replace(documentOf(translation), `.${ONE_LOCALE}$1`),
+			from: file,
+			reference: file.replace(documentOf(translation), `.${referenceLocale}$1`),
+		}))
+	const dictionaryFile = join(DICTIONARY_DIR, `${ONE_LOCALE}.yaml`)
 	const rootFiles = readdirSync(site).filter((file) => YAML_FILE.test(file))
 	const saved = new Map(
-		[...rootFiles, ...yamlFiles, ...dropped].map((file) => [
+		[...rootFiles, ...yamlFiles, ...documents, ...dictionaries].map((file) => [
 			file,
 			readFileSync(join(site, file), 'utf8'),
 		]),
 	)
-	const oneLocale = (text: string): string =>
-		stringifyYaml(keepLocale(parseYaml(text), locales, referenceLocale))
+	const relocalized = (value: unknown): unknown =>
+		keepLocale(value, locales, translation, ONE_LOCALE)
+	const source = join(DICTIONARY_DIR, `${translation}.yaml`)
+	const config = relocalized(loadSiteConfig(site)) as SiteConfig
+	const dictionary = {
+		...coreDictionaries([...enabledModules(config), ...drafts])[translation],
+		...(saved.has(source) ? (parseYaml(saved.get(source)!) as Record<string, unknown>) : {}),
+		schemaVersion: 1,
+		[languageKey(ONE_LOCALE)]: ONE_LOCALE_NAME,
+	}
 	try {
-		const config = keepLocale(loadSiteConfig(site), locales, referenceLocale) as SiteConfig
 		writeSiteFiles(site, {
 			...config,
-			// the catalog keeps the service copy's language, which need not be the reference locale
+			// the catalog keeps the service copy's language, which need not be the site's
 			content: {
-				locales: [referenceLocale],
-				referenceLocale,
-				catalog: effectiveCatalog([referenceLocale], catalog),
-				// the dimensions' labels keep the reference text like any other config text
+				locales: [ONE_LOCALE],
+				referenceLocale: ONE_LOCALE,
+				catalog: effectiveCatalog([ONE_LOCALE], {
+					[ONE_LOCALE]: catalog[translation]!,
+				}),
+				// the dimensions' labels keep their text like any other config text
 				taxonomy: config.content.taxonomy,
 			},
 		})
-		for (const file of yamlFiles) writeFileSync(join(site, file), oneLocale(saved.get(file)!))
-		for (const file of dropped) rmSync(join(site, file))
+		for (const file of yamlFiles)
+			writeFileSync(join(site, file), stringifyYaml(relocalized(parseYaml(saved.get(file)!))))
+		for (const file of [...documents, ...dictionaries]) rmSync(join(site, file))
+		for (const { file, from, reference } of created)
+			writeFileSync(
+				join(site, file),
+				asReferenceDocument(saved.get(from)!, saved.get(reference), ONE_LOCALE),
+			)
+		writeFileSync(join(site, dictionaryFile), stringifyYaml(dictionary))
 		return action()
 	} finally {
+		for (const file of [...created.map(({ file }) => file), dictionaryFile])
+			rmSync(join(site, file), { force: true })
 		for (const [file, text] of saved) writeFileSync(join(site, file), text)
 	}
 }
 
 export const TRANSLATIONS_METRIC = 'site-status__tone-translations'
 
-// the one-locale build has every page of the reference locale, no directory of another locale, no
-// hreflang anywhere and no translation freshness on /status/; `site` is the restored demo, whose other
-// locales the build must lack
-export function assertOneLocaleBuild(dist: string, site: string): void {
-	const { locales, referenceLocale } = loadSiteSection(site, 'content')
-	const problems = expectedDemoPages([referenceLocale], loadDemoAlbums(site))
+const RIGHTS_PAGE = join('rights', 'index.html')
+
+// the one-locale build has every page of its locale, no directory of the demo's locales, no hreflang
+// anywhere, no translation freshness on /status/, the site's name of its language on /rights/ and the
+// page of every draft; `site` is the restored demo, whose locales the build must lack
+export function assertOneLocaleBuild(
+	dist: string,
+	site: string,
+	drafts: readonly Pick<ModuleManifest, 'id' | 'segments'>[],
+): void {
+	assertDraftPages(dist, [ONE_LOCALE], drafts)
+	const { locales } = loadSiteSection(site, 'content')
+	const problems = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
 		.filter((page) => !existsSync(join(dist, page)))
 		.map((page) => `dist lacks ${page}`)
 	for (const locale of locales)
-		if (locale !== referenceLocale && existsSync(join(dist, locale)))
-			problems.push(`dist has ${locale}/`)
+		if (existsSync(join(dist, locale))) problems.push(`dist has ${locale}/`)
 	for (const file of htmlFiles(dist))
 		if (/\shreflang=/.test(readFileSync(join(dist, file), 'utf8')))
 			problems.push(`${file} has an hreflang attribute`)
 	const status = join(dist, 'status', 'index.html')
 	if (existsSync(status) && readFileSync(status, 'utf8').includes(TRANSLATIONS_METRIC))
 		problems.push(`status/index.html shows ${TRANSLATIONS_METRIC}`)
+	const rights = join(dist, RIGHTS_PAGE)
+	if (existsSync(rights) && !readFileSync(rights, 'utf8').includes(`>${ONE_LOCALE_NAME}<`))
+		problems.push(`${RIGHTS_PAGE} does not name the language "${ONE_LOCALE_NAME}"`)
 	if (problems.length > 0)
 		throw new Error(`the packed demo with one locale:\n  ${problems.join('\n  ')}`)
 }
@@ -1320,13 +1447,9 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 
 // the site a new owner starts from the tarball
 export const INIT_SITE = 'init-site'
-// pnpm add fails on the build scripts it ignored and leaves esbuild's undecided, which fails every
-// `pnpm exec` until the owner approves it, as getting started says; init allows the others
+// pnpm add exits with this code on the build scripts it ignored, naming esbuild's, until the owner
+// approves it, as getting started says; init allows the others
 export const IGNORED_BUILDS = 'ERR_PNPM_IGNORED_BUILDS'
-export const APPROVE_BUILDS_ARGS = ['approve-builds', 'esbuild'] as const
-// the first command of the core before the approval: it must fail as in the owner's shell, which
-// proves the site's pnpm runs without the setting that skips the install check
-export const UNAPPROVED_PROBE_ARGS = ['exec', BIN, '--help'] as const
 
 export type PnpmRunner = (
 	cwd: string,
@@ -1367,17 +1490,20 @@ export function assertInitSite(
 		return result
 	}
 	const added = runners.pnpm(site, initSiteAddArgs(tarball, demo))
-	step('pnpm add', added, added.status === 0 || added.output.includes(IGNORED_BUILDS))
+	if (added.status === 0)
+		throw new Error(
+			`pnpm add exited with 0 in the site from init, not with ${IGNORED_BUILDS} as getting started says:\n${added.output.slice(-2000)}`,
+		)
+	step(
+		'pnpm add',
+		added,
+		added.output.includes(IGNORED_BUILDS) && added.output.includes('esbuild'),
+	)
 	const installed = join(site, 'node_modules', ...CORE.split('/'))
 	const recorded = readIfFile(join(installed, BUILD_COMMIT_FILE))?.trim()
 	if (recorded !== commit)
 		throw new Error(
 			`the packed ${CORE} records ${recorded ?? 'no'} ${BUILD_COMMIT_FILE}, not the commit ${commit} it was built from`,
-		)
-	const probe = runners.pnpm(site, UNAPPROVED_PROBE_ARGS)
-	if (probe.status === 0 || !probe.output.includes(IGNORED_BUILDS))
-		throw new Error(
-			`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')} before pnpm ${APPROVE_BUILDS_ARGS.join(' ')} did not fail with ${IGNORED_BUILDS} in the site from init, so its pnpm skips the install check an owner's shell runs:\n${probe.output.slice(-2000)}`,
 		)
 	step(`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`, runners.pnpm(site, APPROVE_BUILDS_ARGS))
 	const init = step(`${BIN} init`, runners.pnpm(site, ['exec', BIN, 'init']))
@@ -1527,14 +1653,57 @@ export const ownerEnv = (
 	return owner
 }
 
-const runPnpm: PnpmRunner = (cwd, args, env = {}) => {
-	const result = spawnSync('pnpm', args, {
-		cwd,
-		encoding: 'utf8',
-		env: ownerEnv(process.env, env),
-	})
-	return { status: result.status, output: spawnOutput(result) }
+// the pnpm the core supports: these majors from the floor on, the docs name them and the site from
+// init is checked on each major. Below the floor every `pnpm exec` fails until the approval of esbuild
+export const SUPPORTED_PNPM = { majors: [11, 12], floor: '11.28.0' } as const
+
+// how the guides name the supported pnpm: `pnpm 11.28 or later, or 12`
+export const supportedPnpmText = (): string =>
+	`pnpm ${SUPPORTED_PNPM.floor.replace(/\.0$/, '')} or later, or ${SUPPORTED_PNPM.majors.slice(1).join(', or ')}`
+
+const PNPM_VERSION = /^(\d+)\.(\d+)\.(\d+)$/
+
+const versionParts = (version: string): number[] | undefined =>
+	PNPM_VERSION.exec(version)?.slice(1).map(Number)
+
+const below = (a: readonly number[], b: readonly number[]): boolean => {
+	const index = a.findIndex((part, i) => part !== b[i])
+	return index !== -1 && a[index]! < b[index]!
 }
+
+const repositoryPackageManager = (): string =>
+	(JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { packageManager: string })
+		.packageManager
+
+// the pnpm the site from init runs: `--init-pnpm <version>`, else the repository's packageManager
+export function initPnpmVersion(argv: readonly string[], packageManager: string): string {
+	const version =
+		flagValue(argv, '--init-pnpm', 'a pnpm version') ?? packageManager.replace(/^pnpm@/, '')
+	const parts = versionParts(version)
+	if (parts === undefined)
+		throw new Error(`--init-pnpm needs a version x.y.z of pnpm, not ${version}`)
+	if (
+		!(SUPPORTED_PNPM.majors as readonly number[]).includes(parts[0]!) ||
+		below(parts, versionParts(SUPPORTED_PNPM.floor)!)
+	)
+		throw new Error(
+			`pnpm ${version} is not supported: the core supports ${supportedPnpmText()}`,
+		)
+	return version
+}
+
+// that pnpm through corepack, as an owner's shell with that version runs it; init then writes it as
+// the site's packageManager
+export const pnpmRunner =
+	(version: string): PnpmRunner =>
+	(cwd, args, env = {}) => {
+		const result = spawnSync('corepack', [`pnpm@${version}`, ...args], {
+			cwd,
+			encoding: 'utf8',
+			env: ownerEnv(process.env, { COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', ...env }),
+		})
+		return { status: result.status, output: spawnOutput(result) }
+	}
 
 const buildSite = (site: string): BuildResult => {
 	const result = spawnSync(siteAstroBin(site), ['build'], { cwd: site, encoding: 'utf8' })
@@ -1543,11 +1712,17 @@ const buildSite = (site: string): BuildResult => {
 
 // in a temp directory outside the repository, since pnpm would take a directory under it for a
 // package of the repository's workspace until init writes the site's own pnpm-workspace.yaml
-function buildInitSite(site: string): void {
-	console.log('building a site from astrum-scena init on the packed core')
+// reruns only the site from init on the tarball of an earlier `--out` build, on another pnpm
+export const INIT_SITE_ONLY = '--init-site-only'
+
+function buildInitSite(site: string, pnpmVersion: string): void {
+	console.log(
+		`building a site from astrum-scena init on the packed core with pnpm ${pnpmVersion}`,
+	)
 	const initSite = realpathSync(mkdtempSync(join(tmpdir(), `astrum-scena-${INIT_SITE}-`)))
 	try {
-		const tarball = readdirSync(site).find((file) => file.endsWith('.tgz'))!
+		const tarball = readdirSync(site).find((file) => file.endsWith('.tgz'))
+		if (tarball === undefined) throw new Error(`no packed core in ${site}`)
 		cpSync(join(site, tarball), join(initSite, tarball))
 		const manifest = { name: INIT_SITE, private: true }
 		writeFileSync(join(initSite, 'package.json'), `${JSON.stringify(manifest, null, '\t')}\n`)
@@ -1558,7 +1733,18 @@ function buildInitSite(site: string): void {
 			cwd: ROOT,
 			encoding: 'utf8',
 		}).trim()
-		assertInitSite(initSite, tarball, demo, commit, { pnpm: runPnpm, build: buildSite })
+		assertInitSite(initSite, tarball, demo, commit, {
+			pnpm: pnpmRunner(pnpmVersion),
+			build: buildSite,
+		})
+		const { packageManager } = JSON.parse(
+			readFileSync(join(initSite, 'package.json'), 'utf8'),
+		) as { packageManager?: string }
+		if (packageManager !== `pnpm@${pnpmVersion}`)
+			throw new Error(
+				`the site from init ran on ${packageManager}, not on the pnpm ${pnpmVersion} it was given`,
+			)
+		console.log(`the site from init passed on pnpm ${pnpmVersion}`)
 	} finally {
 		rmSync(initSite, { recursive: true, force: true })
 	}
@@ -1822,22 +2008,49 @@ export type DevServer = { origin: string; output: () => string; stop: () => Prom
 export type DevServerStarter = (site: string) => Promise<DevServer>
 // the page's HTML, or undefined while the server does not answer it
 export type PageFetcher = (url: string) => Promise<string | undefined>
-export type DevReloadTimeouts = { startMs: number; reloadMs: number; intervalMs: number }
-// a failing run (start, then three reloads) stays well inside the CI job that runs it
+// `raceMs` is the delay between Astro's log of the restart a draft's edit causes and the lock saved
+// during that restart; `settleMs` lets the restart that restores the lock end before the next race
+export type DevReloadTimeouts = {
+	startMs: number
+	reloadMs: number
+	intervalMs: number
+	raceMs: number
+	settleMs: number
+}
+// a failing run (start, then a few reloads) stays well inside the CI job that runs it
 export const DEV_RELOAD_TIMEOUTS: DevReloadTimeouts = {
 	startMs: 60_000,
 	reloadMs: 30_000,
 	intervalMs: 500,
+	raceMs: 10,
+	settleMs: 2_000,
 }
+// the lines Astro logs when it restarts the setup and when that setup failed (`core/dev/restart.js`)
+export const ASTRO_RESTART_LOG = 'Restarting...'
+export const ASTRO_SETUP_FAILED_LOG = 'Continuing with previous valid configuration'
+// the requests of the home page after the lock saved during a restart is reported
+const RACE_REQUESTS = 3
+const RACE_POLL_MS = 5
+// the window of a race is a few tens of ms wide, so a race that missed it, which left the core no
+// dropped change to replay, is run again
+export const RACE_ATTEMPTS = 5
 export const DEV_RELOAD_TITLE = 'Dev Reload Probe'
 export const DEV_RELOAD_NOTE = 'Dev Reload Note'
 export const DEV_RELOAD_INVALID_KEY = 'devReloadProbe'
+// the title of the invalid lock, which a page rendering the rejected lock would show
+export const DEV_RELOAD_INVALID_TITLE = 'Dev Reload Rejected'
 const NOTE_KEY = 'note.title'
 const NOTE_KEY_LINE = /^note\.title:.*$/m
 // a note that takes its title from the dictionary: no `title` or `notitle` attribute
 const DEFAULT_NOTE = /^:::note(?:\{(?![^}]*\b(?:title|notitle)\b)[^}]*\})?[ \t]*$/m
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+const restartLine = (log: string): string | undefined =>
+	log
+		.replace(ANSI, '')
+		.split('\n')
+		.find((line) => line.includes(ASTRO_RESTART_LOG))
 
 // the first line of the loader's error for the site's lock, or undefined when the lock loads
 function lockError(site: string): string | undefined {
@@ -1903,8 +2116,14 @@ async function pollPage(
 
 // in a running `astro dev`, without a manual restart: a lock the schema rejects is reported in the
 // log while the pages keep the previous configuration; the next edit of the site title in the lock
-// reaches the home page, and an edit of `note.title` in the site's dictionary reaches a note. The lock
-// and the dictionary are restored and the server stopped whatever happens
+// reaches the home page, and an edit of `note.title` in the site's dictionary reaches a note. Then the
+// race: an invalid lock saved while the edit of a draft restarts the server, an event Astro drops, is
+// replayed by the core and reported, and the pages keep the config of the last setup that succeeded;
+// a valid lock saved the same way is replayed and reaches the home page. A race that missed the
+// restart is run again, a few times. A restart nothing of
+// the check caused fails it first, since it would make every step pass or fail by chance; that Astro
+// logs its restarts is checked on the check's own edit. The lock, the dictionary and the draft are
+// restored and the server stopped whatever happens
 export async function assertDevReloadsLock(
 	site: string,
 	startDev: DevServerStarter,
@@ -1926,6 +2145,10 @@ export async function assertDevReloadsLock(
 		locale
 	]?.[NOTE_KEY]
 	if (noteTitle === undefined) throw new Error(`no ${NOTE_KEY} for ${locale}`)
+	const draftFile = draftFiles(site)[0]
+	if (draftFile === undefined)
+		throw new Error('the packed demo has no draft whose edit restarts astro dev')
+	const draft = readFileSync(draftFile, 'utf8')
 	console.log('checking that astro dev of the packed demo reloads an edit of the lock')
 	const server = await startDev(site)
 	const url = `${server.origin}/${locale}/`
@@ -1945,26 +2168,45 @@ export async function assertDevReloadsLock(
 			throw new Error(
 				`astro dev did not serve ${url} with the title "${title}" from the lock:\n${log()}`,
 			)
+		const foreign = restartLine(server.output())
+		if (foreign !== undefined)
+			throw new Error(
+				`astro dev restarted before the check edited anything ("${foreign.trim()}"): a watched file changed under it, such as a second write of .astro/settings.json by Astro's update check (ASTRO_DISABLE_UPDATE_CHECK) on a synced volume:\n${log()}`,
+			)
 		const logged = server.output().length
-		writeFileSync(lockFile, `${original}${DEV_RELOAD_INVALID_KEY}: true\n`)
+		const invalidLock = `${original.replace(line, `: ${DEV_RELOAD_INVALID_TITLE}\n`)}${DEV_RELOAD_INVALID_KEY}: true\n`
+		const keepsTitle = (html: string) =>
+			html.includes(title) && !html.includes(DEV_RELOAD_INVALID_TITLE)
+		writeFileSync(lockFile, invalidLock)
 		const schemaError = lockError(site)
 		if (schemaError === undefined)
 			throw new Error(`${SITE_LOCK_PATH} with ${DEV_RELOAD_INVALID_KEY} passes the schema`)
-		const reported = await pollUntil(
-			() => server.output().slice(logged).replace(ANSI, '').includes(schemaError),
-			timeouts.reloadMs,
-			timeouts.intervalMs,
-		)
-		if (!reported)
-			throw new Error(
-				`astro dev did not report "${schemaError}" ${timeouts.reloadMs} ms after the lock became invalid:\n${log()}`,
+		// the setup's own rejection: the content layer, which reads the lock itself after a restart that
+		// succeeded, logs the same schema error without it
+		const reportedAfter = (offset: number) =>
+			pollUntil(
+				() => {
+					const since = server.output().slice(offset).replace(ANSI, '')
+					return since.includes(schemaError) && since.includes(ASTRO_SETUP_FAILED_LOG)
+				},
+				timeouts.reloadMs,
+				timeouts.intervalMs,
 			)
-		const kept = await reload(url, (html) => html.includes(title))
+		if (!(await reportedAfter(logged)))
+			throw new Error(
+				`astro dev did not report "${schemaError}" with "${ASTRO_SETUP_FAILED_LOG}" ${timeouts.reloadMs} ms after the lock became invalid:\n${log()}`,
+			)
+		if (restartLine(server.output().slice(logged)) === undefined)
+			throw new Error(
+				`astro dev logged no "${ASTRO_RESTART_LOG}" after the lock changed, so the check cannot tell a restart it did not cause:\n${log()}`,
+			)
+		const kept = await reload(url, keepsTitle)
 		if (kept === undefined)
 			throw new Error(
-				`astro dev did not keep serving ${url} with the previous title "${title}" while the lock was invalid:\n${log()}`,
+				`astro dev did not keep serving ${url} with the previous title "${title}" (and not "${DEV_RELOAD_INVALID_TITLE}") while the lock was invalid:\n${log()}`,
 			)
-		writeFileSync(lockFile, original.replace(line, `: ${DEV_RELOAD_TITLE}\n`))
+		const titledLock = original.replace(line, `: ${DEV_RELOAD_TITLE}\n`)
+		writeFileSync(lockFile, titledLock)
 		if ((await reload(url, (html) => html.includes(DEV_RELOAD_TITLE))) === undefined)
 			throw new Error(
 				`astro dev still serves ${url} without "${DEV_RELOAD_TITLE}" ${timeouts.reloadMs} ms after the lock changed:\n${log()}`,
@@ -1979,10 +2221,82 @@ export async function assertDevReloadsLock(
 			throw new Error(
 				`astro dev still serves ${noteUrl} without the note title "${DEV_RELOAD_NOTE}" ${timeouts.reloadMs} ms after ${siteDictionaryPath(locale)} changed:\n${log()}`,
 			)
+		// the lock back to the original, and that restart over, before a race
+		const restore = async () => {
+			const restored = server.output().length
+			writeFileSync(lockFile, original)
+			const restarted = await pollUntil(
+				() => restartLine(server.output().slice(restored)) !== undefined,
+				timeouts.reloadMs,
+				timeouts.intervalMs,
+			)
+			const page = await reload(
+				url,
+				(html) => keepsTitle(html) && !html.includes(DEV_RELOAD_TITLE),
+			)
+			if (!restarted || page === undefined)
+				throw new Error(
+					`astro dev did not serve ${url} with the title "${title}" again ${timeouts.reloadMs} ms after the lock was restored:\n${log()}`,
+				)
+			await sleep(timeouts.settleMs)
+		}
+		const draftLabel = relative(site, draftFile)
+		// `settled` waits for the outcome of the lock saved during the draft's restart; a race passes
+		// only when the core logged that it replayed the change Astro dropped
+		const race = async (
+			text: string,
+			what: string,
+			settled: (offset: number) => Promise<void>,
+		) => {
+			for (let attempt = 1; attempt <= RACE_ATTEMPTS; attempt++) {
+				await restore()
+				const raced = server.output().length
+				writeFileSync(draftFile, draft)
+				// the restart reads the lock early and stays in flight for a few tens of ms more, so the
+				// lock is saved a fixed delay after Astro logs the restart, not after the edit, whose
+				// event comes late
+				const restarting = await pollUntil(
+					() => restartLine(server.output().slice(raced)) !== undefined,
+					timeouts.reloadMs,
+					RACE_POLL_MS,
+				)
+				if (!restarting)
+					throw new Error(
+						`astro dev did not restart ${timeouts.reloadMs} ms after ${draftLabel} changed:\n${log()}`,
+					)
+				await sleep(timeouts.raceMs)
+				writeFileSync(lockFile, text)
+				await settled(raced)
+				if (server.output().slice(raced).includes(LOCK_REPLAY_LOG)) return
+			}
+			throw new Error(
+				`astro dev never logged "${LOCK_REPLAY_LOG}" for ${what} saved while ${draftLabel} restarted it, in ${RACE_ATTEMPTS} attempts: each save missed the restart, or the core did not replay a change Astro dropped:\n${log()}`,
+			)
+		}
+		await race(invalidLock, 'an invalid lock', async (raced) => {
+			if (!(await reportedAfter(raced)))
+				throw new Error(
+					`astro dev did not report "${schemaError}" with "${ASTRO_SETUP_FAILED_LOG}" ${timeouts.reloadMs} ms after the lock became invalid while ${draftLabel} restarted it, so no setup read it:\n${log()}`,
+				)
+			for (let request = 1; request <= RACE_REQUESTS; request++) {
+				const html = await fetchPage(url)
+				if (html === undefined || !keepsTitle(html))
+					throw new Error(
+						`astro dev did not keep serving ${url} with the title "${title}" of the last valid setup (request ${request} of ${RACE_REQUESTS}) after a lock saved during a restart:\n${log()}`,
+					)
+			}
+		})
+		await race(titledLock, 'a valid lock', async () => {
+			if ((await reload(url, (html) => html.includes(DEV_RELOAD_TITLE))) === undefined)
+				throw new Error(
+					`astro dev still serves ${url} without "${DEV_RELOAD_TITLE}" ${timeouts.reloadMs} ms after a valid lock was saved while ${draftLabel} restarted it:\n${log()}`,
+				)
+		})
 	} finally {
 		try {
 			writeFileSync(lockFile, original)
 			writeFileSync(dictionaryFile, dictionary)
+			writeFileSync(draftFile, draft)
 		} finally {
 			await server.stop()
 		}
@@ -2016,6 +2330,13 @@ const signalGroup = (pid: number, signal: NodeJS.Signals | 0): boolean => {
 const STOP_GRACE_MS = 10_000
 const STOP_KILL_MS = 5_000
 
+// the first dev of a fresh site writes the update check into .astro/settings.json; a synced volume
+// (Dropbox) reports that write twice, and Astro restarts mid content sync on the second
+export const siteDevEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+	...env,
+	ASTRO_DISABLE_UPDATE_CHECK: 'true',
+})
+
 // `astro dev` of the site in its own process group, so stopping it stops whatever it started.
 // `--ignore-lock` keeps it in the foreground: run by an AI agent, Astro would otherwise detach the
 // server into a background process this script could not stop
@@ -2024,11 +2345,7 @@ const startSiteDev: DevServerStarter = async (site) => {
 	const child = spawn(
 		siteAstroBin(site),
 		['dev', '--ignore-lock', '--host', '127.0.0.1', '--port', String(port)],
-		{
-			cwd: site,
-			detached: true,
-			stdio: ['ignore', 'pipe', 'pipe'],
-		},
+		{ cwd: site, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: siteDevEnv() },
 	)
 	await new Promise<void>((done, fail) => {
 		child.once('spawn', done)
@@ -2126,13 +2443,33 @@ export function outArg(argv: readonly string[]): string | undefined {
 	return value === undefined ? undefined : resolve(value)
 }
 
-// before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay
-export async function buildPackedDemo({ out }: { out: string }): Promise<string> {
+// before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay.
+// `checks: false` only installs and builds the site, for e2e in CI, whose demo-site job runs the
+// checks on the same tarball
+export async function buildPackedDemo({
+	out,
+	initPnpm = initPnpmVersion([], repositoryPackageManager()),
+	checks = true,
+}: {
+	out: string
+	initPnpm?: string
+	checks?: boolean
+}): Promise<string> {
 	mkdirSync(out, { recursive: true })
 	const work = realpathSync(out)
 	rmSync(packedSite(work), { recursive: true, force: true })
 	const site = prepareSite(work)
 	run(site, 'install', '--no-frozen-lockfile')
+	if (!checks) {
+		const install = runSiteBin(site, ['install'], {})
+		if (install.status !== 0)
+			throw new Error(
+				`${BIN} install failed in the packed demo:\n${install.output.slice(-2000)}`,
+			)
+		execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
+		console.log(`demo built from the packed ${CORE} without its checks in ${site}`)
+		return site
+	}
 	assertPackageExports(site)
 	assertInstall(site, runSiteBin)
 	assertInstallWritesContactWrappers(site, runSiteBin)
@@ -2179,12 +2516,13 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 		console.log("rebuilding the packed demo after an edit of its draft's schema alone")
 		assertDraftSchemaRebuild(site, defaultLocale(loadSiteConfig(site)), build, outDir)
 	})
+	const drafts = await loadDrafts(site)
 	scratch(site, 'one-locale-dist', (build, outDir) => {
-		console.log('building the packed demo with one locale')
-		expectBuilt(withOneLocale(site, build), 'the packed demo with one locale')
-		assertOneLocaleBuild(outDir, site)
+		console.log(`building the packed demo with the one locale ${ONE_LOCALE}`)
+		expectBuilt(withOneLocale(site, drafts, build), 'the packed demo with one locale')
+		assertOneLocaleBuild(outDir, site, drafts)
 	})
-	buildInitSite(site)
+	buildInitSite(site, initPnpm)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site
@@ -2192,13 +2530,19 @@ export async function buildPackedDemo({ out }: { out: string }): Promise<string>
 
 async function main(): Promise<void> {
 	const out = outArg(process.argv)
+	const initPnpm = initPnpmVersion(process.argv, repositoryPackageManager())
+	if (process.argv.includes(INIT_SITE_ONLY)) {
+		if (!out) throw new Error(`${INIT_SITE_ONLY} needs --out <dir> of a packed demo`)
+		buildInitSite(packedSite(realpathSync(out)), initPnpm)
+		return
+	}
 	if (out) {
-		await buildPackedDemo({ out })
+		await buildPackedDemo({ out, initPnpm })
 		return
 	}
 	const work = realpathSync(mkdtempSync(join(tmpdir(), 'astrum-scena-demo-')))
 	try {
-		await buildPackedDemo({ out: work })
+		await buildPackedDemo({ out: work, initPnpm })
 	} finally {
 		if (process.argv.includes('--keep')) console.log(`kept ${work}`)
 		else rmSync(work, { recursive: true, force: true })

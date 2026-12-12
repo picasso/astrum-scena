@@ -213,7 +213,14 @@ function inspect<T>(method: string, params: object): T {
 	return result as T
 }
 
-type RemoteObject = { type: string; objectId?: string; value?: unknown }
+type RemoteObject = {
+	type: string
+	subtype?: string
+	objectId?: string
+	value?: unknown
+	unserializableValue?: string
+	description?: string
+}
 type PropertyList = {
 	result: { name: string; value?: RemoteObject }[]
 	internalProperties?: { name: string; value?: RemoteObject }[]
@@ -222,40 +229,85 @@ type PropertyList = {
 const PROBE = '__apiSurfaceClosureProbe'
 const PROBE_GROUP = 'api-surface'
 
-// the source of a function a closure captured under `name`: `superRefine` wraps the refinement in a
-// closure of zod's, so the wrapper's own source is the same for every refinement
-function capturedSource(closure: unknown, name: string): string {
+function probed<T>(value: unknown, read: (objectId: string) => T): T {
 	const global = globalThis as Record<string, unknown>
-	global[PROBE] = closure
+	global[PROBE] = value
 	try {
 		const { result } = inspect<{ result: RemoteObject }>('Runtime.evaluate', {
 			expression: `globalThis.${PROBE}`,
 			objectGroup: PROBE_GROUP,
 		})
-		const properties = (objectId: string | undefined) =>
-			inspect<PropertyList>('Runtime.getProperties', { objectId, ownProperties: true })
-		const scopes = properties(result.objectId).internalProperties?.find(
-			(property) => property.name === '[[Scopes]]',
-		)
-		for (const scope of properties(scopes?.value?.objectId).result) {
-			const captured = properties(scope.value?.objectId).result.find(
-				(variable) => variable.name === name && variable.value?.type === 'function',
-			)
-			if (!captured) continue
-			const { result: source } = inspect<{ result: RemoteObject }>('Runtime.callFunctionOn', {
-				objectId: captured.value!.objectId,
-				functionDeclaration:
-					'function () { return Function.prototype.toString.call(this) }',
-				returnByValue: true,
-			})
-			return source.value as string
-		}
-		throw new Error(`no function "${name}" in the closure of a zod refinement`)
+		return read(result.objectId!)
 	} finally {
 		delete global[PROBE]
 		inspect('Runtime.releaseObjectGroup', { objectGroup: PROBE_GROUP })
 	}
 }
+
+const properties = (objectId: string | undefined) =>
+	inspect<PropertyList>('Runtime.getProperties', { objectId, ownProperties: true })
+
+// the module, script and global scopes list every name of their level, not what a closure captured
+const SHARED_SCOPE = /^(Module|Script|Global)\b/
+
+function closureVariables(objectId: string): { name: string; value?: RemoteObject }[] {
+	const scopes = properties(objectId).internalProperties?.find(
+		(property) => property.name === '[[Scopes]]',
+	)
+	// a bound function has no scopes of its own
+	if (!scopes?.value?.objectId) return []
+	return properties(scopes.value.objectId)
+		.result.filter((scope) => !SHARED_SCOPE.test(scope.value?.description ?? ''))
+		.flatMap((scope) => properties(scope.value?.objectId).result)
+}
+
+function functionSource(objectId: string): string {
+	const { result } = inspect<{ result: RemoteObject }>('Runtime.callFunctionOn', {
+		objectId,
+		functionDeclaration: 'function () { return Function.prototype.toString.call(this) }',
+		returnByValue: true,
+	})
+	return result.value as string
+}
+
+const PRIMITIVE = new Set(['boolean', 'number', 'string'])
+
+// the digest of a check's source and the primitives its closure captured (`required` of
+// `localizedText(locales, { required: true })`), as sorted `name=value`; a scope holds the names every
+// closure of its function captured, so only names the source mentions count. A check that captures
+// none keeps the digest of its source alone.
+function checkDigest(objectId: string): string {
+	const source = functionSource(objectId)
+	const captured = closureVariables(objectId)
+		.filter(({ name, value }) => {
+			if (!value) return false
+			const primitive =
+				PRIMITIVE.has(value.type) || (value.type === 'object' && value.subtype === 'null')
+			return (
+				primitive &&
+				new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(source)
+			)
+		})
+		.map(
+			({ name, value }) =>
+				`${name}=${value!.unserializableValue ?? JSON.stringify(value!.value ?? null)}`,
+		)
+		.sort()
+	return refinementDigest(source, captured)
+}
+
+const digestOf = (fn: unknown): string => probed(fn, checkDigest)
+
+// `superRefine` wraps the refinement in a closure of zod's under `fn`, so the wrapper's own source is
+// the same for every refinement
+const superRefineDigest = (wrapper: unknown): string =>
+	probed(wrapper, (objectId) => {
+		const captured = closureVariables(objectId).find(
+			(variable) => variable.name === 'fn' && variable.value?.type === 'function',
+		)
+		if (!captured) throw new Error('no function "fn" in the closure of a zod refinement')
+		return checkDigest(captured.value!.objectId!)
+	})
 
 let superRefineWrapper: string | undefined
 
@@ -270,6 +322,7 @@ function isSuperRefineWrapper(schema: unknown, fn: unknown): boolean {
 	return typeof fn === 'function' && String(fn) === superRefineWrapper
 }
 
+// checks as their digests, transforms as their sources
 type Fingerprints = { checks: string[]; transforms: string[] }
 
 // checks: `refine`, `superRefine`, `z.custom`; transforms: `transform`, `preprocess` and `overwrite`,
@@ -281,16 +334,19 @@ function fingerprintSources(schema: unknown): Fingerprints {
 	const add = (into: string[], fn: unknown) => {
 		if (typeof fn === 'function') into.push(String(fn))
 	}
+	const addCheck = (fn: unknown) => {
+		if (typeof fn === 'function') checks.push(digestOf(fn))
+	}
 	for (const check of def.checks ?? []) {
 		const { check: kind, fn, tx } = check._zod.def
 		if (kind === 'overwrite') add(transforms, tx)
 		else if (kind !== 'custom') continue
-		else if (typeof fn === 'function') add(checks, fn)
+		else if (typeof fn === 'function') addCheck(fn)
 		else if (isSuperRefineWrapper(schema, check._zod.check))
-			checks.push(capturedSource(check._zod.check, 'fn'))
-		else add(checks, check._zod.check)
+			checks.push(superRefineDigest(check._zod.check))
+		else addCheck(check._zod.check)
 	}
-	if (def.type === 'custom') add(checks, def.fn)
+	if (def.type === 'custom') addCheck(def.fn)
 	if (def.type === 'transform') add(transforms, def.transform)
 	if (def.type === 'pipe')
 		for (const side of [def.in, def.out])
@@ -299,9 +355,13 @@ function fingerprintSources(schema: unknown): Fingerprints {
 }
 
 // a short digest of each function's source, whitespace collapsed, so a site sees that a check it
-// cannot read from the JSON Schema appeared or changed
-export const refinementDigest = (source: string): string =>
-	createHash('sha256').update(source.replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 12)
+// cannot read from the JSON Schema appeared or changed; the captured values follow the source as
+// they are, so a changed space inside a captured string still changes the digest
+export const refinementDigest = (source: string, captured: readonly string[] = []): string =>
+	createHash('sha256')
+		.update([source.replace(/\s+/g, ' ').trim(), ...captured].join(' '))
+		.digest('hex')
+		.slice(0, 12)
 
 // what a site writes, so the input side; `$schema` is a URL that says nothing about the contract. A
 // node keeps the fingerprints of the node it wraps (`.optional()`, `.default()`) and adds its own.
@@ -312,15 +372,13 @@ export function jsonSchema(schema: Schema): unknown {
 		override: ({ zodSchema, jsonSchema: node }) => {
 			const { checks, transforms } = fingerprintSources(zodSchema)
 			const target = node as Record<string, unknown>
-			for (const [keyword, sources] of [
+			for (const [keyword, digests] of [
 				[REFINEMENTS, checks],
-				[TRANSFORMS, transforms],
+				[TRANSFORMS, transforms.map((source) => refinementDigest(source))],
 			] as const) {
-				if (sources.length === 0) continue
+				if (digests.length === 0) continue
 				const inherited = (target[keyword] as string[] | undefined) ?? []
-				target[keyword] = [
-					...new Set([...inherited, ...sources.map(refinementDigest)]),
-				].sort()
+				target[keyword] = [...new Set([...inherited, ...digests])].sort()
 			}
 		},
 	}) as Record<string, unknown>
@@ -583,8 +641,7 @@ export function extractCliCommands(coreDir = CORE_DIR): string[] {
 }
 
 // the files the published package ships (package.json `files` leaves tests and fixtures out)
-const UNSHIPPED =
-	/\.test\.tsx?$|(?:^|\/)(?:__fixtures__|test-fixtures|config\/fixtures)\/|(?:^|\/)test-fixtures\.ts$/
+const UNSHIPPED = /\.test\.tsx?$|(?:^|\/)__fixtures__\//
 
 export function coreSources(extensions: RegExp, coreDir = CORE_DIR): SourceFile[] {
 	const src = path.join(coreDir, 'src')
@@ -934,16 +991,24 @@ const isObject = (value: Json): value is JsonObject =>
 const equal = (a: Json, b: Json): boolean =>
 	JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b))
 
+// a site locale without a core dictionary defines every core key in its own, so an added one is
+// breaking for it
+const ADDED: Partial<Record<Surface, Pick<Change, 'breaking' | 'detail'>>> = {
+	i18n: {
+		breaking: true,
+		detail: 'added; a site locale without a core dictionary must define it',
+	},
+}
+
 function compareList(surface: Surface, before: Json, after: Json): Change[] {
 	const old = new Set(before as string[])
 	const now = new Set(after as string[])
+	const added = ADDED[surface] ?? { breaking: false, detail: 'added' }
 	return [
 		...[...old]
 			.filter((name) => !now.has(name))
 			.map((name) => ({ surface, name, breaking: true, detail: 'removed' })),
-		...[...now]
-			.filter((name) => !old.has(name))
-			.map((name) => ({ surface, name, breaking: false, detail: 'added' })),
+		...[...now].filter((name) => !old.has(name)).map((name) => ({ surface, name, ...added })),
 	]
 }
 

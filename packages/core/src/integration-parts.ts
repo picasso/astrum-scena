@@ -15,6 +15,7 @@ const PAGES_DIR = path.join(CORE_SRC, 'pages')
 export const GLOBAL_CSS = path.join(CORE_SRC, 'styles', 'global.css')
 
 export const SITE_ROOT_MODULE = 'virtual:astrum-scena/site-root'
+export const SITE_CONFIG_MODULE = 'virtual:astrum-scena/site-config'
 export const OVERRIDES_MODULE = 'virtual:astrum-scena/overrides'
 export const LUCIDE_ICONS_MODULE = 'virtual:astrum-scena/lucide-icons'
 
@@ -40,6 +41,10 @@ export function coreRoutes(pagesDir = PAGES_DIR): { pattern: string; entrypoint:
 			return { pattern: `/${segments.join('/')}`, entrypoint: path.join(pagesDir, file) }
 		})
 }
+
+// the absolute pages directory of a module; a draft's is absolute already
+export const modulePagesDir = (module: { pagesDir: string }): string =>
+	path.resolve(CORE_SRC, module.pagesDir)
 
 // the first segments under `/{locale}/` that the core's own pages serve (`portfolio`, `articles`, …);
 // a dynamic segment such as `[slug]` is not one

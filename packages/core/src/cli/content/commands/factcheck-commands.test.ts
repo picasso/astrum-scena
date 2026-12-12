@@ -13,7 +13,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
-import { writeSiteFiles } from '../../../config/fixtures/site-files.ts'
+import { writeSiteFiles } from '../../../config/__fixtures__/site-files.ts'
 import { loadSiteConfig, loadSiteSection } from '../../../config/loader.ts'
 import { siteRoot as demoRoot } from '../../../config/site-root.ts'
 import {
@@ -30,7 +30,7 @@ import {
 	parseDocumentFile,
 } from '../../../lib/content/translation-marker.ts'
 import { COURSES_COLLECTION } from '../../../modules/courses/manifest.ts'
-import { runAstrumScena } from '../../test-fixtures.ts'
+import { runAstrumScena } from '../../__fixtures__/index.ts'
 import { loadFactcheckSources } from '../factcheck-io.ts'
 import { PRETTIER_PACKAGE } from '../prettier.ts'
 

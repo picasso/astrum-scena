@@ -1,9 +1,8 @@
-import path from 'node:path'
-
 import { z } from 'astro/zod'
 
 import { type ImageLocation, imageLocationShape, refineImageLocation } from './image-location.ts'
 import { KEBAB_CASE_PATTERN } from './kebab-case.ts'
+import * as path from './posix-path.ts'
 import { RIGHTS_PATH } from './rights.ts'
 import { sha256HexSchema } from './sha256-schema.ts'
 

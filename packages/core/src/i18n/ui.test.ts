@@ -5,11 +5,11 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stringify } from 'yaml'
 
-import { buildSiteConfig } from '../config/fixtures/site-config.ts'
-import { writeSiteFiles } from '../config/fixtures/site-files.ts'
+import { buildSiteConfig } from '../config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from '../config/__fixtures__/site-files.ts'
 import { DEFAULT_LOCALE_CATALOG } from '../config/locale-schema.ts'
+import { writeDraft } from '../modules/__fixtures__/index.ts'
 import { loadDrafts } from '../modules/drafts.ts'
-import { writeDraft } from '../modules/test-fixtures.ts'
 import en from './en.json' with { type: 'json' }
 import { siteDictionaryPath } from './site-dictionary-path.ts'
 import {

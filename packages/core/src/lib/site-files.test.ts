@@ -102,9 +102,8 @@ describe('withScriptsExternal', () => {
 
 describe('siteFiles integration', () => {
 	const run = async (dir: string) => {
-		const hook = siteFiles({ origin, defaultLocale: 'ru', ...sources }).hooks[
-			'astro:build:done'
-		]
+		const hook = siteFiles({ origin, defaultLocale: 'ru', locales: ['ru', 'en'], ...sources })
+			.hooks['astro:build:done']
 		await (hook as (options: { dir: URL }) => Promise<void>)({
 			dir: pathToFileURL(`${dir}${path.sep}`),
 		})
@@ -150,6 +149,25 @@ describe('siteFiles integration', () => {
 					scriptHashes: [scriptHash('shared()'), scriptHash('only()')],
 				}),
 			)
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("moves each locale's not-found page to `{locale}/404.html` and keeps the root one", async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'site-files-'))
+		try {
+			mkdirSync(path.join(dir, 'ru', '404'), { recursive: true })
+			mkdirSync(path.join(dir, 'en'), { recursive: true })
+			writeFileSync(path.join(dir, '404.html'), 'root')
+			writeFileSync(path.join(dir, 'ru', '404', 'index.html'), 'ru')
+			// a page of `build.format: 'file'` is already in place
+			writeFileSync(path.join(dir, 'en', '404.html'), 'en')
+			await run(dir)
+			expect(readFileSync(path.join(dir, '404.html'), 'utf8')).toBe('root')
+			expect(readFileSync(path.join(dir, 'ru', '404.html'), 'utf8')).toBe('ru')
+			expect(readFileSync(path.join(dir, 'en', '404.html'), 'utf8')).toBe('en')
+			expect(existsSync(path.join(dir, 'ru', '404'))).toBe(false)
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
 		}

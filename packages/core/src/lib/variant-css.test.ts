@@ -4,7 +4,6 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
-import { SITE_LOCK_PATH } from '../config/lock.ts'
 import { MENU_ANIMATIONS } from '../config/menu.ts'
 import type { TopSectionPattern } from '../config/site-schema.ts'
 import { ALBUM_LAYOUTS, CARD_PRESENTATIONS, type CardPresentation } from '../config/variants.ts'
@@ -162,11 +161,9 @@ afterAll(() => {
 })
 
 describe('variantCssPlugin', () => {
-	const siteConfigFile = path.resolve(root, SITE_LOCK_PATH)
 	const plugin = variantCssPlugin({
 		coreRoot: root,
 		siteRoot: root,
-		siteConfigFile,
 		loadSite: () => site({ animate: 'off', layout: 'square' }),
 	})
 
@@ -180,7 +177,7 @@ describe('variantCssPlugin', () => {
 		)
 	})
 
-	it('selects the site default plus album overrides read from disk, and only that module watches albums', () => {
+	it('selects the site default plus album overrides read from disk, and only that module watches files', () => {
 		const fixture = mkdtempSync(path.join(tmpdir(), 'variant-css-'))
 		fixtures.push(fixture)
 		const albums = path.join(fixture, 'src/content/albums')
@@ -190,7 +187,6 @@ describe('variantCssPlugin', () => {
 		const fixturePlugin = variantCssPlugin({
 			coreRoot: root,
 			siteRoot: fixture,
-			siteConfigFile,
 			loadSite: () => site({ layout: 'square' }),
 		})
 		const addWatchFile = vi.fn()
@@ -203,16 +199,13 @@ describe('variantCssPlugin', () => {
 				.join('\n'),
 		)
 		expect(addWatchFile.mock.calls.map(([file]) => file).sort()).toEqual(
-			[
-				siteConfigFile,
-				path.join(albums, 'inherit.yaml'),
-				path.join(albums, 'override.yaml'),
-			].sort(),
+			[path.join(albums, 'inherit.yaml'), path.join(albums, 'override.yaml')].sort(),
 		)
 
 		const navWatch = vi.fn()
 		fixturePlugin.load.call({ addWatchFile: navWatch }, '\0virtual:variant-css/menu-effect')
-		expect(navWatch.mock.calls).toEqual([[siteConfigFile]])
+		// the lock is not watched: an edit of it restarts the setup, which makes a new plugin
+		expect(navWatch).not.toHaveBeenCalled()
 	})
 
 	it('takes the stylesheets from the core and only the site default when the site has no albums', () => {
@@ -221,7 +214,6 @@ describe('variantCssPlugin', () => {
 		const fixturePlugin = variantCssPlugin({
 			coreRoot: root,
 			siteRoot: fixture,
-			siteConfigFile,
 			loadSite: () => site({ layout: 'square' }),
 		})
 		const code = fixturePlugin.load.call(

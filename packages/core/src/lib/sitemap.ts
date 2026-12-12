@@ -1,7 +1,9 @@
 // only real public routes reach the sitemap: the noindex `/status/` page is public by URL but
-// deliberately left out
+// deliberately left out, and so are the not-found pages, root and per locale
 
-import { STATUS_PATH } from './content/routes.ts'
+import { NOT_FOUND_SEGMENT, STATUS_PATH } from './content/routes.ts'
+
+const NOT_FOUND_PATH = new RegExp(`^/(?:[^/]+/)?${NOT_FOUND_SEGMENT}(?:\\.html)?/$`)
 
 function pathnameOf(url: string): string {
 	const { pathname } = new URL(url)
@@ -13,7 +15,11 @@ function pathnameOf(url: string): string {
 export function createSitemapFilter(unlistedPaths: ReadonlySet<string>): (url: string) => boolean {
 	return (url) => {
 		const pathname = pathnameOf(url)
-		return pathname !== STATUS_PATH && !unlistedPaths.has(pathname)
+		return (
+			pathname !== STATUS_PATH &&
+			!NOT_FOUND_PATH.test(pathname) &&
+			!unlistedPaths.has(pathname)
+		)
 	}
 }
 

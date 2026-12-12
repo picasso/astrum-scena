@@ -38,6 +38,110 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.7.4]
+
+### `--color-foreground`, `--color-link`, `--color-footer-text`
+
+**Before:** The light theme of a site gives its body text, links and footer text any color, and
+`astrum-scena check` passes even when they read at 2.3–2.7:1, as the light palette of the former demo
+and `init` template did:
+
+```css
+/* src/theme/theme.css (excerpt) */
+[data-theme='light'] {
+	--color-foreground: #9d9d9d;
+	--color-link: #e59254;
+	--color-footer-text: #9d9d9d;
+}
+```
+
+**After:** The new gate `astrum-scena check contrast`, part of `astrum-scena check`, fails when one of
+these tokens reads below 4.5:1 on its background (`--color-background`, and `--color-surface` for the
+footer) in the dark or the light theme, naming the theme, the pair and the ratio. A theme below the
+threshold darkens or lightens the token; the demo and the `init` template use the same hues darker:
+
+```css
+/* src/theme/theme.css (excerpt) */
+[data-theme='light'] {
+	--color-foreground: #767676;
+	--color-link: #9f5a26;
+	--color-footer-text: #6b6b6b;
+}
+```
+
+**Order:** Before the first `astrum-scena check` on this release; the edit needs nothing else first.
+
+**Writers:** none.
+
+**Verify:** `astrum-scena check contrast` reports `check contrast OK (6 pairs: …)`, and
+`astrum-scena check` passes.
+
+### `notFound.title`, `notFound.heading`, `notFound.text`, `notFound.home`
+
+**Before:** A site whose `content.locales` include a locale the core has no dictionary for (the core
+ships `en` and `ru`) gives every key of the core in its `src/i18n/<locale>.yaml`, and the not-found
+page does not exist:
+
+```yaml
+# src/i18n/de.yaml (excerpt)
+schemaVersion: 1
+nav.home: Startseite
+```
+
+**After:** That dictionary also gives the four texts of the not-found page; a site whose locales all
+have a core dictionary needs no edit, and may still override the texts. A locale without a core
+dictionary also names its own language, `language.<code>`, in the dictionary of every locale of the site:
+
+```yaml
+# src/i18n/de.yaml (excerpt)
+schemaVersion: 1
+nav.home: Startseite
+language.de: Deutsch
+notFound.title: Seite nicht gefunden
+notFound.heading: Seite nicht gefunden
+notFound.text: Unter dieser Adresse gibt es keine Seite.
+notFound.home: Zur Startseite
+```
+
+**Order:** Before the first build on this release; the edit needs nothing else first.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes without `i18n (<locale>): missing keys: notFound.…`, and
+`dist/<locale>/404.html` shows the texts.
+
+### `title`, `description`, `excerpt`, `alt`, `caption`, `categories[].label`, `tags[].label`, `places[].name`, `<dimension>[].label`, `slides[].copy.title`, `slides[].copy.description`
+
+**Before:** The API snapshot gave every localized text the same digest of its check, whether it
+rejects a blank text or not:
+
+```yaml
+# src/content/photos/<id>.yaml (excerpt)
+title:
+    en: Harbour at dawn
+description:
+    en: ''
+```
+
+**After:** The digests of these fields change once, because the digest now covers the `required`
+setting the check captured; what the fields accept is unchanged, so the same file stays valid. A
+required text (an album's or a photo's `title`, a label, a place name, a slide's copy) was already
+rejected when blank, and a site that still has one fills it in:
+
+```yaml
+# src/content/photos/<id>.yaml (excerpt)
+title:
+    en: Harbour at dawn
+description:
+    en: ''
+```
+
+**Order:** Any time; no other step depends on it.
+
+**Writers:** none.
+
+**Verify:** `astrum-scena check content` and `astro build` pass.
+
 ## [0.7.1]
 
 ### `--content-gap-*`

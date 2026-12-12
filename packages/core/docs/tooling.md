@@ -26,8 +26,9 @@ sources from the installed package:
 - `astrum-scena check` runs every gate of the site files in turn and fails if any fails, and
   `astrum-scena check <gate>` runs one: `config-lock` (the lock is a fresh resolve of `site.yaml`),
   `layout-tokens` (the generated tokens match `layout.*`), `color-literals` (no color literal
-  outside the site's theme file), `css-layers` (every rule in a cascade layer, every entry stylesheet
-  declaring the order first), `pages` (no test file under the core's, a module's or the site's
+  outside the site's theme file), `contrast` (the body text, links and footer text of the theme reach
+  4.5:1 on their background in the dark and the light theme), `css-layers` (every rule in a cascade
+  layer, every entry stylesheet declaring the order first), `pages` (no test file under the core's, a module's or the site's
   `src/pages/`), `image-files` (the derivatives a site serves itself match its release),
   `images-policy` (the release descriptor is canonical, current with the `images` section and
   within the width ladder), `images-public-config` (`src/generated/images-public.json` is a fresh

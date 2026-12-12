@@ -49,8 +49,7 @@ describe('Tailwind sources of global.css', () => {
 		)
 		const scanner = new Scanner({ sources: compiler.sources })
 		scanner.scan()
-		const unpublished =
-			/\.test\.tsx?$|\/(?:__fixtures__|test-fixtures|config\/fixtures)\/|\/test-fixtures\.ts$/
+		const unpublished = /\.test\.tsx?$|\/__fixtures__\//
 		expect(scanner.files.some((file) => file.endsWith('.astro'))).toBe(true)
 		expect(scanner.files.filter((file) => unpublished.test(file))).toEqual([])
 		expect(

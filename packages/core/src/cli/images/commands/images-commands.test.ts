@@ -7,10 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../../../lib/images/public-config.ts'
 import { releaseDirPath, releaseManifestPath } from '../../../lib/images/release.ts'
-import { runAstrumScena } from '../../test-fixtures.ts'
+import { runAstrumScena } from '../../__fixtures__/index.ts'
+import { addMaster, type ImageSite, makeImageSite, rootsOptions } from '../__fixtures__/index.ts'
 import { detectColorMode } from '../colormode.ts'
 import { endExifTool } from '../exiftool.ts'
-import { addMaster, type ImageSite, makeImageSite, rootsOptions } from '../test-fixtures.ts'
 
 // colormode, ladder-report and the public config on a temporary site with synthetic masters
 

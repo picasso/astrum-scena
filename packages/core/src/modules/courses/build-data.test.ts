@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { buildSiteConfig, contentConfig } from '../../config/fixtures/site-config.ts'
+import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import type { CoursesSiteConfig } from './build-data.ts'
 
 // `courseStatus` and `unlisted` are Tier-1 fields, so they live only on the EN entries here and an

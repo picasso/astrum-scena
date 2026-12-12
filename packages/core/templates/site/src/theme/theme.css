@@ -219,16 +219,16 @@
 
 		--color-background: #ffffff;
 		--color-surface: #ededed; /* footer/header */
-		--color-foreground: #9d9d9d; /* body text */
+		--color-foreground: #767676; /* body text, 4.5:1 on the background */
 		--color-heading: #696969; /* headings */
 		--color-accent: #ecae80;
 		--color-alt: #ef7674;
-		--color-link: #e59254; /* color.adjust(#ecae80, -10% L) */
+		--color-link: #9f5a26; /* the accent's hue, dark enough for 4.5:1 */
 		--color-tag: color-mix(in srgb, var(--color-link) 70%, transparent);
 		--color-link-hover: #ef7674;
 		--color-menulink: #696969;
 		--color-menulink-hover: #ef7674;
-		--color-footer-text: #9d9d9d;
+		--color-footer-text: #6b6b6b;
 		--color-social: rgba(106, 106, 106, 0.5); /* rgba(color.adjust(#9d9d9d, -20% L), .5) */
 		--color-logo: #202226; /* dark `currentColor` part of the logo on the light header */
 		--color-border: #b3b3b3;

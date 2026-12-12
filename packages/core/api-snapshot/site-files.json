@@ -5960,7 +5960,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"c91dbb19d901"
 				]
 			},
 			"excerpt": {
@@ -5974,7 +5974,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"c91dbb19d901"
 				]
 			},
 			"layout": {
@@ -6031,7 +6031,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"768dcf3399c1"
 				]
 			},
 			"unlisted": {
@@ -6224,7 +6224,7 @@
 							},
 							"type": "object",
 							"x-refinements": [
-								"d6b7290780a4"
+								"768dcf3399c1"
 							]
 						}
 					},
@@ -6279,7 +6279,7 @@
 							},
 							"type": "object",
 							"x-refinements": [
-								"d6b7290780a4"
+								"768dcf3399c1"
 							]
 						}
 					},
@@ -6478,7 +6478,7 @@
 							},
 							"type": "object",
 							"x-refinements": [
-								"d6b7290780a4"
+								"768dcf3399c1"
 							]
 						},
 						"parentId": {
@@ -6552,7 +6552,7 @@
 							},
 							"type": "object",
 							"x-refinements": [
-								"d6b7290780a4"
+								"768dcf3399c1"
 							]
 						}
 					},
@@ -6764,7 +6764,7 @@
 									},
 									"type": "object",
 									"x-refinements": [
-										"d6b7290780a4"
+										"768dcf3399c1"
 									]
 								},
 								"title": {
@@ -6778,7 +6778,7 @@
 									},
 									"type": "object",
 									"x-refinements": [
-										"d6b7290780a4"
+										"768dcf3399c1"
 									]
 								}
 							},
@@ -7065,7 +7065,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"c91dbb19d901"
 				]
 			},
 			"caption": {
@@ -7079,7 +7079,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"c91dbb19d901"
 				]
 			},
 			"capturedAt": {
@@ -7106,7 +7106,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"c91dbb19d901"
 				]
 			},
 			"dimensions": {
@@ -7289,7 +7289,7 @@
 				},
 				"type": "object",
 				"x-refinements": [
-					"d6b7290780a4"
+					"768dcf3399c1"
 				]
 			},
 			"unlisted": {
@@ -7558,7 +7558,7 @@
 	},
 	"src/i18n/<locale>.yaml": {
 		"additionalProperties": false,
-		"description": "The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled.",
+		"description": "The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled. `language.<code>` names a locale of `content.locales` the core has no text for, in every dictionary of the site.",
 		"properties": {
 			"contact.challenge": {
 				"pattern": "\\S",
@@ -7692,6 +7692,11 @@
 				"pattern": "\\S",
 				"type": "string"
 			},
+			"language.<code>": {
+				"description": "The name of the language `<code>` of `content.locales` in the language of this file; required in the dictionary of every locale when the core has no text for it.",
+				"pattern": "\\S",
+				"type": "string"
+			},
 			"language.en": {
 				"pattern": "\\S",
 				"type": "string"
@@ -7757,6 +7762,22 @@
 				"type": "string"
 			},
 			"nav.portfolio": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.heading": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.home": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.text": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"notFound.title": {
 				"pattern": "\\S",
 				"type": "string"
 			},

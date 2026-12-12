@@ -32,5 +32,3 @@ export const loadSiteSection = <K extends keyof SiteConfig>(
 	key: K,
 	lockPath = siteLockPath(),
 ): SiteConfig[K] => loadSiteConfig(root, lockPath)[key]
-
-export const loadSeoConfig = (root: string): SiteConfig['seo'] => loadSiteSection(root, 'seo')

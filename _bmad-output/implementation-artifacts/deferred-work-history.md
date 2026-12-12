@@ -615,3 +615,65 @@
   summary: смена только схемы коллекции в `draft.ts` может не сбросить кеш content layer, и сборка возьмёт записи, разобранные старой схемой.
   evidence: ревью 7.2a (R15, maybe-false): Astro хеширует `content.config.ts` и его граф Vite, а `draft.ts` импортируется мимо Vite (`modules/drafts.ts` `importDraft`); решит сборка демо-черновика с правкой только схемы и проверкой записи.
   closed_by: spec-7-2a2-draft-page-api-and-demo.md -- подтверждено сборкой демо (правка только схемы оставляла старые записи); загрузчик `modules/draft-loader.ts` сбрасывает store коллекции черновика при смене digest его файлов вне `pages/`; тест в `draft-loader.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18c-data-labels-and-language-e2e.md`
+  summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
+  evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- `scripts/lib/api-surface.ts` дописывает к исходнику проверки захваченные её замыканием примитивы (`required=true`), поля с `required: true` получили свой дайджест в `site-files.json`; тест в `api-surface.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1b-site-init-command.md`
+  summary: светлая тема демо (и шаблона темы `init`, скопированного из неё) даёт текст на белом 2.71:1, ссылки 2.45:1 и текст подвала 2.32:1 — ниже 4.5:1.
+  evidence: ревью 7.1b (Codex blind B15b, edge E19): `packages/core/templates/site/src/theme/theme.css:220-231`, та же палитра в `demo/src/theme/theme.css`; палитра появилась до 7.1b, шаблон её только скопировал.
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- светлая палитра демо и шаблона — `#767676`, `#9f5a26`, `#6b6b6b`; гейт `astrum-scena check contrast` (`cli/contrast.ts`) в `astrum-scena check` и `pnpm check`, тест шаблона в `cli/contrast.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: `check pages` не видит `.test.astro`/`.spec.astro`, а `coreRoutes` и маршрутизация Astro делают из них страницы.
+  evidence: ревью 7.2a (R16): `packages/core/src/cli/commands/check-pages.ts:12` `TEST_FILE` ловит только js/ts, `integration-parts.ts:35` берёт любой `.astro`; так же для `src/pages` ядра и сайта, было до 7.2a.
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- `TEST_FILE` в `check-pages.ts` берёт расширения страниц Astro (`astro`, `md`, `mdx`, `html`, js/ts); кейсы в `check-pages.test.ts` для четырёх папок страниц
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4a-core-404-page.md`
+  summary: `check:api-breaking` помечает новый ключ словаря ядра `[compatible]`, хотя сайт с локалью без словаря ядра (код из `content.catalog`) обязан добавить его в `src/i18n/<locale>.yaml`, иначе сборка падает.
+  evidence: ревью 7.4a (Codex blind B1): `packages/core/src/i18n/dictionaries.ts:20-22` — ключ, которого не даёт ни один источник, роняет сборку локали; прогон `pnpm check:api-breaking` 2026-12-11 вывел `notFound.*` как `[compatible]`; так же гейт оценивал прежние ключи (`note.title`, `links.title`).
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- `compareList` классифицирует добавленный ключ `i18n` как breaking с пояснением про локаль без словаря ядра; `notFound.*` описаны в `CHANGELOG.md` и `UPGRADING.md`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: `astrum-scena <command> --help` (`init --help` и любая другая команда) печатает общий usage, а не опции команды (`--root` и другие), поэтому новый владелец узнаёт их только из `docs/reference/cli.md`.
+  evidence: проверка «с нуля» 7.1d, прогон 1, пробел G5 (`7-1d-from-scratch-log.md`); поведение CLI 7.1d не меняет (Never спеки).
+  closed_by: spec-7-4c-cli-help-and-install-path.md -- ветка `--help` в `run.ts` печатает `commandHelp`/`groupHelp` из `registry.ts` (опции с описаниями `OPTION_DESCRIPTIONS`); тесты в `run.test.ts` для каждой команды из `COMMANDS`, групп, голого и неизвестного
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: `astrum-scena init` в каталоге без `package.json` подсказывает `pnpm add` с пирами без диапазонов и без `pnpm approve-builds esbuild` — ту команду, от которой 7.1d увела README и getting started.
+  evidence: ревью 7.1d, verification-gap V4: `packages/core/src/cli/commands/init.ts:185` печатает `SITE_PEERS.join(' ')`, `init.test.ts:240` ждёт эту строку; прогон 1 показал, что пиры без диапазонов ставят `@astrojs/react` 7.x при `^6.0.1` ядра.
+  closed_by: spec-7-4c-cli-help-and-install-path.md -- подсказка строится `installCommands` в `init.ts` (пиры с диапазонами `peerDependencies`, `pnpm approve-builds esbuild`, `pnpm exec astrum-scena init`); `scripts/install-commands.test.ts` сравнивает её с блоком README и getting started, `init.test.ts` — вывод
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1d-from-scratch-check.md`
+  summary: с pnpm 12 `pnpm exec` до `pnpm approve-builds esbuild` не падает с `ERR_PNPM_IGNORED_BUILDS`, а только предупреждает, поэтому README и getting started («pnpm 11 or later», каждый `pnpm exec` падает до одобрения) для pnpm 12 неверны, а проверка сайта из `init` (`assertInitSite` в `build-demo-from-pack.ts`) у владельца с pnpm 12 падает.
+  evidence: прогон `pnpm test:e2e:docker` 2026-12-10: во временном сайте без `packageManager` corepack поставил pnpm 12.28.0, `pnpm add` вывел «Ignored build scripts: esbuild», а `pnpm exec astrum-scena --help` вышел с 0; CI ставит pnpm 11.14.0 через `pnpm/action-setup` и этого не видит, docker-команды e2e теперь закрепляют pnpm репо.
+  closed_by: spec-7-4c-cli-help-and-install-path.md -- замер: поведение меняется на pnpm 11.28.0, а не между мажорами (`pnpm add` падает с `ERR_PNPM_IGNORED_BUILDS` везде, `pnpm exec` с 11.28 и на 12 работает); ядро поддерживает pnpm 11.28+ и 12 (`SUPPORTED_PNPM`), README, getting started и troubleshooting описывают это поведение, проба `exec` из `assertInitSite` убрана, сайт из `init` проверяется на pnpm репо (12) и на 11.29.1 (`--init-pnpm`, `--init-site-only` в CI)
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: одноязычный вариант проверяется CLI только с опорной `en`; сайт с одним `ru` или `de` (где `/status/` показывает служебный английский) не собирается ни разу.
+  evidence: ретро эпика 6, R5 (CONFIRMED, пробел покрытия, 6.10 × 6.11 × CLI): `build-demo-from-pack.ts:641,1234-1244`; `config/locale-schema.ts:61-64`.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- шаг `one-locale-dist` в `scripts/build-demo-from-pack.ts` собирает демо из тарбола на одной `de` из `ru`-контента (`withOneLocale`), у которой нет словаря ядра; `assertOneLocaleBuild` проверяет её страницы, отсутствие `en/`, `ru/` и `hreflang`, имя языка из словаря сайта на `/rights/`
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: слой config зависит от modules, а тот читает ФС (`node:fs`), поэтому каждый импортёр `siteSchema` тянет fs.
+  evidence: ретро эпика 6, A6: `config/site-schema.ts:8`; `config/lock.ts:13`; `modules/registry.ts`.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- `disabledModuleContentErrors` вынесен в `modules/content-files.ts`, `pagesDir` модуля ядра хранится относительно `src/` (абсолютный даёт `modulePagesDir` в `integration-parts.ts`), проверка пути водяного знака — `config/posix-path.ts`; гард `config/site-schema-bundle.test.ts` бандлит `site-schema.ts` esbuild для платформы `neutral` и падает на node-встроенном модуле
+- source_spec: `_bmad-output/implementation-artifacts/epic-6-retro-2026-11-30.md`
+  summary: четыре соглашения для фикстур тестов (`__fixtures__/`, `fixtures/`, `test-fixtures/`, `test-fixtures.ts`); `files` в `package.json` ядра исключает каждое по отдельности.
+  evidence: ретро эпика 6, A7: `packages/core/package.json`.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- все фикстуры ядра в `__fixtures__/` своей папки (`git mv`), `files` исключает их одним правилом `!src/**/__fixtures__`; гард `scripts/core-fixtures.test.ts`, тарбол проверяет `packedFixtures` в `demo:packed`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4b-gates-catch-missed-cases.md`
+  summary: Сайт с локалью без словаря ядра (например `de`) не собирается: `languageKey` (`packages/core/src/i18n/dictionaries.ts:41`) бросает на `language.de`, которого нет в ядре и которое сайт не может дать своим словарём, — пример `de` в записи `notFound.*` из `UPGRADING.md` поэтому не проверяем.
+  evidence: ревью 7.4b (blind); `isCoreUIKey` проверяет только ключи `en` ядра, а `rights.astro:45` зовёт `languageName(locale, locale)` для каждой локали сайта.
+  closed_by: spec-7-4d-config-layer-and-one-locale.md -- имя языка без ключа ядра сайт пишет ключом `language.<код>` в словаре каждой своей локали: `loadDictionaries` требует его, схема словаря принимает только коды `content.locales`, `languageKey` отдаёт ключ любой локали; тесты в `dictionaries.test.ts`, `shell.test.ts`, сборка `de` из тарбола
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-17b-csp-and-packed-demo-checks.md`
+  summary: у ядра нет страницы 404: неизвестный путь сайта получает ответ хостинга, а не страницу в оболочке сайта с его навигацией и языком.
+  evidence: решение владельца 2026-12-02 по 6.17b; в `packages/core/src/pages` и в демо нет `404.astro`, поэтому e2e CSP проверяет только, что `wrangler pages dev` отвечает на неизвестный путь 404 с заголовками общего правила `_headers`.
+  target: story 7-4-core-debt-after-epic-6
+  closed_by: spec-7-4a-core-404-page.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
+  summary: невалидный `site.lock.yaml`, записанный во время перезапуска `astro dev`, даёт 500 на каждой странице вместо работы на прежнем конфиге, потому что страницы ядра сами перечитывают lock с диска.
+  evidence: полный `pnpm test:e2e` 7.2a2 упал в `assertDevReloadsLock` (`scripts/build-demo-from-pack.ts:1899`): ошибка `devReloadProbe: unrecognized key` из рендера страницы (`src/config/yaml-file.ts:59`, label null), без «Continuing with previous valid configuration». Astro 7.4 `core/dev/restart.js` `shouldRestartContainer` отбрасывает изменение watch-файла при `restartInFlight`, а `config/site.ts` читает lock при загрузке модуля. Воспроизведение: `astro dev` пакетного демо, тронуть `src/drafts/site-gear/draft.ts`, через ~150 мс записать невалидный lock — 6 из 6 запросов 500; без принудительного перезапуска проверка прошла 11 из 11. Механизм старше 7.2a2; исправление — страницы берут конфиг последнего успешного setup (виртуальный модуль), а не читают lock.
+  target: story 7-4-core-debt-after-epic-6
+  seen_again: spec-7-4a-core-404-page.md -- первый запуск `pnpm test:e2e` при исправлениях ревью 7.4a упал до Playwright: `assertDevReloadsLock` не дождался `/en/`, Vite терял module runner при перезапуске («transport was disconnected, cannot call fetchModule»); повторный и следующий полный прогон зелёные, изменения 7.4a dev-перезапуск не трогают.
+  seen_again: spec-7-4d-config-layer-and-one-locale.md -- при планировании 7.4d отделено в историю 7.4e (`7-4e-dev-keeps-last-config`, критерии 9 и 11), запись закрывает она.
+  closed_by: spec-7-4e-dev-keeps-last-config.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4c-cli-help-and-install-path.md`
+  summary: `ASTRO_DISABLE_UPDATE_CHECK=true` в `startSiteDev` (`scripts/build-demo-from-pack.ts`) ничем не охраняется: без него `assertDevReloadsLock` локально на томе Dropbox снова падает через раз, а CI этого не видит, потому что Astro в CI обновления не проверяет.
+  evidence: ревью 7.4c (verification-gap); диагностика 7.4c: первый `astro dev` пишет `.astro/settings.json`, Dropbox даёт второе событие FSEvents, Astro перезапускается посреди синхронизации контента (2 из 3 падений, с переменной 0 из 2).
+  target: story 7-4-core-debt-after-epic-6
+  seen_again: spec-7-4d-config-layer-and-one-locale.md -- при планировании 7.4d отделено в историю 7.4e (`7-4e-dev-keeps-last-config`, критерии 9 и 11), запись закрывает она.
+  closed_by: spec-7-4e-dev-keeps-last-config.md

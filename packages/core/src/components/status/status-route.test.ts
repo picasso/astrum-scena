@@ -20,7 +20,7 @@ import Status from '../../pages/status.astro'
 const ORIGIN = vi.hoisted(() => 'https://other.test')
 vi.mock('../../config/site.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../../config/site.ts')>()
-	const { buildSiteConfig } = await import('../../config/fixtures/site-config.ts')
+	const { buildSiteConfig } = await import('../../config/__fixtures__/site-config.ts')
 	return {
 		...actual,
 		site: buildSiteConfig({ origin: ORIGIN, content: actual.site.content }),

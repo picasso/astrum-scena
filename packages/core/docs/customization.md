@@ -153,6 +153,19 @@ in [content](content.md), and the legal texts `src/content/legal/<key>.<locale>.
 ([reference](reference/site-files.md#srccontentlegalmdmdx-frontmatter)) render on routes of their
 own, such as `/rights/`.
 
+### The not-found page
+
+The core builds a not-found page for each locale, `/{locale}/404.html`, and one at the root,
+`/404.html`, on the default locale (the first of `content.locales`). Cloudflare Pages answers an
+unknown path with the nearest `404.html` up the tree and status 404, under the same `_headers` rule
+as any page, so `/ru/no-such-page` gets the Russian page and a path outside every locale the root
+one. The page is the site's shell, header, menu and footer, with a heading, one sentence and a link
+to the home page of its locale; it has no language switcher, since the same path in another locale is
+just as missing, no canonical URL or language alternates, `noindex,follow`, and no sitemap entry.
+Its texts are the keys `notFound.title` (the browser tab), `notFound.heading`, `notFound.text` and
+`notFound.home` (the link), which a site overrides in `src/i18n/<locale>.yaml` like any other
+[UI text](#ui-texts). `404` is a route segment of the core, so no page, module or draft may take it.
+
 ### UI texts
 
 The core ships a full dictionary of UI texts for every locale it supports. A site overrides any of
@@ -174,6 +187,20 @@ blank text, a missing or unsupported `schemaVersion` and any entry of `src/i18n/
 `<locale>.yaml` for a locale of `content.locales` (a file for another locale, `en.yml`) each fail the
 build with the file. A key that neither the core nor the site gives a locale fails the build too
 (`i18n (ru): missing keys: footer.quote`): a text never falls back to another locale.
+
+The language switcher, the fullscreen viewer and the rights page name each locale with the key
+`language.<code>`. The core has the names of the locales it ships dictionaries for (`language.en`,
+`language.ru`), which a site may override like any key. For any other locale of `content.locales` the
+site writes its name in the dictionary of every one of its locales, each in the language of that
+file; a dictionary without it fails the build (`i18n (de): missing keys: language.de`), and a
+`language.<code>` for a code the core has no name for and `content.locales` does not list is an
+unrecognized key:
+
+```yaml
+# src/i18n/de.yaml
+schemaVersion: 1
+language.de: Deutsch
+```
 
 A changed `note.title` or `links.title` reaches a `.md` document in `astro dev` only after a reset
 of the content cache ([troubleshooting](troubleshooting.md#a-dictionary-edit-leaves-old-note-and-links-headings-in-md)).

@@ -14,7 +14,7 @@ describe('readers of site.yaml', () => {
 		// resolve, its tests and the test helper that writes a site's site.yaml
 		'packages/core/src/config/lock.ts',
 		'packages/core/src/config/lock.test.ts',
-		'packages/core/src/config/fixtures/site-files.ts',
+		'packages/core/src/config/__fixtures__/site-files.ts',
 		// the CLI dispatcher takes a directory for a site root only when it holds site.yaml
 		'packages/core/src/cli/run.ts',
 		// init refuses a root that holds site.yaml, and its test reads the template init copies

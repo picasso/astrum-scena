@@ -15,11 +15,12 @@ and everything else changes with the version of the core.
 
 ## Installation
 
-A site starts as a directory with a `package.json` (Node 24 or later and pnpm 11 or later; `init` adds
-`"type": "module"`). It installs the core, pinned to the exact version while the core is `0.x`,
-where `0.y.z` stands for the current release, with its peer dependencies at the ranges the core
-supports; pnpm then stops with `ERR_PNPM_IGNORED_BUILDS` until the site allows the build script of
-esbuild, and every `pnpm exec` fails until it does:
+A site starts as a directory with a `package.json` (Node 24 or later and pnpm 11.28 or later, or 12;
+`init` adds `"type": "module"`). It installs the core, pinned to the exact version while the core is
+`0.x`, where `0.y.z` stands for the current release, with its peer dependencies at the ranges the core
+supports; `pnpm add` installs them, then stops with `ERR_PNPM_IGNORED_BUILDS` because the site has not
+yet allowed the build script of esbuild; `pnpm exec` already works, and `pnpm approve-builds esbuild`
+allows the script before `init`:
 
 ```sh
 pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z 'astro@^7.1.1' 'react@^19.2.7' 'react-dom@^19.2.7' '@astrojs/react@^6.0.1'

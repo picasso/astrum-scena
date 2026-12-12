@@ -2,15 +2,23 @@
 
 The traps a site meets only when something fails, with the way out of each.
 
-## `pnpm exec` fails with `ERR_PNPM_IGNORED_BUILDS`
+## `pnpm add` stops with `ERR_PNPM_IGNORED_BUILDS`
 
 pnpm runs the build script of a dependency only when the site allows it in the `allowBuilds` of its
 `pnpm-workspace.yaml`. On a new site `pnpm add` of the core installs every package, then exits with
-`ERR_PNPM_IGNORED_BUILDS` for esbuild and writes `esbuild: set this to true or false` into that
-file; until it is decided, every `pnpm exec`, `astrum-scena --help` and `astrum-scena init` included,
-checks the install first and fails the same way. `pnpm approve-builds esbuild` sets it to `true` and
-runs the script; `init` then adds the other packages the skeleton allows (`sharp`, `workerd`), and
-the `pnpm install` after it runs theirs ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)).
+`ERR_PNPM_IGNORED_BUILDS` (pnpm 12 prints it as `Error: ERR_PNPM_IGNORED_BUILDS`) for esbuild; the
+packages are installed and `pnpm exec` works. `pnpm approve-builds esbuild` sets esbuild to `true` in
+that file and runs its script; `init` then adds the other packages the skeleton allows (`sharp`,
+`workerd`), and the `pnpm install` after it runs theirs
+([getting started](getting-started.md#a-new-site-with-astrum-scena-init)). pnpm before 11.28, which
+the core does not support, also fails every `pnpm exec` until the approval.
+
+## pnpm 12 may list the core under `Packages awaiting approval`
+
+pnpm 12 can end `pnpm add`, `pnpm install` and `pnpm exec` with `Packages awaiting approval:` naming the
+core with `skills`, and `Run "pnpm approve" to review the packages awaiting approval.` The core ships
+agent skills, which pnpm reports; the message is harmless, nothing fails, and the site needs no
+`pnpm approve`: `astrum-scena install` copies the skills into the site.
 
 ## The build warns that a collection does not exist or is empty
 
@@ -57,6 +65,23 @@ document shows the new heading at once, but a `.md` document keeps the old one, 
 and start of `astro dev`: Astro caches the rendered HTML of a `.md` entry until the entry itself
 changes. Either edit the document, or stop `astro dev`, delete the content cache
 `.astro/data-store.json` and start it again. A build in a fresh checkout, as in CI, has no cache.
+
+## An invalid lock in `astro dev`
+
+When `site.lock.yaml` changes, `astro dev` restarts its setup, which reads the lock again. A lock
+the schema rejects fails that setup: the log shows its error and `Continuing with previous valid
+configuration`, and the pages keep the config of the last setup that succeeded; they never read the
+lock themselves. This holds for a lock saved while `astro dev` is already restarting, say after an
+edit of a draft's `draft.ts`, which Astro itself would ignore: the integration repeats the change
+until a setup reads it, logging `the lock changed while astro dev restarted; restarting again`. Fix the lock, usually with
+[`astrum-scena config resolve`](reference/cli.md#config-resolve), and the next setup applies it
+without a restart by hand. `astro build`, and `astro dev` at its start, fail on an invalid lock.
+
+When that restart had already read the previous lock and succeeded, the content layer it restarts
+reads the new lock itself and logs the same error once more, as `Error loading content config.
+Skipping sync.` followed by the lock's error. It is not a separate problem with the content: the
+pages and the content stay as the last valid setup left them, and the next setup after the lock is
+fixed syncs the content again.
 
 ## A change `astro dev` does not pick up
 

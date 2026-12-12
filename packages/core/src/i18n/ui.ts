@@ -25,17 +25,25 @@ const siteDictionaries = () => {
 	return loaded.dictionaries
 }
 
-export function useTranslations(lang: Lang) {
+const dictionaryOf = (lang: Lang) => {
 	const dict = siteDictionaries()[lang]
 	if (!dict) throw new Error(`i18n: "${lang}" is not a locale of content.locales`)
+	return dict
+}
+
+export function useTranslations(lang: Lang) {
+	const dict = dictionaryOf(lang)
 	return function t(key: UIKey): string {
 		return dict[key]
 	}
 }
 
-// a language name in the language of the page it sits on, so an English page never shows Cyrillic
+// a language name in the language of the page it sits on, so an English page never shows Cyrillic;
+// the dictionaries name every locale of content.locales and no other
 export function languageName(lang: Lang, code: Locale): string {
-	return useTranslations(lang)(languageKey(code))
+	const name = dictionaryOf(lang)[languageKey(code)]
+	if (name === undefined) throw new Error(`i18n: "${code}" is not a locale of content.locales`)
+	return name
 }
 
 // the section icon for the current page: the index icon on the exact section index (isActive), the

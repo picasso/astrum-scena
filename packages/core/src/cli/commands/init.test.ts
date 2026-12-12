@@ -27,8 +27,8 @@ import {
 	themeTokenProblems,
 } from '../../theme/tokens.ts'
 import { CORE_TOKENS_FILE } from '../../theme/tokens-plugin.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
 import { GATES } from '../registry.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
 import { type CoreManifest, coreRepository } from './check-core-version.ts'
 import {
 	BUILD_COMMIT_FILE,
@@ -38,6 +38,7 @@ import {
 	mergeWorkspace,
 	pnpmFromUserAgent,
 	SHA_PLACEHOLDER,
+	SITE_PEERS,
 	SITE_SCRIPTS,
 	SITE_VERSION,
 	skeletonFiles,
@@ -50,7 +51,9 @@ const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-init-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
 const COMMIT = 'a'.repeat(40)
-const core = JSON.parse(readFileSync(path.join(CORE_ROOT, 'package.json'), 'utf8')) as CoreManifest
+const core = JSON.parse(
+	readFileSync(path.join(CORE_ROOT, 'package.json'), 'utf8'),
+) as CoreManifest & { peerDependencies: Record<string, string> }
 const template = (file: string): string =>
 	readFileSync(path.join(CORE_ROOT, TEMPLATE_DIR, file), 'utf8')
 
@@ -242,9 +245,12 @@ describe('astrum-scena init', () => {
 		const result = await init(root)
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('package.json: missing')
-		expect(result.stderr).toContain(
-			`pnpm add --save-exact ${core.name}@${core.version} astro react react-dom @astrojs/react`,
-		)
+		const peers = SITE_PEERS.map((name) => `'${name}@${core.peerDependencies[name]}'`)
+		expect(result.stderr.split('\n').slice(1, 4)).toEqual([
+			`  pnpm add --save-exact ${core.name}@${core.version} ${peers.join(' ')}`,
+			'  pnpm approve-builds esbuild',
+			'  pnpm exec astrum-scena init',
+		])
 		expect(readdirSync(root)).toEqual([])
 	})
 

@@ -28,6 +28,14 @@ describe('sitemap filter', () => {
 		expect(filter(`${SITE_ORIGIN}/status`)).toBe(false)
 	})
 
+	it('drops the not-found pages, root and per locale', () => {
+		for (const path of ['/404/', '/en/404/', '/ru/404/', '/404.html', '/ru/404.html'])
+			expect(filter(absolute(path))).toBe(false)
+		expect(filter(`${SITE_ORIGIN}/ru/404`)).toBe(false)
+		expect(filter(absolute(pageHref('404-notes', 'en')))).toBe(true)
+		expect(filter(absolute('/en/portfolio/404/'))).toBe(true)
+	})
+
 	it('drops unlisted documents, albums and photos, with or without a trailing slash', () => {
 		for (const path of UNLISTED) expect(filter(absolute(path))).toBe(false)
 		expect(filter(`${SITE_ORIGIN}/en/portfolio/hidden-album`)).toBe(false)

@@ -4,7 +4,7 @@ import {
 	lockedModules,
 	moduleTargetErrors,
 } from '../../../lib/content/files.ts'
-import { disabledModuleContentErrors } from '../../../modules/registry.ts'
+import { disabledModuleContentErrors } from '../../../modules/content-files.ts'
 import type { CliContext } from '../../context.ts'
 
 // the content of the site parses against its schemas and holds together: references, locales, legal

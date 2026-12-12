@@ -16,19 +16,23 @@ import type { AstroIntegration, AstroUserConfig, InjectedRoute } from 'astro'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
-import { buildSiteConfig, contentConfig } from './config/fixtures/site-config.ts'
-import { writeSiteFiles } from './config/fixtures/site-files.ts'
+import { buildSiteConfig, contentConfig } from './config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from './config/__fixtures__/site-files.ts'
 import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV } from './config/loader.ts'
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from './config/lock.ts'
+import { site } from './config/site.ts'
 import { siteRoot } from './config/site-root.ts'
 import { CORE_ROOT } from './core-root.ts'
+import { LOCK_REPLAY_LOG } from './dev-lock.ts'
 import { CORE_DICTIONARIES } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import astrumScena from './index.ts'
 import {
 	coreRoutes,
 	INTEGRATION_NAME,
+	modulePagesDir,
 	OVERRIDES_MODULE,
+	SITE_CONFIG_MODULE,
 	SITE_ROOT_MODULE,
 	siteSourcesCss,
 } from './integration-parts.ts'
@@ -51,9 +55,9 @@ import {
 } from './lib/security-headers.ts'
 import { type AssetsInlineLimit, keepScriptsExternal } from './lib/site-files.ts'
 import { createSitemapFilter } from './lib/sitemap.ts'
+import { writeDraft } from './modules/__fixtures__/index.ts'
 import { coursesModule } from './modules/courses/manifest.ts'
 import { draftFiles, draftPagesDir, loadDrafts } from './modules/drafts.ts'
-import { writeDraft } from './modules/test-fixtures.ts'
 
 type SetupHook = NonNullable<AstroIntegration['hooks']['astro:config:setup']>
 type Plugin = {
@@ -119,7 +123,7 @@ describe('astrumScena integration', () => {
 		)
 		const pageDirs = [
 			path.join(CORE_ROOT, 'src', 'pages'),
-			coursesModule.pagesDir,
+			modulePagesDir(coursesModule),
 			...(await loadDrafts(siteRoot)).map((draft) => draft.pagesDir),
 		]
 		for (const route of routes) {
@@ -137,13 +141,15 @@ describe('astrumScena integration', () => {
 			'/[locale]/courses/[slug]',
 		])
 		for (const route of courses)
-			expect(String(route.entrypoint).startsWith(coursesModule.pagesDir)).toBe(true)
+			expect(String(route.entrypoint).startsWith(modulePagesDir(coursesModule))).toBe(true)
 	})
 
 	it('maps file-based routing: index names its directory', () => {
 		const patterns = coreRoutes().map((route) => route.pattern)
 		expect(patterns).toContain('/[locale]')
 		expect(patterns).not.toContain('/[locale]/index')
+		expect(patterns).toContain('/404')
+		expect(patterns).toContain('/[locale]/404')
 		expect(patterns).toHaveLength(new Set(patterns).size)
 	})
 
@@ -164,6 +170,18 @@ describe('astrumScena integration', () => {
 		const module = plugins.find((plugin) => plugin.name === 'astrum-scena:site-root')!
 		const resolved = module.resolveId!(SITE_ROOT_MODULE) as string
 		expect(module.load!(resolved)).toBe(`export const siteRoot = ${JSON.stringify(siteRoot)}`)
+	})
+
+	it("serves the config its setup parsed, equal to the demo's lock after the JSON round", async () => {
+		const { plugins } = await setUp(siteRoot)
+		const module = plugins.find((plugin) => plugin.name === 'astrum-scena:site-config')!
+		const source = module.load!(module.resolveId!(SITE_CONFIG_MODULE) as string) as string
+		const prefix = 'export const site = JSON.parse('
+		expect(source.startsWith(prefix) && source.endsWith(')')).toBe(true)
+		const lock = loadSiteConfig(siteRoot)
+		expect(JSON.parse(JSON.parse(source.slice(prefix.length, -1)) as string)).toEqual(lock)
+		// what the core's pages import goes through the module, never the lock on disk
+		expect(site).toEqual(lock)
 	})
 
 	it("gives the site's Vite graph defineDraft alone as the package root, not the integration", async () => {
@@ -221,6 +239,7 @@ describe('astrumScena integration', () => {
 		const added: string[] = []
 		const listeners = new Map<string, ((file: string) => void)[]>()
 		const warn = vi.fn()
+		const info = vi.fn()
 		const emitted = vi.fn()
 		const serverSetup = integration.hooks['astro:server:setup'] as unknown as (
 			options: object,
@@ -234,12 +253,12 @@ describe('astrumScena integration', () => {
 					emit: emitted,
 				},
 			},
-			logger: { warn },
+			logger: { warn, info },
 		})
 		const emit = (event: string, file: string) => {
 			for (const listener of listeners.get(event) ?? []) listener(file)
 		}
-		return { added, emit, warn, emitted }
+		return { added, emit, warn, info, emitted }
 	}
 
 	it("adds every setup watch file and site.yaml to Vite's watcher, a lock outside the site too", async () => {
@@ -318,6 +337,80 @@ describe('astrumScena integration', () => {
 		// a fix of a draft whose first setup failed, so its draft.ts never became a watch file
 		emit('change', at('src/drafts/site-gear/draft.ts'))
 		expect(emitted.mock.calls).toEqual([['change', lock]])
+	})
+
+	it('emits again a change of the lock that no setup read, until one reads it', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-dropped-lock-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		const lock = path.resolve(root, SITE_LOCK_PATH)
+		const { integration } = await setUp(root)
+		vi.useFakeTimers()
+		try {
+			const { emit, emitted, info } = serverSetUp(integration)
+			vi.advanceTimersByTime(5_000)
+			expect(emitted).not.toHaveBeenCalled()
+			// saved while Astro restarted, so its own listener dropped the event
+			writeFileSync(lock, `${readFileSync(lock, 'utf8')}# saved during a restart\n`)
+			emit('change', lock)
+			vi.advanceTimersByTime(1_000)
+			expect(emitted.mock.calls[0]).toEqual(['change', lock])
+			expect(info.mock.calls[0]).toEqual([`${LOCK_REPLAY_LOG} (${SITE_LOCK_PATH})`])
+			// the restart that emission starts runs the setup, which reads the lock
+			await setUp(root)
+			emitted.mockClear()
+			vi.advanceTimersByTime(5_000)
+			expect(emitted).not.toHaveBeenCalled()
+		} finally {
+			vi.clearAllTimers()
+			vi.useRealTimers()
+		}
+	})
+
+	it('emits the change of a lock that changed before the server started, with no event', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-unread-lock-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		const lock = path.resolve(root, SITE_LOCK_PATH)
+		const { integration } = await setUp(root)
+		writeFileSync(lock, `${readFileSync(lock, 'utf8')}# saved before the server started\n`)
+		vi.useFakeTimers()
+		try {
+			const { emitted } = serverSetUp(integration)
+			vi.advanceTimersByTime(1_000)
+			expect(emitted.mock.calls[0]).toEqual(['change', lock])
+		} finally {
+			vi.clearAllTimers()
+			vi.useRealTimers()
+		}
+	})
+
+	it('emits the change of a lock removed during a restart', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-removed-lock-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		const lock = path.resolve(root, SITE_LOCK_PATH)
+		const { integration } = await setUp(root)
+		vi.useFakeTimers()
+		try {
+			const { emit, emitted } = serverSetUp(integration)
+			rmSync(lock)
+			emit('unlink', lock)
+			vi.advanceTimersByTime(1_000)
+			expect(emitted.mock.calls).toContainEqual(['change', lock])
+		} finally {
+			vi.clearAllTimers()
+			vi.useRealTimers()
+		}
 	})
 
 	it("restarts on the favicon file in the site's own publicDir", async () => {
@@ -871,6 +964,16 @@ describe('modules in the integration', () => {
 		writeSiteFiles(root, site)
 		await expect(setUp(root)).rejects.toThrow(
 			'site.yaml: menu.items.4.segment: "tours" is not a known segment; known: articles, blocks, contacts, courses, portfolio, privacy',
+		)
+	})
+
+	it("fails on a menu item that links the core's not-found page", async () => {
+		const root = copyDemo()
+		const site = readSite(root)
+		site.menu.items = [...site.menu.items, { ...site.menu.items[0]!, segment: '404' }]
+		writeSiteFiles(root, site)
+		await expect(setUp(root)).rejects.toThrow(
+			'site.yaml: menu.items.4.segment: "404" is not a known segment',
 		)
 	})
 

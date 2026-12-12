@@ -69,7 +69,9 @@ it(
 		const result = run('check-api-snapshot.ts')
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('i18n: zz.removed — removed [breaking]')
-		expect(result.stderr).toContain(`i18n: ${keys[0]} — added [compatible]`)
+		expect(result.stderr).toContain(
+			`i18n: ${keys[0]} — added; a site locale without a core dictionary must define it [breaking]`,
+		)
 	},
 	TIMEOUT,
 )

@@ -20,7 +20,8 @@ export type ModuleDictionary = Readonly<Record<string, string>>
 export type ModuleManifest<Id extends string = string, Config extends z.ZodType = z.ZodType> = {
 	id: Id
 	collections: Readonly<Record<string, ModuleCollection>>
-	// an absolute directory routed like the core's `src/pages` (integration-parts.ts `coreRoutes`)
+	// a directory routed like the core's `src/pages`: relative to the core's `src/` for a module of the
+	// core, absolute for a draft; integration-parts.ts `modulePagesDir` resolves it
 	pagesDir: string
 	// the first path segments under `/{locale}/` that the module's pages own
 	segments: readonly string[]

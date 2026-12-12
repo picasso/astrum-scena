@@ -5,20 +5,24 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { siteRoot } from '../config/site-root.ts'
+import { runAstrumScena } from './__fixtures__/index.ts'
 import {
 	cliSurface,
+	commandHelp,
 	COMMANDS,
 	CONTENT_COMMANDS,
 	CONTRACTS,
 	GATES,
+	HELP_OPTION,
 	IMAGE_COMMANDS,
 	INIT,
+	OPTION_DESCRIPTIONS,
 	optionForm,
 	optionName,
 	OWNER,
+	usage,
 } from './registry.ts'
 import { OPTION_FORMS, parseArgs } from './run.ts'
-import { runAstrumScena } from './test-fixtures.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-cli-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
@@ -124,26 +128,67 @@ describe('astrum-scena dispatcher', () => {
 		expect(bare.stderr).toContain('usage: astrum-scena')
 	})
 
-	it('lists the images commands on images --help', async () => {
-		const result = await runAstrumScena(scratch, ['images', '--help'])
-		expect(result.status).toBe(0)
-		for (const { name } of IMAGE_COMMANDS) expect(result.stdout).toContain(`  ${name} `)
-		expect(result.stdout).toContain(
-			'--masters <dir> --archive <dir> --release <id> --photos <ids>',
-		)
+	it('prints the own help of every command on --help: its usage, purpose and options', async () => {
+		for (const spec of COMMANDS) {
+			const result = await runAstrumScena(scratch, [...spec.name.split(' '), '--help'])
+			expect(result.status, spec.name).toBe(0)
+			expect(result.stdout, spec.name).toContain(commandHelp(spec))
+			expect(result.stdout, spec.name).toContain(
+				`usage: astrum-scena ${spec.name} [--root <dir>]`,
+			)
+			expect(result.stdout, spec.name).toContain(spec.summary)
+			for (const option of [...spec.options, HELP_OPTION])
+				expect(result.stdout, `${spec.name} ${option}`).toContain(
+					`  ${option.padEnd(28)} ${OPTION_DESCRIPTIONS[optionName(option)]}`,
+				)
+			// not the bin's usage, which lists every command
+			expect(result.stdout, spec.name).not.toContain('usage: astrum-scena <command>')
+		}
 	})
 
-	it('lists the content commands with their options on --help', async () => {
-		const result = await runAstrumScena(scratch, ['content', '--help'])
-		expect(result.status).toBe(0)
-		for (const { name } of CONTENT_COMMANDS) expect(result.stdout).toContain(`  ${name} `)
-		expect(result.stdout).toContain('--document <collection>/<key>… --all --write')
-	})
-
-	it('prints the commands on --help and runs nothing', async () => {
+	it('prints the help of check and its gates on check --help', async () => {
 		const result = await runAstrumScena(scratch, ['check', '--help'])
 		expect(result.status).toBe(0)
-		for (const { name } of COMMANDS) expect(result.stdout).toContain(`  ${name} `)
+		expect(result.stdout).toContain('usage: astrum-scena check [--root <dir>]')
+		for (const gate of GATES) expect(result.stdout).toContain(`  check ${gate} `)
+		expect(result.stdout).not.toContain('  images build ')
+	})
+
+	it('lists the commands of a group with their options on --help', async () => {
+		const images = await runAstrumScena(scratch, ['images', '--help'])
+		expect(images.status).toBe(0)
+		for (const { name } of IMAGE_COMMANDS) expect(images.stdout).toContain(`  ${name} `)
+		expect(images.stdout).toContain(
+			'options: --masters <dir> --archive <dir> --release <id> --photos <ids>',
+		)
+		expect(images.stdout).not.toContain('  content ')
+		const content = await runAstrumScena(scratch, ['content', '--help'])
+		expect(content.status).toBe(0)
+		for (const { name } of CONTENT_COMMANDS) expect(content.stdout).toContain(`  ${name} `)
+		expect(content.stdout).toContain('options: --document <collection>/<key>… --all --write')
+		const factcheck = await runAstrumScena(scratch, ['content', 'factcheck', '--help'])
+		expect(factcheck.status).toBe(0)
+		expect(factcheck.stdout).toContain('  content factcheck merge ')
+		expect(factcheck.stdout).toContain(
+			'options: --key <key> --findings <file> --date <yyyy-mm-dd>',
+		)
+		expect(factcheck.stdout).not.toContain('translation-marker')
+	})
+
+	it('prints the usage of the bin on a bare --help and runs nothing', async () => {
+		const result = await runAstrumScena(scratch, ['--help'])
+		expect(result.status).toBe(0)
+		expect(result.stdout).toBe(`${usage()}\n`)
+	})
+
+	it('fails with code 2 and the usage on --help after words that name nothing', async () => {
+		for (const words of [['nope'], ['images', 'nope'], ['check', 'pages', 'extra']]) {
+			const result = await runAstrumScena(scratch, [...words, '--help'])
+			expect(result.status, words.join(' ')).toBe(2)
+			expect(result.stderr).toContain(`unknown command: ${words.join(' ')}`)
+			expect(result.stderr).toContain(usage())
+			expect(result.stdout).toBe('')
+		}
 	})
 
 	it('runs every registered command: none falls through to unknown', async () => {

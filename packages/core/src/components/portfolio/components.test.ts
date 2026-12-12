@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { buildSiteConfig } from '../../config/fixtures/site-config.ts'
+import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
 import { localeEntry } from '../../config/locale-schema.ts'
 import type { SiteConfig } from '../../config/site-schema.ts'
 import type { AlbumData, PhotoData } from '../../lib/content/schemas.ts'

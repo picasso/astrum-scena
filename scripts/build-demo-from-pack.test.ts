@@ -14,8 +14,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 
 import {
+	APPROVE_BUILDS_ARGS,
 	BUILD_COMMIT_FILE,
 	CI_WORKFLOW,
 	SITE_PEERS,
@@ -25,15 +27,18 @@ import {
 import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
+import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
-import { CORE_DICTIONARIES } from '../packages/core/src/i18n/dictionaries.ts'
+import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
 import { coursesModule } from '../packages/core/src/modules/courses/manifest.ts'
+import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
+import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { REPLACEMENT_POINTS } from '../packages/core/src/overrides/points.ts'
 import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
-	APPROVE_BUILDS_ARGS,
+	asReferenceDocument,
 	assertBuildIgnoredByFormatter,
 	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
@@ -66,6 +71,8 @@ import {
 	assertSiteGates,
 	ASTRO_CONFIG_ERROR,
 	ASTRO_CONFIG_FIELDS,
+	ASTRO_RESTART_LOG,
+	ASTRO_SETUP_FAILED_LOG,
 	BAD_THEME_ERROR,
 	BAD_THEME_TOKEN,
 	type BinRunner,
@@ -81,6 +88,7 @@ import {
 	defaultNotePage,
 	type DemoAlbum,
 	DEV_RELOAD_INVALID_KEY,
+	DEV_RELOAD_INVALID_TITLE,
 	DEV_RELOAD_NOTE,
 	DEV_RELOAD_TITLE,
 	type DevServerStarter,
@@ -94,6 +102,7 @@ import {
 	IGNORED_BUILDS,
 	INIT_EDITS,
 	INIT_SITE,
+	initPnpmVersion,
 	initSiteAddArgs,
 	type InitSiteRunners,
 	INLINE_CONFIG_RULE,
@@ -113,25 +122,31 @@ import {
 	MDX_TYPES_REFERENCE,
 	missingDocs,
 	missingLegalFiles,
+	ONE_LOCALE,
+	ONE_LOCALE_NAME,
 	outArg,
 	ownerEnv,
 	packageExportProblems,
+	packedFixtures,
 	portableManifest,
 	presetProblems,
 	presetVerdicts,
 	PRETTIER_PROBE,
 	PRETTIER_PROBE_FORMATTED,
+	RACE_ATTEMPTS,
 	resolveFromSite,
 	SITE_GATES_SCRIPT,
 	SITE_LINT_PACKAGES,
 	siteCoreBin,
+	siteDevEnv,
 	siteLintDevDependencies,
 	type SiteManifest,
 	type SiteRoutes,
 	SLUG_COLLISION_ERROR,
 	SLUG_COLLISION_PAGE,
+	SUPPORTED_PNPM,
+	supportedPnpmText,
 	TRANSLATIONS_METRIC,
-	UNAPPROVED_PROBE_ARGS,
 	UNKNOWN_POINT_ERROR,
 	UNKNOWN_POINT_FILE,
 	VERIFY_DEPS_SKIP,
@@ -315,6 +330,9 @@ describe('assertSiteFiles', () => {
 				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/']),
 				'robots.txt': `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap-index.xml\n`,
 				_redirects: '# legacy rules\n/ /en/ 301\n/old /en/ 301\n',
+				'404.html': '',
+				'en/404.html': '',
+				'ru/404.html': '',
 				...Object.fromEntries(UNLISTED.map((path) => [`${path.slice(1)}index.html`, ''])),
 				...overrides,
 			}).filter((entry): entry is [string, string] => entry[1] !== undefined),
@@ -391,6 +409,25 @@ describe('assertSiteFiles', () => {
 		)
 	})
 
+	it('names a not-found page in the sitemap and one missing from where Pages looks for it', () => {
+		withDist(
+			files({
+				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/', '/404', '/ru/404/']),
+				'en/404.html': undefined,
+				'ru/404/index.html': '',
+				'ru/404.html': undefined,
+			}),
+			(dist) => {
+				const message = failure(dist)
+				expect(message).toContain('the sitemap lists the not-found page /404/')
+				expect(message).toContain('the sitemap lists the not-found page /ru/404/')
+				expect(message).toContain('dist lacks the not-found page /en/404.html')
+				expect(message).toContain('dist lacks the not-found page /ru/404.html')
+				expect(message).not.toContain('dist lacks the not-found page /404.html')
+			},
+		)
+	})
+
 	it('names a sitemap of the index on another origin instead of reading the local file', () => {
 		withDist(
 			files({
@@ -462,7 +499,7 @@ describe('assertSiteFiles', () => {
 })
 
 describe('expectedCorePages', () => {
-	it('expects the home, portfolio, articles, courses and contacts of every locale, then rights and status', () => {
+	it('expects the home, portfolio, articles, courses and contacts of every locale, then rights, status and the not-found pages', () => {
 		expect(expectedCorePages(['en', 'ru'])).toEqual([
 			'en/index.html',
 			'en/portfolio/index.html',
@@ -476,6 +513,9 @@ describe('expectedCorePages', () => {
 			'ru/contacts/index.html',
 			'rights/index.html',
 			'status/index.html',
+			'404.html',
+			'en/404.html',
+			'ru/404.html',
 		])
 	})
 })
@@ -595,7 +635,7 @@ describe('assertCoreOnlyClass', () => {
 			.filter(
 				(file) =>
 					/\.(?:astro|tsx?|css|mdx?|ya?ml)$/.test(file) &&
-					!/\.test\.tsx?$|__fixtures__|test-fixtures|config\/fixtures/.test(file),
+					!/\.test\.tsx?$|__fixtures__/.test(file),
 			)
 			.map((file) => readFileSync(join(directory, file), 'utf8'))
 
@@ -895,6 +935,40 @@ describe('outArg', () => {
 	})
 })
 
+describe('initPnpmVersion', () => {
+	const ROOT_PNPM = 'pnpm@12.29.0'
+
+	it("takes the repository's pnpm without --init-pnpm", () =>
+		expect(initPnpmVersion(['node', 'build-demo-from-pack.ts'], ROOT_PNPM)).toBe('12.29.0'))
+
+	it('takes the version --init-pnpm names', () =>
+		expect(initPnpmVersion(['--init-pnpm', '11.29.1', '--keep'], ROOT_PNPM)).toBe('11.29.1'))
+
+	it('supports pnpm 11 from 11.28.0, and 12', () => {
+		expect(SUPPORTED_PNPM).toEqual({ majors: [11, 12], floor: '11.28.0' })
+		expect(supportedPnpmText()).toBe('pnpm 11.28 or later, or 12')
+		for (const version of ['11.28.0', '11.28.13', '12.0.0'])
+			expect(initPnpmVersion(['--init-pnpm', version], ROOT_PNPM)).toBe(version)
+	})
+
+	it('fails on a version the core does not support, naming it', () => {
+		for (const version of ['11.27.1', '11.14.0', '10.33.0', '13.0.0'])
+			expect(() => initPnpmVersion(['--init-pnpm', version], ROOT_PNPM)).toThrow(
+				`pnpm ${version} is not supported`,
+			)
+		expect(() => initPnpmVersion([], 'pnpm@11.9.0')).toThrow('pnpm 11.9.0 is not supported')
+	})
+
+	it('fails on --init-pnpm without a version x.y.z', () => {
+		expect(() => initPnpmVersion(['--init-pnpm'], ROOT_PNPM)).toThrow(
+			'--init-pnpm needs a pnpm version',
+		)
+		expect(() => initPnpmVersion(['--init-pnpm', '12'], ROOT_PNPM)).toThrow(
+			'needs a version x.y.z of pnpm, not 12',
+		)
+	})
+})
+
 describe('packed package exports', () => {
 	const NAME = '@picasso-ai/astrum-scena'
 	const EXPORTS = {
@@ -1095,20 +1169,17 @@ describe('the demo without the courses module', () => {
 		})
 	})
 
-	it("keeps the site's taxonomy in the one-locale config, a dimension's label in the reference locale", () => {
+	it("keeps the site's taxonomy in the one-locale config, a dimension's label in its locale", () => {
 		withDemoCopy((site) => {
-			const { referenceLocale, taxonomy } = loadSiteConfig(site).content
+			const { taxonomy } = loadSiteConfig(site).content
 			expect(Object.keys(taxonomy.dimensions)).not.toEqual([])
-			withOneLocale(site, () => {
+			withOneLocale(site, [], () => {
 				expect(loadSiteConfig(site).content.taxonomy).toEqual({
 					...taxonomy,
 					dimensions: Object.fromEntries(
 						Object.entries(taxonomy.dimensions).map(([id, dimension]) => [
 							id,
-							{
-								...dimension,
-								label: { [referenceLocale]: dimension.label[referenceLocale] },
-							},
+							{ ...dimension, label: { [ONE_LOCALE]: dimension.label.ru } },
 						]),
 					),
 				})
@@ -1167,26 +1238,36 @@ describe('the demo without the courses module', () => {
 
 describe('the demo with one locale', () => {
 	const files = (site: string) => readdirSync(site, { recursive: true, encoding: 'utf8' })
+	const SOURCE = 'ru'
 
-	it('keeps only the reference locale in the config, the YAML content and the documents', () => {
+	it('has a locale the core ships no dictionary for', () => {
+		expect(Object.keys(CORE_DICTIONARIES)).not.toContain(ONE_LOCALE)
+	})
+
+	it('keeps the Russian under its locale in the config, the YAML content and the documents', async () => {
+		const drafts = await loadDrafts('demo')
 		withDemoCopy((site) => {
-			const { locales, referenceLocale } = loadSiteSection(site, 'content')
-			const others = locales.filter((locale) => locale !== referenceLocale)
-			expect(others.length).toBeGreaterThan(0)
+			const { locales } = loadSiteSection(site, 'content')
 			const before = snapshot(site)
-			withOneLocale(site, () => {
+			const russian = readFileSync(join(site, 'src/content/legal/rights.ru.md'), 'utf8')
+			withOneLocale(site, drafts, () => {
 				const config = loadSiteConfig(site)
-				expect(config.content.locales).toEqual([referenceLocale])
+				expect(config.content.locales).toEqual([ONE_LOCALE])
+				expect(config.content.referenceLocale).toBe(ONE_LOCALE)
 				// the catalog also keeps the language of the service pages
 				expect(Object.keys(config.content.catalog)).toEqual([
-					...new Set([referenceLocale, SERVICE_COPY_LOCALE]),
+					ONE_LOCALE,
+					SERVICE_COPY_LOCALE,
 				])
+				expect(config.content.catalog[ONE_LOCALE]).toEqual(
+					loadSiteSection('demo', 'content').catalog[SOURCE],
+				)
 				expect(config.identity.title).toEqual({
-					[referenceLocale]: expect.any(String),
+					[ONE_LOCALE]: loadSiteConfig('demo').identity.title[SOURCE],
 				})
 				const tags = readFileSync(join(site, 'src/content/config/tags.yaml'), 'utf8')
-				expect(tags).toContain(`${referenceLocale}:`)
-				for (const locale of others) {
+				expect(tags).toMatch(new RegExp(`^\\s*${ONE_LOCALE}:`, 'm'))
+				for (const locale of locales) {
 					expect(JSON.stringify({ ...config, content: undefined })).not.toContain(
 						`"${locale}":`,
 					)
@@ -1195,9 +1276,32 @@ describe('the demo with one locale', () => {
 					expect(existsSync(join(site, 'src/i18n', `${locale}.yaml`))).toBe(false)
 				}
 				expect(
-					files(site).filter((file) => file.includes(`.${referenceLocale}.md`)).length,
-				).toBeGreaterThan(0)
-				expect(existsSync(join(site, 'src/i18n', `${referenceLocale}.yaml`))).toBe(true)
+					readFileSync(join(site, `src/content/legal/rights.${ONE_LOCALE}.md`), 'utf8'),
+				).toBe(russian)
+				// the reference fields come from the English, the marker of a translation goes
+				const article = readFileSync(
+					join(site, `src/content/articles/after-the-shoot.${ONE_LOCALE}.mdx`),
+					'utf8',
+				)
+				expect(article).toContain(`locale: ${ONE_LOCALE}\n`)
+				expect(article).toContain('publishedAt:')
+				expect(article).not.toContain('translatedFromDigest')
+				// every key a page reads is in the German dictionary: the core's, the modules', the
+				// drafts' and the name of the language
+				const dictionaries = loadDictionaries(
+					site,
+					[ONE_LOCALE],
+					[...enabledModules(config), ...drafts],
+				)
+				expect(dictionaries[ONE_LOCALE]?.[`language.${ONE_LOCALE}`]).toBe(ONE_LOCALE_NAME)
+				expect(dictionaries[ONE_LOCALE]?.['footer.quote']).toBe(
+					(
+						parseYaml(readFileSync('demo/src/i18n/ru.yaml', 'utf8')) as Record<
+							string,
+							string
+						>
+					)['footer.quote'],
+				)
 			})
 			expect(snapshot(site)).toBe(before)
 		})
@@ -1207,7 +1311,7 @@ describe('the demo with one locale', () => {
 		withDemoCopy((site) => {
 			const before = snapshot(site)
 			expect(() =>
-				withOneLocale(site, () => {
+				withOneLocale(site, [], () => {
 					throw new Error('spawn failed')
 				}),
 			).toThrow('spawn failed')
@@ -1215,35 +1319,83 @@ describe('the demo with one locale', () => {
 		})
 	})
 
-	it('finds an hreflang, another locale, the translation metric or a missing page in the build', () => {
+	const GEAR = [{ id: 'site-gear', segments: ['site-gear'] }]
+	const gearPage = `${ONE_LOCALE}/site-gear/index.html`
+
+	it('requires the page of every draft in its locale', () => {
 		withDemoCopy((site) => {
-			const { locales, referenceLocale: ref } = loadSiteSection(site, 'content')
-			const other = locales.find((locale) => locale !== ref)!
-			const pages = expectedDemoPages([ref], loadDemoAlbums(site))
+			const pages = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
+			const built = {
+				...emptyPages(pages),
+				'rights/index.html': `<h2>${ONE_LOCALE_NAME}</h2>`,
+			}
+			withDist({ ...built, [gearPage]: '' }, (dist) =>
+				expect(() => assertOneLocaleBuild(dist, site, GEAR)).not.toThrow(),
+			)
+			withDist(built, (dist) =>
+				expect(() => assertOneLocaleBuild(dist, site, GEAR)).toThrow(
+					`dist lacks draft pages: ${gearPage}`,
+				),
+			)
+		})
+	})
+
+	it('finds an hreflang, a locale of the demo, the translation metric, a missing page or a missing language name in the build', () => {
+		withDemoCopy((site) => {
+			const { locales } = loadSiteSection(site, 'content')
+			const pages = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
 			const status = 'status/index.html'
+			const rights = 'rights/index.html'
 			withDist(
-				{ ...emptyPages(pages), [status]: '<span class="site-status__metric-value">' },
-				(dist) => expect(() => assertOneLocaleBuild(dist, site)).not.toThrow(),
+				{
+					...emptyPages([...pages, gearPage]),
+					[status]: '<span class="site-status__metric-value">',
+					[rights]: `<h2>${ONE_LOCALE_NAME}</h2>`,
+				},
+				(dist) => expect(() => assertOneLocaleBuild(dist, site, GEAR)).not.toThrow(),
 			)
 			withDist(
 				{
-					...emptyPages(pages.filter((page) => page !== `${ref}/privacy/index.html`)),
-					[`${ref}/index.html`]: `<link rel="alternate" hreflang="${ref}" href="/${ref}/">`,
-					[`${other}/index.html`]: '',
+					...emptyPages(
+						pages.filter((page) => page !== `${ONE_LOCALE}/privacy/index.html`),
+					),
+					[`${ONE_LOCALE}/index.html`]: `<link rel="alternate" hreflang="${ONE_LOCALE}" href="/${ONE_LOCALE}/">`,
+					[`${locales[0]}/index.html`]: '',
 					[status]: `<span class="${TRANSLATIONS_METRIC}">`,
+					[rights]: '<h2>language.de</h2>',
+					[gearPage]: '',
 				},
 				(dist) =>
-					expect(() => assertOneLocaleBuild(dist, site)).toThrow(
+					expect(() => assertOneLocaleBuild(dist, site, GEAR)).toThrow(
 						[
 							'the packed demo with one locale:',
-							`dist lacks ${ref}/privacy/index.html`,
-							`dist has ${other}/`,
-							`${ref}/index.html has an hreflang attribute`,
+							`dist lacks ${ONE_LOCALE}/privacy/index.html`,
+							`dist has ${locales[0]}/`,
+							`${ONE_LOCALE}/index.html has an hreflang attribute`,
 							`status/index.html shows ${TRANSLATIONS_METRIC}`,
+							`rights/index.html does not name the language "${ONE_LOCALE_NAME}"`,
 						].join('\n  '),
 					),
 			)
 		})
+	})
+})
+
+describe('asReferenceDocument', () => {
+	it("lays the translation's fields over the reference's, with its locale and without the marker", () => {
+		expect(
+			asReferenceDocument(
+				'---\nlocale: ru\ntitle: Т\ntranslatedFromDigest: abc\n---\n\nТекст\n',
+				'---\nlocale: en\ntitle: T\npublishedAt: 2026-11-20\n---\n\nText\n',
+				'de',
+			),
+		).toBe('---\nlocale: de\ntitle: Т\npublishedAt: 2026-11-20\n---\n\nТекст\n')
+	})
+
+	it('keeps a document without a locale field or a reference as it is', () => {
+		expect(asReferenceDocument('---\ntitle: Т\n---\nТекст\n', undefined, 'de')).toBe(
+			'---\ntitle: Т\n---\nТекст\n',
+		)
 	})
 })
 
@@ -2114,6 +2266,30 @@ describe('missingDocs', () => {
 	})
 })
 
+describe('packedFixtures', () => {
+	it('names each test and each file under __fixtures__ the package holds', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'packed-fixtures-'))
+		try {
+			for (const file of [
+				'src/index.ts',
+				'src/a/b.test.ts',
+				'src/a/__fixtures__/c.ts',
+				'src/a/__fixtures__/d/e.json',
+				'src/fixtures-note.ts',
+			]) {
+				mkdirSync(join(dir, file, '..'), { recursive: true })
+				writeFileSync(join(dir, file), '')
+			}
+			expect(packedFixtures(dir)).toEqual([
+				'src/a/__fixtures__ is a test or fixture, which the package must not ship',
+				'src/a/b.test.ts is a test or fixture, which the package must not ship',
+			])
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+})
+
 describe('assertMdxComponentTypes', () => {
 	type Result = { status: number; output: string }
 	const WRONG_OUTPUT = `\u001b[96m${MDX_PROBE}\u001b[0m:4:65 - error ${WRONG_PROP_ERROR}: Type '"wrong"' is not assignable`
@@ -2203,12 +2379,14 @@ describe('assertMdxComponentTypes', () => {
 
 describe('assertDevReloadsLock', () => {
 	const DEMO = resolve(import.meta.dirname, '..', 'demo')
-	const TIMEOUTS = { startMs: 200, reloadMs: 200, intervalMs: 10 }
+	const TIMEOUTS = { startMs: 200, reloadMs: 200, intervalMs: 10, raceMs: 1, settleMs: 1 }
+	const RESTART = `\u001b[2m19:00:00\u001b[22m Configuration file updated. ${ASTRO_RESTART_LOG}\n`
 	const ORIGIN = 'http://127.0.0.1:4321'
 	const NOTE_ARTICLE = `---\nslug: note-probe\nstatus: published\n---\n\n:::note{claim="probe"}\nText.\n:::\n`
 
-	type Site = { site: string; lock: string; dictionary: string; locale: string }
-	// a site with the demo's lock and dictionary of the default locale, and one article with a note
+	type Site = { site: string; lock: string; dictionary: string; draft: string; locale: string }
+	// a site with the demo's lock and dictionary of the default locale, one article with a note and
+	// one draft
 	const withSite = async (check: (site: Site) => Promise<void>) => {
 		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-dev-'))
 		try {
@@ -2221,25 +2399,70 @@ describe('assertDevReloadsLock', () => {
 			const articles = join(site, 'src', 'content', 'articles')
 			mkdirSync(articles, { recursive: true })
 			writeFileSync(join(articles, `note-probe.${locale}.mdx`), NOTE_ARTICLE)
-			await check({ site, lock, dictionary, locale })
+			const draft = join(site, 'src', 'drafts', 'probe', 'draft.ts')
+			mkdirSync(dirname(draft), { recursive: true })
+			writeFileSync(draft, 'export default {}\n')
+			await check({ site, lock, dictionary, draft, locale })
 		} finally {
 			rmSync(site, { recursive: true, force: true })
 		}
 	}
-	// a server that restarts on every read of its log: with `reports`, a lock the loader rejects
-	// appends the loader's error, colored as Astro's logger does
-	const server = (stopped: string[], reports = true): DevServerStarter => {
+	// a server that restarts on a read of its log after the lock or the draft changed, logging Astro's
+	// restart line unless `restarts` is false (`draftRestarts` false: for the draft only): a lock the loader rejects appends the loader's error, colored as
+	// Astro's logger does, on every restart with `reports: 'always'` and on the first one with 'first';
+	// with 'content', the later ones log only the content layer's error, as after a restart whose setup
+	// read the previous lock
+	const server = (
+		stopped: string[],
+		{
+			reports = 'always',
+			restarts = true,
+			draftRestarts = true,
+			replayFrom = 1,
+		}: {
+			reports?: 'always' | 'first' | 'content' | 'never'
+			restarts?: boolean
+			draftRestarts?: boolean
+			// the race, counted from 1, from which the core logs that it replayed the lock's change
+			replayFrom?: number
+		} = {},
+	): DevServerStarter => {
 		return async (site) => {
 			let log = 'dev server log\n'
+			let lockText = readFileSync(join(site, 'site.lock.yaml'), 'utf8')
+			const draftFile = join(site, 'src', 'drafts', 'probe', 'draft.ts')
+			const draftTime = () => statSync(draftFile, { bigint: true }).mtimeNs
+			let draftEdited = draftTime()
+			let reported = 0
+			let racing = false
+			let races = 0
 			return {
 				origin: ORIGIN,
 				output: () => {
-					if (reports)
-						try {
-							loadSiteConfig(site)
-						} catch (error) {
-							log += `\u001b[31m[config]\u001b[39m ${(error as Error).message}\n`
-						}
+					if (draftTime() !== draftEdited) {
+						draftEdited = draftTime()
+						if (restarts && draftRestarts) log += RESTART
+						racing = true
+					}
+					const current = readFileSync(join(site, 'site.lock.yaml'), 'utf8')
+					if (current === lockText) return log
+					lockText = current
+					if (racing) {
+						racing = false
+						races += 1
+						if (races >= replayFrom) log += `${LOCK_REPLAY_LOG} (site.lock.yaml)\n`
+					}
+					if (restarts) log += RESTART
+					try {
+						loadSiteConfig(site)
+					} catch (error) {
+						reported += 1
+						const { message } = error as Error
+						if (reports === 'always' || (reports !== 'never' && reported === 1))
+							log += `\u001b[31m[config]\u001b[39m ${message}\n${ASTRO_SETUP_FAILED_LOG}\n`
+						else if (reports === 'content')
+							log += `Error loading content config. Skipping sync.\n${message}\n`
+					}
 					return log
 				},
 				stop: async () => {
@@ -2248,17 +2471,34 @@ describe('assertDevReloadsLock', () => {
 			}
 		}
 	}
-	// pages that follow the files: the home page shows the lock, a note the dictionary's title or the
-	// core's; `invalid` answers while the lock fails the schema
-	const pages =
-		({ lock, dictionary, locale }: Site, invalid: 'keep' | 'error' = 'keep') =>
-		async (url: string): Promise<string | undefined> => {
+	// pages that follow the files: the home page shows the last valid lock, a note the dictionary's
+	// title or the core's. `invalid` answers while the lock fails the schema; 'race' renders the
+	// rejected lock from its second time on, as pages that read the lock themselves would after a lock
+	// saved during a restart; 'stale' keeps the previous lock once the draft was edited, as a server
+	// that never applied a valid lock saved during a restart
+	const pages = (
+		{ lock, dictionary, draft, locale }: Site,
+		invalid: 'keep' | 'error' | 'race' | 'stale' = 'keep',
+	) => {
+		let episodes = 0
+		let wasInvalid = false
+		let lastValid = readFileSync(lock, 'utf8')
+		const draftTime = () => statSync(draft, { bigint: true, throwIfNoEntry: false })?.mtimeNs
+		const untouched = draftTime()
+		return async (url: string): Promise<string | undefined> => {
 			const lockText = readFileSync(lock, 'utf8')
-			if (invalid === 'error' && lockText.includes(DEV_RELOAD_INVALID_KEY)) return undefined
-			if (url === `${ORIGIN}/${locale}/`) return lockText
+			const isInvalid = lockText.includes(DEV_RELOAD_INVALID_KEY)
+			if (isInvalid && !wasInvalid) episodes += 1
+			wasInvalid = isInvalid
+			if (isInvalid && invalid === 'error') return undefined
+			if (isInvalid && invalid === 'race' && episodes > 1) return lockText
+			const stale = invalid === 'stale' && draftTime() !== untouched
+			if (!isInvalid && !stale) lastValid = lockText
+			if (url === `${ORIGIN}/${locale}/`) return lastValid
 			const own = /^note\.title: (.*)$/m.exec(readFileSync(dictionary, 'utf8'))?.[1]
 			return `<p>${own ?? CORE_DICTIONARIES[locale]!['note.title']}</p>`
 		}
+	}
 
 	it('finds the article whose note takes its title from the dictionary', async () => {
 		await withSite(async ({ site, locale }) => {
@@ -2280,10 +2520,11 @@ describe('assertDevReloadsLock', () => {
 		)
 	})
 
-	it('passes when the pages follow the lock and the dictionary, then restores both and stops the server', async () => {
+	it('passes when the pages follow the lock and the dictionary, then restores the files and stops the server', async () => {
 		await withSite(async (files) => {
 			const lockText = readFileSync(files.lock, 'utf8')
 			const dictionaryText = readFileSync(files.dictionary, 'utf8')
+			const draftText = readFileSync(files.draft, 'utf8')
 			const stopped: string[] = []
 			const urls = new Set<string>()
 			const fetchPage = pages(files)
@@ -2302,6 +2543,7 @@ describe('assertDevReloadsLock', () => {
 			])
 			expect(readFileSync(files.lock, 'utf8')).toBe(lockText)
 			expect(readFileSync(files.dictionary, 'utf8')).toBe(dictionaryText)
+			expect(readFileSync(files.draft, 'utf8')).toBe(draftText)
 			expect(stopped).toEqual(['stopped'])
 		})
 	})
@@ -2350,7 +2592,12 @@ describe('assertDevReloadsLock', () => {
 			const original = readFileSync(files.lock, 'utf8')
 			const stopped: string[] = []
 			await expect(
-				assertDevReloadsLock(files.site, server(stopped, false), pages(files), TIMEOUTS),
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { reports: 'never' }),
+					pages(files),
+					TIMEOUTS,
+				),
 			).rejects.toThrow('astro dev did not report')
 			expect(readFileSync(files.lock, 'utf8')).toBe(original)
 			expect(stopped).toEqual(['stopped'])
@@ -2400,6 +2647,170 @@ describe('assertDevReloadsLock', () => {
 		})
 	})
 
+	it('fails when astro dev restarted before the first edit of the check', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			const starter: DevServerStarter = async (site) => {
+				const started = await server(stopped)(site)
+				return { ...started, output: () => `${RESTART}${started.output()}` }
+			}
+			await expect(
+				assertDevReloadsLock(files.site, starter, pages(files), TIMEOUTS),
+			).rejects.toThrow(`astro dev restarted before the check edited anything`)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it("fails when astro dev logs no restart after the check's own edit of the lock", async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { restarts: false }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`astro dev logged no "${ASTRO_RESTART_LOG}"`)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when a lock saved during a restart is not reported', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { reports: 'first' }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow('while src/drafts/probe/draft.ts restarted it')
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the edit of the draft does not restart astro dev', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { draftRestarts: false }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(
+				'astro dev did not restart 200 ms after src/drafts/probe/draft.ts changed',
+			)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('runs the race again when the replay line does not come, and passes on a later attempt', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await assertDevReloadsLock(
+				files.site,
+				server(stopped, { replayFrom: RACE_ATTEMPTS }),
+				pages(files),
+				TIMEOUTS,
+			)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when no race attempt logs the replay of the lock change', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { replayFrom: Infinity }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`never logged "${LOCK_REPLAY_LOG}" for an invalid lock`)
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when a valid lock saved during a restart never reaches the home page', async () => {
+		await withSite(async (files) => {
+			const original = readFileSync(files.lock, 'utf8')
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files, 'stale'), TIMEOUTS),
+			).rejects.toThrow(
+				'after a valid lock was saved while src/drafts/probe/draft.ts restarted it',
+			)
+			expect(readFileSync(files.lock, 'utf8')).toBe(original)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the page renders the rejected lock while it is invalid', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			const fetchPage = pages(files)
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped),
+					async (url) => {
+						const html = await fetchPage(url)
+						return url.endsWith(`/${files.locale}/`)
+							? `${html}${readFileSync(files.lock, 'utf8')}`
+							: html
+					},
+					TIMEOUTS,
+				),
+			).rejects.toThrow(`(and not "${DEV_RELOAD_INVALID_TITLE}")`)
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it("does not take the content layer's error for the setup's report of a lock saved during a restart", async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(
+					files.site,
+					server(stopped, { reports: 'content' }),
+					pages(files),
+					TIMEOUTS,
+				),
+			).rejects.toThrow('so no setup read it')
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the pages answer a lock saved during a restart instead of the last valid setup', async () => {
+		await withSite(async (files) => {
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files, 'race'), TIMEOUTS),
+			).rejects.toThrow('of the last valid setup (request 1 of 3)')
+			expect(stopped).toEqual(['stopped'])
+		})
+	})
+
+	it('fails when the site has no draft to restart astro dev with', async () => {
+		await withSite(async (files) => {
+			rmSync(join(files.site, 'src', 'drafts'), { recursive: true })
+			const stopped: string[] = []
+			await expect(
+				assertDevReloadsLock(files.site, server(stopped), pages(files), TIMEOUTS),
+			).rejects.toThrow('no draft whose edit restarts astro dev')
+			expect(stopped).toEqual([])
+		})
+	})
+
 	it('fails when the server never serves the title from the lock', async () => {
 		await withSite(async (files) => {
 			const stopped: string[] = []
@@ -2420,6 +2831,9 @@ describe('assertInitSite', () => {
 	const DEMO: SiteManifest = {
 		dependencies: Object.fromEntries(SITE_PEERS.map((name) => [name, '^1.0.0'])),
 	}
+	// as pnpm 12.29.0 prints it
+	const ignoredBuilds = (packages: string) =>
+		`Error: ${IGNORED_BUILDS}\n\n  × adding a new package\n  ╰─▶ Ignored build scripts: ${packages}\n`
 	const ok = (output = '') => ({ status: 0, output })
 	const workflow = (uses: string) => `jobs:\n  site:\n    uses: ${uses}\n    permissions: {}\n`
 	const expectedUses = (commit: string) =>
@@ -2428,6 +2842,7 @@ describe('assertInitSite', () => {
 	type Fake = {
 		recorded?: string
 		addFails?: string
+		addPasses?: boolean
 		initOutput?: string
 		uses?: string
 		packageManager?: string | null
@@ -2435,7 +2850,6 @@ describe('assertInitSite', () => {
 		failGate?: string
 		fonts?: readonly string[]
 		lost?: InitEdit
-		probePasses?: boolean
 	}
 	const write = (file: string, text = '') => {
 		mkdirSync(dirname(file), { recursive: true })
@@ -2466,10 +2880,10 @@ describe('assertInitSite', () => {
 						write(join(core, 'templates/site/public/fonts/ubuntu', font))
 					if (fake.recorded !== undefined)
 						write(join(core, BUILD_COMMIT_FILE), `${fake.recorded}\n`)
-					return fake.addFails === undefined ? ok() : { status: 1, output: fake.addFails }
+					return fake.addPasses
+						? ok('Ignored build scripts: esbuild')
+						: { status: 1, output: fake.addFails ?? ignoredBuilds('esbuild@0.28.2') }
 				}
-				if (args.join(' ') === UNAPPROVED_PROBE_ARGS.join(' '))
-					return fake.probePasses ? ok('usage') : { status: 1, output: IGNORED_BUILDS }
 				if (args[0] === 'exec' && args[2] === 'init') {
 					writeSkeleton(site)
 					const packageManager =
@@ -2523,11 +2937,10 @@ describe('assertInitSite', () => {
 	})
 
 	it('runs add, approve-builds, init, install, check:site in CI and the build, then the edits', () =>
-		runFake({ recorded: COMMIT, addFails: IGNORED_BUILDS }, (site, runners, calls) => {
+		runFake({ recorded: COMMIT }, (site, runners, calls) => {
 			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
 			expect(calls).toEqual([
 				`pnpm ${initSiteAddArgs(TARBALL, DEMO).join(' ')}`,
-				`pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')}`,
 				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
 				'pnpm exec astrum-scena init',
 				'pnpm install',
@@ -2550,8 +2963,8 @@ describe('assertInitSite', () => {
 			)
 		}))
 
-	it("fails when the core's first command passes before the approval of esbuild", () =>
-		rejects({ probePasses: true }, `pnpm ${UNAPPROVED_PROBE_ARGS.join(' ')}`))
+	it('fails when pnpm add exits with 0 before the approval of esbuild', () =>
+		rejects({ addPasses: true }, `pnpm add exited with 0`))
 
 	it('fails naming an edit the build loses', () => {
 		rejects({ lost: 'title' }, '"site.yaml"')
@@ -2562,6 +2975,9 @@ describe('assertInitSite', () => {
 
 	it('fails on another failure of pnpm add', () =>
 		rejects({ addFails: 'ERR_PNPM_FETCH_404' }, 'pnpm add'))
+
+	it('fails when the ignored build scripts of pnpm add do not name esbuild', () =>
+		rejects({ addFails: ignoredBuilds('sharp@0.34.5') }, 'pnpm add'))
 
 	it('fails when the packed core records no build commit or another one', () => {
 		runFake({}, (site, runners) =>
@@ -2708,6 +3124,15 @@ describe('assertInitSiteEdits', () => {
 			expect(() => assertInitSiteEdits(site, failing)).toThrow(
 				`pnpm ${SITE_GATES_SCRIPT} after the edits`,
 			)
+		}))
+})
+
+describe('siteDevEnv', () => {
+	// without it, the first dev of a fresh site on a synced volume restarts mid content sync
+	it("turns off Astro's update check and keeps the rest of the environment", () =>
+		expect(siteDevEnv({ PATH: '/bin' })).toEqual({
+			PATH: '/bin',
+			ASTRO_DISABLE_UPDATE_CHECK: 'true',
 		}))
 })
 

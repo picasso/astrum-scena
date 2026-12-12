@@ -5,18 +5,18 @@ import path from 'node:path'
 import { z } from 'astro/zod'
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { buildSiteConfig } from '../config/fixtures/site-config.ts'
-import { writeSiteConfig } from '../config/fixtures/site-files.ts'
+import { buildSiteConfig } from '../config/__fixtures__/site-config.ts'
+import { writeSiteConfig } from '../config/__fixtures__/site-files.ts'
 import { resolveSiteLock, siteConfigError } from '../config/lock.ts'
 import { siteSchema } from '../config/site-schema.ts'
-import { coreRoutes } from '../integration-parts.ts'
+import { coreRoutes, modulePagesDir } from '../integration-parts.ts'
+import { disabledModuleContentErrors } from './content-files.ts'
 import { coursesModule } from './courses/manifest.ts'
 import { coursesConfigSchema } from './courses/schema.ts'
 import { defineModule, type ModuleManifest } from './manifest.ts'
 import {
 	dependencyIssues,
 	disabledMenuSegmentIssues,
-	disabledModuleContentErrors,
 	enabledModules,
 	isCollectionDefined,
 	MODULE_IDS,
@@ -107,7 +107,7 @@ describe('courses manifest', () => {
 	})
 
 	it('routes its own pages under its segment', () => {
-		expect(coreRoutes(coursesModule.pagesDir).map((route) => route.pattern)).toEqual([
+		expect(coreRoutes(modulePagesDir(coursesModule)).map((route) => route.pattern)).toEqual([
 			'/[locale]/courses/[slug]',
 			'/[locale]/courses',
 		])

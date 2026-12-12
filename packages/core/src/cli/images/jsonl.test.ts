@@ -11,6 +11,7 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
+import { upgradeJsonl } from './__fixtures__/index.ts'
 import { JSONL_HEADER, parseJsonl, serializeJsonl } from './jsonl.ts'
 import {
 	type LedgerEntry,
@@ -19,7 +20,6 @@ import {
 	recordPublication,
 } from './ledger.ts'
 import { loadMastersRegistry, MASTERS_REGISTRY_PATH, parseRegistry } from './masters.ts'
-import { upgradeJsonl } from './test-fixtures.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-jsonl-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))

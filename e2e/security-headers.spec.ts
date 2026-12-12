@@ -4,8 +4,12 @@ import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 
 import { faviconType } from '../packages/core/src/config/site-schema.ts'
-import { coreRoutes, coreSegments } from '../packages/core/src/integration-parts.ts'
-import { RIGHTS_PATH, STATUS_PATH } from '../packages/core/src/lib/content/routes.ts'
+import { coreRoutes, coreSegments, modulePagesDir } from '../packages/core/src/integration-parts.ts'
+import {
+	NOT_FOUND_SEGMENT,
+	RIGHTS_PATH,
+	STATUS_PATH,
+} from '../packages/core/src/lib/content/routes.ts'
 import {
 	CSP_HEADER,
 	IMMUTABLE_CACHE_CONTROL,
@@ -19,11 +23,16 @@ import { albums, documents } from './content.ts'
 import {
 	demoConfig,
 	endsWith,
+	escapeRegExp,
 	href,
+	isCompactViewport,
+	locales,
 	navRoute,
+	navRoutes,
 	openMenu,
 	overlayPanel,
 	referenceLocale,
+	t,
 	textFor,
 } from './helpers.ts'
 import {
@@ -47,7 +56,7 @@ const lang = referenceLocale
 const modules = enabledModules(demoConfig)
 const templates = [
 	...coreRoutes(),
-	...modules.flatMap((module) => coreRoutes(module.pagesDir)),
+	...modules.flatMap((module) => coreRoutes(modulePagesDir(module))),
 ].map((route) => route.pattern)
 
 const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean)
@@ -69,13 +78,21 @@ function templateOf(path: string): string | undefined {
 		.sort((left, right) => staticCount(right) - staticCount(left))[0]
 }
 
+// the not-found pages answer an unknown path, the root one outside every locale and a locale's one
+// under its prefix; their sample is such a path, served with status 404
+const UNKNOWN_SEGMENT = 'no-such-page'
+const notFoundSamples = new Map([
+	[`/${NOT_FOUND_SEGMENT}`, `/${UNKNOWN_SEGMENT}/`],
+	[`/[locale]/${NOT_FOUND_SEGMENT}`, href(lang, UNKNOWN_SEGMENT)],
+])
+
 // every page the demo content gives, in the reference locale; the first that a template serves is its
 // sample
 const candidates = [
 	href(lang, ''),
-	...[...coreSegments(), ...modules.flatMap((module) => module.segments)].map((segment) =>
-		href(lang, segment),
-	),
+	...[...coreSegments(), ...modules.flatMap((module) => module.segments)]
+		.filter((segment) => segment !== NOT_FOUND_SEGMENT)
+		.map((segment) => href(lang, segment)),
 	...documents.map((document) => document.href(lang)),
 	...albums.flatMap((album) => [
 		album.href(lang),
@@ -84,7 +101,7 @@ const candidates = [
 	RIGHTS_PATH,
 	STATUS_PATH,
 ]
-const samples = new Map<string, string>()
+const samples = new Map<string, string>(notFoundSamples)
 for (const path of candidates) {
 	const template = templateOf(path)
 	if (template && !samples.has(template)) samples.set(template, path)
@@ -131,14 +148,57 @@ test('every route of the core and its modules has a sample page', () => {
 	).toEqual([])
 })
 
-// the demo has no 404 page: `wrangler pages dev` answers an unknown path itself, under the site-wide
-// rule
-test('an unknown path answers 404 with every header of the site-wide rule', async ({ request }) => {
-	const path = href(lang, 'no-such-page')
-	const response = await request.get(path)
-	expect(response.status(), path).toBe(404)
-	expectSiteWideHeaders(path, response.headers())
-})
+// `wrangler pages dev` answers an unknown path with the nearest `404.html` up the tree, under the
+// site-wide rule: a locale's page under its prefix, the default locale's outside every locale. It is
+// the site's shell (header, menu, footer) with no language switcher
+const unknownPaths = [
+	...locales.map((locale) => ({ path: href(locale, UNKNOWN_SEGMENT), locale })),
+	{ path: `/${UNKNOWN_SEGMENT}/`, locale: demoConfig.content.locales[0]! },
+]
+for (const { path, locale } of unknownPaths)
+	test(`${path} answers 404 with the ${locale} not-found page and the site-wide headers`, async ({
+		page,
+	}) => {
+		const response = await page.goto(path)
+		expect(response, path).not.toBeNull()
+		expect(response!.status(), path).toBe(404)
+		expectSiteWideHeaders(path, response!.headers())
+		expect(page.url()).toMatch(endsWith(path))
+		await expect(page.locator('header.site-header')).toHaveCount(1)
+		await expect(page.locator('footer.site-footer')).toHaveCount(1)
+		await expect(page.locator('html')).toHaveAttribute('lang', locale)
+		const text = t(locale)
+		await expect(page).toHaveTitle(new RegExp(escapeRegExp(text('notFound.title'))))
+		await expect(page.locator('h1')).toHaveText(text('notFound.heading'))
+		await expect(page.locator('main')).toContainText(text('notFound.text'))
+		const home = page.locator('main a')
+		await expect(home).toHaveAttribute('href', href(locale, ''))
+		await expect(home).toHaveAccessibleName(text('notFound.home'))
+		// noindex, and no URL of its own: no canonical and no language alternates
+		await expect(page.locator('meta[name="robots"]')).toHaveCount(1)
+		await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+			'content',
+			'noindex,follow',
+		)
+		await expect(page.locator('link[rel="canonical"]')).toHaveCount(0)
+		await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0)
+		await expect(
+			page.getByRole('navigation', {
+				name: text('nav.language.label'),
+				exact: true,
+				includeHidden: true,
+			}),
+		).toHaveCount(0)
+		// the header's menu bar shows from 1024px; below it the menu is the overlay
+		if (!isCompactViewport()) {
+			const item = navRoutes[0]!
+			const menuLink = page
+				.locator('header.site-header')
+				.getByRole('link', { name: textFor(item.labels, locale), exact: true })
+			await expect(menuLink).toBeVisible()
+			await expect(menuLink).toHaveAttribute('href', href(locale, item.segment))
+		}
+	})
 
 test('pages carry every header of the site-wide rule', async ({ request }) => {
 	for (const path of [href(lang, ''), href(lang, 'contacts')]) {
@@ -240,7 +300,7 @@ for (const [template, path] of samples)
 	test(`${template} loads under the policy (${path})`, async ({ page }) => {
 		const response = await page.goto(path)
 		expect(response, path).not.toBeNull()
-		expect(response!.status(), path).toBe(200)
+		expect(response!.status(), path).toBe(notFoundSamples.has(template) ? 404 : 200)
 		// the sample itself was served, not a page it redirects to
 		expect(response!.request().redirectedFrom(), `${path} was redirected`).toBeNull()
 		expect(page.url()).toMatch(endsWith(path))

@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { runAstrumScena } from '../test-fixtures.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
 
 // the gate exits non-zero on a violation, run on a fixture core under `core/` and sites beside it;
 // the bin runs in `site/`

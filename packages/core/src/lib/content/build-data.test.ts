@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { contentConfig } from '../../config/fixtures/site-config.ts'
+import { contentConfig } from '../../config/__fixtures__/site-config.ts'
 import type { ContentSiteConfig } from './build-data.ts'
 
 // the loaders read Tier-1 fields from the reference locale passed in the config, so `unlisted` lives

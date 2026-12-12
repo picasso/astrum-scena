@@ -292,7 +292,6 @@ const CORE_FILES = [
 	'src',
 	'!src/**/*.test.ts',
 	'!src/**/__fixtures__',
-	'!src/config/fixtures',
 ]
 
 describe('isShippedBy', () => {
@@ -314,7 +313,7 @@ describe('isShippedBy', () => {
 			'src/index.test.ts',
 			'src/a/b.test.ts',
 			'src/a/__fixtures__/page.md',
-			'src/config/fixtures/site.json',
+			'src/config/__fixtures__/site.json',
 			'api-snapshot/i18n.json',
 			'tsconfig.build.json',
 			'srcx/a.ts',

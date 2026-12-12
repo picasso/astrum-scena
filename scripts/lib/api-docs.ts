@@ -457,7 +457,7 @@ function cliPage(bin: string): Page {
 					{
 						name: '--help',
 						anchor: 'option-help',
-						cells: [code('--help'), 'the bin alone'],
+						cells: [code('--help'), 'every command'],
 						description: OPTION_DESCRIPTIONS['--help'],
 						required: true,
 					},
@@ -589,7 +589,7 @@ function i18nPage(
 		surface: 'i18n',
 		file: 'i18n.md',
 		title: 'UI texts',
-		intro: 'The keys of the core dictionaries and of its modules, with the text the core ships in English. A site overrides any of them in `src/i18n/<locale>.yaml` (see the [site files](site-files.md)); a key of a module only while the module is enabled.',
+		intro: 'The keys of the core dictionaries and of its modules, with the text the core ships in English. A site overrides any of them in `src/i18n/<locale>.yaml` (see the [site files](site-files.md)); a key of a module only while the module is enabled. A locale of `content.locales` the core has no text for takes its name, `language.<code>`, from every dictionary of the site.',
 		sections: [...namespaces].map(([namespace, names]) => ({
 			title: namespace,
 			description: undefined,

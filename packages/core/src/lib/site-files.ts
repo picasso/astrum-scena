@@ -1,10 +1,11 @@
-import { access, readdir, readFile, writeFile } from 'node:fs/promises'
+import { access, readdir, readFile, rename, rmdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { AstroIntegration } from 'astro'
 
 import type { Locale } from '../config/locale-schema.ts'
+import { NOT_FOUND_SEGMENT } from './content/routes.ts'
 import {
 	headersFile,
 	type HeaderSources,
@@ -13,8 +14,9 @@ import {
 } from './security-headers.ts'
 
 // build-time site files that depend on the site config: robots.txt, the root redirect of the
-// Cloudflare Pages `_redirects` and `_headers`. `public/_redirects` holds only the config-independent
-// legacy rules; `_headers` has no public/ source at all.
+// Cloudflare Pages `_redirects`, `_headers` and the place of each locale's not-found page.
+// `public/_redirects` holds only the config-independent legacy rules; `_headers` has no public/
+// source at all.
 
 export function robotsTxt(origin: string): string {
 	return `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap-index.xml\n`
@@ -99,20 +101,48 @@ async function writeHeaders(
 	await writeFile(headers, headersFile({ ...sources, scriptHashes }))
 }
 
+// an unknown path gets the nearest `404.html` up the tree from Cloudflare Pages, so each locale's
+// not-found page must be `{locale}/404.html`. Astro writes only the root `/404` that way and puts
+// `/{locale}/404` in a directory like any other page; a site built with `build.format: 'file'` already
+// has the file in place
+export async function placeLocaleNotFoundPages(
+	dir: URL,
+	locales: readonly Locale[],
+): Promise<void> {
+	for (const locale of locales) {
+		const folder = new URL(`${locale}/${NOT_FOUND_SEGMENT}/`, dir)
+		const moved = await rename(
+			new URL('index.html', folder),
+			new URL(`${locale}/${NOT_FOUND_SEGMENT}.html`, dir),
+		).then(
+			() => true,
+			(error: unknown) => {
+				if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+				throw error
+			},
+		)
+		if (moved) await rmdir(folder)
+	}
+}
+
 export type SiteFilesConfig = HeaderSources & {
 	origin: string
 	defaultLocale: Locale
+	locales: readonly Locale[]
 }
 
 export function siteFiles({
 	origin,
 	defaultLocale,
+	locales,
 	...headerSources
 }: SiteFilesConfig): AstroIntegration {
 	return {
 		name: 'site-files',
 		hooks: {
 			'astro:build:done': async ({ dir }) => {
+				// first, so a failure below names each page by its final path
+				await placeLocaleNotFoundPages(dir, locales)
 				const { inlineModulePages, scriptHashes } = await scanBuiltPages(dir)
 				assertNoInlineModuleScripts(inlineModulePages)
 				await writeFile(new URL('robots.txt', dir), robotsTxt(origin))

@@ -13,6 +13,7 @@ describe('parseE2EArgs', () => {
 	it('builds by default and passes every argument to Playwright', () => {
 		expect(parseE2EArgs(['home', '--project=mobile-375'])).toEqual({
 			build: true,
+			checks: true,
 			playwright: ['home', '--project=mobile-375'],
 		})
 	})
@@ -20,7 +21,16 @@ describe('parseE2EArgs', () => {
 	it('skips the build with --no-build and keeps it from Playwright', () => {
 		expect(parseE2EArgs(['--no-build', 'viewer'])).toEqual({
 			build: false,
+			checks: true,
 			playwright: ['viewer'],
+		})
+	})
+
+	it('builds without the demo checks with --no-demo-checks and keeps it from Playwright', () => {
+		expect(parseE2EArgs(['--no-demo-checks', '--shard=1/2'])).toEqual({
+			build: true,
+			checks: false,
+			playwright: ['--shard=1/2'],
 		})
 	})
 })

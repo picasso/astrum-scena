@@ -6,10 +6,12 @@ import { type CliContext, coreSrcDir, label } from '../context.ts'
 
 // no test files under the core's `src/pages/`, a module's `src/modules/<id>/pages/`, the site's
 // `src/pages/` or a draft's `src/drafts/<id>/pages/`. The integration injects every core page as a
-// route and Astro's file-based routing serves the site's own, so a colocated `foo.test.ts` turns into
-// `/foo.test` and breaks the build. Route tests live outside `src/pages/`.
+// route and Astro's file-based routing serves the site's own, so a colocated `foo.test.ts` or
+// `foo.test.astro` turns into `/foo.test` and breaks the build or ships a page. Route tests live
+// outside `src/pages/`.
 
-const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/
+// every extension Astro routes a page or endpoint from
+const TEST_FILE = /\.(test|spec)\.(astro|mdx?|markdown|mdown|mkdn|mkd|mdwn|html|[cm]?[jt]sx?)$/
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
 
@@ -59,7 +61,7 @@ export async function checkPages(context: CliContext): Promise<number> {
 	const scanned = pagesDirs.map((directory) => `${label(context, directory)}/`).join(', ')
 	if (offenders.length > 0) {
 		context.err(
-			`check pages FAILED — test files under ${scanned} become Astro routes and break the build:`,
+			`check pages FAILED — test files under ${scanned} become Astro routes, which break the build or ship as pages:`,
 		)
 		for (const file of offenders) context.err(`  - ${file}`)
 		context.err('Move route tests out of src/pages/ (e.g. into lib/ next to the route code).')

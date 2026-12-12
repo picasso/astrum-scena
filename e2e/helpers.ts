@@ -84,7 +84,12 @@ export function t(lang: Lang): (key: UIKey) => string {
 }
 
 // a language link is named in the language of the page it sits on
-export const languageName = (lang: Lang, code: Lang): string => t(lang)(languageKey(code))
+export function languageName(lang: Lang, code: Lang): string {
+	const name = dictionaries[lang]?.[languageKey(code)]
+	if (name === undefined)
+		throw new Error(`no "${languageKey(code)}" text in the "${lang}" dictionary`)
+	return name
+}
 
 export function href(lang: Lang, segment: string): string {
 	return segment ? `/${lang}/${segment}/` : `/${lang}/`

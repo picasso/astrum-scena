@@ -57,6 +57,7 @@ describe('the core and its modules', () => {
 		expect(names.collections).toBe(COLLECTION_SOURCES)
 		expect(names.segments).toEqual(coreSegments())
 		expect(names.segments).toContain('articles')
+		expect(names.segments).toContain('404')
 		expect(names.mdx).toContain('Gallery')
 		expect(names.directives).toContain('callout')
 		expect(names.tokens).toContain('--color-accent')
@@ -268,6 +269,17 @@ describe('drafts in the collision gate', () => {
 	const draftCollisions = (modules: ModuleManifest[], ...drafts: ModuleManifest[]) =>
 		moduleCollisions(modules, CORE, drafts)
 
+	it("rejects a module or a draft that serves the core's not-found segment", () => {
+		expect(
+			moduleCollisions([fixtureModule('x', { segments: ['404'], menu: [] })], coreNames(), [
+				fixtureModule('site-gear', { segments: ['404'], menu: [] }),
+			]),
+		).toEqual([
+			'module "x": segment "404" is the core\'s',
+			'draft "site-gear": segment "404" is the core\'s',
+		])
+	})
+
 	it('passes drafts whose names are their own', () => {
 		expect(
 			draftCollisions(
@@ -375,6 +387,9 @@ describe('slugCollisions', () => {
 	it("takes the core's segments from its pages by default", () => {
 		expect(slugCollisions([{ id: 'writing', slug: 'articles' }], [])).toEqual([
 			'page "writing": slug "articles" is the route segment of the core',
+		])
+		expect(slugCollisions([{ id: 'missing', slug: '404' }], [])).toEqual([
+			'page "missing": slug "404" is the route segment of the core',
 		])
 	})
 })

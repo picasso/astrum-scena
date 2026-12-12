@@ -22,11 +22,17 @@ import {
 // fails the build for that locale; no locale ever borrows a text from another.
 
 export type CoreUIKey = keyof typeof en
+// the name of a language of `content.locales`; the core's dictionaries name the languages they are
+// written for, and a site writes the name of any other locale in its own dictionaries
+export type LanguageKey = `language.${Locale}`
 // a module's keys sit in its namespace (`courses.*`); `t` takes them all, and a build has the texts of
 // the enabled modules only
 export type UIKey = CoreUIKey | CoursesUIKey
-export type Dictionary = Readonly<Record<UIKey, string>>
-export type PartialDictionary = Readonly<Partial<Record<UIKey, string>>>
+// the name of a language the core has no text for is in the dictionary of every locale of the site, and
+// of no other code
+export type Dictionary = Readonly<Record<UIKey, string>> &
+	Readonly<Partial<Record<LanguageKey, string>>>
+export type PartialDictionary = Readonly<Partial<Record<UIKey | LanguageKey, string>>>
 
 type Dictionaries = Readonly<Partial<Record<Locale, PartialDictionary>>>
 
@@ -34,15 +40,14 @@ type Dictionaries = Readonly<Partial<Record<Locale, PartialDictionary>>>
 // keys
 export const UI_KEYS = Object.keys(en) as CoreUIKey[]
 
-const isCoreUIKey = (key: string): key is CoreUIKey => (UI_KEYS as readonly string[]).includes(key)
+// the key of a language's name; every locale of the site has one in each of its dictionaries, so a
+// missing name fails the build rather than renders a key or another language's name
+export const languageKey = (code: Locale): LanguageKey => `language.${code}`
 
-// the key of a language's name (`language.<code>`); the core names the languages it has dictionaries
-// for, and a code without its key fails rather than renders a key or another language's name
-export function languageKey(code: Locale): CoreUIKey {
-	const key = `language.${code}`
-	if (!isCoreUIKey(key)) throw new Error(`i18n: the core has no "${key}" text`)
-	return key
-}
+// the names of the site's languages the core has no text for, which the site writes in its own
+// dictionaries
+const siteLanguageKeys = (locales: readonly Locale[]): LanguageKey[] =>
+	locales.map(languageKey).filter((key) => !(UI_KEYS as readonly string[]).includes(key))
 
 // the locales the core ships texts for; a site locale without one gets every key from the site's own
 // dictionary, or fails with the missing keys
@@ -89,8 +94,12 @@ export const englishTexts = (): Readonly<Record<string, string | undefined>> =>
 // a text a reader can see: whitespace alone would render an empty label
 const text = z.string().regex(/\S/, 'expected a non-blank text')
 
-// the site may override the keys of the core and of the given modules
-export const siteDictionarySchemaFor = (modules: readonly ModuleManifest[]) =>
+// the site may override the keys of the core and of the given modules, and writes the name of each of
+// its locales the core has no text for
+export const siteDictionarySchemaFor = (
+	modules: readonly ModuleManifest[],
+	locales: readonly Locale[] = [],
+) =>
 	z.strictObject({
 		schemaVersion: z.literal(1).meta({
 			description:
@@ -100,12 +109,21 @@ export const siteDictionarySchemaFor = (modules: readonly ModuleManifest[]) =>
 			UIKey,
 			z.ZodOptional<typeof text>
 		>),
+		...Object.fromEntries(
+			siteLanguageKeys(locales).map((key) => [
+				key,
+				text.optional().meta({
+					description: `The name of the language \`${key.slice('language.'.length)}\` of \`content.locales\` in the language of this file; required in the dictionary of every locale when the core has no text for it.`,
+				}),
+			]),
+		),
 	})
 
-// every key a site may write with all modules enabled: the `i18n` surface of the API snapshot
-export const siteDictionarySchema = siteDictionarySchemaFor(MODULES).meta({
+// every key a site may write with all modules enabled, the name of a language the core has no text for
+// under the placeholder `<code>`: the `i18n` surface of the API snapshot
+export const siteDictionarySchema = siteDictionarySchemaFor(MODULES, ['<code>']).meta({
 	description:
-		"The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled.",
+		"The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled. `language.<code>` names a locale of `content.locales` the core has no text for, in every dictionary of the site.",
 })
 
 // a key of a module the site has not enabled names the module rather than reading as a typo
@@ -140,9 +158,10 @@ export const parseSiteDictionary = (
 	filePath: string,
 	modules: readonly ModuleManifest[] = MODULES,
 	draftKeys: DraftKeys = 'parse',
+	locales: readonly Locale[] = [],
 ): PartialDictionary => {
 	const value = draftKeys === 'checked' ? withoutDraftKeys(raw) : raw
-	const schema = siteDictionarySchemaFor(modules)
+	const schema = siteDictionarySchemaFor(modules, locales)
 	assertSchemaVersion(value, filePath, schema)
 	const disabled = disabledModuleKeyErrors(value, filePath, modules)
 	if (disabled.length > 0) throw new Error(disabled.join('\n'))
@@ -172,7 +191,7 @@ export function mergeDictionaries(
 	locales: readonly Locale[],
 	site: Readonly<Partial<Record<Locale, PartialDictionary>>>,
 	core: Dictionaries = CORE_DICTIONARIES,
-	keys: readonly UIKey[] = UI_KEYS,
+	keys: readonly (UIKey | LanguageKey)[] = UI_KEYS,
 ): Partial<Record<Locale, Dictionary>> {
 	const merged = locales.map((locale) => {
 		const dictionary = { ...core[locale], ...site[locale] }
@@ -215,9 +234,18 @@ export function loadDictionaries(
 				const filePath = siteDictionaryPath(locale)
 				return [
 					locale,
-					parseSiteDictionary(readYaml(root, filePath), filePath, modules, draftKeys),
+					parseSiteDictionary(
+						readYaml(root, filePath),
+						filePath,
+						modules,
+						draftKeys,
+						locales,
+					),
 				]
 			}),
 	)
-	return mergeDictionaries(locales, site, coreDictionaries(modules), uiKeys(modules))
+	return mergeDictionaries(locales, site, coreDictionaries(modules), [
+		...uiKeys(modules),
+		...siteLanguageKeys(locales),
+	])
 }

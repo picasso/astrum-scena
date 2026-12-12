@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { CORE_ROOT } from '../../core-root.ts'
-import { runAstrumScena } from '../test-fixtures.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
 
 // a fixture core under `core/` at another version than this checkout, a site beside it; the bin runs
 // in `site/`

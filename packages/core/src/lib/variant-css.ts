@@ -89,13 +89,12 @@ const imports = (coreRoot: string, selected: readonly string[]): string =>
 				.map((file) => `import ${JSON.stringify(path.resolve(coreRoot, file))}`)
 				.join('\n')
 
-// `coreRoot` holds the stylesheets and `siteRoot` the albums. `loadSite` reads the config through the
-// single loader (lib never imports it) and `siteConfigFile` (the site's lock) is watched so a resolved
-// config or an album edit re-selects the files in dev.
+// `coreRoot` holds the stylesheets and `siteRoot` the albums. `loadSite` gives the config of the setup
+// that made the plugin (lib never imports the loader): an edit of the lock restarts the setup, which
+// makes a new plugin, and an album edit re-selects the layouts in dev.
 export function variantCssPlugin(options: {
 	coreRoot: string
 	siteRoot: string
-	siteConfigFile: string
 	loadSite: () => VariantCssSite
 }) {
 	return {
@@ -110,7 +109,6 @@ export function variantCssPlugin(options: {
 		load(this: PluginContext, id: string) {
 			if (!id.startsWith(RESOLVED_PREFIX)) return undefined
 			const family = id.slice(RESOLVED_PREFIX.length) as VariantCssFamily
-			this.addWatchFile(options.siteConfigFile)
 			// only the album-layout module depends on the albums, so only it re-selects on their edits
 			const albums = family === 'album-layout' ? readAlbumLayouts(options.siteRoot) : []
 			for (const album of albums) this.addWatchFile(album.file)

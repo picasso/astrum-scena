@@ -109,6 +109,7 @@ beforeEach(() => {
 	root = mkdtempSync(path.join(tmpdir(), 'api-breaking-'))
 	git('init', '-q', '-b', 'main')
 	write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio"]\n')
+	write(`${SNAPSHOT}/replacement-points.json`, '["logo"]\n')
 	changelog()
 	upgrading([])
 	coreVersion('0.3.1')
@@ -128,11 +129,11 @@ afterEach(() => {
 it(
 	'fails a compatible change without a new CHANGELOG entry, listing the changes',
 	() => {
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
 		const result = run()
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('API changes without a CHANGELOG entry')
-		expect(result.stderr).toContain('i18n: nav.extra — added [compatible]')
+		expect(result.stderr).toContain('replacement-points: menu-icon — added [compatible]')
 		expect(result.stderr).toContain('under `## [Unreleased]` in CHANGELOG.md')
 	},
 	TIMEOUT,
@@ -141,12 +142,12 @@ it(
 it(
 	'passes compatible changes with one new CHANGELOG entry that need not name them',
 	() => {
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra", "nav.more"]\n')
-		changelog('### Added', '', '- New navigation labels.')
+		write(`${SNAPSHOT}/replacement-points.json`, '["footer-mark", "logo", "menu-icon"]\n')
+		changelog('### Added', '', '- New replacement points.')
 		const result = run()
 		expect(result.status, result.stderr).toBe(0)
-		expect(result.stdout).toContain('i18n: nav.extra — added [compatible]')
-		expect(result.stdout).toContain('i18n: nav.more — added [compatible]')
+		expect(result.stdout).toContain('replacement-points: menu-icon — added [compatible]')
+		expect(result.stdout).toContain('replacement-points: footer-mark — added [compatible]')
 	},
 	TIMEOUT,
 )
@@ -154,8 +155,8 @@ it(
 it(
 	'passes a compatible change whose entry a repository release moved into its section',
 	() => {
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
-		releasedChangelog('1.6.3', '- New navigation label.')
+		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
+		releasedChangelog('1.6.3', '- New replacement point.')
 		const unbumped = run()
 		expect(unbumped.status).toBe(1)
 		expect(unbumped.stderr).toContain('API changes without a CHANGELOG entry')
@@ -175,12 +176,12 @@ it(
 		git('commit', '-q', '-am', 'earlier entry')
 		git('checkout', '-q', 'feature')
 		git('merge', '-q', 'main')
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
 		const failed = run()
 		expect(failed.status).toBe(1)
 		expect(failed.stderr).toContain('API changes without a CHANGELOG entry')
 
-		changelog('### Added', '', '- An earlier change.', '- New navigation label.')
+		changelog('### Added', '', '- An earlier change.', '- New replacement point.')
 		const passed = run()
 		expect(passed.status, passed.stderr).toBe(0)
 	},
@@ -199,7 +200,7 @@ it(
 		changelog()
 		git('commit', '-q', '-am', 'main drops the entry')
 		git('checkout', '-q', 'feature')
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
 		const failed = run()
 		expect(failed.status).toBe(1)
 		expect(failed.stderr).toContain('API changes without a CHANGELOG entry')
@@ -443,8 +444,8 @@ it(
 it(
 	'leaves compatible changes alone when UPGRADING.md is untouched',
 	() => {
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
-		changelog('- New navigation label.')
+		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
+		changelog('- New replacement point.')
 		coreVersion('0.3.2')
 		const result = run()
 		expect(result.status, result.stderr).toBe(0)
@@ -544,9 +545,9 @@ it(
 	() => {
 		write('packages/core/src/index.test.ts', 'it.todo("b")\n')
 		write('packages/core/src/pages/__fixtures__/page.md', '# Page\n')
-		write(`${SNAPSHOT}/i18n.json`, '["nav.home", "nav.portfolio", "nav.extra"]\n')
+		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
 		write('packages/core/tsconfig.json', '{}\n')
-		changelog('- New navigation label.')
+		changelog('- New replacement point.')
 		git('add', '.')
 		git('commit', '-q', '-m', 'tests')
 		const result = run()

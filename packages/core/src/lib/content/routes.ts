@@ -8,6 +8,10 @@ export { RIGHTS_PATH } from '../../config/rights.ts'
 // `noindex,follow`; language-neutral like `/rights/`
 export const STATUS_PATH = '/status/'
 
+// the core's not-found page: `/404.html` on the default locale and `/{locale}/404.html` for each
+// locale, which Cloudflare Pages serves with status 404 for an unknown path under them
+export const NOT_FOUND_SEGMENT = '404'
+
 export type LocalizedStaticPath<P extends Record<string, string>> = {
 	params: P & { locale: Locale }
 	props: { locale: Locale }

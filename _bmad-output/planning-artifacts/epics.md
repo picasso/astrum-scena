@@ -988,31 +988,44 @@ Objective:
 - Primary outcome: ни одна запись `deferred-work.md` из эпика 6 не остаётся без истории.
 - Why it matters: ретро эпика 7 иначе снова найдёт их недоделками эпика 6.
 
+Разбиение (решение владельца 2026-12-11): 7.4a — критерий 1 (страница 404); 7.4b — 2, 7, 8, 10 (гейты:
+снимок API, контраст палитр, тестовые файлы в папках страниц, новые ключи словаря); 7.4c — 4, 5, 6 (CLI и установка);
+7.4d — 3 (слой конфига: `siteSchema` без fs, фикстуры, один язык не-`en`); 7.4e — 9, 11 (dev при
+невалидном lock, охрана проверки обновлений Astro; отделена от 7.4d решением владельца 2026-12-12 по
+размеру спека). Порядок: a, затем b и c в любом порядке, d, e последней. Ядро выпускается как `0.7.4` веткой
+истории после последней части.
+
 **Acceptance Criteria:**
 
-- [ ] Неизвестный путь сайта отвечает страницей 404 ядра в оболочке сайта, с его навигацией и языком
+- [x] Неизвестный путь сайта отвечает страницей 404 ядра в оболочке сайта, с его навигацией и языком
       (deferred-work: spec-6-17b-csp-and-packed-demo-checks.md).
-- [ ] Снимок API различает `localizedText(locales)` и `localizedText(locales, { required: true })`,
+- [x] Снимок API различает `localizedText(locales)` и `localizedText(locales, { required: true })`,
       сужение до непустых текстов `check:api-breaking` видит
       (deferred-work: spec-6-18c-data-labels-and-language-e2e.md).
-- [ ] Импорт `siteSchema` не тянет `node:fs`; у фикстур тестов ядра одно соглашение, и `files` пакета
+- [x] Импорт `siteSchema` не тянет `node:fs`; у фикстур тестов ядра одно соглашение, и `files` пакета
       исключает его одним правилом; демо из тарбола собирается и с одним языком не-`en`
-      (deferred-work: epic-6-retro-2026-11-30.md).
-- [ ] `astrum-scena <command> --help` печатает опции этой команды, а не общий usage
+      (deferred-work: epic-6-retro-2026-11-30.md) (deferred-work: spec-7-4b-gates-catch-missed-cases.md).
+- [x] `astrum-scena <command> --help` печатает опции этой команды, а не общий usage
       (deferred-work: spec-7-1d-from-scratch-check.md).
-- [ ] Подсказка `astrum-scena init` без `package.json` даёт ту же команду установки, что README:
+- [x] Подсказка `astrum-scena init` без `package.json` даёт ту же команду установки, что README:
       пиры с диапазонами ядра и `pnpm approve-builds esbuild`
       (deferred-work: spec-7-1d-from-scratch-check.md).
-- [ ] Поддержка pnpm 12 решена: README, getting started и проверка сайта из `init` верны для каждой
+- [x] Поддержка pnpm 12 решена: README, getting started и проверка сайта из `init` верны для каждой
       версии pnpm, которую ядро называет поддерживаемой (deferred-work: spec-7-1d-from-scratch-check.md).
-- [ ] Светлая и тёмная палитры демо и шаблона темы `init` дают не меньше 4.5:1 для основного текста,
+- [x] Светлая и тёмная палитры демо и шаблона темы `init` дают не меньше 4.5:1 для основного текста,
       ссылок и текста подвала на своём фоне; гейт в `pnpm check` считает контраст этих токенов и
       падает ниже порога (deferred-work: spec-7-1b-site-init-command.md).
-- [ ] `check pages` находит тестовые файлы `.test.astro`/`.spec.astro` в папках страниц ядра, модулей,
+- [x] `check pages` находит тестовые файлы `.test.astro`/`.spec.astro` в папках страниц ядра, модулей,
       сайта и черновиков, которые иначе становятся маршрутами (deferred-work: spec-7-2a-site-drafts.md).
-- [ ] Невалидный lock, сохранённый во время перезапуска `astro dev`, не ломает страницы: dev продолжает
+- [x] Невалидный lock, сохранённый во время перезапуска `astro dev`, не ломает страницы: dev продолжает
       работать на конфиге последнего успешного setup и показывает ошибку lock
       (deferred-work: spec-7-2a2-draft-page-api-and-demo.md).
+- [x] `check:api-breaking` считает новый ключ словаря ядра breaking для сайта, чья локаль не имеет
+      словаря ядра (её ключи сайт обязан дать сам), а не `[compatible]`
+      (deferred-work: spec-7-4a-core-404-page.md).
+- [x] Проверка `astro dev` сборки из тарбола не перезапускается из-за проверки обновлений Astro на
+      синхронизируемом томе, и регрессия этого ловится проверкой
+      (deferred-work: spec-7-4c-cli-help-and-install-path.md).
 
 ### Story 7.5: Image sizes match the CSS layout
 

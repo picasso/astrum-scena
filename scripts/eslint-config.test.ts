@@ -169,7 +169,7 @@ describe('eslint.config.mjs style rules', () => {
 		for (const file of [
 			`${CORE}/config/probe.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/lib/blocks/probe/test-fixtures.ts`,
+			`${CORE}/lib/blocks/probe/__fixtures__/index.ts`,
 		]) {
 			expect(await ruleIds(literal, file), file).not.toContain(rule)
 		}
@@ -214,7 +214,7 @@ describe('eslint.config.mjs style rules', () => {
 		for (const file of [
 			`${CORE}/config/probe.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/lib/blocks/probe/test-fixtures.ts`,
+			`${CORE}/lib/blocks/probe/__fixtures__/index.ts`,
 			'scripts/probe.ts',
 		])
 			expect(banned(await messagesOf("export const kind = 'country'\n", file)), file).toBe(
@@ -244,7 +244,7 @@ describe('eslint.config.mjs style rules', () => {
 		for (const file of [
 			`${CORE}/config/probe.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/lib/blocks/probe/test-fixtures.ts`,
+			`${CORE}/lib/blocks/probe/__fixtures__/index.ts`,
 			'scripts/probe.ts',
 		])
 			expect(banned(await messagesOf(named, file)), file).toBe(false)
@@ -290,7 +290,7 @@ describe('eslint.config.mjs style rules', () => {
 			`${CORE}/config/probe.ts`,
 			`${CORE}/i18n/dictionaries.ts`,
 			`${CORE}/lib/probe.test.ts`,
-			`${CORE}/config/fixtures/probe.ts`,
+			`${CORE}/config/__fixtures__/probe.ts`,
 		])
 			expect(
 				banned(
@@ -493,6 +493,51 @@ describe('runtime dependency boundary matrix', () => {
 			'no-restricted-syntax',
 		)
 	})
+	it('keeps the lock on disk out of the pages and the modules they load', async () => {
+		for (const [file, source] of [
+			[`${CORE}/pages/[locale]/probe.ts`, '../../config/loader.ts'],
+			[`${CORE}/components/probe.ts`, '../config/loader'],
+			[`${CORE}/components/portfolio/probe.test.ts`, '../../config/loader.ts'],
+			[`${CORE}/layouts/probe.ts`, '../config/loader.ts'],
+			[`${CORE}/i18n/probe.ts`, '../config/loader.ts'],
+			[`${CORE}/modules/courses/pages/[locale]/probe.ts`, '../../../../config/loader.ts'],
+			[`${CORE}/config/site.ts`, './loader.ts'],
+			[`${CORE}/config/seo.ts`, './loader.ts'],
+			[`${CORE}/lib/featured.ts`, '../config/loader.ts'],
+		] as const)
+			await blocked(file, source)
+		const readers = ['lockedLocales', 'lockedTaxonomy', 'lockedModules']
+		for (const file of [
+			`${CORE}/components/blocks/probe.ts`,
+			`${CORE}/config/site.ts`,
+			`${CORE}/lib/featured.ts`,
+		])
+			for (const code of [
+				...readers.map(
+					(name) =>
+						`import { ${name} } from '../lib/content/files.ts'\nexport { ${name} }\n`,
+				),
+				`export { lockedLocales } from './content/files'\n`,
+				`import * as files from './content/files'\nexport const load = files.lockedTaxonomy\n`,
+			])
+				expect(await ruleIds(code, file), `${file}: ${code}`).toContain(
+					'no-restricted-syntax',
+				)
+		// the loaders take the site config's values as arguments, and the rest of the config layer and
+		// the integration still read the lock
+		await allowed(`${CORE}/components/blocks/probe.ts`, '../../lib/content/files.ts')
+		await allowed(`${CORE}/config/probe.ts`, './loader.ts')
+		await allowed(`${CORE}/collections.ts`, './config/loader.ts')
+		await allowed(`${CORE}/lib/content/files.ts`, '../../config/loader.ts')
+		// each keeps the bans of its directory
+		await blocked(`${CORE}/pages/probe.ts`, '../cli/registry.ts')
+		await blocked(`${CORE}/config/site.ts`, '../lib/portfolio/layout.ts')
+		await blocked(`${CORE}/lib/featured.ts`, '../components/probe.astro')
+		expect(
+			await ruleIds("export const locale = 'ru'\n", `${CORE}/components/probe.ts`),
+		).toContain('no-restricted-syntax')
+	})
+
 	it('keeps the CLI out of every core module but the CLI itself', async () => {
 		for (const [file, source] of [
 			[`${CORE}/index.ts`, './cli/run.ts'],

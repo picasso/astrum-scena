@@ -3,14 +3,21 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { SITE_PEERS } from '../packages/core/src/cli/commands/init.ts'
-import { APPROVE_BUILDS_ARGS } from './build-demo-from-pack.ts'
+import {
+	APPROVE_BUILDS_ARGS,
+	installCommands,
+	SITE_PEERS,
+} from '../packages/core/src/cli/commands/init.ts'
+import { supportedPnpmText } from './build-demo-from-pack.ts'
 
 const CORE_DIR = join(import.meta.dirname, '..', 'packages', 'core')
 const CORE = JSON.parse(readFileSync(join(CORE_DIR, 'package.json'), 'utf8')) as {
 	name: string
+	version: string
 	peerDependencies: Record<string, string>
 }
+// the version the guides write for the current release
+const GUIDE_VERSION = '0.y.z'
 // the two places a new site takes its first commands from
 const GUIDES = ['README.md', join('docs', 'getting-started.md')]
 const DEMO = JSON.parse(
@@ -38,7 +45,9 @@ describe.each(GUIDES)('the install commands of %s', (file) => {
 
 	it('pin the core and add each peer at the range the core declares', () => {
 		const peers = SITE_PEERS.map((name) => `'${name}@${CORE.peerDependencies[name]}'`)
-		expect(lines[0]).toBe(`pnpm add --save-exact ${CORE.name}@0.y.z ${peers.join(' ')}`)
+		expect(lines[0]).toBe(
+			`pnpm add --save-exact ${CORE.name}@${GUIDE_VERSION} ${peers.join(' ')}`,
+		)
 	})
 
 	it('approve the build of esbuild before init, as the packed demo does', () =>
@@ -46,4 +55,12 @@ describe.each(GUIDES)('the install commands of %s', (file) => {
 			`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
 			'pnpm exec astrum-scena init',
 		]))
+
+	it('name the pnpm the site from init is checked on', () =>
+		expect(readFileSync(join(CORE_DIR, file), 'utf8').replace(/\s+/g, ' ')).toContain(
+			supportedPnpmText(),
+		))
+
+	it('are the commands init gives on a root without package.json, but for the version', () =>
+		expect(lines).toEqual(installCommands({ ...CORE, version: GUIDE_VERSION })))
 })

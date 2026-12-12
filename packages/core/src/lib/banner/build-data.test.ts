@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import type { BannersConfig } from '../../config/banners.ts'
-import { buildSiteConfig, contentConfig } from '../../config/fixtures/site-config.ts'
 import type { Locale } from '../content/schemas.ts'
 import { type Manifest, parseManifest } from '../images/manifest.ts'
 import type { BannerSiteConfig } from './build-data.ts'
