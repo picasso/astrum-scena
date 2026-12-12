@@ -64,14 +64,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: у ядра нет страницы 404: неизвестный путь сайта получает ответ хостинга, а не страницу в оболочке сайта с его навигацией и языком.
   evidence: решение владельца 2026-12-02 по 6.17b; в `packages/core/src/pages` и в демо нет `404.astro`, поэтому e2e CSP проверяет только, что `wrangler pages dev` отвечает на неизвестный путь 404 с заголовками общего правила `_headers`.
   target: story 7-4-core-debt-after-epic-6
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-18c-data-labels-and-language-e2e.md`
-  summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
-  evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
-  target: story 7-4-core-debt-after-epic-6
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1b-site-init-command.md`
-  summary: светлая тема демо (и шаблона темы `init`, скопированного из неё) даёт текст на белом 2.71:1, ссылки 2.45:1 и текст подвала 2.32:1 — ниже 4.5:1.
-  evidence: ревью 7.1b (Codex blind B15b, edge E19): `packages/core/templates/site/src/theme/theme.css:220-231`, та же палитра в `demo/src/theme/theme.css`; палитра появилась до 7.1b, шаблон её только скопировал.
-  target: story 7-4-core-debt-after-epic-6
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-1a-core-docs-and-api-gate.md`
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
@@ -112,10 +104,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: justified-альбомы обещают фиксированные 400px на десктопе, хотя при высокой строке широкое фото рисуется шире.
   evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
   target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
-  summary: `check pages` не видит `.test.astro`/`.spec.astro`, а `coreRoutes` и маршрутизация Astro делают из них страницы.
-  evidence: ревью 7.2a (R16): `packages/core/src/cli/commands/check-pages.ts:12` `TEST_FILE` ловит только js/ts, `integration-parts.ts:35` берёт любой `.astro`; так же для `src/pages` ядра и сайта, было до 7.2a.
-  target: story 7-4-core-debt-after-epic-6
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
   summary: невалидный `site.lock.yaml`, записанный во время перезапуска `astro dev`, даёт 500 на каждой странице вместо работы на прежнем конфиге, потому что страницы ядра сами перечитывают lock с диска.
   evidence: полный `pnpm test:e2e` 7.2a2 упал в `assertDevReloadsLock` (`scripts/build-demo-from-pack.ts:1899`): ошибка `devReloadProbe: unrecognized key` из рендера страницы (`src/config/yaml-file.ts:59`, label null), без «Continuing with previous valid configuration». Astro 7.4 `core/dev/restart.js` `shouldRestartContainer` отбрасывает изменение watch-файла при `restartInFlight`, а `config/site.ts` читает lock при загрузке модуля. Воспроизведение: `astro dev` пакетного демо, тронуть `src/drafts/site-gear/draft.ts`, через ~150 мс записать невалидный lock — 6 из 6 запросов 500; без принудительного перезапуска проверка прошла 11 из 11. Механизм старше 7.2a2; исправление — страницы берут конфиг последнего успешного setup (виртуальный модуль), а не читают lock.
@@ -133,7 +121,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: черновик документа без файла одной из локалей, возможно, проходит `check content`, а сборка `/status/` требует все локали — тогда `/validate` даёт зелёные проверки и падающую сборку (не проверено, medium, если верно).
   evidence: ревью 7.3 (R17, blind); решит сборка демо с черновиком статьи без `.ru.mdx` после зелёного `astrum-scena check content`; поведение ядра старше 7.3.
   target: triage
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-4a-core-404-page.md`
-  summary: `check:api-breaking` помечает новый ключ словаря ядра `[compatible]`, хотя сайт с локалью без словаря ядра (код из `content.catalog`) обязан добавить его в `src/i18n/<locale>.yaml`, иначе сборка падает.
-  evidence: ревью 7.4a (Codex blind B1): `packages/core/src/i18n/dictionaries.ts:20-22` — ключ, которого не даёт ни один источник, роняет сборку локали; прогон `pnpm check:api-breaking` 2026-12-11 вывел `notFound.*` как `[compatible]`; так же гейт оценивал прежние ключи (`note.title`, `links.title`).
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4b-gates-catch-missed-cases.md`
+  summary: Сайт с локалью без словаря ядра (например `de`) не собирается: `languageKey` (`packages/core/src/i18n/dictionaries.ts:41`) бросает на `language.de`, которого нет в ядре и которое сайт не может дать своим словарём, — пример `de` в записи `notFound.*` из `UPGRADING.md` поэтому не проверяем.
+  evidence: ревью 7.4b (blind); `isCoreUIKey` проверяет только ключи `en` ядра, а `rights.astro:45` зовёт `languageName(locale, locale)` для каждой локали сайта.
   target: story 7-4-core-debt-after-epic-6

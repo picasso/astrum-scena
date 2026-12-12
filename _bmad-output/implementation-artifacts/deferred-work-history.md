@@ -615,3 +615,19 @@
   summary: смена только схемы коллекции в `draft.ts` может не сбросить кеш content layer, и сборка возьмёт записи, разобранные старой схемой.
   evidence: ревью 7.2a (R15, maybe-false): Astro хеширует `content.config.ts` и его граф Vite, а `draft.ts` импортируется мимо Vite (`modules/drafts.ts` `importDraft`); решит сборка демо-черновика с правкой только схемы и проверкой записи.
   closed_by: spec-7-2a2-draft-page-api-and-demo.md -- подтверждено сборкой демо (правка только схемы оставляла старые записи); загрузчик `modules/draft-loader.ts` сбрасывает store коллекции черновика при смене digest его файлов вне `pages/`; тест в `draft-loader.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-18c-data-labels-and-language-e2e.md`
+  summary: снимок API (`x-refinements`) не различает `localizedText(locales)` и `localizedText(locales, { required: true })`, поэтому сужение схемы до непустых текстов проходит `check:api-breaking` незамеченным.
+  evidence: Codex-ревью 6.18c (blind B3): дайджест `superRefine` берётся из исходника замыкания (`scripts/lib/api-surface.ts`, `capturedSource`), а `required` — параметр, не исходник; все такие поля дают один дайджест `d6b7290780a4` в `api-snapshot/site-files.json`. Механизм был до 6.18c; в 6.18c владелец решил, что запрет пустых подписей не breaking.
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- `scripts/lib/api-surface.ts` дописывает к исходнику проверки захваченные её замыканием примитивы (`required=true`), поля с `required: true` получили свой дайджест в `site-files.json`; тест в `api-surface.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1b-site-init-command.md`
+  summary: светлая тема демо (и шаблона темы `init`, скопированного из неё) даёт текст на белом 2.71:1, ссылки 2.45:1 и текст подвала 2.32:1 — ниже 4.5:1.
+  evidence: ревью 7.1b (Codex blind B15b, edge E19): `packages/core/templates/site/src/theme/theme.css:220-231`, та же палитра в `demo/src/theme/theme.css`; палитра появилась до 7.1b, шаблон её только скопировал.
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- светлая палитра демо и шаблона — `#767676`, `#9f5a26`, `#6b6b6b`; гейт `astrum-scena check contrast` (`cli/contrast.ts`) в `astrum-scena check` и `pnpm check`, тест шаблона в `cli/contrast.test.ts`
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-2a-site-drafts.md`
+  summary: `check pages` не видит `.test.astro`/`.spec.astro`, а `coreRoutes` и маршрутизация Astro делают из них страницы.
+  evidence: ревью 7.2a (R16): `packages/core/src/cli/commands/check-pages.ts:12` `TEST_FILE` ловит только js/ts, `integration-parts.ts:35` берёт любой `.astro`; так же для `src/pages` ядра и сайта, было до 7.2a.
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- `TEST_FILE` в `check-pages.ts` берёт расширения страниц Astro (`astro`, `md`, `mdx`, `html`, js/ts); кейсы в `check-pages.test.ts` для четырёх папок страниц
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-4a-core-404-page.md`
+  summary: `check:api-breaking` помечает новый ключ словаря ядра `[compatible]`, хотя сайт с локалью без словаря ядра (код из `content.catalog`) обязан добавить его в `src/i18n/<locale>.yaml`, иначе сборка падает.
+  evidence: ревью 7.4a (Codex blind B1): `packages/core/src/i18n/dictionaries.ts:20-22` — ключ, которого не даёт ни один источник, роняет сборку локали; прогон `pnpm check:api-breaking` 2026-12-11 вывел `notFound.*` как `[compatible]`; так же гейт оценивал прежние ключи (`note.title`, `links.title`).
+  closed_by: spec-7-4b-gates-catch-missed-cases.md -- `compareList` классифицирует добавленный ключ `i18n` как breaking с пояснением про локаль без словаря ядра; `notFound.*` описаны в `CHANGELOG.md` и `UPGRADING.md`

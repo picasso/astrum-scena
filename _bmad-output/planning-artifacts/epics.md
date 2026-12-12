@@ -1003,7 +1003,7 @@ lock). Порядок: a, затем b и c в любом порядке, d по
       (deferred-work: spec-6-18c-data-labels-and-language-e2e.md).
 - [ ] Импорт `siteSchema` не тянет `node:fs`; у фикстур тестов ядра одно соглашение, и `files` пакета
       исключает его одним правилом; демо из тарбола собирается и с одним языком не-`en`
-      (deferred-work: epic-6-retro-2026-11-30.md).
+      (deferred-work: epic-6-retro-2026-11-30.md) (deferred-work: spec-7-4b-gates-catch-missed-cases.md).
 - [ ] `astrum-scena <command> --help` печатает опции этой команды, а не общий usage
       (deferred-work: spec-7-1d-from-scratch-check.md).
 - [ ] Подсказка `astrum-scena init` без `package.json` даёт ту же команду установки, что README:

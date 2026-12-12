@@ -126,7 +126,7 @@ development_status:
   7-3-skills-operations-guide: done
   7-4-core-debt-after-epic-6: in-progress
   7-4a-core-404-page: done
-  7-4b-gates-catch-missed-cases: backlog
+  7-4b-gates-catch-missed-cases: done
   7-4c-cli-help-and-install-path: backlog
   7-4d-config-layer-and-dev-lock: backlog
   7-5-image-sizes-match-css-layout: backlog
