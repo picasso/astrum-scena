@@ -95,6 +95,9 @@ the live site or of the image bucket. For each document it shows two separate th
     - **Unverified**: the translation has no marker yet, so nothing says which reference text it was
       made from.
 
+A draft not yet translated into every locale shows an empty translation cell; a published document
+missing a locale fails the build.
+
 The marker is `translatedFromDigest` of the translation file, the digest of the reference-locale body
 it was confirmed against; the end notes of a fact-check are left out of the digest. `/validate` and
 `/translate` write it with `content translation-marker confirm`, never by hand. `Outdated` and
@@ -323,6 +326,7 @@ core's catalog is never edited in the site; a trap in the core's code is reporte
 - `astrum-scena check content`
 - `astrum-scena check css-layers`
 - `astrum-scena check layout-tokens`
+- `astrum-scena check pages`
 - `astrum-scena check skills`
 - `astrum-scena install`
 - `astrum-scena layout-tokens`
