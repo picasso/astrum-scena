@@ -362,7 +362,7 @@ describe('ci.yml', () => {
 			true,
 		)
 	})
-	it('checks the site from init on each supported major of pnpm, building the demo once', () => {
+	it('checks the site from init on each supported major of pnpm, pnpm 11 at the floor, building the demo once', () => {
 		const producer = workflow('ci.yml').jobs['demo-site']!.steps!
 		const runs = producer
 			.map((step) => step.run ?? '')
@@ -378,6 +378,9 @@ describe('ci.yml', () => {
 		expect(new Set(versions.map((version) => Number(version.split('.')[0])))).toEqual(
 			new Set(SUPPORTED_PNPM.majors),
 		)
+		expect(versions.filter((version) => version.startsWith('11.'))).toEqual([
+			SUPPORTED_PNPM.floor,
+		])
 	})
 	const ci = workflow('ci.yml')
 	const prText = workflow('pr-text.yml')
