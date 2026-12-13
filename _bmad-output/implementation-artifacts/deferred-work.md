@@ -52,18 +52,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: случайная justified-галерея считает `sizes` по среднему аспекту всего пула, а браузер раскладывает выбранную выборку, поэтому квадратная ячейка может прийти вдвое мельче.
-  evidence: Codex-ревью 7.1e (blind B6): `build-data.ts` (`averageAspect` пула) против `ui/gallery-coordinator.ts:193`; пример — 648px, gap 16, пул из двух квадратов и двух 3:1, `sizes` 158px при ячейке 316px; было до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: justified-галерея без JS (flex-раскладка) может рисовать ячейки шире, чем обещает `sizes`.
-  evidence: Codex-ревью 7.1e (blind B7): `gallery.astro:258` против `gallerySizes`; 800px, gap 16, четыре 3:2 при `columns: 3` — первая строка две по 392px, `sizes` ~261px; было до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: justified-альбомы обещают фиксированные 400px на десктопе, хотя при высокой строке широкое фото рисуется шире.
-  evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
   summary: правило стиля в `.cursor/rules/code-style.mdc` разрешает default export только в конфигах инструментов, а пресет ядра с 7.2a2 разрешает его и в `src/drafts/<id>/draft.ts`.
   evidence: ревью 7.2a2 (R9): `packages/core/src/eslint.ts` — `files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts']`; файл правил агента правится отдельно от истории.

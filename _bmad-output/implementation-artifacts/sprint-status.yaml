@@ -130,9 +130,9 @@ development_status:
   7-4c-cli-help-and-install-path: done
   7-4d-config-layer-and-one-locale: done
   7-4e-dev-keeps-last-config: done
-  7-5-image-sizes-match-css-layout: in-progress
+  7-5-image-sizes-match-css-layout: done
   7-5a-card-sizes-follow-css-grid: done
-  7-5b-gallery-and-album-sizes-follow-rows: backlog
+  7-5b-gallery-and-album-sizes-follow-rows: done
   epic-7-retrospective: optional
 
   epic-8: backlog
