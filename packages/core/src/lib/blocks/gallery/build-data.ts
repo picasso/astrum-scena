@@ -11,7 +11,11 @@ import {
 	type PhotoEntry,
 	resolveAlbumPhotos,
 } from '../../portfolio/publication.ts'
-import { gallerySizes } from '../../portfolio/sizes.ts'
+import {
+	gallerySizes,
+	justifiedGallerySizes,
+	worstSampleAverageAspect,
+} from '../../portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../../portfolio/surface.ts'
 import { buildViewerData } from '../../portfolio/viewer-data.ts'
 import type { ImageAction } from '../image-action.ts'
@@ -212,6 +216,8 @@ function resolveCandidate(
 ): GalleryCandidate {
 	const sample = ctx.catalog.manifest.photos[imageId]?.derivatives[0]
 	const aspect = sample ? sample.width / sample.height : averageAspect
+	// a justified cell's sizes depend on the whole set it is laid out with, so resolveGallery sets
+	// them once the set is known
 	// catalog alt/caption come from the managed-image resolver (ADR-0009); overrides layer on top
 	const managed = resolveManagedImage({
 		catalog: ctx.catalog,
@@ -220,14 +226,16 @@ function resolveCandidate(
 		imageId,
 		surface: 'galleryCell',
 		locale: ctx.locale,
-		sizes: gallerySizes(props.columns, props.layout, {
-			outsidePercent: props.outside,
-			aspect,
-			averageAspect,
-			proseOuterWidth: ctx.proseOuterWidth,
-			gap: ctx.contentGaps?.[props.gap],
-			mobileFirstOnly: props.mobileFirstOnly,
-		}),
+		sizes:
+			props.layout === 'justified'
+				? ''
+				: gallerySizes(props.columns, props.layout, {
+						outsidePercent: props.outside,
+						aspect,
+						proseOuterWidth: ctx.proseOuterWidth,
+						gap: ctx.contentGaps?.[props.gap],
+						mobileFirstOnly: props.mobileFirstOnly,
+					}),
 	})
 
 	const catalogAlt = managed.alt
@@ -275,6 +283,10 @@ function resolveCandidate(
 	}
 }
 
+function withSizes(candidate: GalleryCandidate, sizes: string): GalleryCandidate {
+	return { ...candidate, model: { ...candidate.model, sizes } }
+}
+
 export function resolveGallery(props: GalleryProps, ctx: GalleryBuildContext): GalleryViewModel {
 	const sourceCtx = buildSourceContext(ctx)
 	const source = resolveGallerySource(props, sourceCtx)
@@ -312,21 +324,55 @@ export function resolveGallery(props: GalleryProps, ctx: GalleryBuildContext): G
 			: new Map<string, GalleryImageOverrides>()
 
 	const publishedPhotos = getPublishedPhotos(ctx.photos)
-	// a justified row is sized by the pool's mean frame, which a random sample only approximates
+	// the fallback frame of a photo whose catalog entry has no derivative to measure
 	const averageAspect = averageAspectRatio(
 		poolIds.flatMap((id) => {
 			const sample = ctx.catalog.manifest.photos[id]?.derivatives[0]
 			return sample ? [sample] : []
 		}),
 	)
-	const candidates = poolIds.map((id) =>
+	let candidates = poolIds.map((id) =>
 		resolveCandidate(id, props, ctx, publishedPhotos, overridesById.get(id), averageAspect),
 	)
 
 	// the dynamic pool stays unordered in `<template>` because the browser coordinator samples and
 	// orders it; only the canonical `<noscript>` items are ordered at build
 	const ordered = orderGalleryItems(candidates, source.order, source.priorityPhotoIds)
-	const active = dynamic ? ordered.slice(0, props.randomCount!) : ordered
+	let active = dynamic ? ordered.slice(0, props.randomCount!) : ordered
+
+	if (props.layout === 'justified') {
+		const layout = {
+			columns: props.columns,
+			outsidePercent: props.outside,
+			proseOuterWidth: ctx.proseOuterWidth,
+			gap: ctx.contentGaps?.[props.gap],
+			mobileFirstOnly: props.mobileFirstOnly,
+		}
+		// the frames the coordinator and the CSS lay out (gallery-item.astro), not the catalog sample
+		const aspectOf = (candidate: GalleryCandidate) => candidate.width / candidate.height
+		// without JS the `<noscript>` cells take the flex fallback alone; a static gallery's cells
+		// are also packed by the coordinator
+		const activeSizes = justifiedGallerySizes(active.map(aspectOf), {
+			...layout,
+			frame: GALLERY_FRAME_PX[props.frame],
+			client: !dynamic,
+		})
+		// the dynamic pool and its `<noscript>` slice share objects, so each gets its own copies
+		active = active.map((candidate, index) => withSizes(candidate, activeSizes[index]!))
+		if (dynamic) {
+			const aspects = candidates.map(aspectOf)
+			candidates = candidates.map((candidate, index) =>
+				withSizes(
+					candidate,
+					gallerySizes(props.columns, 'justified', {
+						...layout,
+						aspect: aspects[index],
+						averageAspect: worstSampleAverageAspect(aspects, index, props.randomCount!),
+					}),
+				),
+			)
+		}
+	}
 
 	// the dynamic sample is unknown at build, so any lightbox item in the pool counts
 	const lightboxPool = dynamic ? candidates : active

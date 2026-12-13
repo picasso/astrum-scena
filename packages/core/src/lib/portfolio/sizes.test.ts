@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveActualColumns } from '../blocks/gallery/geometry.ts'
+import {
+	GALLERY_FLEX_ROW_HEIGHT_PX,
+	resolveActualColumns,
+	resolveGalleryJustified,
+} from '../blocks/gallery/geometry.ts'
 import type { ResolvedAlbumLayout } from './album-layout.ts'
+import { flexJustifiedWidths } from './flex-justified.ts'
 import {
 	albumGridSizes,
 	cardGridColumns,
@@ -11,9 +16,11 @@ import {
 	galleryAsideContainerWidth,
 	galleryAsideMaxWidth,
 	gallerySizes,
+	justifiedGallerySizes,
 	masonryColumns,
 	moreDocumentsSizes,
 	SURFACE_SIZES,
+	worstSampleAverageAspect,
 	wrapAroundSizes,
 } from './sizes.ts'
 import { SURFACE_MEDIA } from './surface.ts'
@@ -74,7 +81,6 @@ describe('SURFACE_SIZES', () => {
 
 	it('covers exactly the component-owned surfaces (photoswipeSlide excluded)', () => {
 		expect(Object.keys(SURFACE_SIZES).sort()).toEqual([
-			'albumGrid',
 			'bannerHero',
 			'documentCard',
 			'documentListItem',
@@ -190,17 +196,21 @@ describe('gallerySizes', () => {
 	})
 
 	it('scales a justified cell by its frame against the mean frame, never past the block', () => {
+		// the client packs by the width the scrollbar leaves, so each column count holds 18px longer
 		const portraits = { aspect: 2 / 3, averageAspect: 2 / 3 }
-		expect(gallerySizes(2, 'justified', portraits)).toBe(gallerySizes(2, 'rect'))
+		expect(gallerySizes(2, 'justified', portraits)).toBe(
+			'(max-width: 529px) calc(100vw - 32px), ' +
+				'(max-width: 698px) calc((100vw - 32px) * 0.5), 324px',
+		)
 		expect(gallerySizes(2, 'justified', { aspect: 3, averageAspect: 1.5 })).toBe(
-			'(max-width: 680px) calc(100vw - 32px), 648px',
+			'(max-width: 698px) calc(100vw - 32px), 648px',
 		)
 		expect(gallerySizes(2, 'justified', { aspect: 9, averageAspect: 1.5 })).toBe(
 			gallerySizes(2, 'justified', { aspect: 3, averageAspect: 1.5 }),
 		)
 		expect(gallerySizes(2, 'justified', { aspect: 2 / 3, averageAspect: 1.5 })).toBe(
-			'(max-width: 511px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc((100vw - 32px) * 0.23), 144px',
+			'(max-width: 529px) calc(100vw - 32px), ' +
+				'(max-width: 698px) calc((100vw - 32px) * 0.23), 144px',
 		)
 	})
 
@@ -278,13 +288,200 @@ describe('gallerySizes', () => {
 				proseOuterWidth: 512,
 				outsidePercent: 30,
 			}),
-		).toBe('(max-width: 512px) calc(100vw - 32px), 480px')
+		).toBe('(max-width: 530px) calc(100vw - 32px), 480px')
 	})
 
 	it('gives a single column the whole block whatever the layout', () => {
 		expect(gallerySizes(1, 'justified', { aspect: 2 / 3, averageAspect: 1.5 })).toBe(
-			'(max-width: 680px) calc(100vw - 32px), 648px',
+			'(max-width: 698px) calc(100vw - 32px), 648px',
 		)
+	})
+})
+
+// a random justified gallery: the client packs a sample of `randomCount` with a row height inverse to
+// the sample's mean frame, so a cell is widest beside the narrowest frames of the pool
+describe('random justified gallery sizes', () => {
+	const pool = [1, 1, 3, 3]
+
+	it("takes a cell's own frame and the narrowest rest of the pool as the sample's mean", () => {
+		expect(worstSampleAverageAspect(pool, 0, 2)).toBe(1)
+		expect(worstSampleAverageAspect(pool, 2, 2)).toBe(2)
+		expect(worstSampleAverageAspect(pool, 2, 3)).toBe(5 / 3)
+		expect(worstSampleAverageAspect(pool, 0, 1)).toBe(1)
+	})
+
+	it('promises a square the 316px it draws beside the other square in a 648px block', () => {
+		// two squares in two columns of 648px with a 16px gap: each (648 - 16) / 2 wide
+		const rows = resolveGalleryJustified(
+			[
+				{ id: 'a', width: 1, height: 1 },
+				{ id: 'b', width: 1, height: 1 },
+			],
+			648,
+			{ columns: 2, gap: 16, frame: 0 },
+		)
+		expect(rows[0]!.cells[0]!.width).toBe(316)
+		const options = { aspect: 1, gap: 16 }
+		const worst = worstSampleAverageAspect(pool, 0, 2)
+		expect(
+			sizeAt(gallerySizes(2, 'justified', { ...options, averageAspect: worst }), 680),
+		).toBeGreaterThanOrEqual(316)
+		// the pool's mean of 2 promises half of it
+		expect(
+			sizeAt(gallerySizes(2, 'justified', { ...options, averageAspect: 2 }), 680),
+		).toBeLessThan(316)
+	})
+
+	it('covers every sample of the pool at every block width', () => {
+		const aspects = [0.67, 1, 1.5, 2.4, 3]
+		const count = 3
+		const samples = [
+			[0, 1, 2],
+			[0, 1, 3],
+			[0, 1, 4],
+			[0, 2, 3],
+			[0, 2, 4],
+			[0, 3, 4],
+			[1, 2, 3],
+			[1, 2, 4],
+			[1, 3, 4],
+			[2, 3, 4],
+		]
+		const options = { gap: 8, outsidePercent: 30 }
+		const sizes = aspects.map((aspect, index) =>
+			gallerySizes(3, 'justified', {
+				...options,
+				aspect,
+				averageAspect: worstSampleAverageAspect(aspects, index, count),
+			}),
+		)
+		for (let viewport = 320; viewport <= 1200; viewport += 1) {
+			const width = Math.min(viewport - 32, 648 * 1.6)
+			for (const sample of samples) {
+				const items = sample.map((index) => ({
+					id: String(index),
+					width: aspects[index]!,
+					height: 1,
+				}))
+				for (const row of resolveGalleryJustified(items, width, {
+					columns: 3,
+					gap: 8,
+					frame: 0,
+				}))
+					for (const cell of row.cells)
+						expect(
+							sizeAt(sizes[Number(cell.id)]!, viewport),
+							`cell ${cell.id} of ${sample.join(',')} at ${viewport}px`,
+						).toBeGreaterThanOrEqual(cell.width - 1e-6)
+			}
+		}
+	})
+})
+
+// a justified gallery without JS draws the flex fallback of gallery.astro; a static one is then packed
+// by the coordinator, so its cells take the wider of the two
+describe('justifiedGallerySizes', () => {
+	const fourLandscapes = [1.5, 1.5, 1.5, 1.5]
+	// prose 832 is an 800px block from an 832px viewport on
+	const options = { columns: 3, gap: 16, proseOuterWidth: 832 }
+
+	it('promises the 392px the flex fallback stretches a first row of two to', () => {
+		expect(
+			flexJustifiedWidths(fourLandscapes, 800, {
+				rowHeight: GALLERY_FLEX_ROW_HEIGHT_PX,
+				gap: 16,
+			}).slice(0, 2),
+		).toEqual([392, 392])
+		const sizes = justifiedGallerySizes(fourLandscapes, { ...options, client: true })
+		expect(sizeAt(sizes[0]!, 1440)).toBeGreaterThanOrEqual(392)
+		expect(sizeAt(sizes[1]!, 1440)).toBeGreaterThanOrEqual(392)
+		// the coordinator alone packs three to a row, 256px each
+		const rows = resolveGalleryJustified(
+			fourLandscapes.map((aspect, index) => ({
+				id: String(index),
+				width: aspect,
+				height: 1,
+			})),
+			800,
+			{ columns: 3, gap: 16, frame: 0 },
+		)
+		expect(rows[0]!.cells.map((cell) => cell.width)).toEqual([256, 256, 256])
+	})
+
+	it('covers the flex fallback and, for a static gallery, the coordinator at every width', () => {
+		const aspects = [0.67, 1.5, 3, 1, 2.4, 0.8, 1.5]
+		for (const frame of [0, 5]) {
+			const layout = { columns: 3, gap: 8, frame, outsidePercent: 30 }
+			const fallback = justifiedGallerySizes(aspects, { ...layout, client: false })
+			const both = justifiedGallerySizes(aspects, { ...layout, client: true })
+			const items = aspects.map((aspect, index) => ({
+				id: String(index),
+				width: aspect,
+				height: 1,
+			}))
+			for (let viewport = 320; viewport <= 1200; viewport += 1) {
+				const width = Math.min(viewport - 32, 648 * 1.6)
+				const label = `frame ${frame} at ${viewport}px`
+				const flex = flexJustifiedWidths(aspects, width, {
+					rowHeight: GALLERY_FLEX_ROW_HEIGHT_PX,
+					gap: 8,
+					frame,
+				})
+				flex.forEach((drawn, index) => {
+					expect(sizeAt(fallback[index]!, viewport), label).toBeGreaterThanOrEqual(drawn)
+					expect(sizeAt(both[index]!, viewport), label).toBeGreaterThanOrEqual(drawn)
+				})
+				for (const row of resolveGalleryJustified(items, width, layout))
+					for (const cell of row.cells)
+						expect(
+							sizeAt(both[Number(cell.id)]!, viewport),
+							label,
+						).toBeGreaterThanOrEqual(cell.width)
+			}
+		}
+	})
+
+	it('also covers the layout a scrollbar narrows the viewport to', () => {
+		const aspects = [1.5, 1.5, 1.5, 1.5]
+		const sizes = justifiedGallerySizes(aspects, { ...options, client: true })
+		for (let viewport = 400; viewport <= 900; viewport += 1)
+			for (const scrollbar of [15, 17]) {
+				const width = Math.min(viewport - scrollbar - 32, 800)
+				const drawn = flexJustifiedWidths(aspects, width, {
+					rowHeight: GALLERY_FLEX_ROW_HEIGHT_PX,
+					gap: 16,
+				})
+				drawn.forEach((cell, index) =>
+					expect(sizeAt(sizes[index]!, viewport)).toBeGreaterThanOrEqual(cell),
+				)
+			}
+	})
+
+	it('gives the first cell the whole block in a prose of 480px or less with mobileFirstOnly', () => {
+		const sizes = justifiedGallerySizes([3, 1, 1], {
+			columns: 3,
+			client: true,
+			frame: 3,
+			mobileFirstOnly: true,
+			proseOuterWidth: 512,
+			outsidePercent: 30,
+		})
+		for (const viewport of [360, 400, 512, 1440])
+			expect(sizeAt(sizes[0]!, viewport)).toBeGreaterThanOrEqual(
+				Math.min(viewport, 512) - 32 - 6,
+			)
+	})
+
+	it('steps the promise, so a cell gets a few conditions, not one per row change', () => {
+		const sizes = justifiedGallerySizes([0.67, 1.5, 3, 1, 2.4, 0.8, 1.5], {
+			columns: 3,
+			client: true,
+			outsidePercent: 30,
+		})
+		for (const value of sizes) {
+			expect(value).toMatch(/^(\(max-width: \d+px\) \d+px, )*\d+px$/)
+			expect(value.split(', ').length).toBeLessThan(25)
+		}
 	})
 })
 
@@ -395,11 +592,11 @@ describe('moreDocumentsSizes', () => {
 
 	it('counts the masonry columns of a medium block from its minimum column width', () => {
 		const sizes = moreDocumentsSizes({ ...block, layout: 'masonry', width: 'medium' })
-		expect(sizes).toContain('(max-width: 1008px) calc((100vw - 64px) / 3)')
+		expect(sizes).toContain('(max-width: 1009px) calc((100vw - 64px) / 3)')
 		expect(sizes.split(', ').at(-1)).toBe('310px')
 		// from 992 the 960px block holds 3 columns of 309.33; the fixed tail waits out the scrollbar
 		expect(sizeAt(sizes, 992)).toBeCloseTo((960 - 32) / 3)
-		expect(sizeAt(sizes, 1009)).toBe(310)
+		expect(sizeAt(sizes, 1010)).toBe(310)
 	})
 
 	it("takes the containers from the site's layout, wide from layout.standard", () => {
@@ -469,10 +666,53 @@ describe('album grid sizes', () => {
 			layout: 'rect',
 			settings: { columns: 4, gap: 12, minColumns: 2 },
 		}
-		const sizes = albumGridSizes(rect, 1920)
-		expect(sizes.split(', ').at(-1)).toBe(`${Math.ceil((1384 - 3 * 12) / 4)}px`)
+		const [sizes] = albumGridSizes(rect, [1.5], 1920)
+		expect(sizes!.split(', ').at(-1)).toBe(`${Math.ceil((1384 - 3 * 12) / 4)}px`)
 		expect(sizes).toContain('(max-width: 1919px) calc((75vw - ')
-		expect(sizes).not.toBe(albumGridSizes(rect))
+		expect(sizes).not.toBe(albumGridSizes(rect, [1.5])[0])
+	})
+
+	it('covers a photo a fractional viewport below the aside breakpoint still stacks', () => {
+		// at 1023px the 800px stacked grid shrinks a 900px-wide 3:1 photo to 800; at 1023.5px the
+		// browser fails `(max-width: 1023px)` but still lays out the stacked grid
+		const justified: ResolvedAlbumLayout = {
+			layout: 'justified',
+			settings: { targetRowHeight: 300, gap: 12, tolerance: 0.25 },
+		}
+		const [sizes] = albumGridSizes(justified, [3], 832)
+		expect(sizeAt(sizes!, 1023)).toBeGreaterThanOrEqual(800)
+		expect(sizeAt(sizes!, 1024)).toBeGreaterThanOrEqual(800)
+	})
+
+	it('sizes a justified photo from its row, not a blanket 400px', () => {
+		const justified: ResolvedAlbumLayout = {
+			layout: 'justified',
+			settings: { targetRowHeight: 300, gap: 12, tolerance: 0.25 },
+		}
+		const [wide] = albumGridSizes(justified, [2])
+		expect(sizeAt(wide!, 1440)).toBeGreaterThanOrEqual(600)
+	})
+
+	it('covers every justified photo at every viewport, the scrollbar included', () => {
+		const settings = { targetRowHeight: 240, gap: 12, tolerance: 0.25 }
+		const aspects = [1.5, 0.67, 2.4, 1, 3, 1.5, 0.8]
+		for (const container of [960, 1440, 1920]) {
+			const sizes = albumGridSizes({ layout: 'justified', settings }, aspects, container)
+			for (let viewport = 320; viewport <= container + 100; viewport += 1)
+				for (const scrollbar of [0, 15]) {
+					const inner = Math.min(viewport - scrollbar, container) - 32
+					const width = viewport < 1024 ? inner : 0.75 * inner - 32
+					flexJustifiedWidths(aspects, width, {
+						rowHeight: 240,
+						gap: 12,
+					}).forEach((drawn, index) =>
+						expect(
+							sizeAt(sizes[index]!, viewport),
+							`photo ${index} in ${container} at ${viewport}px`,
+						).toBeGreaterThanOrEqual(drawn),
+					)
+				}
+		}
 	})
 
 	it('counts masonry columns like CSS columns (min width, max count)', () => {

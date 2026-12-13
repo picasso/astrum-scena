@@ -9,6 +9,7 @@ import { isCropLayout, resolveAlbumLayout } from '../../lib/portfolio/album-layo
 import type { AlbumEntry, PhotoEntry } from '../../lib/portfolio/publication.ts'
 import { resolveAlbumPhotos } from '../../lib/portfolio/publication.ts'
 import { albumGridSizes } from '../../lib/portfolio/sizes.ts'
+import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 import PhotoItem from './photo-item.astro'
 
 // the album page grid for every `album.layout` mode, so routes never branch on it: photo order is
@@ -35,7 +36,14 @@ const viewerOptions = JSON.stringify(
 
 // album-intro's mosaic shares albumGridSizes so both pick the same file; the exhaustive switch makes
 // a new ResolvedAlbumLayout mode without a branch here a compile error, not an empty grid
-const sizes = albumGridSizes(resolved, site.layout[site.surfaces.album.width])
+const sizes = albumGridSizes(
+	resolved,
+	photos.map((photo) => {
+		const media = resolveSurfaceMedia(catalog.manifest, photo.id, 'albumGrid')
+		return media.width / media.height
+	}),
+	site.layout[site.surfaces.album.width],
+)
 let style: string
 switch (resolved.layout) {
 	case 'justified':
@@ -68,14 +76,14 @@ switch (resolved.layout) {
 	style={style}
 >
 	{
-		photos.map((photo) => (
+		photos.map((photo, index) => (
 			<PhotoItem
 				catalog={catalog}
 				albumId={album.id}
 				photo={photo}
 				locale={locale}
 				layout={resolved.layout}
-				sizes={sizes}
+				sizes={sizes[index]!}
 			/>
 		))
 	}

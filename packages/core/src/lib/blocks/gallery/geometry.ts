@@ -8,6 +8,9 @@ import type { JustifiedRow, LayoutItem } from '../../portfolio/layout.ts'
 export const GALLERY_MIN_TILE_PX = 240
 // the phone breakpoint is a container width, not a viewport or device type
 export const GALLERY_MOBILE_MAX_PX = 480
+// the row height gallery.astro gives a justified gallery's flex fallback without JS
+// (`var(--gallery-row-height, 220px)`, which nothing sets)
+export const GALLERY_FLEX_ROW_HEIGHT_PX = 220
 // only a dynamic rect gallery (`randomCount` set) is filtered by it, to avoid an excessive vertical
 // crop; a static rect list keeps every orientation
 export const RECT_MIN_ASPECT = 4 / 3
