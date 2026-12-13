@@ -29,12 +29,18 @@ describe('eslint.config.mjs style rules', () => {
 		).not.toContain('astrum-scena/no-jsdoc')
 	})
 
-	it('bans default exports except in tool configs and the integration entry', async () => {
+	it('bans default exports except in tool configs, drafts and the integration entry', async () => {
 		const code = 'export default {}\n'
 		expect(await ruleIds(code, `${CORE}/probe.ts`)).toContain('no-restricted-exports')
 		expect(await ruleIds(code, `${CORE}/collections.ts`)).toContain('no-restricted-exports')
+		expect(await ruleIds(code, 'demo/src/drafts/probe/helper.ts')).toContain(
+			'no-restricted-exports',
+		)
 		expect(await ruleIds(code, 'probe.config.ts')).not.toContain('no-restricted-exports')
 		expect(await ruleIds(code, `${CORE}/index.ts`)).not.toContain('no-restricted-exports')
+		expect(await ruleIds(code, 'demo/src/drafts/probe/draft.ts')).not.toContain(
+			'no-restricted-exports',
+		)
 	})
 
 	it('requires type over interface', async () => {
