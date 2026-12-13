@@ -257,3 +257,69 @@ export async function documentOverflow(page: Page): Promise<number> {
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
 	)
 }
+
+// one entry of an HTML `sizes` attribute: its media condition, absent on the last, and its length
+export type SizesEntry = { media?: string; length: string }
+
+export function parseSizes(sizes: string): SizesEntry[] {
+	const entries: string[] = []
+	let depth = 0
+	let start = 0
+	for (let index = 0; index < sizes.length; index += 1) {
+		const char = sizes[index]
+		if (char === '(') depth += 1
+		else if (char === ')') depth -= 1
+		else if (char === ',' && depth === 0) {
+			entries.push(sizes.slice(start, index))
+			start = index + 1
+		}
+	}
+	entries.push(sizes.slice(start))
+	return entries.map((raw) => {
+		const entry = raw.trim()
+		if (!entry.startsWith('(')) return { length: entry }
+		let close = 0
+		for (let index = 0, level = 0; index < entry.length; index += 1) {
+			if (entry[index] === '(') level += 1
+			else if (entry[index] === ')' && --level === 0) {
+				close = index
+				break
+			}
+		}
+		return { media: entry.slice(0, close + 1), length: entry.slice(close + 1).trim() }
+	})
+}
+
+// a visible image and the `sizes` the browser resolves for it at the current viewport: the length of
+// the first entry whose media condition matches (`matchMedia`), measured as the width of a probe
+// element, next to the width the image is drawn at. An image without `sizes` (or with an empty one)
+// is returned with `sizes: ''` and no promise, so the spec fails on it instead of skipping it
+export type ImageSizesCheck = { src: string; sizes: string; promised: number; drawn: number }
+
+export async function imageSizesChecks(page: Page, selector: string): Promise<ImageSizesCheck[]> {
+	const images = await page.locator(selector).evaluateAll((elements) =>
+		elements.flatMap((element) => {
+			const image = element as HTMLImageElement
+			const drawn = image.getBoundingClientRect().width
+			const sizes = image.getAttribute('sizes')?.trim() ?? ''
+			return drawn > 0 ? [{ src: image.currentSrc || image.src, sizes, drawn }] : []
+		}),
+	)
+	const promised = await page.evaluate(
+		(lists) =>
+			lists.map((entries) => {
+				const chosen = entries.find(
+					(entry) => entry.media === undefined || matchMedia(entry.media).matches,
+				)
+				if (!chosen) return Number.NaN
+				const probe = document.createElement('div')
+				probe.style.cssText = `position:absolute;visibility:hidden;height:0;width:${chosen.length}`
+				document.body.append(probe)
+				const width = probe.getBoundingClientRect().width
+				probe.remove()
+				return width
+			}),
+		images.map((image) => (image.sizes ? parseSizes(image.sizes) : [])),
+	)
+	return images.map((image, index) => ({ ...image, promised: promised[index]! }))
+}
