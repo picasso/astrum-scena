@@ -677,3 +677,33 @@
   target: story 7-4-core-debt-after-epic-6
   seen_again: spec-7-4d-config-layer-and-one-locale.md -- при планировании 7.4d отделено в историю 7.4e (`7-4e-dev-keeps-last-config`, критерии 9 и 11), запись закрывает она.
   closed_by: spec-7-4e-dev-keeps-last-config.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: сетка MoreDocuments делит ширину на `columns`, хотя ниже 720px контейнера `card-grid.css` раскладывает `auto-fit`, и карточка рисуется шире подсказки.
+  evidence: Codex-ревью 7.1e (blind B9, edge E5, verification-gap): `sizes.ts` `moreDocumentsSizes` против `card-grid.css:10`; prose по умолчанию, четыре колонки, gap 16 — `sizes` 170px при треках 316px; формула была до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+  closed_by: spec-7-5a-card-sizes-follow-css-grid.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: masonry MoreDocuments игнорирует `width` и `columns` блока и всегда обещает 25vw.
+  evidence: Codex-ревью 7.1e (blind B10): ветка masonry `moreDocumentsSizes` против `card-masonry.astro:38`; широкий блок в одну колонку на 1000px — `sizes` 250px при карточке ~968px; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+  closed_by: spec-7-5a-card-sizes-follow-css-grid.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: карточки Portfolio считают колонки без числа альбомов, а `auto-fit` схлопывает пустые треки, поэтому единственная обложка приходит вдвое мельче.
+  evidence: Codex-ревью 7.1e (blind B11): `cardGridColumns` против `album-cards.astro:67`; основная колонка 619px с одним альбомом — `sizes` ~302px при карточке почти во всю ширину; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+  closed_by: spec-7-5a-card-sizes-follow-css-grid.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: случайная justified-галерея считает `sizes` по среднему аспекту всего пула, а браузер раскладывает выбранную выборку, поэтому квадратная ячейка может прийти вдвое мельче.
+  evidence: Codex-ревью 7.1e (blind B6): `build-data.ts` (`averageAspect` пула) против `ui/gallery-coordinator.ts:193`; пример — 648px, gap 16, пул из двух квадратов и двух 3:1, `sizes` 158px при ячейке 316px; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+  closed_by: spec-7-5b-gallery-and-album-sizes-follow-rows.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: justified-галерея без JS (flex-раскладка) может рисовать ячейки шире, чем обещает `sizes`.
+  evidence: Codex-ревью 7.1e (blind B7): `gallery.astro:258` против `gallerySizes`; 800px, gap 16, четыре 3:2 при `columns: 3` — первая строка две по 392px, `sizes` ~261px; было до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+  closed_by: spec-7-5b-gallery-and-album-sizes-follow-rows.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
+  summary: justified-альбомы обещают фиксированные 400px на десктопе, хотя при высокой строке широкое фото рисуется шире.
+  evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
+  target: story 7-5-image-sizes-match-css-layout
+  closed_by: spec-7-5b-gallery-and-album-sizes-follow-rows.md

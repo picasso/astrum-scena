@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { gallerySizes } from '../../portfolio/sizes.ts'
+import {
+	gallerySizes,
+	justifiedGallerySizes,
+	worstSampleAverageAspect,
+} from '../../portfolio/sizes.ts'
 import { galleryContext } from './__fixtures__/index.ts'
-import { resolveGallery } from './build-data.ts'
+import { GALLERY_FRAME_PX, resolveGallery } from './build-data.ts'
 import { parseGalleryProps } from './schema.ts'
 
 const ids = (candidates: { imageId: string }[]): string[] => candidates.map((c) => c.imageId)
+const aspects = (candidates: { width: number; height: number }[]): number[] =>
+	candidates.map((c) => c.width / c.height)
+const sizesOf = (candidates: { model: { sizes: string } }[]): string[] =>
+	candidates.map((c) => c.model.sizes)
 
 describe('resolveGallery — static', () => {
 	it('preserves the requested symmetric outside breakout in the view model', () => {
@@ -25,28 +33,55 @@ describe('resolveGallery — static', () => {
 		expect(vm.active[0]!.model.width).toBe(1500)
 	})
 
-	it('sizes a justified cell by the aspect of its own frame', () => {
+	it('sizes a static justified cell from the rows of the whole set, with JS and without', () => {
+		const contentGaps = { none: 0, tiny: 4, small: 8, medium: 12, large: 16 }
 		const vm = resolveGallery(
-			parseGalleryProps({ imageSetId: 'set-main', layout: 'justified', columns: 2 }),
-			galleryContext(),
+			parseGalleryProps({
+				imageSetId: 'set-main',
+				layout: 'justified',
+				columns: 2,
+				gap: 'small',
+				frame: 'medium',
+				outside: 20,
+			}),
+			galleryContext({ contentGaps }),
 		)
-		const { photos } = galleryContext().catalog.manifest
-		const aspectOf = (id: string) => {
-			const { width, height } = photos[id]!.derivatives[0]!
-			return width / height
-		}
-		const pool = ['p-land', 'p-square', 'p-tall', 'p-land2']
-		const averageAspect = pool.reduce((sum, id) => sum + aspectOf(id), 0) / pool.length
-		const sizes = new Map(vm.active.map((item) => [item.imageId, item.model.sizes]))
-		for (const id of ['p-land', 'p-tall'])
-			expect(sizes.get(id)).toBe(
-				gallerySizes(2, 'justified', {
-					aspect: aspectOf(id),
-					averageAspect,
-					mobileFirstOnly: true,
-				}),
-			)
-		expect(sizes.get('p-tall')).not.toBe(sizes.get('p-land'))
+		const expected = justifiedGallerySizes(aspects(vm.active), {
+			columns: 2,
+			client: true,
+			gap: 8,
+			frame: GALLERY_FRAME_PX.medium,
+			outsidePercent: 20,
+			mobileFirstOnly: true,
+		})
+		expect(sizesOf(vm.active)).toEqual(expected)
+		expect(new Set(expected).size).toBeGreaterThan(1)
+		// without the coordinator's rows the promise differs
+		expect(expected).not.toEqual(
+			justifiedGallerySizes(aspects(vm.active), {
+				columns: 2,
+				client: false,
+				gap: 8,
+				frame: GALLERY_FRAME_PX.medium,
+				outsidePercent: 20,
+				mobileFirstOnly: true,
+			}),
+		)
+	})
+
+	it("sizes a lone justified cell for the whole block of the site's prose width", () => {
+		const vm = resolveGallery(
+			parseGalleryProps({
+				images: ['p-land'],
+				layout: 'justified',
+				columns: 1,
+				frame: 'none',
+			}),
+			galleryContext({ proseOuterWidth: 960 }),
+		)
+		// the coordinator stretches the lone cell across the 928px block
+		const desktop = Number(/(\d+)px$/.exec(vm.active[0]!.model.sizes)![1])
+		expect(desktop).toBeGreaterThanOrEqual(928)
 	})
 
 	it("bounds a cell by the site's prose width", () => {
@@ -111,6 +146,42 @@ describe('resolveGallery — dynamic', () => {
 		expect(ids(vm.active)).toEqual(['p-tall', 'p-land2', 'p-land'])
 		expect(vm.order).toBe('favorites-first')
 		expect(vm.priorityPhotoIds).toEqual(['p-tall'])
+	})
+
+	it('sizes a random justified cell for the widest sample it can land in, its noscript copy for the fallback rows', () => {
+		const vm = resolveGallery(
+			parseGalleryProps({
+				imageSetId: 'set-main',
+				layout: 'justified',
+				columns: 3,
+				randomCount: 2,
+				frame: 'thin',
+			}),
+			galleryContext(),
+		)
+		const pool = aspects(vm.candidates)
+		expect(sizesOf(vm.candidates)).toEqual(
+			pool.map((aspect, index) =>
+				gallerySizes(3, 'justified', {
+					aspect,
+					averageAspect: worstSampleAverageAspect(pool, index, 2),
+					mobileFirstOnly: true,
+				}),
+			),
+		)
+		expect(sizesOf(vm.active)).toEqual(
+			justifiedGallerySizes(aspects(vm.active), {
+				columns: 3,
+				client: false,
+				frame: GALLERY_FRAME_PX.thin,
+				mobileFirstOnly: true,
+			}),
+		)
+		// a `<noscript>` cell is a copy: its pool entry keeps the sample promise
+		const first = vm.active[0]!
+		const pooled = vm.candidates.find((candidate) => candidate.imageId === first.imageId)!
+		expect(pooled).not.toBe(first)
+		expect(pooled.model.sizes).not.toBe(first.model.sizes)
 	})
 
 	it('filters a dynamic rect gallery to width/height >= 4/3 before the pool check', () => {

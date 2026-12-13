@@ -27,7 +27,6 @@ import {
 	galleryAsideColumnSizes,
 	galleryAsideMaxWidth,
 	masonryColumns,
-	SURFACE_SIZES,
 } from '../../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 import AlbumCards from './album-cards.astro'
@@ -89,6 +88,27 @@ function photoEntry(id: string): PhotoEntry {
 
 const photosById = new Map<string, PhotoEntry>(PHOTO_IDS.map((id) => [id, photoEntry(id)]))
 
+// any explicit `sizes` a component passes through
+const SIZES = '(max-width: 640px) 90vw, 400px'
+
+// the `albumGrid` frame of each fixture photo, in album order
+const ALBUM_ASPECTS = PHOTO_IDS.map((id) => {
+	const media = resolveSurfaceMedia(manifest, id, 'albumGrid')
+	return media.width / media.height
+})
+
+// the type, srcset and sizes of each `<source>` in render order
+const sourceAttributes = (html: string): string[][] =>
+	[...html.matchAll(/<source\b[^>]*>/g)].map((match) =>
+		['type', 'srcset', 'sizes'].map(
+			(name) => new RegExp(`\\s${name}="([^"]*)"`).exec(match[0])?.[1] ?? '',
+		),
+	)
+
+// the `sizes` of each `<img>` in render order
+const imgSizes = (html: string): string[] =>
+	[...html.matchAll(/<img\b[^>]*?\ssizes="([^"]+)"/g)].map((match) => match[1]!)
+
 const album: AlbumEntry = {
 	id: 'sunrises',
 	data: {
@@ -127,14 +147,14 @@ describe('ResponsivePicture', () => {
 		const model = buildPictureModel(media, {
 			originBase: ORIGIN,
 			alt: 'Alt text',
-			sizes: SURFACE_SIZES.albumGrid,
+			sizes: SIZES,
 		})
 		const html = await container.renderToString(ResponsivePicture, { props: { model } })
 
 		expect(html.indexOf('image/avif')).toBeGreaterThan(-1)
 		expect(html.indexOf('image/avif')).toBeLessThan(html.indexOf('image/webp'))
 		// the component owns `sizes`, so it lands on every source and on the img
-		expect(html.split(SURFACE_SIZES.albumGrid).length - 1).toBeGreaterThanOrEqual(2)
+		expect(html.split(SIZES).length - 1).toBeGreaterThanOrEqual(2)
 		expect(html).toContain('alt="Alt text"')
 		expect(html).toContain('aspect-ratio:')
 		expect(html).toContain('decoding="async"')
@@ -167,7 +187,7 @@ describe('PhotoItem', () => {
 				photo: photoEntry('morning-ridge'),
 				locale: 'en',
 				layout: 'justified',
-				sizes: SURFACE_SIZES.albumGrid,
+				sizes: SIZES,
 			},
 		})
 		// without JS the anchor still leads to the contextual photo page
@@ -176,7 +196,7 @@ describe('PhotoItem', () => {
 		expect(html).toContain('data-pswp-height="')
 		expect(html).toContain('data-pswp-src="' + ORIGIN + '/')
 		expect(html).toContain('data-pswp-srcset="')
-		expect(html).toContain(SURFACE_SIZES.albumGrid)
+		expect(html).toContain(SIZES)
 		expect(html).toContain('fetchpriority="low"')
 		expect(html).toMatch(/flex-grow:/)
 	})
@@ -189,7 +209,7 @@ describe('PhotoItem', () => {
 				photo: photoEntry('morning-ridge'),
 				locale: 'ru',
 				layout: 'justified',
-				sizes: SURFACE_SIZES.albumGrid,
+				sizes: SIZES,
 			},
 		})
 		expect(html).toContain('href="/ru/portfolio/sunrises/morning-ridge/"')
@@ -198,12 +218,12 @@ describe('PhotoItem', () => {
 
 describe('AlbumCards', () => {
 	// the layout comes from `portfolio.layout` only
-	const render = (layout: 'masonry' | 'grid', byId = photosById) => {
+	const render = (layout: 'masonry' | 'grid', byId = photosById, albums = [album, albumTwo]) => {
 		config.site = { ...config.site, portfolio: { ...config.site.portfolio, layout } }
 		return container.renderToString(AlbumCards, {
 			props: {
 				catalog,
-				albums: [album, albumTwo],
+				albums,
 				photosById: byId,
 				locale: 'en',
 				presentation: 'details',
@@ -238,13 +258,26 @@ describe('AlbumCards', () => {
 							gap: resolved.settings.gap,
 						}
 					: {
-							columns: (width: number) => cardGridColumns(width, resolved.settings),
+							columns: (width: number) =>
+								cardGridColumns(width, { ...resolved.settings, count: 2 }),
 							gap: resolved.settings.gap,
 						}
 			const expected = galleryAsideColumnSizes(rule, 1000)
 			expect(expected).not.toBe(galleryAsideColumnSizes(rule))
 			expect(await render(layout), layout).toContain(`sizes="${expected}"`)
 		}
+	})
+
+	it('gives a lone album of the grid the auto-fit width the collapsed tracks leave it', async () => {
+		const settings = config.site.portfolio.grid
+		const rule = (count: number) => ({
+			columns: (width: number) => cardGridColumns(width, { ...settings, count }),
+			gap: settings.gap,
+		})
+		const container = config.site.layout[config.site.surfaces.portfolioIndex.width]
+		const lone = galleryAsideColumnSizes(rule(1), container)
+		expect(lone).not.toBe(galleryAsideColumnSizes(rule(2), container))
+		expect(await render('grid', photosById, [album])).toContain(`sizes="${lone}"`)
 	})
 
 	it('grid uses the configured columns, gap and preview ratio with per-range sizes', async () => {
@@ -330,7 +363,16 @@ describe('AlbumGrid', () => {
 		const html = await render('justified')
 		expect(html).toContain('--justified-row-height:')
 		expect(html).toMatch(/flex-grow:/)
-		expect(html).toContain(SURFACE_SIZES.albumGrid)
+	})
+
+	it('sizes each justified photo from the rows its own frame lands in', async () => {
+		const expected = albumGridSizes(
+			resolveAlbumLayout(config.site.album, 'justified'),
+			ALBUM_ASPECTS,
+			config.site.layout[config.site.surfaces.album.width],
+		)
+		expect(new Set(expected).size).toBeGreaterThan(1)
+		expect(imgSizes(await render('justified'))).toEqual(expected)
 	})
 
 	it('masonry uses CSS column variables, natural cells and per-range sizes', async () => {
@@ -354,8 +396,9 @@ describe('AlbumGrid', () => {
 	it("sizes the cells from the album page's container in the site's layout", async () => {
 		config.site = { ...config.site, layout: { ...config.site.layout, gallery: 1920 } }
 		expect(config.site.surfaces.album.width).toBe('gallery')
-		const expected = albumGridSizes(resolveAlbumLayout(config.site.album, 'rect'), 1920)
-		expect(expected).not.toBe(albumGridSizes(resolveAlbumLayout(config.site.album, 'rect')))
+		const rect = resolveAlbumLayout(config.site.album, 'rect')
+		const [expected] = albumGridSizes(rect, ALBUM_ASPECTS, 1920)
+		expect(expected).not.toBe(albumGridSizes(rect, ALBUM_ASPECTS)[0])
 		expect(await render('rect')).toContain(`sizes="${expected}"`)
 	})
 
@@ -425,14 +468,32 @@ describe('AlbumIntro', () => {
 		expect(html).toContain(`--mosaic-tile:${wide.tile}px`)
 		expect(html).toContain(`data-mosaic-min="${wide.minContainerWidth}"`)
 		// the mosaic and the grid ask for the same file, so the grid's image comes from cache
-		const sizesOf = (markup: string) =>
-			new Set([...markup.matchAll(/sizes="([^"]+)"/g)].map((match) => match[1]))
 		const grid = await container.renderToString(AlbumGrid, {
 			props: { catalog, album, photosById, locale: 'en' },
 		})
-		const expected = albumGridSizes(resolveAlbumLayout(config.site.album), 1920)
-		expect(sizesOf(html)).toEqual(new Set([expected]))
-		expect(sizesOf(grid)).toEqual(new Set([expected]))
+		const expected = albumGridSizes(resolveAlbumLayout(config.site.album), ALBUM_ASPECTS, 1920)
+		expect(imgSizes(html)).toEqual(expected)
+		expect(imgSizes(grid)).toEqual(expected)
+	})
+
+	it('gives each justified photo the same sizes in the mosaic as in the grid', async () => {
+		const justified = { ...album, data: { ...album.data, layout: 'justified' as const } }
+		const intro = await container.renderToString(AlbumIntro, {
+			props: {
+				catalog,
+				album: justified,
+				photosById,
+				description: 'x'.repeat(400),
+				locale: 'en',
+			},
+		})
+		const grid = await container.renderToString(AlbumGrid, {
+			props: { catalog, album: justified, photosById, locale: 'en' },
+		})
+		expect(new Set(imgSizes(grid)).size).toBeGreaterThan(1)
+		expect(imgSizes(intro)).toEqual(imgSizes(grid))
+		expect(sourceAttributes(grid).length).toBeGreaterThanOrEqual(PHOTO_IDS.length)
+		expect(sourceAttributes(intro)).toEqual(sourceAttributes(grid))
 	})
 
 	it('narrows the text to the width the mosaic layout gives', async () => {

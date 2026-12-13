@@ -66,7 +66,7 @@ switch (resolved.layout) {
 		const settings = resolved.settings
 		sizes = galleryAsideColumnSizes(
 			{
-				columns: (width) => cardGridColumns(width, settings),
+				columns: (width) => cardGridColumns(width, { ...settings, count: albums.length }),
 				gap: settings.gap,
 			},
 			container,

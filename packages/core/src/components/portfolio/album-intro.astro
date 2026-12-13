@@ -35,7 +35,6 @@ const { catalog, album, photosById, description, locale } = Astro.props
 const paragraphs = descriptionParagraphs(description)
 // the album page's container, as in album-grid.astro
 const container = site.layout[site.surfaces.album.width]
-const sizes = albumGridSizes(resolveAlbumLayout(site.album, album.data.layout), container)
 const headerWidth = galleryAsideMaxWidth(container)
 const photos = paragraphs.length > 0 ? resolveAlbumPhotos(album, photosById) : []
 // tile size follows the text length to keep the mosaic near the text height; a text too short for
@@ -46,20 +45,27 @@ const layout =
 	photos.length > 0
 		? mosaicLayout(photos.length, paragraphs, charWidthPx, headerWidth)
 		: undefined
+const media = layout
+	? photos.map((photo) => resolveSurfaceMedia(catalog.manifest, photo.id, 'albumGrid'))
+	: []
+const sizes = layout
+	? albumGridSizes(
+			resolveAlbumLayout(site.album, album.data.layout),
+			media.map(({ width, height }) => width / height),
+			container,
+		)
+	: []
 const tiles = layout
-	? photos.map((photo) => {
+	? photos.map((photo, index) => {
 			const focal = photo.data.focalPoint ?? { x: 50, y: 50 }
 			return {
 				id: photo.id,
 				style: `--mosaic-focal:${focal.x}% ${focal.y}%;`,
-				model: buildPictureModel(
-					resolveSurfaceMedia(catalog.manifest, photo.id, 'albumGrid'),
-					{
-						originBase: catalog.originBase,
-						alt: '',
-						sizes,
-					},
-				),
+				model: buildPictureModel(media[index]!, {
+					originBase: catalog.originBase,
+					alt: '',
+					sizes: sizes[index]!,
+				}),
 			}
 		})
 	: []

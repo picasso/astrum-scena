@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { demoConfig, languageSwitchPlace, perLocale, siteData, textFor } from './helpers.ts'
+import {
+	demoConfig,
+	languageSwitchPlace,
+	parseSizes,
+	perLocale,
+	siteData,
+	textFor,
+} from './helpers.ts'
 
 const { locales, referenceLocale } = demoConfig.content
 const other = locales.find((locale) => locale !== referenceLocale)
@@ -65,5 +72,21 @@ describe('languageSwitchPlace', () => {
 
 	it('finds no switcher at lg and up when both are off', () => {
 		expect(languageSwitchPlace(withModes('off', 'off'), false)).toBeUndefined()
+	})
+})
+
+describe('parseSizes', () => {
+	it('splits the entries at top-level commas and keeps a calc whole', () => {
+		expect(
+			parseSizes('(max-width: 991px) calc((100vw - 64px) / 3), (min-width: 2px) 50vw, 310px'),
+		).toEqual([
+			{ media: '(max-width: 991px)', length: 'calc((100vw - 64px) / 3)' },
+			{ media: '(min-width: 2px)', length: '50vw' },
+			{ length: '310px' },
+		])
+	})
+
+	it('reads a value without conditions as its length', () => {
+		expect(parseSizes('100vw')).toEqual([{ length: '100vw' }])
 	})
 })

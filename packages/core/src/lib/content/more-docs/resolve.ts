@@ -38,7 +38,10 @@ export async function resolveMoreDocuments({
 	locale: Locale
 	frontmatter: DocumentEntry['data']['moreDocs']
 	t: Translation
-	siteConfig: Pick<SiteConfig, 'moreDocs' | 'content' | 'banners' | 'modules' | 'layout'>
+	siteConfig: Pick<
+		SiteConfig,
+		'moreDocs' | 'content' | 'banners' | 'modules' | 'layout' | 'portfolio'
+	>
 }): Promise<MoreDocumentsResult | undefined> {
 	if (frontmatter === 'off') return undefined
 	const current = getMoreDocumentsKind(kind)
@@ -85,6 +88,15 @@ export async function resolveMoreDocuments({
 		return undefined
 	}
 	if (selected.length === 0) return undefined
+	const sizes = moreDocumentsSizes({
+		layout: config.layout,
+		width: config.width,
+		columns: config.columns,
+		gap: config.gap,
+		count: selected.length,
+		minColumnWidth: siteConfig.portfolio.masonry.minColumnWidth,
+		containers: siteConfig.layout,
+	})
 	const cards = await Promise.all(
 		selected.map(({ document, kind: targetKind }) => {
 			const target = getMoreDocumentsKind(targetKind)
@@ -92,12 +104,7 @@ export async function resolveMoreDocuments({
 				href: (targetSlug) => target.href(targetSlug, locale),
 				surface: documentCardSurface(config.layout),
 				collection: target.collection,
-				sizes: moreDocumentsSizes(
-					config.layout,
-					config.width,
-					config.columns,
-					siteConfig.layout,
-				),
+				sizes,
 				includeExcerpt: config.excerpt === 'on',
 				includeMedia: config.media === 'on',
 				ratio: config.ratio,

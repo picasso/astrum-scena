@@ -52,30 +52,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
   target: epic 7
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: случайная justified-галерея считает `sizes` по среднему аспекту всего пула, а браузер раскладывает выбранную выборку, поэтому квадратная ячейка может прийти вдвое мельче.
-  evidence: Codex-ревью 7.1e (blind B6): `build-data.ts` (`averageAspect` пула) против `ui/gallery-coordinator.ts:193`; пример — 648px, gap 16, пул из двух квадратов и двух 3:1, `sizes` 158px при ячейке 316px; было до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: justified-галерея без JS (flex-раскладка) может рисовать ячейки шире, чем обещает `sizes`.
-  evidence: Codex-ревью 7.1e (blind B7): `gallery.astro:258` против `gallerySizes`; 800px, gap 16, четыре 3:2 при `columns: 3` — первая строка две по 392px, `sizes` ~261px; было до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: сетка MoreDocuments делит ширину на `columns`, хотя ниже 720px контейнера `card-grid.css` раскладывает `auto-fit`, и карточка рисуется шире подсказки.
-  evidence: Codex-ревью 7.1e (blind B9, edge E5, verification-gap): `sizes.ts` `moreDocumentsSizes` против `card-grid.css:10`; prose по умолчанию, четыре колонки, gap 16 — `sizes` 170px при треках 316px; формула была до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: masonry MoreDocuments игнорирует `width` и `columns` блока и всегда обещает 25vw.
-  evidence: Codex-ревью 7.1e (blind B10): ветка masonry `moreDocumentsSizes` против `card-masonry.astro:38`; широкий блок в одну колонку на 1000px — `sizes` 250px при карточке ~968px; было до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: карточки Portfolio считают колонки без числа альбомов, а `auto-fit` схлопывает пустые треки, поэтому единственная обложка приходит вдвое мельче.
-  evidence: Codex-ревью 7.1e (blind B11): `cardGridColumns` против `album-cards.astro:67`; основная колонка 619px с одним альбомом — `sizes` ~302px при карточке почти во всю ширину; было до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
-- source_spec: `_bmad-output/implementation-artifacts/spec-7-1e-core-fixes-after-epic-6.md`
-  summary: justified-альбомы обещают фиксированные 400px на десктопе, хотя при высокой строке широкое фото рисуется шире.
-  evidence: Codex-ревью 7.1e (blind B12): `SURFACE_SIZES.albumGrid` против `photo-item.astro:52`; фото 2:1 при строке 300px — 600px; литерал был до 7.1e.
-  target: story 7-5-image-sizes-match-css-layout
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
   summary: правило стиля в `.cursor/rules/code-style.mdc` разрешает default export только в конфигах инструментов, а пресет ядра с 7.2a2 разрешает его и в `src/drafts/<id>/draft.ts`.
   evidence: ревью 7.2a2 (R9): `packages/core/src/eslint.ts` — `files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts']`; файл правил агента правится отдельно от истории.
@@ -91,4 +67,8 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-4c-cli-help-and-install-path.md`
   summary: на pnpm 11.28 в интерактивной оболочке `pnpm exec` до `pnpm approve-builds esbuild`, возможно, видит недорешённый `allowBuilds`, переустанавливает и падает, хотя документация 7.4c говорит, что `exec` уже работает (не проверено, medium, если верно).
   evidence: ревью 7.4c (blind); замер 7.4c шёл неинтерактивно; решит `pnpm exec astrum-scena --help` в TTY на pnpm 11.28.0 после `pnpm add` с тарболом до одобрения.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-7-5a-card-sizes-follow-css-grid.md`
+  summary: сетка карточек с `ratio` кадрирует обложку `object-fit: cover`, и фото шире рамки рисуется шире, чем обещает `sizes`, описывающий рамку.
+  evidence: Codex-ревью 7.5a (blind B4): `card.css:58` против `moreDocumentsSizes`/`galleryAsideColumnSizes`; фото 3:2 в портретной рамке 300px рисуется ~675px до обрезки; так было и до 7.5a (литералы `SURFACE_SIZES`).
   target: triage
