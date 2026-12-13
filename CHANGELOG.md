@@ -7,6 +7,8 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-14
+
 ### Fixed
 
 - The `sizes` of a card of the articles and courses indexes follows the layout the index draws, as MoreDocuments does: in the page's `.content--<width>`, `100vw − 32px` up to the site's `layout.<width>`, a masonry counts the columns of `portfolio.masonry` and a grid those of `card-grid.css` from `portfolio.grid` and the number of cards; a list keeps its row estimate. The literal `SURFACE_SIZES.documentCard`, which gave a one-column masonry at 641px half the viewport and a wide one a quarter, is gone. A grid index, which drew `--card-grid-columns:undefined`, takes `columns` and `gap` from `portfolio.grid`.
