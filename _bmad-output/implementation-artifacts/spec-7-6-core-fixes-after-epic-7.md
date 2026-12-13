@@ -2,7 +2,7 @@
 title: 'Исправления ядра после эпика 7'
 type: 'bugfix'
 created: '2026-12-13'
-status: 'in-progress'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 baseline_commit: 'd1818d3fe7ef19df48528cf0da9099e0692cf0fa'
@@ -121,29 +121,29 @@ Objective (история 7.6; решение владельца 2026-12-13 — 
 
 **Execution — партия C (skills, черновики, стиль):**
 
-- [ ] `front-audit/SKILL.md` -- `astrum-scena check pages` (и остальные голые `check …` с префиксом);
+- [x] `front-audit/SKILL.md` -- `astrum-scena check pages` (и остальные голые `check …` с префиксом);
   `packages/core/docs/skills.md` -- строка `astrum-scena check pages`.
-- [ ] `lib/status/build-data.ts` -- черновик без локали даёт строку с пустой ячейкой (пара и строка терпят
+- [x] `lib/status/build-data.ts` -- черновик без локали даёт строку с пустой ячейкой (пара и строка терпят
   отсутствующую локаль, проверка устаревшего перевода её пропускает); тест; опубликованный документ без
   локали по-прежнему роняет сборку.
-- [ ] `.cursor/rules/code-style.mdc` -- default export разрешён и в `src/drafts/<id>/draft.ts`;
+- [x] `.cursor/rules/code-style.mdc` -- default export разрешён и в `src/drafts/<id>/draft.ts`;
   `scripts/eslint-config.test.ts` -- случай `draft.ts`.
-- [ ] `CHANGELOG.md`, `deferred-work.md` (пять записей эпика 7 → `closed_by`), `epics.md` (галочки 7.6).
+- [x] `CHANGELOG.md`, `deferred-work.md` (пять записей эпика 7 → `closed_by`), `epics.md` (галочки 7.6).
 
 **Acceptance Criteria:**
 
-- [ ] `sizes` карточек индексов статей и курсов следует их раскладке (`masonry`, `grid`, `list`).
-- [ ] rect/square и Wrap Around учитывают полосу и дробный вьюпорт; Wrap Around переключается со
+- [x] `sizes` карточек индексов статей и курсов следует их раскладке (`masonry`, `grid`, `list`).
+- [x] rect/square и Wrap Around учитывают полосу и дробный вьюпорт; Wrap Around переключается со
   стопкой.
-- [ ] Обложка в рамке `ratio` получает `sizes` ≥ нарисованной ширины фото (индексы и MoreDocuments).
-- [ ] `e2e/image-sizes.spec.ts` проверяет индексы, rect/square и Wrap Around и краснеет на старых `sizes`.
-- [ ] Индекс `grid` рисует число колонок из конфига.
-- [ ] Неудачный `astro:config:setup` записывает увиденный lock.
-- [ ] Проверка сайта из `init` падает без страниц 404 ядра.
-- [ ] CI проверяет сайт из `init` на pnpm 11.28.0; вопрос `pnpm exec` в TTY решён замером.
-- [ ] Гейт гайда по skills видит `check pages` у `/front-audit`; черновик без локали не даёт зелёный
+- [x] Обложка в рамке `ratio` получает `sizes` ≥ нарисованной ширины фото (индексы и MoreDocuments).
+- [x] `e2e/image-sizes.spec.ts` проверяет индексы, rect/square и Wrap Around и краснеет на старых `sizes`.
+- [x] Индекс `grid` рисует число колонок из конфига.
+- [x] Неудачный `astro:config:setup` записывает увиденный lock.
+- [x] Проверка сайта из `init` падает без страниц 404 ядра.
+- [x] CI проверяет сайт из `init` на pnpm 11.28.0; вопрос `pnpm exec` в TTY решён замером.
+- [x] Гейт гайда по skills видит `check pages` у `/front-audit`; черновик без локали не даёт зелёный
   `check content` при падающей сборке.
-- [ ] Правило стиля про default export совпадает с пресетом.
+- [x] Правило стиля про default export совпадает с пресетом.
 
 ## Implementation Notes
 
@@ -193,6 +193,25 @@ Objective (история 7.6; решение владельца 2026-12-13 — 
   если тот выходит не с 0, — так CI проверяет обещание гайдов на нижней границе pnpm; юнит-тест с падающим `exec`.
   Контроль: `bogus-command` вместо `--help` — `pnpm demo:packed --init-site-only --init-pnpm 11.28.0` падает с
   «pnpm exec … before pnpm approve-builds esbuild, which the guides say works»; с `--help` — зелёный на 11.28.0.
+- Партия C. `front-audit/SKILL.md` зовёт все четыре гейта с `pnpm exec astrum-scena`, гайд перечисляет
+  `astrum-scena check pages`. Контроль: без строки в гайде `skills-guide.test.ts` падает («the guide lists […] but
+  the skill calls […, check pages, …]»).
+- `/status/`: пара документа терпит отсутствующую локаль, если ни одна из его локалей не опубликована; строка берёт
+  заголовок локали показа, иначе первой имеющейся по порядку `content.locales`, без `routeHref`, `status` и
+  `translation` (пустая ячейка, вне счётчиков current/needs-review); опубликованный документ без локали по-прежнему
+  роняет сборку. Тесты `build-data.test.ts` (черновик без перевода и без эталона; опубликованный в одной локали без
+  третьей) и `site-status.test.ts` (пустая ячейка). Контроль: со старым `build-data.ts` тест черновика падает.
+  Сборка демо с черновиком статьи только в `en`: `check content` зелёный, `pnpm build` зелёный, `/status/` рисует
+  строку с пустой ячейкой; черновик удалён.
+- После ревью партии C. Тест `build-data.test.ts` «titles a draft without its display locale…»: локали `de, ru, en`,
+  нет `de`, у `en` и `ru` разные заголовки, записи поданы как `en, ru` — строка берёт заголовок `ru`. Контроль:
+  `entryOr` с первой поданной записью (`Object.keys(pair.byLocale)[0]`) — тест падает. Раздел гайда о статусе
+  перевода (`docs/skills.md`) говорит о пустой ячейке непереведённого черновика и о падении сборки опубликованного
+  документа без локали.
+- Правило стиля: default export разрешён в конфигах, `src/drafts/<id>/draft.ts` и входе интеграции;
+  `eslint-config.test.ts` проверяет `demo/src/drafts/probe/draft.ts` (разрешён) и соседний `helper.ts` (запрещён).
+- Пять записей `deferred-work.md` с целью 7.6 перенесены в `deferred-work-history.md` с
+  `closed_by: spec-7-6-core-fixes-after-epic-7.md`; критерии 7.6 в `epics.md` отмечены.
 
 ## Spec Change Log
 
@@ -223,6 +242,21 @@ Objective (история 7.6; решение владельца 2026-12-13 — 
 | 4 | Фикстура проверяет только локаль `en` (blind 4) | low | reject | `notFoundPages` перебирает локали так же, как `expectedCorePages`, который тестирован на всех локалях демо (`build-demo-from-pack.test.ts:501`); сайт из `init` одноязычный |
 | 5 | Нет теста для падения setup на `i18n` (blind 5) | false | reject | порядок не зависит от поля: `recordSetupLock` стоит до `assertNoCoreOwnedConfig` целиком (`index.ts:284-287`), какое бы поле тот ни отверг |
 | 6 | Lock может смениться между записью и чтением конфига (edge 1) | low | reject | разрыв между `recordSetupLock` и `loadSiteConfig` был и до перестановки; повтор в таком случае — лишний перезапуск dev, не потеря; правка требует нового API снимка |
+
+Ревью 3, партия C (Cursor `gpt-5.6-sol-medium`: blind, edge-case, verification-gap — Codex всё ещё
+упирается в лимит).
+
+| # | Находка | Вердикт | Маршрут | Основание |
+|---|---------|---------|---------|-----------|
+| 1 | Тест черновика без локали не проверяет порядок запасной локали: одинаковые заголовки и одна доступная локаль (vgap 1, blind 2) | low | patch | `build-data.test.ts:392-408`; замена поиска по `content.locales` на первую вставленную запись не роняет ни один тест |
+| 2 | Гайд по skills обещает одно значение перевода на документ, а черновик без локали теперь даёт пустую ячейку (blind 6) | low | patch | `packages/core/docs/skills.md:89-91`; прямая правка одной фразой |
+| 3 | Заголовок из запасной локали получает `lang` локали показа (blind 1, edge 1) | low | reject | запасная локаль нужна только черновику без файла локали показа, а это обычно эталонная локаль — черновик без эталонного файла редок; правка — новое поле строки и атрибут в шаблоне |
+| 4 | Пропавшая локаль скрывает устаревший перевод в другой локали черновика (blind 3) | low | reject | решение владельца в замороженном блоке: черновик без файла одной из локалей показывается с пустой ячейкой; свежесть сравнима только у полной пары |
+| 5 | Пустая ячейка ничего не объясняет (blind 4) | false | reject | пустая ячейка — решение владельца 2026-12-13 (замороженный блок, вариант «а») |
+| 6 | Неполный черновик входит в `totalPairs` (blind 5) | low | reject | `build-data.ts:288` считает строки; непереведённый черновик и правда не «актуален», и итог показывает несделанную работу; разделение счётчиков — новая семантика сводки |
+| 7 | Нет интеграционного теста сборки `/status/` (blind 7) | low | reject | сборка зовёт тот же `pairDocuments`, что покрывают тесты модели; реальная сборка демо с черновиком без `ru` прошла и показала пустую ячейку (Implementation Notes) |
+| 8 | Не проверены неполные страницы и курсы (blind 8) | low | reject | `pairDocuments` и `buildRow` не различают коллекции для неполной пары; `documentRouteHref` для неполной пары возвращает `undefined` до любой ветки коллекции |
+| 9 | Сборка статуса принимает локали вне `content.locales` (blind 9) | low | reject | поведение старше 7.6 (`pairDocuments` до изменения так же группировал записи); `check content` отвергает неактивную локаль раньше (`translation-marker.ts:101-107`) |
 
 ## Design Notes
 

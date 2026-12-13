@@ -1078,26 +1078,26 @@ Objective:
 
 **Acceptance Criteria:**
 
-- [ ] Карточки индексов статей и курсов берут `sizes` из своей раскладки (`masonry`, `grid`, `list`),
+- [x] Карточки индексов статей и курсов берут `sizes` из своей раскладки (`masonry`, `grid`, `list`),
       а не из литерала `documentCard` (ретро эпика 7, R1).
-- [ ] Клетки rect/square галереи и Wrap Around учитывают полосу прокрутки и дробный вьюпорт, а
+- [x] Клетки rect/square галереи и Wrap Around учитывают полосу прокрутки и дробный вьюпорт, а
       Wrap Around переключает `sizes` там же, где его container query складывает блок (ретро эпика 7,
       R2, R3).
-- [ ] Обложка с `object-fit: cover` в рамке `ratio` получает `sizes` не меньше нарисованной ширины фото
+- [x] Обложка с `object-fit: cover` в рамке `ratio` получает `sizes` не меньше нарисованной ширины фото
       (deferred-work: spec-7-5a-card-sizes-follow-css-grid.md).
-- [ ] `e2e/image-sizes.spec.ts` проверяет индексы, rect/square галерею и Wrap Around.
-- [ ] Индекс с `kind: grid` получает число колонок из конфига, а не `--card-grid-columns:undefined`
+- [x] `e2e/image-sizes.spec.ts` проверяет индексы, rect/square галерею и Wrap Around.
+- [x] Индекс с `kind: grid` получает число колонок из конфига, а не `--card-grid-columns:undefined`
       (ретро эпика 7, R4).
-- [ ] `astro:config:setup` записывает увиденный lock до проверки полей Astro, которыми владеет ядро
+- [x] `astro:config:setup` записывает увиденный lock до проверки полей Astro, которыми владеет ядро
       (ретро эпика 7, R5).
-- [ ] Проверка сайта из `init` требует страниц 404 ядра (ретро эпика 7, R6).
-- [ ] Сайт из `init` проверяется на нижней границе pnpm, которую называет документация, и вопрос
+- [x] Проверка сайта из `init` требует страниц 404 ядра (ретро эпика 7, R6).
+- [x] Сайт из `init` проверяется на нижней границе pnpm, которую называет документация, и вопрос
       `pnpm exec` в TTY на ней до `approve-builds` решён
       (deferred-work: spec-7-4c-cli-help-and-install-path.md).
-- [ ] `front-audit/SKILL.md` называет `astrum-scena check pages`, и гайд по skills его перечисляет;
+- [x] `front-audit/SKILL.md` называет `astrum-scena check pages`, и гайд по skills его перечисляет;
       черновик без файла одной из локалей либо собирается, либо падает уже в `check content`
       (deferred-work: spec-7-3-skills-operations-guide.md).
-- [ ] Правило стиля про default export совпадает с пресетом ядра для `src/drafts/<id>/draft.ts`
+- [x] Правило стиля про default export совпадает с пресетом ядра для `src/drafts/<id>/draft.ts`
       (deferred-work: spec-7-2a2-draft-page-api-and-demo.md).
 
 ## Epic 8: Миграция для новых сайтов
