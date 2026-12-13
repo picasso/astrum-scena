@@ -112,10 +112,10 @@ Objective (история 7.6; решение владельца 2026-12-13 — 
 
 **Execution — партия B (setup и сайт из `init`):**
 
-- [ ] `index.ts` -- `recordSetupLock` первым в `astro:config:setup`; тест в `index.test.ts`.
-- [ ] `build-demo-from-pack.ts` -- `assertInitSite` требует `404.html` и `<locale>/404.html` локалей
+- [x] `index.ts` -- `recordSetupLock` первым в `astro:config:setup`; тест в `index.test.ts`.
+- [x] `build-demo-from-pack.ts` -- `assertInitSite` требует `404.html` и `<locale>/404.html` локалей
   сайта; тест.
-- [ ] `ci.yml` -- шаг `init` на `--init-pnpm 11.28.0` вместо 11.29.1 (Design Notes); замер `pnpm exec
+- [x] `ci.yml` -- шаг `init` на `--init-pnpm 11.28.0` вместо 11.29.1 (Design Notes); замер `pnpm exec
   astrum-scena --help` в TTY (`script -q`) на 11.28.0 до `approve-builds`; если падает — документы и
   `CHANGELOG` говорят правду, иначе результат в Implementation Notes.
 
@@ -176,6 +176,23 @@ Objective (история 7.6; решение владельца 2026-12-13 — 
 - Оценка списка: `(max-width: 1023.98px)` вместо `1023px` — `card-list.css` раскладывает строку с `min-width:
   1024px`, вьюпорт 1023.5 ещё в стопке; тест `documentListItemSizes` на 1023 / 1023.5 / 1023.98, контроль с
   `1023px` падает на 1023.5.
+- Партия B. `recordSetupLock` стоит первым в `astro:config:setup`, до `assertNoCoreOwnedConfig`; тест `index.test.ts`
+  меняет lock и запускает setup с `site` в `astro.config` — повтора нет. Контроль: со старым порядком тест видит
+  10 эмиссий за 5 с.
+- `assertInitSite` берёт локали из `content.locales` в `site.yaml` сайта из `init` (после сборки, до правок
+  `assertInitSiteEdits`) и требует `dist/404.html` и `dist/<locale>/404.html` (общий `notFoundPages` с
+  `expectedCorePages`); `site.yaml` без локалей — ошибка. Контроль: без проверки тест «not-found page» не видит
+  исключения.
+- Замер pnpm 11.28.0 (corepack, тарбол ядра 0.7.5, пиры по диапазонам демо, без `pnpm_config_verify_deps_before_run`):
+  `pnpm add` выходит с 1 и `ERR_PNPM_IGNORED_BUILDS` для esbuild; до `approve-builds` (нет `pnpm-workspace.yaml`)
+  `pnpm exec astrum-scena --help` под `script -q` (stdin и stdout — TTY) и без TTY выходит с 0 и печатает справку.
+  Документы («`pnpm exec` already works») говорят правду, правок не требуется.
+- После ревью партии B. `ci-workflows.test.ts` требует, чтобы версия pnpm 11 в `--init-pnpm` шага CI равнялась
+  `SUPPORTED_PNPM.floor`; контроль: `11.29.1` в `ci.yml` — тест падает (`[ '11.29.1' ]` вместо `[ '11.28.0' ]`).
+- `assertInitSite` запускает `pnpm exec astrum-scena --help` (без TTY) между `pnpm add` и `approve-builds` и падает,
+  если тот выходит не с 0, — так CI проверяет обещание гайдов на нижней границе pnpm; юнит-тест с падающим `exec`.
+  Контроль: `bogus-command` вместо `--help` — `pnpm demo:packed --init-site-only --init-pnpm 11.28.0` падает с
+  «pnpm exec … before pnpm approve-builds esbuild, which the guides say works»; с `--help` — зелёный на 11.28.0.
 
 ## Spec Change Log
 
@@ -194,6 +211,18 @@ Objective (история 7.6; решение владельца 2026-12-13 — 
 | 7 | Обход вьюпортов повторяется для каждой карточки (blind 4) | low | reject | обход ~1250 вьюпортов × дешёвый `masonryColumns` раз на карточку при сборке; индексы — десятки карточек; кэш — новая сложность |
 | 8 | e2e индексов проверяет только раскладку демо, не grid/list (blind 7) | low | reject | раскладки grid/list и колонки по умолчанию охраняют юнит-тесты `sizes.test.ts:761,768` и `cards.test.ts`; e2e других раскладок требует второго конфига демо |
 | 9 | Плотный обход с полосой только 500–560px (blind 8) | low | reject | `sizes.test.ts:785` обходит все вьюпорты индекса с полосой 0/15/17 и дробью; e2e — выборочная охрана по замыслу 7.5a |
+
+Ревью 2, партия B (Cursor `gpt-5.6-sol-medium`: blind, edge-case, verification-gap — у Codex все три слоя
+вышли с кодом 1, лимит; перезапуск на Cursor — решение агента по поручению владельца).
+
+| # | Находка | Вердикт | Маршрут | Основание |
+|---|---------|---------|---------|-----------|
+| 1 | Тест CI проверяет только мажоры pnpm, возврат на 11.29.1 остаётся зелёным (vgap 1, blind 2) | medium | patch | `scripts/ci-workflows.test.ts:364-380` не сравнивает версию с `SUPPORTED_PNPM.floor`; критерий «CI проверяет на 11.28.0» — инвариант без охраны |
+| 2 | Документы и CHANGELOG обещают `pnpm exec` до `approve-builds`, а проверка сайта из `init` этого не делает (blind 1, edge 3) | low | patch | `assertInitSite` идёт от установки сразу к `approve-builds`; замер был разовым; вызов `--help` между ними — прямая добавка |
+| 3 | `existsSync` пропустит каталог или пустой файл с именем `404.html` (blind 3, edge 2) | low | reject | Astro пишет страницу 404 файлом `dist/404.html`; ни один путь сборки не создаёт там каталог, а пустую страницу ловит `assertDemoPages` для демо тем же билдом ядра |
+| 4 | Фикстура проверяет только локаль `en` (blind 4) | low | reject | `notFoundPages` перебирает локали так же, как `expectedCorePages`, который тестирован на всех локалях демо (`build-demo-from-pack.test.ts:501`); сайт из `init` одноязычный |
+| 5 | Нет теста для падения setup на `i18n` (blind 5) | false | reject | порядок не зависит от поля: `recordSetupLock` стоит до `assertNoCoreOwnedConfig` целиком (`index.ts:284-287`), какое бы поле тот ни отверг |
+| 6 | Lock может смениться между записью и чтением конфига (edge 1) | low | reject | разрыв между `recordSetupLock` и `loadSiteConfig` был и до перестановки; повтор в таком случае — лишний перезапуск dev, не потеря; правка требует нового API снимка |
 
 ## Design Notes
 
