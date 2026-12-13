@@ -36,25 +36,112 @@ vi.mock('../../cards/build-data.ts', () => ({
 const site = loadSiteConfig(siteRoot)
 
 describe('resolveMoreDocuments', () => {
-	it("sizes a wide grid from the site's layout.standard", async () => {
-		const layout = { ...site.layout, standard: 1600, gallery: 1600 }
-		const article = {
-			...site.moreDocs.article,
-			layout: 'grid' as const,
-			width: 'wide' as const,
-		}
-		const more = await resolveMoreDocuments({
+	const resolve = (siteConfig: typeof site) =>
+		resolveMoreDocuments({
 			kind: 'article',
 			translationKey: 'none',
 			slug: 'none',
 			locale: site.content.locales[0]!,
 			frontmatter: undefined,
 			t: (key) => key,
-			siteConfig: { ...site, layout, moreDocs: { ...site.moreDocs, article } },
+			siteConfig,
 		})
-		const expected = moreDocumentsSizes('grid', 'wide', article.columns, layout)
-		expect(expected).not.toBe(moreDocumentsSizes('grid', 'wide', article.columns))
+
+	it("sizes a grid from the site's layout.standard, its gap and the number of cards", async () => {
+		const layout = { ...site.layout, standard: 1600, gallery: 1600 }
+		const article = {
+			...site.moreDocs.article,
+			layout: 'grid' as const,
+			width: 'wide' as const,
+		}
+		const more = await resolve({ ...site, layout, moreDocs: { ...site.moreDocs, article } })
 		expect(more?.cards.length).toBeGreaterThan(0)
+		const options = {
+			layout: article.layout,
+			width: article.width,
+			columns: article.columns,
+			gap: article.gap,
+			count: more!.cards.length,
+			minColumnWidth: site.portfolio.masonry.minColumnWidth,
+		}
+		const expected = moreDocumentsSizes({ ...options, containers: layout })
+		expect(expected).not.toBe(moreDocumentsSizes(options))
+		for (const sizes of more!.cards) expect(sizes).toBe(expected)
+	})
+
+	it('counts the cards of a grid limited to one, not its columns', async () => {
+		const article = {
+			...site.moreDocs.article,
+			layout: 'grid' as const,
+			width: 'medium' as const,
+			ratio: 'landscape' as const,
+			columns: 3,
+			limit: 1,
+		}
+		const more = await resolve({ ...site, moreDocs: { ...site.moreDocs, article } })
+		expect(more?.cards).toHaveLength(1)
+		const options = {
+			layout: article.layout,
+			width: article.width,
+			columns: article.columns,
+			gap: article.gap,
+			minColumnWidth: site.portfolio.masonry.minColumnWidth,
+			containers: site.layout,
+		}
+		const expected = moreDocumentsSizes({ ...options, count: 1 })
+		expect(expected).not.toBe(moreDocumentsSizes({ ...options, count: article.columns }))
+		expect(more!.cards[0]).toBe(expected)
+	})
+
+	it("passes the block's own gap", async () => {
+		const article = {
+			...site.moreDocs.article,
+			layout: 'grid' as const,
+			width: 'medium' as const,
+			ratio: 'landscape' as const,
+			gap: 64,
+		}
+		const more = await resolve({ ...site, moreDocs: { ...site.moreDocs, article } })
+		expect(more!.cards.length).toBeGreaterThan(1)
+		const options = {
+			layout: article.layout,
+			width: article.width,
+			columns: article.columns,
+			count: more!.cards.length,
+			minColumnWidth: site.portfolio.masonry.minColumnWidth,
+			containers: site.layout,
+		}
+		const expected = moreDocumentsSizes({ ...options, gap: 64 })
+		expect(expected).not.toBe(moreDocumentsSizes({ ...options, gap: 16 }))
+		for (const sizes of more!.cards) expect(sizes).toBe(expected)
+	})
+
+	it("sizes a masonry from the minimum column width of the site's portfolio.masonry", async () => {
+		const article = {
+			...site.moreDocs.article,
+			layout: 'masonry' as const,
+			ratio: 'original' as const,
+		}
+		const portfolio = {
+			...site.portfolio,
+			masonry: { ...site.portfolio.masonry, minColumnWidth: 200 },
+		}
+		const more = await resolve({ ...site, portfolio, moreDocs: { ...site.moreDocs, article } })
+		const options = {
+			layout: article.layout,
+			width: article.width,
+			columns: article.columns,
+			gap: article.gap,
+			count: more!.cards.length,
+			containers: site.layout,
+		}
+		const expected = moreDocumentsSizes({ ...options, minColumnWidth: 200 })
+		expect(expected).not.toBe(
+			moreDocumentsSizes({
+				...options,
+				minColumnWidth: site.portfolio.masonry.minColumnWidth,
+			}),
+		)
 		for (const sizes of more!.cards) expect(sizes).toBe(expected)
 	})
 })

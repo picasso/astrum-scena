@@ -198,12 +198,12 @@ describe('PhotoItem', () => {
 
 describe('AlbumCards', () => {
 	// the layout comes from `portfolio.layout` only
-	const render = (layout: 'masonry' | 'grid', byId = photosById) => {
+	const render = (layout: 'masonry' | 'grid', byId = photosById, albums = [album, albumTwo]) => {
 		config.site = { ...config.site, portfolio: { ...config.site.portfolio, layout } }
 		return container.renderToString(AlbumCards, {
 			props: {
 				catalog,
-				albums: [album, albumTwo],
+				albums,
 				photosById: byId,
 				locale: 'en',
 				presentation: 'details',
@@ -238,13 +238,26 @@ describe('AlbumCards', () => {
 							gap: resolved.settings.gap,
 						}
 					: {
-							columns: (width: number) => cardGridColumns(width, resolved.settings),
+							columns: (width: number) =>
+								cardGridColumns(width, { ...resolved.settings, count: 2 }),
 							gap: resolved.settings.gap,
 						}
 			const expected = galleryAsideColumnSizes(rule, 1000)
 			expect(expected).not.toBe(galleryAsideColumnSizes(rule))
 			expect(await render(layout), layout).toContain(`sizes="${expected}"`)
 		}
+	})
+
+	it('gives a lone album of the grid the auto-fit width the collapsed tracks leave it', async () => {
+		const settings = config.site.portfolio.grid
+		const rule = (count: number) => ({
+			columns: (width: number) => cardGridColumns(width, { ...settings, count }),
+			gap: settings.gap,
+		})
+		const container = config.site.layout[config.site.surfaces.portfolioIndex.width]
+		const lone = galleryAsideColumnSizes(rule(1), container)
+		expect(lone).not.toBe(galleryAsideColumnSizes(rule(2), container))
+		expect(await render('grid', photosById, [album])).toContain(`sizes="${lone}"`)
 	})
 
 	it('grid uses the configured columns, gap and preview ratio with per-range sizes', async () => {

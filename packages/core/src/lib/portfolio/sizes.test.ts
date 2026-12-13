@@ -80,7 +80,6 @@ describe('SURFACE_SIZES', () => {
 			'documentListItem',
 			'footerThumb',
 			'photoPrimary',
-			'portfolioCard',
 			'relatedPhoto',
 		])
 	})
@@ -325,23 +324,123 @@ describe('contactsAsideSizes', () => {
 })
 
 describe('moreDocumentsSizes', () => {
-	it('uses the selected MoreDocuments container for grid candidates', () => {
-		expect(moreDocumentsSizes('grid', 'prose', 2)).toBe('(max-width: 640px) 100vw, 340px')
-		expect(moreDocumentsSizes('grid', 'medium', 3)).toBe('(max-width: 640px) 100vw, 320px')
-		expect(moreDocumentsSizes('grid', 'wide', 4)).toBe('(max-width: 640px) 100vw, 300px')
+	const block = { columns: 3, gap: 16, count: 6, minColumnWidth: 300 }
+
+	// the drawn width of a card at a layout width (the viewport less its scrollbar), from the CSS: the
+	// block's container, then the columns of `card-grid.css` (auto-fit below 720px, collapsing the
+	// tracks the cards leave empty) or of the `card-masonry.css` multicol
+	function drawnCard(
+		options: Parameters<typeof moreDocumentsSizes>[0],
+		viewport: number,
+	): number {
+		const containers = options.containers ?? { prose: 680, medium: 960, standard: 1200 }
+		const container =
+			options.width === 'prose'
+				? Math.min(viewport, containers.prose) - 32
+				: Math.min(
+						viewport - 32,
+						options.width === 'medium' ? containers.medium : containers.standard,
+					)
+		const gap = options.gap!
+		let columns: number
+		if (options.layout === 'grid') {
+			columns =
+				container >= 720
+					? options.columns!
+					: Math.max(1, Math.min(options.count, Math.floor((container + gap) / 236)))
+		} else {
+			const fit = Math.floor((container + gap) / (options.minColumnWidth + gap))
+			columns = Math.min(options.columns!, Math.max(1, fit))
+		}
+		return (container - (columns - 1) * gap) / columns
+	}
+
+	it('auto-fits a narrow grid like card-grid.css: two 316px tracks, not a quarter', () => {
+		const options = {
+			...block,
+			layout: 'grid',
+			width: 'prose',
+			columns: 4,
+			count: 4,
+		} as const
+		const sizes = moreDocumentsSizes(options)
+		expect(sizeAt(sizes, 680)).toBe(316)
+		expect(sizes.split(', ').at(-1)).toBe('316px')
+	})
+
+	it('gives a single card of an auto-fit grid the whole container', () => {
+		const containers = { prose: 680, medium: 700, standard: 1200 }
+		const sizes = moreDocumentsSizes({
+			...block,
+			layout: 'grid',
+			width: 'medium',
+			count: 1,
+			containers,
+		})
+		expect(cardGridColumns(700, { columns: 3, gap: 16, count: 1 })).toBe(1)
+		expect(sizes.split(', ').at(-1)).toBe('700px')
+		expect(sizeAt(sizes, 732)).toBe(700)
+	})
+
+	it('splits a grid of at least 720px into exactly its columns', () => {
+		const sizes = moreDocumentsSizes({ ...block, layout: 'grid', width: 'medium' })
+		expect(sizes.split(', ').at(-1)).toBe('310px')
+		expect(sizeAt(sizes, 1400)).toBe(310)
+	})
+
+	it('sizes a one-column wide masonry at the block width, not 25vw', () => {
+		const sizes = moreDocumentsSizes({ ...block, layout: 'masonry', width: 'wide', columns: 1 })
+		expect(sizeAt(sizes, 1000)).toBe(968)
+	})
+
+	it('counts the masonry columns of a medium block from its minimum column width', () => {
+		const sizes = moreDocumentsSizes({ ...block, layout: 'masonry', width: 'medium' })
+		expect(sizes).toContain('(max-width: 1008px) calc((100vw - 64px) / 3)')
+		expect(sizes.split(', ').at(-1)).toBe('310px')
+		// from 992 the 960px block holds 3 columns of 309.33; the fixed tail waits out the scrollbar
+		expect(sizeAt(sizes, 992)).toBeCloseTo((960 - 32) / 3)
+		expect(sizeAt(sizes, 1009)).toBe(310)
 	})
 
 	it("takes the containers from the site's layout, wide from layout.standard", () => {
-		const layout = { prose: 760, medium: 1000, standard: 1600 }
-		expect(moreDocumentsSizes('grid', 'prose', 2, layout)).toBe(
-			'(max-width: 640px) 100vw, 380px',
+		const containers = { prose: 760, medium: 1000, standard: 1600 }
+		const last = (options: Parameters<typeof moreDocumentsSizes>[0]) =>
+			moreDocumentsSizes(options).split(', ').at(-1)
+		expect(last({ ...block, layout: 'grid', width: 'prose', columns: 2, containers })).toBe(
+			'356px',
 		)
-		expect(moreDocumentsSizes('grid', 'medium', 4, layout)).toBe(
-			'(max-width: 640px) 100vw, 250px',
+		expect(last({ ...block, layout: 'grid', width: 'medium', columns: 4, containers })).toBe(
+			'238px',
 		)
-		expect(moreDocumentsSizes('grid', 'wide', 4, layout)).toBe(
-			'(max-width: 640px) 100vw, 400px',
+		expect(last({ ...block, layout: 'grid', width: 'wide', columns: 4, containers })).toBe(
+			'388px',
 		)
+	})
+
+	it('never promises less than the card draws, with a scrollbar or a fractional viewport', () => {
+		for (const layout of ['grid', 'masonry'] as const)
+			for (const width of ['prose', 'medium', 'wide'] as const)
+				for (const columns of [1, 2, 3, 4])
+					for (const count of [1, 2, 5]) {
+						const options = { ...block, layout, width, columns, count }
+						const sizes = moreDocumentsSizes(options)
+						for (let pixel = 320; pixel <= 1920; pixel += 1)
+							for (const viewport of [pixel, pixel + 0.5])
+								for (const scrollbar of [0, 15]) {
+									const drawn = drawnCard(options, viewport - scrollbar)
+									const promised = sizeAt(sizes, viewport)
+									if (promised < drawn - 1e-6)
+										expect.fail(
+											`${layout} ${width} ${columns}x${count} at ${viewport} (scrollbar ${scrollbar}): ${promised} for ${drawn}`,
+										)
+								}
+					}
+	})
+
+	it('keeps the list literal', () => {
+		expect(
+			moreDocumentsSizes({ layout: 'list', width: 'prose', count: 3, minColumnWidth: 300 }),
+		).toBe(SURFACE_SIZES.documentListItem)
 	})
 })
 
@@ -386,12 +485,70 @@ describe('album grid sizes', () => {
 	})
 
 	it('counts card-grid columns: exact from 720px, auto-fit by 220px below', () => {
-		const settings = { columns: 3, gap: 16 }
+		const settings = { columns: 3, gap: 16, count: 6 }
 		expect(cardGridColumns(720, settings)).toBe(3)
 		expect(cardGridColumns(1024, settings)).toBe(3)
 		expect(cardGridColumns(719, settings)).toBe(3) // (719+16)/(220+16) = 3.1
 		expect(cardGridColumns(568, settings)).toBe(2)
 		expect(cardGridColumns(343, settings)).toBe(1)
+	})
+
+	it('collapses the auto-fit tracks the cards leave empty, never the exact ones', () => {
+		expect(cardGridColumns(619, { columns: 3, gap: 16, count: 1 })).toBe(1)
+		expect(cardGridColumns(619, { columns: 3, gap: 16, count: 2 })).toBe(2)
+		expect(cardGridColumns(720, { columns: 3, gap: 16, count: 1 })).toBe(3)
+	})
+
+	it('gives a lone Portfolio album the whole main column, many albums the grid columns', () => {
+		const rule = (count: number) => ({
+			columns: (width: number) => cardGridColumns(width, { columns: 3, gap: 16, count }),
+			gap: 16,
+		})
+		// the main column is 619px at a 651px viewport
+		expect(galleryAsideContainerWidth(651)).toBe(619)
+		expect(sizeAt(galleryAsideColumnSizes(rule(1)), 651)).toBeCloseTo(619)
+		expect(sizeAt(galleryAsideColumnSizes(rule(6)), 651)).toBeCloseTo((619 - 16) / 2)
+		// from a 720px column the grid has its 3 columns, whatever the count
+		for (const viewport of [800, 1100, 1440])
+			expect(sizeAt(galleryAsideColumnSizes(rule(1)), viewport)).toBe(
+				sizeAt(galleryAsideColumnSizes(rule(6)), viewport),
+			)
+		expect(sizeAt(galleryAsideColumnSizes(rule(6)), 1440)).toBe(Math.ceil((1024 - 2 * 16) / 3))
+	})
+
+	it('gives a lone Portfolio album its whole track at a fractional viewport or with a scrollbar', () => {
+		const settings = { columns: 3, gap: 16 }
+		// the grid at a layout width (the viewport less its scrollbar); the aside breakpoint is a media
+		// query on the viewport itself
+		const drawn = (viewport: number, scrollbar: number, count: number) => {
+			const inner = Math.min(viewport - scrollbar, 1440) - 32
+			const width = viewport < 1024 ? inner : 0.75 * inner - 32
+			const columns = cardGridColumns(width, { ...settings, count })
+			return (width - (columns - 1) * settings.gap) / columns
+		}
+		const sizesOf = (count: number) =>
+			galleryAsideColumnSizes({
+				columns: (width) => cardGridColumns(width, { ...settings, count }),
+				gap: settings.gap,
+			})
+		const lone = sizesOf(1)
+		// a 719.88px column at 1034.5px and a 716.5px one at 1045px with a 15px scrollbar: one track each
+		expect(sizeAt(lone, 1034.5)).toBeGreaterThanOrEqual(drawn(1034.5, 0, 1))
+		expect(drawn(1034.5, 0, 1)).toBeCloseTo(719.875)
+		expect(sizeAt(lone, 1045)).toBeGreaterThanOrEqual(drawn(1045, 15, 1))
+		expect(drawn(1045, 15, 1)).toBeCloseTo(716.5)
+		for (const count of [1, 2, 6]) {
+			const sizes = sizesOf(count)
+			for (let pixel = 320; pixel <= 1920; pixel += 1)
+				for (const viewport of [pixel, pixel + 0.5])
+					for (const scrollbar of [0, 15]) {
+						const card = drawn(viewport, scrollbar, count)
+						if (sizeAt(sizes, viewport) < card - 1e-6)
+							expect.fail(
+								`${count} albums at ${viewport} (scrollbar ${scrollbar}): ${sizeAt(sizes, viewport)} for ${card}`,
+							)
+					}
+		}
 	})
 
 	it('counts crop-grid columns with a 240px tile floor between the min and max counts', () => {
@@ -411,11 +568,11 @@ describe('album grid sizes', () => {
 		})
 		const parts = sizes.split(', ')
 		expect(parts.at(-1)).toBe(`${Math.ceil((1024 - 2 * 12) / 3)}px`)
-		expect(parts.slice(0, -1).every((part) => /^\(max-width: \d+px\) calc\(/.test(part))).toBe(
-			true,
-		)
+		expect(
+			parts.slice(0, -1).every((part) => /^\(max-width: [\d.]+px\) calc\(/.test(part)),
+		).toBe(true)
 		// at 1024 the full-width grid formula gives way to the 75 % column formula
-		expect(sizes).toContain('(max-width: 1023px) calc((100vw - 56px) / 3)')
+		expect(sizes).toContain('(max-width: 1023.98px) calc((100vw - 56px) / 3)')
 		expect(sizes).toContain('calc((75vw - ')
 	})
 

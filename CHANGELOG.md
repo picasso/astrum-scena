@@ -7,6 +7,10 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Fixed
+
+- The `sizes` of a MoreDocuments card follows the layout its CSS draws: a grid counts its columns as `card-grid.css` does, auto-fitting 220px tracks below a 720px block and collapsing those its cards leave empty, and a masonry counts the columns of its multicol from the block's `width`, `columns` and `gap` and the minimum column width of `portfolio.masonry`; each range of viewports gets the exact card width of the block's container, without the 800px ceiling, which `SURFACE_MEDIA` keeps on the files. A narrow grid asked for half the width of its cards and a masonry always for a quarter of the viewport, so a 1x screen got a file softer than the card. A Portfolio grid counts its albums too, so a lone album no longer gets a cover for a third of the main column, and the unread `SURFACE_SIZES.portfolioCard` is gone. A new e2e spec resolves the `sizes` of each card image in the browser at four viewports and fails when it is narrower than the drawn image.
+
 ## [1.7.4] - 2026-12-12
 
 ### Added

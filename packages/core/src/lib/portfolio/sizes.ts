@@ -5,26 +5,22 @@ import {
 	resolveActualColumns,
 } from '../blocks/gallery/geometry.ts'
 import type { ResolvedAlbumLayout } from './album-layout.ts'
-import { type PortfolioSurface, SURFACE_MEDIA } from './surface.ts'
-
-function cappedWidth(surface: PortfolioSurface): number {
-	const width = SURFACE_MEDIA[surface].maxWidth
-	if (width === undefined) throw new Error(`surface "${surface}" has no media width cap`)
-	return width
-}
+import type { PortfolioSurface } from './surface.ts'
 
 // HTML `sizes` follows component geometry; `SURFACE_MEDIA` independently caps selected files.
 // Preview surfaces use at most 800 px, footer thumbnails 400 px. Banner, primary photo and
 // PhotoSwipe use the full ladder, and so does a Gallery cell, which can span the whole breakout.
 // documentListItem at gallery width is the ADR-0008 2× exception.
-// galleryCell, wrapAround and contactsAside calculate sizes from their live layout below.
+// galleryCell, wrapAround, contactsAside, the Portfolio cards and the MoreDocuments grid and masonry
+// calculate sizes from their live layout below.
 export const SURFACE_SIZES: Record<
-	Exclude<PortfolioSurface, 'photoswipeSlide' | 'galleryCell' | 'wrapAround' | 'contactsAside'>,
+	Exclude<
+		PortfolioSurface,
+		'photoswipeSlide' | 'galleryCell' | 'wrapAround' | 'contactsAside' | 'portfolioCard'
+	>,
 	string
 > = {
-	// masonry min-column 300: 1 column below ~640px, 2 up to ~960px, then 4 in the 1440 container
-	// (340px; ×2 = 680 stays under the 800 px preview cap)
-	portfolioCard: '(max-width: 640px) 100vw, (max-width: 960px) 50vw, 25vw',
+	// the cards of the articles and courses indexes: 1 column below ~640px, 2 up to ~960px, then 4
 	documentCard: '(max-width: 640px) 100vw, (max-width: 960px) 50vw, 25vw',
 	// the legacy theme's 45/55 image-text row stacks below the breakpoint; one literal serves both
 	// prose and gallery widths, so it takes the upper estimate: slightly generous on prose, never
@@ -279,26 +275,96 @@ export function gallerySizes(
 	return parts.join(', ')
 }
 
-// a MoreDocuments grid cell at the widest container of its `width`: `prose`, `medium` and `wide`
-// (`more-documents.css`) are the site's `layout.prose`, `layout.medium` and `layout.standard`
-export function moreDocumentsSizes(
-	layout: 'grid' | 'masonry' | 'list',
-	width: 'prose' | 'medium' | 'wide',
-	columns?: number,
-	containers: Pick<LayoutConfig, 'prose' | 'medium' | 'standard'> = DEFAULT_LAYOUT,
+// `100vw` and a `max-width` condition count a classic scrollbar (15px, up to 17px on some systems) and a
+// fractional viewport takes the condition of the next whole pixel, while the layout gets the width
+// without them; a column count sampled at the bare viewport then belongs to a wider container than the
+// browser lays out, and promises a smaller cell. Counts take the fewest columns of any container width
+// down to this allowance below the viewport's, so the promise only errs wide, by at most allowance/count
+const SCROLLBAR_ALLOWANCE_PX = 17
+
+// the fewest columns over the container widths a viewport of `width` can lay out; `columns` need not
+// grow with the width: `card-grid.css` auto-fits more tracks just below 720px than its exact count
+function narrowestColumns(columns: (width: number) => number, width: number, narrowest: number) {
+	return Math.min(columns(width), columns(narrowest))
+}
+
+// the `sizes` of a cell in a container `100vw − inset` wide up to the viewport where it reaches
+// `fixed`, and `fixed` px above it, with `columns(width)` columns `gap` apart: one condition per run of
+// viewports with the same column count, the exact cell width in each. The fluid range runs on until
+// even a container narrowed by the scrollbar allowance reaches `fixed`
+function fluidColumnSizes(
+	columns: (width: number) => number,
+	gap: number,
+	inset: number,
+	fixed: number,
 ): string {
+	const fluidUntil = fixed + inset + SCROLLBAR_ALLOWANCE_PX - 1
+	const cell = (count: number) => {
+		const offset = inset + (count - 1) * gap
+		return count === 1 ? `calc(100vw - ${offset}px)` : `calc((100vw - ${offset}px) / ${count})`
+	}
+	const countAt = (viewport: number) =>
+		narrowestColumns(
+			columns,
+			Math.min(fixed, viewport - inset),
+			Math.min(fixed, viewport - inset - SCROLLBAR_ALLOWANCE_PX),
+		)
+	const parts: string[] = []
+	let previous: string | undefined
+	for (let viewport = 1; viewport <= fluidUntil; viewport += 1) {
+		const size = cell(countAt(viewport))
+		if (previous !== undefined && size !== previous)
+			parts.push(`(max-width: ${viewport - 1}px) ${previous}`)
+		previous = size
+	}
+	if (previous !== undefined) parts.push(`(max-width: ${fluidUntil}px) ${previous}`)
+	const count = columns(fixed)
+	parts.push(`${Math.ceil((fixed - (count - 1) * gap) / count - 1e-9)}px`)
+	return parts.join(', ')
+}
+
+// a MoreDocuments card. The block (`more-documents.css`) sits in the prose `.content`: `prose` fills
+// its column, `min(V, layout.prose) − 32`; `medium` and `wide` are full-bleed blocks with the 16px page
+// padding around an inner box of at most `layout.medium` or `layout.standard`, `min(V − 32, layout.*)`.
+// Either is `100vw − 32px` until it reaches its cap. A grid lays the cards out as `card-grid.css`, a
+// masonry as `card-masonry.astro`, whose minimum column width MoreDocuments takes from
+// `portfolio.masonry`; the files are capped by `SURFACE_MEDIA`, not here
+export type MoreDocumentsSizesOptions = {
+	layout: 'grid' | 'masonry' | 'list'
+	width: 'prose' | 'medium' | 'wide'
+	// the block's own; grid and masonry require them
+	columns?: number
+	gap?: number
+	// the number of cards the block shows
+	count: number
+	minColumnWidth: number
+	containers?: Pick<LayoutConfig, 'prose' | 'medium' | 'standard'>
+}
+
+export function moreDocumentsSizes({
+	layout,
+	width,
+	columns,
+	gap,
+	count,
+	minColumnWidth,
+	containers = DEFAULT_LAYOUT,
+}: MoreDocumentsSizesOptions): string {
 	if (layout === 'list') return SURFACE_SIZES.documentListItem
-	if (layout === 'masonry')
-		return width === 'wide' ? '(max-width: 640px) 100vw, 25vw' : SURFACE_SIZES.documentCard
-	const maximum = Math.max(1, columns ?? 1)
-	const container =
+	if (columns === undefined || gap === undefined)
+		throw new Error(`a MoreDocuments ${layout} needs columns and gap`)
+	const fixed =
 		width === 'wide'
 			? containers.standard
 			: width === 'medium'
 				? containers.medium
-				: containers.prose
-	const cell = Math.min(cappedWidth('documentCard'), Math.ceil(container / maximum))
-	return `(max-width: 640px) 100vw, ${cell}px`
+				: containers.prose - PROSE_INLINE_PADDING_PX
+	const columnsAt =
+		layout === 'grid'
+			? (container: number) => cardGridColumns(container, { columns, gap, count })
+			: (container: number) =>
+					masonryColumns(container, { minColumnWidth, gap, maxColumns: columns })
+	return fluidColumnSizes(columnsAt, gap, PROSE_INLINE_PADDING_PX, fixed)
 }
 
 // surface `sizes` for grids in the `.gallery-aside` layout (album list on the side): album page and the
@@ -350,13 +416,18 @@ export function masonryColumns(
 	return Math.min(settings.maxColumns, Math.max(1, fit))
 }
 
-// `.card-grid` shows exactly `columns` from 720px and auto-fits 220px tiles below that
+// `.card-grid` shows exactly `columns` from 720px, empty tracks included; below that it auto-fits 220px
+// tiles, and `auto-fit` collapses the tracks the `count` cards leave empty
 const CARD_GRID_EXACT_FROM_PX = 720
 const CARD_GRID_TILE_MIN_PX = 220
 
-export function cardGridColumns(width: number, settings: { columns: number; gap: number }): number {
+export function cardGridColumns(
+	width: number,
+	settings: { columns: number; gap: number; count: number },
+): number {
 	if (width >= CARD_GRID_EXACT_FROM_PX) return settings.columns
-	return Math.max(1, Math.floor((width + settings.gap) / (CARD_GRID_TILE_MIN_PX + settings.gap)))
+	const fit = Math.floor((width + settings.gap) / (CARD_GRID_TILE_MIN_PX + settings.gap))
+	return Math.max(1, Math.min(settings.count, fit))
 }
 
 export function cropGridColumns(
@@ -399,23 +470,39 @@ export function galleryAsideColumnSizes(
 ): string {
 	const parts: string[] = []
 	let previous: string | undefined
-	const last = Math.max(containerWidth, ALBUM_ASIDE_BREAKPOINT_PX)
+	// the aside breakpoint is a media query on the viewport, scrollbar included, while the grid gets
+	// the width without it (SCROLLBAR_ALLOWANCE_PX)
+	const columnsAt = (viewport: number) => {
+		const narrowed = Math.min(viewport - SCROLLBAR_ALLOWANCE_PX, containerWidth)
+		const narrowest =
+			viewport < ALBUM_ASIDE_BREAKPOINT_PX
+				? narrowed - ALBUM_PAGE_PADDING_PX
+				: 0.75 * (narrowed - ALBUM_PAGE_PADDING_PX) - ALBUM_ASIDE_GAP_PX
+		return narrowestColumns(
+			rule.columns,
+			galleryAsideContainerWidth(viewport, containerWidth),
+			narrowest,
+		)
+	}
+	const last = Math.max(containerWidth, ALBUM_ASIDE_BREAKPOINT_PX) + SCROLLBAR_ALLOWANCE_PX
 	// walks every viewport pixel and merges runs with the same container regime and column count
 	const keyAt = (viewport: number) =>
-		`${asideRegime(viewport, containerWidth)}:${rule.columns(galleryAsideContainerWidth(viewport, containerWidth))}`
+		`${asideRegime(viewport, containerWidth)}:${columnsAt(viewport)}`
 	for (let viewport = 1; viewport <= last; viewport += 1) {
 		const key = keyAt(viewport)
 		if (previous !== undefined && key !== previous) {
 			const end = viewport - 1
 			const columns = Number(previous.split(':')[1])
+			// the stacked range reaches up to the breakpoint, fractional viewports below it included
+			const until =
+				end === ALBUM_ASIDE_BREAKPOINT_PX - 1 ? ALBUM_ASIDE_BREAKPOINT_PX - 0.02 : end
 			parts.push(
-				`(max-width: ${end}px) ${cellExpression(end, columns, rule.gap, containerWidth)}`,
+				`(max-width: ${until}px) ${cellExpression(end, columns, rule.gap, containerWidth)}`,
 			)
 		}
 		previous = key
 	}
-	const columns = rule.columns(galleryAsideContainerWidth(last, containerWidth))
-	parts.push(cellExpression(last, columns, rule.gap, containerWidth))
+	parts.push(cellExpression(last, columnsAt(last), rule.gap, containerWidth))
 	return parts.join(', ')
 }
 
