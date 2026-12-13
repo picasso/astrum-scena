@@ -109,13 +109,18 @@ const run = (cwd: string, ...args: string[]) =>
 const localePages = (locales: readonly string[], pages: readonly string[]): string[] =>
 	locales.flatMap((locale) => pages.map((page) => `${locale}/${page}index.html`))
 
+// the not-found pages where Cloudflare Pages looks for them, the root one and each locale's
+const notFoundPages = (locales: readonly string[]): string[] => [
+	`${NOT_FOUND_SEGMENT}.html`,
+	...locales.map((locale) => `${locale}/${NOT_FOUND_SEGMENT}.html`),
+]
+
 // the pages every demo locale gets from the core, the locale-free service pages and the not-found
 // pages where Cloudflare Pages looks for them, the root one and each locale's
 export const expectedCorePages = (locales: readonly string[]): string[] => [
 	...localePages(locales, LOCALE_PAGES),
 	...SERVICE_PAGES.map((page) => `${page}index.html`),
-	`${NOT_FOUND_SEGMENT}.html`,
-	...locales.map((locale) => `${locale}/${NOT_FOUND_SEGMENT}.html`),
+	...notFoundPages(locales),
 ]
 
 export type DemoAlbum = { id: string; photoIds: readonly string[] }
@@ -1470,14 +1475,17 @@ export function initSiteAddArgs(tarball: string, demo: SiteManifest): string[] {
 }
 
 const PACKAGE_MANAGER = /^pnpm@\d+\.\d+\.\d+/
+export const EXEC_BEFORE_APPROVAL_ARGS = ['exec', BIN, '--help']
 const FONT_FILE = /\.woff2$/
 const TEMPLATE_FONTS = join('templates', 'site', 'public', 'fonts', 'ubuntu')
 
 // a new site as its owner starts it: a directory with a package.json and nothing else, `pnpm add` of
-// the core and its peers, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with
+// the core and its peers, `pnpm exec astrum-scena --help` before the approval of esbuild, as the
+// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with
 // CI=true and `astro build`, with no edit between them. The installed core records `commit`, the
 // commit it was built from; init writes the site's packageManager, a workflow that runs site.yml of
-// that commit and the contact wrappers, and the build serves the skeleton's fonts
+// that commit and the contact wrappers, and the build serves the service pages, the not-found pages
+// of the site's locales and the skeleton's fonts
 export function assertInitSite(
 	site: string,
 	tarball: string,
@@ -1505,6 +1513,10 @@ export function assertInitSite(
 		throw new Error(
 			`the packed ${CORE} records ${recorded ?? 'no'} ${BUILD_COMMIT_FILE}, not the commit ${commit} it was built from`,
 		)
+	step(
+		`pnpm ${EXEC_BEFORE_APPROVAL_ARGS.join(' ')} before pnpm ${APPROVE_BUILDS_ARGS.join(' ')}, which the guides say works,`,
+		runners.pnpm(site, EXEC_BEFORE_APPROVAL_ARGS),
+	)
 	step(`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`, runners.pnpm(site, APPROVE_BUILDS_ARGS))
 	const init = step(`${BIN} init`, runners.pnpm(site, ['exec', BIN, 'init']))
 	if (init.output.includes('init WARN'))
@@ -1543,8 +1555,14 @@ export function assertInitSite(
 	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
 		FONT_FILE.test(file),
 	)
+	const { content } = parseYaml(readFileSync(join(site, 'site.yaml'), 'utf8')) as {
+		content?: { locales?: string[] }
+	}
+	const locales = content?.locales ?? []
+	if (locales.length === 0) throw new Error('site.yaml of the site from init names no locale')
 	const missing = [
 		...SERVICE_PAGES.map((page) => join('dist', page, 'index.html')),
+		...notFoundPages(locales).map((page) => join('dist', page)),
 		...fonts.map((font) => join('dist', 'fonts', 'ubuntu', font)),
 	].filter((file) => !existsSync(join(site, file)))
 	if (fonts.length === 0 || missing.length > 0)
