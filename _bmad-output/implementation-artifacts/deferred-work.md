@@ -51,24 +51,24 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-1a-core-docs-and-api-gate.md`
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
-  target: epic 7
+  target: epic 9
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-2a2-draft-page-api-and-demo.md`
   summary: правило стиля в `.cursor/rules/code-style.mdc` разрешает default export только в конфигах инструментов, а пресет ядра с 7.2a2 разрешает его и в `src/drafts/<id>/draft.ts`.
   evidence: ревью 7.2a2 (R9): `packages/core/src/eslint.ts` — `files: ['**/*.config.{ts,mts,cts,js,mjs,cjs}', '**/src/drafts/*/draft.ts']`; файл правил агента правится отдельно от истории.
-  target: triage
+  target: story 7-6-core-fixes-after-epic-7
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-3-skills-operations-guide.md`
   summary: `front-audit/SKILL.md` называет гейт `check pages` без префикса бина, поэтому гейт гайда по skills (`scripts/skills-guide.test.ts`) не видит его, и раздел `/front-audit` в `docs/skills.md` его не перечисляет.
   evidence: ревью 7.3 (R16): `packages/core/skills/front-audit/SKILL.md:62` — «`check css-layers`, `check layout-tokens` and `check pages`»; спек 7.3 запрещает менять `SKILL.md`; правка — `astrum-scena check pages` в `SKILL.md` и строка в разделе гайда.
-  target: epic 7
+  target: story 7-6-core-fixes-after-epic-7
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-3-skills-operations-guide.md`
   summary: черновик документа без файла одной из локалей, возможно, проходит `check content`, а сборка `/status/` требует все локали — тогда `/validate` даёт зелёные проверки и падающую сборку (не проверено, medium, если верно).
   evidence: ревью 7.3 (R17, blind); решит сборка демо с черновиком статьи без `.ru.mdx` после зелёного `astrum-scena check content`; поведение ядра старше 7.3.
-  target: triage
+  target: story 7-6-core-fixes-after-epic-7
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-4c-cli-help-and-install-path.md`
   summary: на pnpm 11.28 в интерактивной оболочке `pnpm exec` до `pnpm approve-builds esbuild`, возможно, видит недорешённый `allowBuilds`, переустанавливает и падает, хотя документация 7.4c говорит, что `exec` уже работает (не проверено, medium, если верно).
   evidence: ревью 7.4c (blind); замер 7.4c шёл неинтерактивно; решит `pnpm exec astrum-scena --help` в TTY на pnpm 11.28.0 после `pnpm add` с тарболом до одобрения.
-  target: triage
+  target: story 7-6-core-fixes-after-epic-7
 - source_spec: `_bmad-output/implementation-artifacts/spec-7-5a-card-sizes-follow-css-grid.md`
   summary: сетка карточек с `ratio` кадрирует обложку `object-fit: cover`, и фото шире рамки рисуется шире, чем обещает `sizes`, описывающий рамку.
   evidence: Codex-ревью 7.5a (blind B4): `card.css:58` против `moreDocumentsSizes`/`galleryAsideColumnSizes`; фото 3:2 в портретной рамке 300px рисуется ~675px до обрезки; так было и до 7.5a (литералы `SURFACE_SIZES`).
-  target: triage
+  target: story 7-6-core-fixes-after-epic-7

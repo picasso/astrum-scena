@@ -110,7 +110,8 @@ spine and `EH-*` are items from the streamline catalog.
 - Visual baselines (`e2e/visual.spec.ts`, PNGs in `e2e/__screenshots__/`) are rendered only in that
   image: `pnpm test:e2e:docker:update` rewrites them — review the PNG diff before committing. Outside
   the image (macOS or a native Linux host) the visual spec is skipped; CI runs in the image, only
-  compares and fails on a missing baseline.
+  compares and fails on a missing baseline. A change to what pages draw (layout, image sizes, fonts)
+  runs `pnpm test:e2e:docker` before the PR, since the visual spec is skipped outside the image.
 - A red check is a defect, locally or in CI: never rerun it until it passes without naming the cause.
   A flake that recurs is fixed in the current story or goes to `deferred-work.md` with a `target:`.
 - Keep `typescript` on `^6` until `@astrojs/check` accepts TS 7 (its peer range) — TS 7 has no
