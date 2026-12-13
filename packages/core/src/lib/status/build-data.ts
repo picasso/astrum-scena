@@ -7,7 +7,7 @@ import { defaultLocale, type SiteConfig } from '../../config/site-schema.ts'
 import { COURSES_MODULE_ID } from '../../modules/courses/manifest.ts'
 import { courseHref } from '../../modules/courses/routes.ts'
 import { isModuleEnabled } from '../../modules/registry.ts'
-import { type DocumentData, documentIn } from '../content/documents.ts'
+import type { DocumentData } from '../content/documents.ts'
 import { articleHref, pageHref } from '../content/routes.ts'
 import type { Locale } from '../content/schemas.ts'
 import {
@@ -44,11 +44,13 @@ export type StatusDocumentEntry = {
 export type StatusTranslationRow = {
 	section: StatusSection
 	published: boolean
-	status: TranslationFreshness
+	// with `translation`, absent for a draft that lacks a locale: it has no pair to compare, and its
+	// translation cell stays empty
+	status?: TranslationFreshness
 	// freshness of the translations for the translation column (the first stale one wins): up-to-date —
 	// the marker matches the current reference body; outdated — the reference changed after translation;
 	// unverified — the translation has no marker. Always up-to-date on a one-locale site.
-	translation: StatusTranslationState
+	translation?: StatusTranslationState
 	title: string
 	routeHref?: string
 	// courses show an Archive / Open badge instead of a date
@@ -109,14 +111,17 @@ type StatusLocales = {
 	translatedLocales: readonly Locale[]
 }
 
+// `complete` when every locale of the site has an entry; only a draft may lack one
 type DocumentPair = {
 	collection: DocumentCollection
 	translationKey: string
-	byLocale: Record<Locale, StatusDocumentEntry>
+	byLocale: Partial<Record<Locale, StatusDocumentEntry>>
+	complete: boolean
 }
 
-// every pair, drafts included, since the page shows each translation's state; an incomplete pair or a
-// duplicate locale fails the build instead of being skipped
+// every pair, drafts included, since the page shows each translation's state. A draft not yet
+// translated is listed without its missing locales, as `check content` lets it through; a published
+// document missing a locale, or a duplicate locale, fails the build instead of being skipped
 function pairDocuments(
 	collection: DocumentCollection,
 	entries: readonly StatusDocumentEntry[],
@@ -140,26 +145,46 @@ function pairDocuments(
 
 	const pairs: DocumentPair[] = []
 	for (const [translationKey, byLocale] of groups) {
-		const resolved = {} as Record<Locale, StatusDocumentEntry>
-		for (const locale of locales) {
-			const entry = byLocale.get(locale)
-			if (!entry) {
-				throw new Error(
-					`document "${collection}/${translationKey}" is missing locale "${locale}"`,
-				)
-			}
-			resolved[locale] = entry
+		const missing = locales.find((locale) => !byLocale.has(locale))
+		const published = [...byLocale.values()].some((entry) => entry.data.status === 'published')
+		if (missing && published) {
+			throw new Error(
+				`document "${collection}/${translationKey}" is missing locale "${missing}"`,
+			)
 		}
-		pairs.push({ collection, translationKey, byLocale: resolved })
+		pairs.push({
+			collection,
+			translationKey,
+			byLocale: Object.fromEntries(byLocale) as DocumentPair['byLocale'],
+			complete: missing === undefined,
+		})
 	}
 	return pairs
+}
+
+// read only from a complete pair
+function entryIn(pair: DocumentPair, locale: Locale): StatusDocumentEntry {
+	const entry = pair.byLocale[locale]
+	if (!entry)
+		throw new Error(
+			`document "${pair.collection}/${pair.translationKey}" has no "${locale}" entry`,
+		)
+	return entry
+}
+
+// the entry in `locale`, else the first the document has in the site's locale order, so a draft
+// without its display locale still gets a title
+function entryOr(pair: DocumentPair, locale: Locale, roles: StatusLocales): StatusDocumentEntry {
+	const fallback = roles.locales.find((candidate) => pair.byLocale[candidate] !== undefined)
+	return entryIn(pair, pair.byLocale[locale] ? locale : (fallback ?? locale))
 }
 
 // `home` is the homepage and has no document route even when published. slug and status come from
 // displayLocale
 function documentRouteHref(pair: DocumentPair, roles: StatusLocales): string | undefined {
 	const { displayLocale } = roles
-	const display = documentIn(pair, displayLocale).data
+	if (!pair.complete) return undefined
+	const display = entryIn(pair, displayLocale).data
 	if (display.status !== 'published') return undefined
 	if (pair.collection === 'articles') return articleHref(display.slug, displayLocale)
 	if (pair.collection === 'courses') return courseHref(display.slug, displayLocale)
@@ -172,11 +197,11 @@ function documentFreshness(
 	pair: DocumentPair,
 	roles: StatusLocales,
 ): ReturnType<typeof resolveTranslationFreshness> {
-	const referenceBody = documentIn(pair, roles.referenceLocale).body ?? ''
+	const referenceBody = entryIn(pair, roles.referenceLocale).body ?? ''
 	const results = roles.translatedLocales.map((locale) =>
 		resolveTranslationFreshness({
 			referenceBody,
-			translationMarker: documentIn(pair, locale).data.translatedFromDigest,
+			translationMarker: entryIn(pair, locale).data.translatedFromDigest,
 		}),
 	)
 	return results.find((result) => result.status === 'needs-review') ?? { status: 'current' }
@@ -188,23 +213,25 @@ type BuiltRow = {
 }
 
 function buildRow(pair: DocumentPair, roles: StatusLocales): BuiltRow {
-	const display = documentIn(pair, roles.displayLocale).data
-	const reference = documentIn(pair, roles.referenceLocale).data
+	const display = entryOr(pair, roles.displayLocale, roles).data
+	const reference = entryOr(pair, roles.referenceLocale, roles).data
 	const published = display.status === 'published'
-	const freshness = documentFreshness(pair, roles)
 	const section: StatusSection = pair.collection
 	const row: StatusTranslationRow = {
 		section,
 		published,
-		status: freshness.status,
-		translation:
+		// `/status/` titles are deliberately in displayLocale
+		title: display.title,
+	}
+	if (pair.complete) {
+		const freshness = documentFreshness(pair, roles)
+		row.status = freshness.status
+		row.translation =
 			freshness.status === 'current'
 				? 'up-to-date'
 				: freshness.reason === 'digest-mismatch'
 					? 'outdated'
-					: 'unverified',
-		// `/status/` titles are deliberately in displayLocale
-		title: display.title,
+					: 'unverified'
 	}
 	const href = documentRouteHref(pair, roles)
 	if (href) row.routeHref = href

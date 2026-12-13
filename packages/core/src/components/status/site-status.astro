@@ -205,12 +205,14 @@ const formatMonthYear = (iso: string): string =>
 								</td>
 								{hasTranslations && (
 									<td>
-										<span
-											class="site-status__freshness"
-											data-status={row.translation}
-										>
-											{TRANSLATION_LABELS[row.translation]}
-										</span>
+										{row.translation && (
+											<span
+												class="site-status__freshness"
+												data-status={row.translation}
+											>
+												{TRANSLATION_LABELS[row.translation]}
+											</span>
+										)}
 									</td>
 								)}
 							</tr>

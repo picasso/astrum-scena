@@ -381,11 +381,57 @@ describe('buildSiteStatusModel — aggregates and injected clock', () => {
 })
 
 describe('buildSiteStatusModel — fail-closed pairing', () => {
-	it('throws on a missing locale', () => {
+	it('throws on a published document missing a locale', () => {
 		const [en] = pair('lonely', { status: 'published' })
 		expect(() => buildSiteStatusModel(input({ articles: [en!] }))).toThrow(
 			/missing locale "ru"/,
 		)
+	})
+
+	// `check content` lets an untranslated draft through, so the build must too
+	it('lists a draft missing a locale with an empty translation cell', () => {
+		const [en, ru] = pair('untranslated', { title: 'Черновик' })
+		const withoutTranslation = buildSiteStatusModel(input({ articles: [ru!] }))
+		expect(withoutTranslation.translations.rows).toEqual([
+			{ section: 'articles', published: false, title: 'Черновик' },
+		])
+		expect(withoutTranslation.translations.summary).toEqual({
+			totalPairs: 1,
+			publishedPairs: 0,
+			current: 0,
+			needsReview: 0,
+		})
+		const withoutReference = buildSiteStatusModel(input({ articles: [en!] }))
+		expect(withoutReference.translations.rows).toEqual([
+			{ section: 'articles', published: false, title: 'Черновик' },
+		])
+	})
+
+	it('titles a draft without its display locale from the first locale it has in config order', () => {
+		const [en, ru] = pair('ordered')
+		const model = buildSiteStatusModel(
+			input({
+				content: { locales: ['de', 'ru', 'en'], referenceLocale: 'ru' },
+				articles: [
+					{ ...en!, data: { ...en!.data, title: 'English title' } },
+					{ ...ru!, data: { ...ru!.data, title: 'Русский заголовок' } },
+				],
+			}),
+		)
+		expect(model.translations.rows.map((row) => row.title)).toEqual(['Русский заголовок'])
+	})
+
+	it('throws when the missing locale belongs to a document published in another', () => {
+		const [en] = pair('half', { status: 'published' })
+		const [, ru] = pair('half')
+		expect(() =>
+			buildSiteStatusModel(
+				input({
+					content: { locales: ['en', 'ru', 'de'], referenceLocale: 'ru' },
+					articles: [en!, ru!],
+				}),
+			),
+		).toThrow(/missing locale "de"/)
 	})
 
 	it('throws on a duplicate locale', () => {
