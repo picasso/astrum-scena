@@ -27,12 +27,16 @@ export type GalleryCroppedLayout = keyof typeof GALLERY_FRAME_ASPECT
 // frame; an excess this small is rounding, not a crop
 const CROP_ROUNDING_TOLERANCE = 0.005
 
-// a photo wider than its cover frame renders wider than the cell by `photo / frame`; justified cells
-// keep the photo's own aspect and never crop
+// a photo wider than its `object-fit: cover` frame renders wider than the frame by `photo / frame`
+export function coverCropScale(frameAspect: number, photoAspect: number): number {
+	const scale = photoAspect / frameAspect
+	return scale > 1 + CROP_ROUNDING_TOLERANCE ? scale : 1
+}
+
+// justified cells keep the photo's own aspect and never crop
 export function galleryCropScale(layout: string, photoAspect: number): number {
 	if (layout !== 'rect' && layout !== 'square') return 1
-	const scale = photoAspect / GALLERY_FRAME_ASPECT[layout]
-	return scale > 1 + CROP_ROUNDING_TOLERANCE ? scale : 1
+	return coverCropScale(GALLERY_FRAME_ASPECT[layout], photoAspect)
 }
 
 export function isMobileContainer(containerWidth: number): boolean {

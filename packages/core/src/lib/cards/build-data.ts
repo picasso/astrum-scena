@@ -17,13 +17,21 @@ import { loadImageCatalog } from '../images/catalog.ts'
 import { buildPictureModel } from '../images/media.ts'
 import { resolvePhotoAlt } from '../portfolio/locale.ts'
 import { indexById, type PhotoEntry } from '../portfolio/publication.ts'
-import { SURFACE_SIZES } from '../portfolio/sizes.ts'
+import { cardCropScale } from '../portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../portfolio/surface.ts'
 import { plainTitle } from '../split-heading.ts'
 import type { CardModel, DocumentCardSurface } from './select.ts'
 
 // the card image is the banner cover (reference-locale `coverId`, ADR-0013): which photo represents
-// a document is one editorial decision, so thumbnails have no second source
+// a document is one editorial decision, so thumbnails have no second source. `sizes` follows the
+// page's layout of the cards and takes how much wider than the card the cover renders in its frame
+// (`cardCropScale`), so each cover gets its own
+export type CardSizes = (cropScale: number) => string
+
+// derivatives round their height, so the crop takes the widest file the browser may pick
+function widestAspect(media: { derivatives: readonly { width: number; height: number }[] }) {
+	return Math.max(...media.derivatives.map((item) => item.width / item.height))
+}
 
 export async function resolveDocumentCards<E extends DocumentEntry>(
 	documents: readonly PublishedDocument<E>[],
@@ -32,6 +40,7 @@ export async function resolveDocumentCards<E extends DocumentEntry>(
 		href: (slug: string) => string
 		surface: DocumentCardSurface
 		collection: BannerDocumentCollection
+		sizes: CardSizes
 		// `surfaces.*Index.ratio`; original keeps the cover's natural height
 		ratio?: 'pano' | 'vista' | 'landscape' | 'square' | 'portrait' | 'original'
 		siteConfig: Pick<SiteConfig, 'banners' | 'content' | 'modules'>
@@ -54,7 +63,7 @@ export async function resolveMoreDocumentCard<E extends DocumentEntry>(
 		href: (slug: string) => string
 		surface: DocumentCardSurface
 		collection: BannerDocumentCollection
-		sizes: string
+		sizes: CardSizes
 		includeExcerpt: boolean
 		includeMedia: boolean
 		ratio?: 'pano' | 'vista' | 'landscape' | 'square' | 'portrait' | 'original'
@@ -75,7 +84,7 @@ function resolveDocumentCard<E extends DocumentEntry>(
 		href: (slug: string) => string
 		surface: DocumentCardSurface
 		collection: BannerDocumentCollection
-		sizes?: string
+		sizes: CardSizes
 		includeExcerpt?: boolean
 		includeMedia?: boolean
 		ratio?: 'pano' | 'vista' | 'landscape' | 'square' | 'portrait' | 'original'
@@ -101,16 +110,17 @@ function resolveDocumentCard<E extends DocumentEntry>(
 		includeMedia && photoId
 			? requirePublishedPhoto(resources.photosById, photoId, target)
 			: undefined
-	const media = cover
-		? buildPictureModel(
-				resolveSurfaceMedia(resources.catalog.manifest, cover.id, options.surface),
-				{
+	const surfaceMedia = cover
+		? resolveSurfaceMedia(resources.catalog.manifest, cover.id, options.surface)
+		: undefined
+	const media =
+		cover && surfaceMedia
+			? buildPictureModel(surfaceMedia, {
 					originBase: resources.catalog.originBase,
 					alt: resolvePhotoAlt(cover.data, locale),
-					sizes: options.sizes ?? SURFACE_SIZES[options.surface],
-				},
-			)
-		: undefined
+					sizes: options.sizes(cardCropScale(options.ratio, widestAspect(surfaceMedia))),
+				})
+			: undefined
 	const focal = cover?.data.focalPoint
 	const excerpt =
 		options.includeExcerpt === false ? undefined : deriveExcerpt(entry.data.excerpt, entry.body)

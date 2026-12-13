@@ -1,5 +1,6 @@
 import { DEFAULT_LAYOUT, type LayoutConfig } from '../../config/layout.ts'
 import {
+	coverCropScale,
 	GALLERY_FLEX_ROW_HEIGHT_PX,
 	galleryCropScale,
 	isMobileContainer,
@@ -15,8 +16,8 @@ import type { PortfolioSurface } from './surface.ts'
 // Preview surfaces use at most 800 px, footer thumbnails 400 px. Banner, primary photo and
 // PhotoSwipe use the full ladder, and so does a Gallery cell, which can span the whole breakout.
 // documentListItem at gallery width is the ADR-0008 2× exception.
-// galleryCell, wrapAround, contactsAside, albumGrid, the Portfolio cards and the MoreDocuments grid
-// and masonry calculate sizes from their live layout below.
+// galleryCell, wrapAround, contactsAside, albumGrid, the Portfolio cards and the cards of the
+// MoreDocuments block and the articles and courses indexes calculate sizes from their live layout below.
 export const SURFACE_SIZES: Record<
 	Exclude<
 		PortfolioSurface,
@@ -26,15 +27,14 @@ export const SURFACE_SIZES: Record<
 		| 'contactsAside'
 		| 'portfolioCard'
 		| 'albumGrid'
+		| 'documentCard'
 	>,
 	string
 > = {
-	// the cards of the articles and courses indexes: 1 column below ~640px, 2 up to ~960px, then 4
-	documentCard: '(max-width: 640px) 100vw, (max-width: 960px) 50vw, 25vw',
-	// the legacy theme's 45/55 image-text row stacks below the breakpoint; one literal serves both
-	// prose and gallery widths, so it takes the upper estimate: slightly generous on prose, never
-	// blurry
-	documentListItem: '(max-width: 1023px) 100vw, 45vw',
+	// the legacy theme's 45/55 image-text row stacks below the breakpoint, fractional viewports below
+	// it included; one literal serves both prose and gallery widths, so it takes the upper estimate:
+	// slightly generous on prose, never blurry
+	documentListItem: '(max-width: 1023.98px) 100vw, 45vw',
 	relatedPhoto: '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px',
 	// footer Recent Works: ~160px thumbnails, 3 columns on narrow screens and 6 on wide ones
 	footerThumb: '(max-width: 640px) 30vw, 160px',
@@ -42,14 +42,24 @@ export const SURFACE_SIZES: Record<
 	photoPrimary: '(max-width: 1200px) 100vw, 1200px',
 }
 
+// `100vw` and a `max-width` condition count a classic scrollbar (15px, up to 17px on some systems) and a
+// fractional viewport takes the condition of the next whole pixel, while the layout gets the width
+// without them; a column count sampled at the bare viewport then belongs to a wider container than the
+// browser lays out, and promises a smaller cell. Counts take the fewest columns of any container width
+// down to this allowance below the viewport's, 17px of scrollbar plus the fraction of a viewport that
+// takes the next whole pixel's condition, so the promise only errs wide, by at most allowance/count
+const SCROLLBAR_ALLOWANCE_PX = 18
+
 // the Wrap Around block: the site's `layout.prose` includes two 16px page paddings, so the real column
-// is 32px narrower. The container query stacks the float at prose <=480px, i.e. viewport <=512px;
-// between 512 and the prose width the media is widthPercent of `(100vw - 32px)`, above it of the fixed
+// is 32px narrower. The container query stacks the float at prose <=480px, i.e. a layout width of
+// <=512px, which a `max-width` condition sees up to SCROLLBAR_ALLOWANCE_PX wider; between that and the
+// prose width the media is widthPercent of `(100vw - 32px)`, above it of the fixed
 // inner column. `wrap-around.css` never lets a floated media get narrower than `--wrap-min-media`: the
 // slot's min-width is `160px - outside` and the figure adds the outside back
 const PROSE_INLINE_PADDING_PX = 32
 const WRAP_STACK_CONTAINER_WIDTH_PX = 480
-const WRAP_STACK_VIEWPORT_WIDTH_PX = WRAP_STACK_CONTAINER_WIDTH_PX + PROSE_INLINE_PADDING_PX
+const WRAP_STACK_VIEWPORT_WIDTH_PX =
+	WRAP_STACK_CONTAINER_WIDTH_PX + PROSE_INLINE_PADDING_PX + SCROLLBAR_ALLOWANCE_PX
 const WRAP_SAFE_SLOT_PERCENT = 50
 const WRAP_MIN_MEDIA_PX = 160
 
@@ -138,9 +148,13 @@ export function wrapAroundSizes(
 		]
 	}
 
+	// a segment that ends inside the stacked range is never chosen
+	const reachable = floated.filter(
+		(segment) => segment.until === undefined || segment.until > WRAP_STACK_VIEWPORT_WIDTH_PX,
+	)
 	return [
 		`(max-width: ${WRAP_STACK_VIEWPORT_WIDTH_PX}px) calc(100vw - ${PROSE_INLINE_PADDING_PX}px)`,
-		...floorLinearSizes(floated, WRAP_STACK_VIEWPORT_WIDTH_PX, WRAP_MIN_MEDIA_PX).map(
+		...floorLinearSizes(reachable, WRAP_STACK_VIEWPORT_WIDTH_PX, WRAP_MIN_MEDIA_PX).map(
 			(segment) =>
 				segment.until === undefined
 					? linearSizeValue(segment)
@@ -259,10 +273,10 @@ export function gallerySizes(
 			? Math.min(1, aspect / averageAspect / count)
 			: cropScale / count
 	const { prose, fullWidth } = galleryBlock(proseOuterWidth, outsidePercent)
-	// the client packs a justified gallery by the width the browser lays out, which the scrollbar
-	// narrows (SCROLLBAR_ALLOWANCE_PX), so its count is the fewest over that allowance and its fluid
-	// range runs on until the narrowed block reaches the cap
-	const allowance = layout === 'justified' ? SCROLLBAR_ALLOWANCE_PX : 0
+	// the client packs a justified gallery, and CSS auto-fills a rect or square one, by the width the
+	// browser lays out, which the scrollbar narrows (SCROLLBAR_ALLOWANCE_PX), so the count is the fewest
+	// over that allowance and the fluid range runs on until the narrowed block reaches the cap
+	const allowance = SCROLLBAR_ALLOWANCE_PX
 	// the fluid range ends at the last whole viewport the cap does not exceed, so a sampled width is
 	// never wider than the block can be
 	const fluidUntil = Math.floor(fullWidth) + PROSE_INLINE_PADDING_PX + allowance
@@ -435,14 +449,6 @@ export function justifiedGallerySizes(
 	)
 }
 
-// `100vw` and a `max-width` condition count a classic scrollbar (15px, up to 17px on some systems) and a
-// fractional viewport takes the condition of the next whole pixel, while the layout gets the width
-// without them; a column count sampled at the bare viewport then belongs to a wider container than the
-// browser lays out, and promises a smaller cell. Counts take the fewest columns of any container width
-// down to this allowance below the viewport's, 17px of scrollbar plus the fraction of a viewport that
-// takes the next whole pixel's condition, so the promise only errs wide, by at most allowance/count
-const SCROLLBAR_ALLOWANCE_PX = 18
-
 // the fewest columns over the container widths a viewport of `width` can lay out; `columns` need not
 // grow with the width: `card-grid.css` auto-fits more tracks just below 720px than its exact count
 function narrowestColumns(columns: (width: number) => number, width: number, narrowest: number) {
@@ -451,18 +457,24 @@ function narrowestColumns(columns: (width: number) => number, width: number, nar
 
 // the `sizes` of a cell in a container `100vw − inset` wide up to the viewport where it reaches
 // `fixed`, and `fixed` px above it, with `columns(width)` columns `gap` apart: one condition per run of
-// viewports with the same column count, the exact cell width in each. The fluid range runs on until
-// even a container narrowed by the scrollbar allowance reaches `fixed`
+// viewports with the same column count, the exact cell width in each, times `scale`, how much wider
+// than the cell a cover-cropped image renders. The fluid range runs on until even a container
+// narrowed by the scrollbar allowance reaches `fixed`
 function fluidColumnSizes(
 	columns: (width: number) => number,
 	gap: number,
 	inset: number,
 	fixed: number,
+	scale = 1,
 ): string {
 	const fluidUntil = fixed + inset + SCROLLBAR_ALLOWANCE_PX - 1
 	const cell = (count: number) => {
 		const offset = inset + (count - 1) * gap
-		return count === 1 ? `calc(100vw - ${offset}px)` : `calc((100vw - ${offset}px) / ${count})`
+		if (scale === 1)
+			return count === 1
+				? `calc(100vw - ${offset}px)`
+				: `calc((100vw - ${offset}px) / ${count})`
+		return `calc((100vw - ${offset}px) * ${ceilLayoutValue(scale / count)})`
 	}
 	const countAt = (viewport: number) =>
 		narrowestColumns(
@@ -480,8 +492,35 @@ function fluidColumnSizes(
 	}
 	if (previous !== undefined) parts.push(`(max-width: ${fluidUntil}px) ${previous}`)
 	const count = columns(fixed)
-	parts.push(`${Math.ceil((fixed - (count - 1) * gap) / count - 1e-9)}px`)
+	parts.push(`${Math.ceil(((fixed - (count - 1) * gap) / count) * scale - 1e-9)}px`)
 	return parts.join(', ')
+}
+
+// the card cover frames of `card.css` (`.card__media-frame--*`), width / height; `original` keeps the
+// cover's own aspect and never crops
+export const CARD_FRAME_ASPECT = {
+	pano: 5 / 2,
+	vista: 17 / 8,
+	landscape: 3 / 2,
+	square: 1,
+	portrait: 2 / 3,
+} as const
+
+export type CardRatio = keyof typeof CARD_FRAME_ASPECT | 'original'
+
+// how much wider than the card its `object-fit: cover` image renders: 1 without a fixed frame or for a
+// photo no wider than the frame
+export function cardCropScale(ratio: CardRatio | undefined, photoAspect: number): number {
+	if (ratio === undefined || ratio === 'original') return 1
+	return coverCropScale(CARD_FRAME_ASPECT[ratio], photoAspect)
+}
+
+// the list row (`card-list.css`) at its `documentListItem` estimate, each part widened by `cropScale`
+export function documentListItemSizes(cropScale = 1): string {
+	const scale = Math.max(1, cropScale)
+	if (scale === 1) return SURFACE_SIZES.documentListItem
+	const wide = (vw: number) => `${ceilLayoutValue(vw * scale)}vw`
+	return `(max-width: 1023.98px) ${wide(100)}, ${wide(45)}`
 }
 
 // a MoreDocuments card. The block (`more-documents.css`) sits in the prose `.content`: `prose` fills
@@ -500,6 +539,8 @@ export type MoreDocumentsSizesOptions = {
 	count: number
 	minColumnWidth: number
 	containers?: Pick<LayoutConfig, 'prose' | 'medium' | 'standard'>
+	// `cardCropScale` of the card's cover
+	cropScale?: number
 }
 
 export function moreDocumentsSizes({
@@ -510,8 +551,9 @@ export function moreDocumentsSizes({
 	count,
 	minColumnWidth,
 	containers = DEFAULT_LAYOUT,
+	cropScale = 1,
 }: MoreDocumentsSizesOptions): string {
-	if (layout === 'list') return SURFACE_SIZES.documentListItem
+	if (layout === 'list') return documentListItemSizes(cropScale)
 	if (columns === undefined || gap === undefined)
 		throw new Error(`a MoreDocuments ${layout} needs columns and gap`)
 	const fixed =
@@ -525,7 +567,51 @@ export function moreDocumentsSizes({
 			? (container: number) => cardGridColumns(container, { columns, gap, count })
 			: (container: number) =>
 					masonryColumns(container, { minColumnWidth, gap, maxColumns: columns })
-	return fluidColumnSizes(columnsAt, gap, PROSE_INLINE_PADDING_PX, fixed)
+	return fluidColumnSizes(columnsAt, gap, PROSE_INLINE_PADDING_PX, fixed, Math.max(1, cropScale))
+}
+
+// a card of the articles or courses index, in the page's `.content--<width>` (`layouts/base.css`):
+// `min(V, layout.<width>) − 32`, so `100vw − 32px` until it reaches its cap. A masonry lays the cards
+// out as `card-masonry.astro` with `portfolio.masonry`, a grid as `card-grid.css` with `portfolio.grid`
+// and the number of cards; a list keeps its row estimate
+export type DocumentIndexSizesOptions = {
+	layout: 'grid' | 'masonry' | 'list'
+	// the site's `layout.*` of the index's surface width
+	container: number
+	masonry: { minColumnWidth: number; gap: number; maxColumns: number }
+	grid: { columns: number; gap: number }
+	// the number of cards the index shows
+	count: number
+	// `cardCropScale` of the card's cover
+	cropScale?: number
+}
+
+export function documentIndexSizes({
+	layout,
+	container,
+	masonry,
+	grid,
+	count,
+	cropScale = 1,
+}: DocumentIndexSizesOptions): string {
+	if (layout === 'list') return documentListItemSizes(cropScale)
+	const fixed = container - PROSE_INLINE_PADDING_PX
+	const scale = Math.max(1, cropScale)
+	if (layout === 'grid')
+		return fluidColumnSizes(
+			(width) => cardGridColumns(width, { ...grid, count }),
+			grid.gap,
+			PROSE_INLINE_PADDING_PX,
+			fixed,
+			scale,
+		)
+	return fluidColumnSizes(
+		(width) => masonryColumns(width, masonry),
+		masonry.gap,
+		PROSE_INLINE_PADDING_PX,
+		fixed,
+		scale,
+	)
 }
 
 // surface `sizes` for grids in the `.gallery-aside` layout (album list on the side): album page and the

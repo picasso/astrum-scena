@@ -4,12 +4,12 @@ import path from 'node:path'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { site } from '../config/site.ts'
 import { CORE_ROOT } from '../core-root.ts'
 import type { CardModel } from '../lib/cards/select.ts'
 import { documentCardSurface, excerptHiddenClass } from '../lib/cards/select.ts'
 import { parseManifest } from '../lib/images/manifest.ts'
 import { buildPictureModel } from '../lib/images/media.ts'
-import { SURFACE_SIZES } from '../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../lib/portfolio/surface.ts'
 import Card from './card.astro'
 import CardCollection from './card-collection.astro'
@@ -28,10 +28,13 @@ const manifest = parseManifest(
 
 const ORIGIN = 'https://img.example.test'
 
+// a card renders the `sizes` its page computed
+const SIZES = '(max-width: 640px) calc(100vw - 32px), 300px'
+
 const media = buildPictureModel(resolveSurfaceMedia(manifest, 'morning-ridge', 'documentCard'), {
 	originBase: ORIGIN,
 	alt: 'Alt text',
-	sizes: SURFACE_SIZES.documentCard,
+	sizes: SIZES,
 })
 
 // the demo article and a synthetic course
@@ -59,7 +62,7 @@ describe('Card', () => {
 		expect(html).toContain(`href="${withMedia.href}"`)
 		expect(html).toContain(withMedia.title)
 		expect(html).toContain(withMedia.excerpt!)
-		expect(html).toContain(SURFACE_SIZES.documentCard)
+		expect(html).toContain(SIZES)
 	})
 
 	// the cover is chosen editorially, so a card must exist without a thumbnail
@@ -298,6 +301,16 @@ describe('CardCollection', () => {
 		})
 		expect(grid).toContain('card-grid')
 		expect(grid).toMatch(/<h3[^>]*class="card__title"/)
+	})
+
+	// an index passes no columns: its grid takes `portfolio.grid`, as its masonry `portfolio.masonry`
+	it("gives a grid without its own columns and gap those of the site's portfolio.grid", async () => {
+		const grid = await container.renderToString(CardCollection, {
+			props: { kind: 'grid', cards: [withMedia] },
+		})
+		expect(grid).toContain(`--card-grid-columns:${site.portfolio.grid.columns};`)
+		expect(grid).toContain(`--card-grid-gap:${site.portfolio.grid.gap}px;`)
+		expect(grid).not.toContain('undefined')
 	})
 })
 

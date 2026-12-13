@@ -1,5 +1,5 @@
 ---
-import type { DocumentSurfaceKind } from '../config/site.ts'
+import { type DocumentSurfaceKind, site } from '../config/site.ts'
 import type { CardPresentation } from '../config/variants.ts'
 import type { CardModel } from '../lib/cards/select.ts'
 import CardGrid from './card-grid.astro'
@@ -7,12 +7,14 @@ import CardList from './card-list.astro'
 import CardMasonry from './card-masonry.astro'
 
 // every `surfaces.*.kind` value (grid, masonry, list) has a real layout over the same card model,
-// so changing it in site.yaml changes the page instead of being ignored at runtime
+// so changing it in site.yaml changes the page instead of being ignored at runtime. A grid without
+// its own columns and gap takes `portfolio.grid`, as a masonry takes `portfolio.masonry`
 type Props = {
 	kind: DocumentSurfaceKind
 	cards: readonly CardModel[]
 	// "read more" link label, passed only when `listing.moreLink: on`
 	more?: string
+	// grid and masonry; defaults to the layout's own
 	columns?: number
 	titleLevel?: 2 | 3
 	// ignored by list, whose cards are always rows; defaults to `details`
@@ -30,11 +32,11 @@ const { kind, cards, more, columns, titleLevel, presentation, gap } = Astro.prop
 	) : kind === 'grid' ? (
 		<CardGrid
 			cards={cards}
-			columns={columns!}
+			columns={columns ?? site.portfolio.grid.columns}
 			more={more}
 			titleLevel={titleLevel}
 			presentation={presentation}
-			gap={gap}
+			gap={gap ?? site.portfolio.grid.gap}
 		/>
 	) : (
 		<CardMasonry
