@@ -292,15 +292,29 @@ export function parseSizes(sizes: string): SizesEntry[] {
 
 // a visible image and the `sizes` the browser resolves for it at the current viewport: the length of
 // the first entry whose media condition matches (`matchMedia`), measured as the width of a probe
-// element, next to the width the image is drawn at. An image without `sizes` (or with an empty one)
-// is returned with `sizes: ''` and no promise, so the spec fails on it instead of skipping it
+// element, next to the width the image is drawn at. An `object-fit: cover` image draws its photo wider
+// than its box when the photo is wider than the box, by `photo / box`, and that is its drawn width. An image without `sizes` (or
+// with an empty one) is returned with `sizes: ''` and no promise, so the spec fails on it instead of
+// skipping it
 export type ImageSizesCheck = { src: string; sizes: string; promised: number; drawn: number }
 
 export async function imageSizesChecks(page: Page, selector: string): Promise<ImageSizesCheck[]> {
 	const images = await page.locator(selector).evaluateAll((elements) =>
 		elements.flatMap((element) => {
 			const image = element as HTMLImageElement
-			const drawn = image.getBoundingClientRect().width
+			const box = image.getBoundingClientRect()
+			// the photo's aspect from its `width` and `height` attributes, which a lazy image not yet
+			// loaded has too
+			const photoWidth = Number(image.getAttribute('width')) || image.naturalWidth
+			const photoHeight = Number(image.getAttribute('height')) || image.naturalHeight
+			const cover =
+				getComputedStyle(image).objectFit === 'cover' &&
+				photoWidth > 0 &&
+				photoHeight > 0 &&
+				box.height > 0
+			const drawn = cover
+				? box.width * Math.max(1, photoWidth / photoHeight / (box.width / box.height))
+				: box.width
 			const sizes = image.getAttribute('sizes')?.trim() ?? ''
 			return drawn > 0 ? [{ src: image.currentSrc || image.src, sizes, drawn }] : []
 		}),
