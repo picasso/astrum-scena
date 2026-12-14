@@ -9,6 +9,7 @@ export default defineConfig({
 			{ test: { name: 'e2e', include: ['e2e/**/*.test.ts'] } },
 			'packages/core/vitest.config.ts',
 			'packages/core/vitest.no-brand.config.ts',
+			'packages/migrate-wp/vitest.config.ts',
 		],
 	},
 })

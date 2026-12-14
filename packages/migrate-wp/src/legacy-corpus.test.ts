@@ -1,0 +1,79 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { makeTempDir, parseDumpTables, removeDir } from './__fixtures__/wordpress/dump.ts'
+import {
+	CORPUS_FILE,
+	loadNormalizedCorpus,
+	type NormalizedCorpusContents,
+	parseNormalizedCorpus,
+} from './legacy-corpus.ts'
+import { normalizeWordPress } from './wordpress/normalize.ts'
+
+const KINDS = Object.keys(CORPUS_FILE) as (keyof typeof CORPUS_FILE)[]
+
+// the corpus `normalize` writes for the synthetic dump, as the text of its files
+async function dumpContents(): Promise<NormalizedCorpusContents> {
+	const normalized = normalizeWordPress(await parseDumpTables())
+	const lines = (rows: unknown[]) => rows.map((row) => `${JSON.stringify(row)}\n`).join('')
+	return Object.fromEntries(
+		KINDS.map((kind) => [kind, lines(normalized[kind])]),
+	) as NormalizedCorpusContents
+}
+
+const nonEmptyLineCount = (content: string): number =>
+	content.split('\n').filter((line) => line.trim()).length
+
+let directory: string
+
+beforeEach(async () => {
+	directory = path.join(await makeTempDir(), 'normalized')
+})
+
+afterEach(() => removeDir(path.dirname(directory)))
+
+describe('loadNormalizedCorpus', () => {
+	it('validates the corpus in the directory it is given and keeps every entity', async () => {
+		const raw = await dumpContents()
+		await mkdir(directory, { recursive: true })
+		for (const kind of KINDS)
+			await writeFile(path.join(directory, CORPUS_FILE[kind]), raw[kind], 'utf8')
+
+		const corpus = await loadNormalizedCorpus(directory)
+		for (const kind of KINDS) {
+			expect(nonEmptyLineCount(raw[kind]), kind).toBeGreaterThan(0)
+			expect(corpus[kind], kind).toHaveLength(nonEmptyLineCount(raw[kind]))
+		}
+	})
+})
+
+describe('parseNormalizedCorpus', () => {
+	it('ignores blank and trailing lines without reporting them', async () => {
+		const raw = await dumpContents()
+		const padded: NormalizedCorpusContents = {
+			...raw,
+			photos: `\n${raw.photos.trimEnd()}\n\n`,
+		}
+		expect(parseNormalizedCorpus(padded).photos).toHaveLength(nonEmptyLineCount(raw.photos))
+	})
+
+	it('aggregates every malformed line instead of failing on the first', async () => {
+		const raw = await dumpContents()
+		const brokenPhotos = [
+			'{ not valid json',
+			JSON.stringify({ legacyId: 'wp:attachment:9001' }),
+		].join('\n')
+		const brokenTaxonomies = JSON.stringify({ slug: 'orphan', taxonomy: 'category' })
+		expect(() =>
+			parseNormalizedCorpus({ ...raw, photos: brokenPhotos, taxonomies: brokenTaxonomies }),
+		).toThrow(
+			expect.objectContaining({
+				message: expect.stringMatching(
+					/Normalized corpus validation failed \(\d+ issues\)[\s\S]*photos\.jsonl:1 invalid JSON[\s\S]*photos\.jsonl:2 [\s\S]*taxonomies\.jsonl:1 /,
+				),
+			}),
+		)
+	})
+})

@@ -15,6 +15,7 @@ import {
 
 const CORE = 'packages/core/src'
 const SITE = 'demo'
+const MIGRATE_WP = 'packages/migrate-wp'
 
 const scriptsImport = {
 	regex: '(^|/)scripts/',
@@ -308,6 +309,15 @@ export default defineConfig(
 	// the demo is checked by the preset a site adds; its config also keeps the locale ban
 	...astrumScenaEslint({ files: [`${SITE}/**`], syntax: [enumDeclaration] }),
 	...boundaries([`${SITE}/astro.config.mjs`], [], coreImports),
+	// the migration package reaches the core only through its declared entry points, as a site does;
+	// its WordPress logic still names the locales of the source, so the locale bans stay off
+	{
+		files: [`${MIGRATE_WP}/**`],
+		rules: {
+			'no-restricted-imports': ['error', { patterns: coreImports.patterns }],
+			'no-restricted-syntax': ['error', enumDeclaration, ...coreImports.syntax],
+		},
+	},
 	// e2e expectations come from the demo's config and the core dictionaries, so no e2e file, its
 	// unit tests included, names a locale
 	{
