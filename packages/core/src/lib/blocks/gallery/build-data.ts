@@ -214,8 +214,13 @@ function resolveCandidate(
 	override: GalleryImageOverrides | undefined,
 	averageAspect: number,
 ): GalleryCandidate {
-	const sample = ctx.catalog.manifest.photos[imageId]?.derivatives[0]
-	const aspect = sample ? sample.width / sample.height : averageAspect
+	// derivatives round their height, so the smallest can be narrower than the file a cell draws; a
+	// crop takes the widest, never promising a cover-cropped cell less than it draws
+	const derivatives = ctx.catalog.manifest.photos[imageId]?.derivatives ?? []
+	const aspect =
+		derivatives.length > 0
+			? Math.max(...derivatives.map((item) => item.width / item.height))
+			: averageAspect
 	// a justified cell's sizes depend on the whole set it is laid out with, so resolveGallery sets
 	// them once the set is known
 	// catalog alt/caption come from the managed-image resolver (ADR-0009); overrides layer on top

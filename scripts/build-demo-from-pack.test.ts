@@ -96,6 +96,7 @@ import {
 	docsFiles,
 	DRAFT_SCHEMA_PROBE,
 	ESLINT_PROBE,
+	EXEC_BEFORE_APPROVAL_ARGS,
 	expectedCorePages,
 	expectedDemoPages,
 	exportTargets,
@@ -2828,6 +2829,8 @@ describe('assertInitSite', () => {
 	const REPOSITORY = 'owner/core'
 	const TARBALL = 'core.tgz'
 	const FONTS = ['ubuntu-v9-latin-regular.woff2', 'ubuntu-v9-latin-700.woff2']
+	// the skeleton's site.yaml has the one locale en
+	const NOT_FOUND = ['404.html', 'en/404.html']
 	const DEMO: SiteManifest = {
 		dependencies: Object.fromEntries(SITE_PEERS.map((name) => [name, '^1.0.0'])),
 	}
@@ -2849,6 +2852,7 @@ describe('assertInitSite', () => {
 		wrappers?: readonly string[]
 		failGate?: string
 		fonts?: readonly string[]
+		notFound?: readonly string[]
 		lost?: InitEdit
 	}
 	const write = (file: string, text = '') => {
@@ -2908,6 +2912,7 @@ describe('assertInitSite', () => {
 				calls.push('build')
 				for (const page of ['rights', 'status'])
 					write(join(site, 'dist', page, 'index.html'))
+				for (const page of fake.notFound ?? NOT_FOUND) write(join(site, 'dist', page))
 				for (const font of fake.fonts ?? FONTS) write(join(site, 'dist/fonts/ubuntu', font))
 				buildSkeleton(site, fake.lost)
 				return ok()
@@ -2941,6 +2946,7 @@ describe('assertInitSite', () => {
 			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
 			expect(calls).toEqual([
 				`pnpm ${initSiteAddArgs(TARBALL, DEMO).join(' ')}`,
+				`pnpm ${EXEC_BEFORE_APPROVAL_ARGS.join(' ')}`,
 				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
 				'pnpm exec astrum-scena init',
 				'pnpm install',
@@ -2960,6 +2966,17 @@ describe('assertInitSite', () => {
 					: runners.pnpm(cwd, args, env)
 			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, { ...runners, pnpm })).toThrow(
 				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
+			)
+		}))
+
+	it('fails when pnpm exec of the core fails before the approval of esbuild', () =>
+		runFake({ recorded: COMMIT }, (site, runners) => {
+			const pnpm: InitSiteRunners['pnpm'] = (cwd, args, env) =>
+				args.join(' ') === EXEC_BEFORE_APPROVAL_ARGS.join(' ')
+					? { status: 1, output: 'unknown command' }
+					: runners.pnpm(cwd, args, env)
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, { ...runners, pnpm })).toThrow(
+				`pnpm exec astrum-scena --help before pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
 			)
 		}))
 
@@ -3007,6 +3024,11 @@ describe('assertInitSite', () => {
 
 	it('fails when the build serves no font of the skeleton', () =>
 		rejects({ fonts: FONTS.slice(1) }, FONTS[0]!))
+
+	it("fails naming a not-found page the build did not write, the root one or a locale's", () => {
+		rejects({ notFound: ['en/404.html'] }, 'wrote no dist/404.html')
+		rejects({ notFound: ['404.html'] }, 'wrote no dist/en/404.html')
+	})
 })
 
 // the edit a fake build loses, or renders wrong: an accent with an alpha, a class that only starts

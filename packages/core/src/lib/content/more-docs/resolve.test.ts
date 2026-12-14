@@ -29,8 +29,8 @@ vi.mock('../../cards/build-data.ts', () => ({
 	resolveMoreDocumentCard: async (
 		_document: unknown,
 		_locale: unknown,
-		options: { sizes: string },
-	) => options.sizes,
+		options: { sizes: (cropScale: number) => string },
+	) => options.sizes(1),
 }))
 
 const site = loadSiteConfig(siteRoot)

@@ -88,15 +88,18 @@ export async function resolveMoreDocuments({
 		return undefined
 	}
 	if (selected.length === 0) return undefined
-	const sizes = moreDocumentsSizes({
-		layout: config.layout,
-		width: config.width,
-		columns: config.columns,
-		gap: config.gap,
-		count: selected.length,
-		minColumnWidth: siteConfig.portfolio.masonry.minColumnWidth,
-		containers: siteConfig.layout,
-	})
+	const count = selected.length
+	const sizes = (cropScale: number) =>
+		moreDocumentsSizes({
+			layout: config.layout,
+			width: config.width,
+			columns: config.columns,
+			gap: config.gap,
+			count,
+			minColumnWidth: siteConfig.portfolio.masonry.minColumnWidth,
+			containers: siteConfig.layout,
+			cropScale,
+		})
 	const cards = await Promise.all(
 		selected.map(({ document, kind: targetKind }) => {
 			const target = getMoreDocumentsKind(targetKind)

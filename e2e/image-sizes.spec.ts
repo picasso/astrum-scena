@@ -12,6 +12,33 @@ const PROJECT_VIEWPORT = 1440
 const TOLERANCE_PX = 1
 
 const lang = referenceLocale
+
+// the cards of the articles and courses indexes, in whichever layout the demo's config gives them
+const INDEX_CARDS = ':is(.card-masonry, .card-grid, .card-list) img'
+const INDEX_SURFACES = [
+	{ name: 'articles index cards', path: href(lang, 'articles'), images: INDEX_CARDS },
+	{ name: 'courses index cards', path: href(lang, 'courses'), images: INDEX_CARDS },
+]
+
+// the cropped Gallery cells and the Wrap Around media of the blocks page
+const BLOCK_SURFACES = [
+	{
+		name: 'rect Gallery cells of the blocks page',
+		path: blocksPage.href(lang),
+		images: '[data-gallery-layout="rect"] img',
+	},
+	{
+		name: 'square Gallery cells of the blocks page',
+		path: blocksPage.href(lang),
+		images: '[data-gallery-layout="square"] img',
+	},
+	{
+		name: 'Wrap Around media of the blocks page',
+		path: blocksPage.href(lang),
+		images: '.wrap-around img',
+	},
+]
+
 const SURFACES = [
 	{
 		name: 'MoreDocuments of an article',
@@ -29,7 +56,27 @@ const SURFACES = [
 		path: href(lang, 'portfolio'),
 		images: '.gallery-aside__main img',
 	},
+	...INDEX_SURFACES,
+	...BLOCK_SURFACES,
 ]
+
+// a classic scrollbar narrows the layout while `100vw` and a `max-width` condition still see the whole
+// viewport; a styled one keeps the same width on every system. The sweep runs across
+// the widths where a column count or the Wrap Around stacking turns
+const SCROLLBAR_PX = 15
+const SCROLLBAR_STYLE = `html { overflow-y: scroll !important; }
+::-webkit-scrollbar { width: ${SCROLLBAR_PX}px; }
+::-webkit-scrollbar-thumb { background: #888; }`
+const SCROLLBAR_VIEWPORTS = [
+	375,
+	...Array.from({ length: 31 }, (_, index) => 500 + index * 2),
+	641,
+	800,
+	1000,
+	1100,
+	1440,
+]
+const SCROLLBAR_SURFACES = [...INDEX_SURFACES, ...BLOCK_SURFACES]
 
 const article = (slug: string) =>
 	firstDocument('article', (document) => document.slug === slug).href(lang)
@@ -63,6 +110,15 @@ async function waitForJustifiedRows(page: Page) {
 	)
 }
 
+// every Gallery is filled (a random one) and laid out by the coordinator
+async function waitForGalleries(page: Page) {
+	await page.waitForFunction(() =>
+		[...document.querySelectorAll<HTMLElement>('[data-gallery]')].every(
+			(gallery) => gallery.dataset.galleryReady !== undefined,
+		),
+	)
+}
+
 async function expectSizesCoverDrawn(page: Page, name: string, selector: string, width: number) {
 	const checks = await imageSizesChecks(page, selector)
 	expect(checks.length, `${name} at ${width}px: images checked`).toBeGreaterThan(0)
@@ -74,6 +130,10 @@ async function expectSizesCoverDrawn(page: Page, name: string, selector: string,
 		).toBeGreaterThanOrEqual(check.drawn - TOLERANCE_PX)
 	}
 }
+
+// headless Chromium starts with `--hide-scrollbars` from Playwright, which would hide the styled scrollbar
+// of the tests beside one too; a launch option cannot be set for a group alone
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 test.beforeEach(() => {
 	test.skip(
@@ -92,10 +152,35 @@ for (const surface of SURFACES) {
 			await page.setViewportSize({ width, height: 900 })
 			const response = await page.goto(surface.path)
 			expect(response?.ok(), `${surface.path} at ${width}px`).toBe(true)
+			await waitForGalleries(page)
 			await expectSizesCoverDrawn(page, surface.name, surface.images, width)
 		}
 	})
 }
+
+test.describe('beside a scrollbar', () => {
+	for (const surface of SCROLLBAR_SURFACES) {
+		test(`the ${surface.name} promise at least the width they draw beside a scrollbar`, async ({
+			page,
+		}) => {
+			const response = await page.goto(surface.path)
+			expect(response?.ok(), surface.path).toBe(true)
+			await page.addStyleTag({ content: SCROLLBAR_STYLE })
+			await waitForGalleries(page)
+			for (const width of SCROLLBAR_VIEWPORTS) {
+				await page.setViewportSize({ width, height: 900 })
+				const layout = await page.evaluate(() => document.documentElement.clientWidth)
+				expect(layout, `the layout width at ${width}px`).toBe(width - SCROLLBAR_PX)
+				await expectSizesCoverDrawn(
+					page,
+					`${surface.name} (scrollbar)`,
+					surface.images,
+					width,
+				)
+			}
+		})
+	}
+})
 
 for (const album of JUSTIFIED_ALBUMS) {
 	test(`the ${album.name} promises at least the width its photos draw`, async ({ page }) => {

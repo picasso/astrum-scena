@@ -391,6 +391,30 @@ describe('astrumScena integration', () => {
 		}
 	})
 
+	it('counts the lock a setup that fails on astro.config saw as read, so no replay follows', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-failed-setup-lock-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		const lock = path.resolve(root, SITE_LOCK_PATH)
+		const { integration } = await setUp(root)
+		writeFileSync(lock, `${readFileSync(lock, 'utf8')}# saved with a broken astro.config\n`)
+		await expect(setUp(root, { site: 'https://example.com' })).rejects.toThrow(
+			/astro\.config sets what the core takes from site\.yaml: `site` from `origin`/,
+		)
+		vi.useFakeTimers()
+		try {
+			const { emitted } = serverSetUp(integration)
+			vi.advanceTimersByTime(5_000)
+			expect(emitted).not.toHaveBeenCalled()
+		} finally {
+			vi.clearAllTimers()
+			vi.useRealTimers()
+		}
+	})
+
 	it('emits the change of a lock removed during a restart', async () => {
 		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-removed-lock-'))
 		scratch.push(root)

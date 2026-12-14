@@ -141,6 +141,21 @@ describe('SiteStatus presentation', () => {
 		expect(html).toContain('data-status="outdated"')
 	})
 
+	it('leaves the translation cell of a draft missing a locale empty', async () => {
+		const html = await render({
+			translations: {
+				locales: ['en'],
+				titleLocale: 'en',
+				summary: { totalPairs: 1, publishedPairs: 0, current: 0, needsReview: 0 },
+				rows: [{ section: 'articles', published: false, title: 'Untranslated Draft' }],
+			},
+		})
+		expect(html).toContain('Untranslated Draft')
+		expect(html).toContain('>EN translation<')
+		expect(html).not.toMatch(/data-status="(up-to-date|outdated|unverified)"/)
+		expect(html).toMatch(/<td[^>]*>\s*<\/td>\s*<\/tr>/)
+	})
+
 	// separate axes keep an outdated translation of a published document visible
 	it('shows publication status and EN translation freshness in separate columns', async () => {
 		const html = await render()

@@ -9,9 +9,12 @@ import type { ResolvedAlbumLayout } from './album-layout.ts'
 import { flexJustifiedWidths } from './flex-justified.ts'
 import {
 	albumGridSizes,
+	cardCropScale,
 	cardGridColumns,
 	contactsAsideSizes,
 	cropGridColumns,
+	documentIndexSizes,
+	documentListItemSizes,
 	galleryAsideColumnSizes,
 	galleryAsideContainerWidth,
 	galleryAsideMaxWidth,
@@ -82,7 +85,6 @@ describe('SURFACE_SIZES', () => {
 	it('covers exactly the component-owned surfaces (photoswipeSlide excluded)', () => {
 		expect(Object.keys(SURFACE_SIZES).sort()).toEqual([
 			'bannerHero',
-			'documentCard',
 			'documentListItem',
 			'footerThumb',
 			'photoPrimary',
@@ -99,26 +101,26 @@ describe('SURFACE_SIZES', () => {
 describe('wrapAroundSizes', () => {
 	it('matches the stacked, fluid-float and fixed prose geometries', () => {
 		expect(wrapAroundSizes(45)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc(45vw - 14.4px), 292px',
 		)
 		expect(wrapAroundSizes(70)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc(70vw - 22.4px), 454px',
 		)
 		expect(wrapAroundSizes(80)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc(80vw - 25.6px), 519px',
 		)
 	})
 
 	it('tracks the safe collapse of outside media without changing ordinary blocks', () => {
 		expect(wrapAroundSizes(70, 40)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 939.2px) calc(50vw - 16px), 454px',
 		)
 		expect(wrapAroundSizes(80, 20)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc(60vw - 19.2px), ' +
 				'(max-width: 939.2px) calc(50vw + 48.8px), 519px',
 		)
@@ -127,11 +129,36 @@ describe('wrapAroundSizes', () => {
 
 	it("follows the site's prose width", () => {
 		expect(wrapAroundSizes(45, 0, 960)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 960px) calc(45vw - 14.4px), 418px',
 		)
 		expect(wrapAroundSizes(45, 0, 960)).not.toContain('680px')
 		expect(wrapAroundSizes(45, 0, 680)).toBe(wrapAroundSizes(45))
+	})
+})
+
+describe('wrapAroundSizes stacking', () => {
+	it('promises the stacked width wherever a scrollbar or a fractional viewport stacks the block', () => {
+		// a 520px viewport with a 15px scrollbar lays out a 473px prose, which stacks the block
+		expect(sizeAt(wrapAroundSizes(45), 520)).toBeGreaterThanOrEqual(520 - 32)
+		for (const [width, outside, prose] of [
+			[45, 0, 680],
+			[70, 40, 680],
+			[25, 0, 1200],
+			[45, 0, 513],
+		] as const) {
+			const sizes = wrapAroundSizes(width, outside, prose)
+			for (let pixel = 320; pixel <= 1400; pixel += 1)
+				for (const viewport of [pixel, pixel + 0.5])
+					for (const scrollbar of [0, 15, 17]) {
+						const container = Math.min(viewport - scrollbar, prose) - 32
+						if (container > 480) continue
+						expect(
+							sizeAt(sizes, Math.ceil(viewport)),
+							`${sizes} at ${viewport} (scrollbar ${scrollbar})`,
+						).toBeGreaterThanOrEqual(container)
+					}
+		}
 	})
 })
 
@@ -145,14 +172,14 @@ describe('wrapAroundSizes minimum', () => {
 			[45, 40, 520],
 		] as const) {
 			const sizes = wrapAroundSizes(width, outside, prose)
-			for (let viewport = 513; viewport <= 2560; viewport += 1)
+			for (let viewport = 531; viewport <= 2560; viewport += 1)
 				expect(sizeAt(sizes, viewport), `${sizes} at ${viewport}`).toBeGreaterThanOrEqual(
 					160,
 				)
 		}
-		expect(wrapAroundSizes(20)).toBe('(max-width: 512px) calc(100vw - 32px), 160px')
+		expect(wrapAroundSizes(20)).toBe('(max-width: 530px) calc(100vw - 32px), 160px')
 		expect(wrapAroundSizes(25, 0, 1200)).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 672px) 160px, (max-width: 1200px) calc(25vw - 8px), 292px',
 		)
 	})
@@ -160,7 +187,8 @@ describe('wrapAroundSizes minimum', () => {
 	it('stays stacked at every viewport in a prose of 480px or less', () => {
 		expect(wrapAroundSizes(30, 20, 500)).toBe('(max-width: 500px) calc(100vw - 32px), 468px')
 		expect(wrapAroundSizes(45, 0, 480)).toBe('(max-width: 480px) calc(100vw - 32px), 448px')
-		expect(wrapAroundSizes(45, 0, 513)).toContain('calc(45vw - 14.4px)')
+		// a prose of 513px floats from a 513px layout, which the stacked range covers with the scrollbar
+		expect(wrapAroundSizes(45, 0, 513)).toBe('(max-width: 530px) calc(100vw - 32px), 217px')
 	})
 
 	it('keeps the fluid width wherever it is above the minimum', () => {
@@ -172,26 +200,26 @@ describe('wrapAroundSizes minimum', () => {
 describe('gallerySizes', () => {
 	it('fits the columns of 240px tiles into the 648px prose column', () => {
 		expect(gallerySizes(3, 'rect')).toBe(
-			'(max-width: 511px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc((100vw - 32px) * 0.5), 324px',
+			'(max-width: 529px) calc(100vw - 32px), ' +
+				'(max-width: 698px) calc((100vw - 32px) * 0.5), 324px',
 		)
 		expect(gallerySizes(5, 'square')).toBe(gallerySizes(3, 'rect'))
 	})
 
 	it('widens the block by outside on both sides, fluid until the breakout is complete', () => {
 		expect(gallerySizes(3, 'rect', { outsidePercent: 30 })).toBe(
-			'(max-width: 511px) calc(100vw - 32px), ' +
-				'(max-width: 751px) calc((100vw - 32px) * 0.5), ' +
-				'(max-width: 1068px) calc((100vw - 32px) * 0.34), 346px',
+			'(max-width: 529px) calc(100vw - 32px), ' +
+				'(max-width: 769px) calc((100vw - 32px) * 0.5), ' +
+				'(max-width: 1086px) calc((100vw - 32px) * 0.34), 346px',
 		)
 		expect(gallerySizes(1, 'rect', { outsidePercent: 40 })).toBe(
-			'(max-width: 1198px) calc(100vw - 32px), 1167px',
+			'(max-width: 1216px) calc(100vw - 32px), 1167px',
 		)
 	})
 
 	it("follows the site's prose width", () => {
 		expect(gallerySizes(1, 'rect', { proseOuterWidth: 960 })).toBe(
-			'(max-width: 960px) calc(100vw - 32px), 928px',
+			'(max-width: 978px) calc(100vw - 32px), 928px',
 		)
 	})
 
@@ -216,18 +244,18 @@ describe('gallerySizes', () => {
 
 	it('widens a cover-cropped cell by how much wider the photo is than its frame', () => {
 		expect(gallerySizes(3, 'square', { aspect: 3 })).toBe(
-			'(max-width: 511px) calc((100vw - 32px) * 3), ' +
-				'(max-width: 680px) calc((100vw - 32px) * 1.5), 972px',
+			'(max-width: 529px) calc((100vw - 32px) * 3), ' +
+				'(max-width: 698px) calc((100vw - 32px) * 1.5), 972px',
 		)
 		expect(gallerySizes(3, 'square', { aspect: 3 })).not.toBe(gallerySizes(3, 'square'))
 		expect(gallerySizes(3, 'rect', { aspect: 3 })).toBe(
-			'(max-width: 511px) calc((100vw - 32px) * 2), ' +
-				'(max-width: 680px) calc(100vw - 32px), 648px',
+			'(max-width: 529px) calc((100vw - 32px) * 2), ' +
+				'(max-width: 698px) calc(100vw - 32px), 648px',
 		)
 		expect(gallerySizes(3, 'rect', { aspect: 2, outsidePercent: 30 })).toBe(
-			'(max-width: 511px) calc((100vw - 32px) * 1.34), ' +
-				'(max-width: 751px) calc((100vw - 32px) * 0.67), ' +
-				'(max-width: 1068px) calc((100vw - 32px) * 0.45), 461px',
+			'(max-width: 529px) calc((100vw - 32px) * 1.34), ' +
+				'(max-width: 769px) calc((100vw - 32px) * 0.67), ' +
+				'(max-width: 1086px) calc((100vw - 32px) * 0.45), 461px',
 		)
 	})
 
@@ -247,7 +275,11 @@ describe('gallerySizes', () => {
 					proseOuterWidth: 1200,
 				})
 				for (let width = 320; width <= 2560; width += 1) {
-					const count = resolveActualColumns(columns, width, gap)
+					// the browser lays out the viewport less a scrollbar of up to the allowance
+					const count = Math.min(
+						resolveActualColumns(columns, width, gap),
+						resolveActualColumns(columns, width - 18, gap),
+					)
 					const cell = (n: number) => (width - (n - 1) * gap) / n
 					const size = sizeAt(sizes, width + 32)
 					const label = `gap ${gap}, columns ${columns}, width ${width}`
@@ -266,21 +298,39 @@ describe('gallerySizes', () => {
 		expect(sizes).not.toContain('(100vw - 64px)')
 	})
 
-	it('keeps one column up to the threshold the gap moves', () => {
+	it('keeps one column up to the threshold the gap moves, past the scrollbar allowance', () => {
 		// gap 16: a 490px gallery still fits one column, (490 + 16) / (240 + 16) < 2
 		expect(resolveActualColumns(3, 490, 16)).toBe(1)
-		expect(sizeAt(gallerySizes(3, 'rect', { gap: 16 }), 490 + 32)).toBe(490)
-		expect(sizeAt(gallerySizes(3, 'rect', { gap: 16 }), 496 + 32)).toBe(240)
-		expect(sizeAt(gallerySizes(3, 'rect'), 490 + 32)).toBe(245)
+		expect(sizeAt(gallerySizes(3, 'rect', { gap: 16 }), 490 + 32 + 18)).toBe(508)
+		expect(sizeAt(gallerySizes(3, 'rect', { gap: 16 }), 496 + 32 + 18)).toBe((546 - 48) / 2)
+		expect(sizeAt(gallerySizes(3, 'rect'), 490 + 32 + 18)).toBe(254)
+	})
+
+	it('promises a rect cell the one column a scrollbar leaves the block', () => {
+		// a 535px viewport with a 15px scrollbar lays out a 488px block: (488 + 16) / 256 < 2
+		const sizes = gallerySizes(3, 'rect', { gap: 16 })
+		expect(resolveActualColumns(3, 535 - 15 - 32, 16)).toBe(1)
+		expect(sizeAt(sizes, 535)).toBeGreaterThanOrEqual(488)
+		for (let viewport = 320; viewport <= 1200; viewport += 1)
+			for (const scrollbar of [0, 15, 17]) {
+				const width = Math.min(viewport - scrollbar - 32, 648)
+				const count = resolveActualColumns(3, width, 16)
+				const drawn = (width - (count - 1) * 16) / count
+				expect(
+					sizeAt(sizes, viewport),
+					`${viewport} (scrollbar ${scrollbar})`,
+				).toBeGreaterThanOrEqual(drawn - 1e-6)
+			}
 	})
 
 	it('gives the first cell the whole width in a prose of 480px or less with mobileFirstOnly', () => {
 		expect(gallerySizes(2, 'rect', { mobileFirstOnly: true })).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
-				'(max-width: 680px) calc((100vw - 32px) * 0.5), 324px',
+			'(max-width: 530px) calc(100vw - 32px), ' +
+				'(max-width: 698px) calc((100vw - 32px) * 0.5), 324px',
 		)
-		expect(sizeAt(gallerySizes(2, 'rect'), 512)).toBe(240)
-		expect(sizeAt(gallerySizes(2, 'rect', { mobileFirstOnly: true }), 512)).toBe(480)
+		// a 530px viewport lays out a 480px prose under a scrollbar
+		expect(sizeAt(gallerySizes(2, 'rect'), 530)).toBe(249)
+		expect(sizeAt(gallerySizes(2, 'rect', { mobileFirstOnly: true }), 530)).toBe(498)
 		// a prose this narrow is always a phone: one column, and no breakout
 		expect(
 			gallerySizes(3, 'justified', {
@@ -634,10 +684,125 @@ describe('moreDocumentsSizes', () => {
 					}
 	})
 
+	it('widens every part by the crop of a cover in a fixed frame', () => {
+		const options = { ...block, layout: 'grid', width: 'medium' } as const
+		const sizes = moreDocumentsSizes({ ...options, cropScale: 2 })
+		for (let viewport = 320; viewport <= 1400; viewport += 1)
+			for (const scrollbar of [0, 15])
+				expect(sizeAt(sizes, viewport)).toBeGreaterThanOrEqual(
+					2 * drawnCard(options, viewport - scrollbar) - 1e-6,
+				)
+		expect(sizes.split(', ').at(-1)).toBe(`${Math.ceil(((960 - 32) / 3) * 2)}px`)
+	})
+
 	it('keeps the list literal', () => {
 		expect(
 			moreDocumentsSizes({ layout: 'list', width: 'prose', count: 3, minColumnWidth: 300 }),
 		).toBe(SURFACE_SIZES.documentListItem)
+	})
+})
+
+describe('cardCropScale', () => {
+	it('widens a cover by how much wider the photo is than its frame', () => {
+		expect(cardCropScale('portrait', 3 / 2)).toBeCloseTo(9 / 4)
+		expect(cardCropScale('square', 3 / 2)).toBeCloseTo(3 / 2)
+		expect(cardCropScale('vista', 3)).toBeCloseTo(3 / (17 / 8))
+	})
+
+	it('is 1 without a fixed frame or for a photo no wider than the frame', () => {
+		expect(cardCropScale(undefined, 3)).toBe(1)
+		expect(cardCropScale('original', 3)).toBe(1)
+		expect(cardCropScale('landscape', 3 / 2)).toBe(1)
+		expect(cardCropScale('pano', 3 / 2)).toBe(1)
+	})
+})
+
+describe('documentListItemSizes', () => {
+	it('keeps the row estimate and widens each part by the crop', () => {
+		expect(documentListItemSizes()).toBe(SURFACE_SIZES.documentListItem)
+		expect(documentListItemSizes(0.5)).toBe(SURFACE_SIZES.documentListItem)
+		expect(documentListItemSizes(1.5)).toBe('(max-width: 1023.98px) 150vw, 67.5vw')
+	})
+
+	it('keeps the stacked full width up to the 1024px break of card-list.css, fractions included', () => {
+		for (const viewport of [1023, 1023.5, 1023.98])
+			expect(sizeAt(documentListItemSizes(), viewport), `at ${viewport}`).toBe(viewport)
+		expect(sizeAt(documentListItemSizes(), 1024)).toBeCloseTo(0.45 * 1024)
+	})
+})
+
+describe('documentIndexSizes', () => {
+	const masonry = { minColumnWidth: 300, gap: 24, maxColumns: 3 }
+	const grid = { columns: 3, gap: 16 }
+	const options = { container: 1200, masonry, grid, count: 6 }
+
+	// the drawn width of a card at a layout width (the viewport less its scrollbar): the page's
+	// `.content--<width>`, then the columns of `card-grid.css` or of the `card-masonry.css` multicol
+	function drawnCard(layout: 'grid' | 'masonry', container: number, viewport: number): number {
+		const width = Math.min(viewport, container) - 32
+		const columns =
+			layout === 'grid'
+				? width >= 720
+					? grid.columns
+					: Math.max(1, Math.min(options.count, Math.floor((width + grid.gap) / 236)))
+				: Math.min(
+						masonry.maxColumns,
+						Math.max(
+							1,
+							Math.floor(
+								(width + masonry.gap) / (masonry.minColumnWidth + masonry.gap),
+							),
+						),
+					)
+		const gap = layout === 'grid' ? grid.gap : masonry.gap
+		return (width - (columns - 1) * gap) / columns
+	}
+
+	it('gives a masonry card of a 641px viewport the one column it draws, not half of it', () => {
+		const sizes = documentIndexSizes({ ...options, layout: 'masonry' })
+		expect(sizeAt(sizes, 641)).toBeGreaterThanOrEqual(609)
+		expect(sizes.split(', ').at(-1)).toBe(`${Math.ceil((1168 - 48) / 3)}px`)
+	})
+
+	it('counts the grid columns from portfolio.grid and the number of cards', () => {
+		const sizes = documentIndexSizes({ ...options, layout: 'grid' })
+		expect(sizes.split(', ').at(-1)).toBe(`${Math.ceil((1168 - 32) / 3)}px`)
+		const one = documentIndexSizes({ ...options, layout: 'grid', count: 1 })
+		expect(sizeAt(one, 700)).toBe(668)
+	})
+
+	it('keeps the list estimate', () => {
+		expect(documentIndexSizes({ ...options, layout: 'list' })).toBe(
+			SURFACE_SIZES.documentListItem,
+		)
+	})
+
+	it('widens a cropped cover: a 3:2 photo in a 2:3 frame of a 300px card asks for 675px', () => {
+		const cropped = { ...options, container: 964, layout: 'grid' as const }
+		expect(sizeAt(documentIndexSizes(cropped), 1440)).toBe(300)
+		const sizes = documentIndexSizes({ ...cropped, cropScale: cardCropScale('portrait', 1.5) })
+		expect(sizeAt(sizes, 1440)).toBeGreaterThanOrEqual(675)
+		for (let viewport = 320; viewport <= 1000; viewport += 1)
+			expect(sizeAt(sizes, viewport), `at ${viewport}`).toBeGreaterThanOrEqual(
+				drawnCard('grid', 964, viewport) * 2.25 - 1e-6,
+			)
+	})
+
+	it('never promises less than the card draws, with a scrollbar or a fractional viewport', () => {
+		for (const layout of ['grid', 'masonry'] as const)
+			for (const container of [680, 960, 1200, 1440]) {
+				const sizes = documentIndexSizes({ ...options, container, layout })
+				for (let pixel = 320; pixel <= 1920; pixel += 1)
+					for (const viewport of [pixel, pixel + 0.5])
+						for (const scrollbar of [0, 15]) {
+							const drawn = drawnCard(layout, container, viewport - scrollbar)
+							const promised = sizeAt(sizes, viewport)
+							if (promised < drawn - 1e-6)
+								expect.fail(
+									`${layout} ${container} at ${viewport} (scrollbar ${scrollbar}): ${promised} for ${drawn}`,
+								)
+						}
+			}
 	})
 })
 

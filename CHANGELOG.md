@@ -7,6 +7,18 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-14
+
+### Fixed
+
+- The `sizes` of a card of the articles and courses indexes follows the layout the index draws, as MoreDocuments does: in the page's `.content--<width>`, `100vw − 32px` up to the site's `layout.<width>`, a masonry counts the columns of `portfolio.masonry` and a grid those of `card-grid.css` from `portfolio.grid` and the number of cards; a list keeps its row estimate. The literal `SURFACE_SIZES.documentCard`, which gave a one-column masonry at 641px half the viewport and a wide one a quarter, is gone. A grid index, which drew `--card-grid-columns:undefined`, takes `columns` and `gap` from `portfolio.grid`.
+- A card cover cropped to a fixed `ratio` (`object-fit: cover`) asks for a file as wide as the photo it draws: a photo wider than its frame renders wider than the card by `photo / frame`, which now widens every part of the `sizes` of the index cards, the MoreDocuments cards and the list rows, so a 3:2 photo in a 2:3 frame of a 300px card asks for 675px instead of 300px. The crop takes the widest aspect among the photo's derivatives, whose heights are rounded: a rect or square Gallery took its smallest, so a 16:9 photo whose 200px file is 200×113 promised a square cell about 2px less than its 800×450 file draws. The list row keeps its full width up to a 1023.98px viewport, which `card-list.css` still stacks. The e2e `sizes` spec measures a cropped image at the width its photo draws, not its box.
+- The `sizes` of a rect or square Gallery counts its columns over the scrollbar allowance, as a justified one did, so a 535px viewport whose scrollbar leaves the block one 488px column no longer promises half of it; Wrap Around switches to the stacked width up to a 530px viewport, the 480px container that stacks it plus the page padding and the allowance, where a viewport of 520px with a scrollbar stacked the media and promised it 45% of the column. The e2e `sizes` spec checks the articles and courses indexes, the rect and square Galleries and the Wrap Around of the blocks page, also beside a styled 15px scrollbar across the widths where a column count or the stacking turns.
+- A setup of the integration that fails because `astro.config` sets `site` or `i18n` records the lock it saw, as a setup failing on any later check already did: the lock it read first counted as unread, so `astro dev` replayed its change every 500ms for 30 seconds after the error.
+- The build from the packed core fails when the site from `astrum-scena init` builds without the not-found pages, `404.html` and the `404.html` of each locale of its `site.yaml`, and CI checks that site on pnpm 11.28.0, the lowest pnpm the core supports, instead of 11.29.1; the check also runs `pnpm exec astrum-scena --help` before `pnpm approve-builds esbuild` and fails when it does not work, as the guides say it does.
+- The `/front-audit` skill calls the pages gate `pnpm exec astrum-scena check pages`, as it calls the other gates, instead of a bare `check pages` its guide check could not see, and its section of the skills guide lists the command.
+- A draft that lacks the file of one of the site's locales builds, as `astrum-scena check content` already let it through: `/status/` lists it by the title of a locale it has and leaves its translation cell empty, out of the up-to-date and needs-review counts, where the build failed on the missing locale. A published document missing a locale still fails the build.
+
 ## [1.7.5] - 2026-12-13
 
 ### Fixed

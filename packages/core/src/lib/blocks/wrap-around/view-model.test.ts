@@ -35,7 +35,7 @@ describe('resolveWrapAround', () => {
 		expect(vm.width).toBe(70)
 		expect(vm.outside).toBe(20)
 		expect(vm.items[0]!.model.sizes).toBe(
-			'(max-width: 512px) calc(100vw - 32px), (max-width: 939.2px) calc(50vw - 16px), 454px',
+			'(max-width: 530px) calc(100vw - 32px), (max-width: 939.2px) calc(50vw - 16px), 454px',
 		)
 	})
 
@@ -45,7 +45,7 @@ describe('resolveWrapAround', () => {
 			proseOuterWidth: 960,
 		})
 		expect(vm.items[0]!.model.sizes).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 960px) calc(45vw - 14.4px), 418px',
 		)
 	})
@@ -95,7 +95,7 @@ describe('resolveWrapAround', () => {
 			'/800w-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp',
 		)
 		expect(item.model.sizes).toBe(
-			'(max-width: 512px) calc(100vw - 32px), ' +
+			'(max-width: 530px) calc(100vw - 32px), ' +
 				'(max-width: 680px) calc(45vw - 14.4px), 292px',
 		)
 		if (item.action.kind === 'lightbox') {

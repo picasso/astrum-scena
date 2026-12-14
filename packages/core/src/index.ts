@@ -281,10 +281,11 @@ export default function astrumScena(): AstroIntegration {
 		name: INTEGRATION_NAME,
 		hooks: {
 			'astro:config:setup': async ({ addWatchFile, config, injectRoute, updateConfig }) => {
-				assertNoCoreOwnedConfig(config)
 				const siteRoot = fileURLToPath(config.root)
-				siteConfigFile = path.resolve(siteRoot, SITE_CONFIG_PATH)
+				// first, so an attempt that fails on any check still counts the lock it saw as read
 				recordSetupLock(path.resolve(siteRoot, siteLockPath()))
+				assertNoCoreOwnedConfig(config)
+				siteConfigFile = path.resolve(siteRoot, SITE_CONFIG_PATH)
 				// the only gate of point names: an unknown point or a file that is not a component fails
 				// the build and `astro dev` before anything compiles
 				const replacements = siteReplacements(siteRoot)

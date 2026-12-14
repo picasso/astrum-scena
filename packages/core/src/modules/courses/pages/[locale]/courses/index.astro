@@ -14,6 +14,7 @@ import {
 	footerPromoContext,
 } from '../../../../../lib/portfolio/footer-promo-build.ts'
 import { buildLocaleMeta } from '../../../../../lib/portfolio/page-meta.ts'
+import { documentIndexSizes } from '../../../../../lib/portfolio/sizes.ts'
 import { loadListableCourses } from '../../../build-data.ts'
 import { coursesConfig } from '../../../config.ts'
 import { orderCourses } from '../../../documents.ts'
@@ -39,9 +40,19 @@ const courses = orderCourses(
 	site.content.referenceLocale,
 )
 const surface = config.surface
+const cardSizes = (cropScale: number) =>
+	documentIndexSizes({
+		layout: surface.kind,
+		container: site.layout[surface.width],
+		masonry: site.portfolio.masonry,
+		grid: site.portfolio.grid,
+		count: courses.length,
+		cropScale,
+	})
 const cards = await resolveDocumentCards(courses, locale, {
 	href: (slug) => courseHref(slug, locale),
 	surface: documentCardSurface(surface.kind),
+	sizes: cardSizes,
 	collection: COURSES_COLLECTION,
 	ratio: surface.ratio,
 	siteConfig: site,

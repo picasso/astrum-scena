@@ -87,9 +87,10 @@ jobs:
               run: pnpm demo:packed --out .cache/demo-site
 
             # the build above checked the site from init on the repository's pnpm 12; the core also
-            # supports 11 from 11.28, so the same check runs again on the tarball it left, without the demo
+            # supports 11 from 11.28, so the same check runs again on that floor, on the tarball it
+            # left, without the demo
             - name: Check the site from init on pnpm 11
-              run: pnpm demo:packed --out .cache/demo-site --init-site-only --init-pnpm 11.29.1
+              run: pnpm demo:packed --out .cache/demo-site --init-site-only --init-pnpm 11.28.0
 
             # what a site repository holds: no installed packages and no build outputs
             - name: Drop the install and the build of the demo site

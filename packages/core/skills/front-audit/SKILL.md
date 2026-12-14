@@ -59,8 +59,8 @@ This skill inherits [`../astrum-scena-shared/safety.md`](../astrum-scena-shared/
       `site.yaml`, and the locales of the config; the core's documentation in the installed package
       describes them;
     - the gates of the core that cover frontend files: `pnpm exec astrum-scena check color-literals`,
-      `check css-layers`, `check layout-tokens` and `check pages`, and the site's lint with the core's
-      ESLint preset;
+      `pnpm exec astrum-scena check css-layers`, `pnpm exec astrum-scena check layout-tokens` and
+      `pnpm exec astrum-scena check pages`, and the site's lint with the core's ESLint preset;
     - accessibility and responsive behavior at a phone, a tablet, a laptop and a wide screen (the
       site's breakpoints when its `AGENTS.md` names them).
 2. **The trap catalogs**: entries `{ trap-id, problem, symptom, root, rule }` of the core's
