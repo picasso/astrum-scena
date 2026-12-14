@@ -56,6 +56,7 @@ export const releaseDescriptorSchema = z
 			'The release descriptor: the one tracked active state of the derivatives, which every reader of the active release reads. `astrum-scena images activate` writes it.',
 	})
 
+// the active release of the derivatives, as `src/generated/images-release.json` holds it
 export type ReleaseDescriptor = z.infer<typeof releaseDescriptorSchema>
 
 export const RELEASE_DESCRIPTOR_RELATIVE_PATH = 'src/generated/images-release.json'

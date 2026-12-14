@@ -933,6 +933,42 @@ const draftsSchema = z
 			"The settings of the site's drafts: a section per directory of `src/drafts/`, checked by the schema its `draft.ts` declares; a draft without a section gets its defaults, and a section without a draft fails.",
 	})
 
+// a directory of the site in canonical POSIX form: relative, no empty, `.` or `..` segment, so two
+// paths name the same directory exactly when they are equal
+const siteDirSchema = z
+	.string()
+	.refine((value) => value.split('/').every((part) => !['', '.', '..'].includes(part)), {
+		message: 'expected a path relative to the site root, without empty, `.` or `..` segments',
+	})
+
+// the output of the WordPress migration; optional rather than defaulted, so the lock of a site that
+// never migrated has no key
+const migrationSchema = z
+	.object({
+		dataDir: siteDirSchema.default('migration/data').meta({
+			description:
+				'The directory of the migration data (mappings, decisions, errata, the legacy corpus): a path relative to the site root, without empty, `.` or `..` segments, other than `reportsDir`.',
+		}),
+		reportsDir: siteDirSchema.default('docs/migration').meta({
+			description:
+				'The directory the migration writes its reports to: a path relative to the site root, without empty, `.` or `..` segments, other than `dataDir`.',
+		}),
+	})
+	.strict()
+	.superRefine((value, context) => {
+		if (value.dataDir === value.reportsDir)
+			context.addIssue({
+				code: 'custom',
+				path: [],
+				message: 'dataDir and reportsDir must be different directories',
+			})
+	})
+	.optional()
+	.meta({
+		description:
+			'The paths of the WordPress migration of the site; a site that does not migrate leaves the section out.',
+	})
+
 // the image rights derived from `origin` need the root, which no section default can see
 function withDerivedRights<
 	T extends { origin: string; images: { rights: Parameters<typeof deriveImageRights>[0] } },
@@ -1054,6 +1090,7 @@ export const siteSchema = z
 		articles: articlesSchema,
 		modules: modulesSchema,
 		drafts: draftsSchema,
+		migration: migrationSchema,
 		moreDocs: moreDocsSchema,
 		listing: listingSchema,
 		layout: layoutSchema,

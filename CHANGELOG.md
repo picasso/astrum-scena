@@ -7,6 +7,11 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+### Added
+
+- The entry point `@picasso-ai/astrum-scena/migration` gives the WordPress migration package what it builds on without a deep import: the lock reader `loadSiteSection`, the locale and localized-text types, the content schemas (`articleSchema`, `pageSchema`, `albumSchemaFor`, `photoSchemaFor` and the id and date schemas), the taxonomy loader, the content check `assertValidRepositoryContent` and `validateContentSnapshot`, the content file writers, the legacy-link helpers, the release descriptor reader and the master registry reader, which moves out of the CLI so the entry's graph stays outside it. `tsc` builds it into `dist/`, and its graph runs in plain Node, which a test checks by importing the built package in a Node process.
+- The optional section `migration:` of `site.yaml` sets where a migration keeps its data, `dataDir` (`migration/data` by default), and its reports, `reportsDir` (`docs/migration`), as two different directories relative to the site root without `..`; a site that leaves the section out has none in its lock.
+
 ## [1.7.6] - 2026-12-14
 
 ### Fixed

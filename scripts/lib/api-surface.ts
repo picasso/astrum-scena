@@ -12,10 +12,6 @@ import {
 	publicationLedgerFileSchema,
 } from '../../packages/core/src/cli/images/ledger.ts'
 import {
-	MASTERS_REGISTRY_PATH,
-	mastersRegistryFileSchema,
-} from '../../packages/core/src/cli/images/masters.ts'
-import {
 	PLACE_GPS_BOUNDS_PATH,
 	placeGpsBoundsSchema,
 } from '../../packages/core/src/cli/images/place-gps-bounds.ts'
@@ -65,6 +61,10 @@ import {
 	placesConfigSchemaFor,
 	tagsConfigSchemaFor,
 } from '../../packages/core/src/lib/content/schemas.ts'
+import {
+	MASTERS_REGISTRY_PATH,
+	mastersRegistryFileSchema,
+} from '../../packages/core/src/lib/images/masters-registry.ts'
 import {
 	imagePublicConfigSchema,
 	IMAGES_PUBLIC_RELATIVE_PATH,

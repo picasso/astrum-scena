@@ -84,6 +84,7 @@ describe('extraction from the core sources', () => {
 			'@picasso-ai/astrum-scena/eslint',
 			'@picasso-ai/astrum-scena/markdownlint.json',
 			'@picasso-ai/astrum-scena/mdx',
+			'@picasso-ai/astrum-scena/migration',
 			'@picasso-ai/astrum-scena/prettier',
 			'@picasso-ai/astrum-scena/tsconfig.json',
 		])

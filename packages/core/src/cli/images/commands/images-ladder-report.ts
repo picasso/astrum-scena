@@ -8,6 +8,7 @@ import { renderDerivative } from '../../../lib/images/build/engine.ts'
 import { computeWatermarkLayout } from '../../../lib/images/build/watermark.ts'
 import { createWatermarkResolver } from '../../../lib/images/build/watermark-source.ts'
 import type { Manifest } from '../../../lib/images/manifest.ts'
+import { loadMastersRegistry } from '../../../lib/images/masters-registry.ts'
 import {
 	loadManifestFile,
 	readManifestJson,
@@ -19,7 +20,6 @@ import { readContentPhoto } from '../content-photos.ts'
 import { resolveExternalRoots } from '../external-roots.ts'
 import { validateLadderManifest } from '../ladder-policy.ts'
 import { summarizeLadder, summarizeRelease } from '../ladder-report.ts'
-import { loadMastersRegistry } from '../masters.ts'
 import { masterRequestFromSource, resolveMaster } from '../source-resolver.ts'
 import { assertReleaseId, releaseOption, runImageCommand } from './image-command.ts'
 

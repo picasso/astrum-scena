@@ -47,6 +47,7 @@ export function parseLeadingFrontmatter(value: string): {
 	}
 }
 
+// a YAML document in the form the core writes: keys in insertion order, no aliases, no line wrapping
 export function serializeYamlDocument(value: unknown): string {
 	return stringifyYaml(value, {
 		aliasDuplicateObjects: false,
@@ -55,6 +56,8 @@ export function serializeYamlDocument(value: unknown): string {
 	})
 }
 
+// a Markdown file with its frontmatter, in the form the core writes; the body is trimmed and ends
+// with one newline
 export function serializeMarkdownDocument(data: unknown, body: string): string {
 	const normalizedBody = body.replace(/\r\n?/g, '\n').trim()
 	return `---\n${serializeYamlDocument(data)}---\n${normalizedBody ? `\n${normalizedBody}\n` : '\n'}`
@@ -206,6 +209,8 @@ export async function loadDimensionConfig(
 	return config[dimension] as DimensionValue[]
 }
 
+// the taxonomy dictionaries of a site (categories, places, tags and every declared dimension),
+// validated against its locales and `content.taxonomy`, both read from its lock by default
 export async function loadTaxonomyConfig(
 	root: string,
 	locales: readonly Locale[] = lockedLocales(root),
@@ -348,6 +353,8 @@ export async function classAttributeErrors(root: string): Promise<string[]> {
 	return errors.flat()
 }
 
+// loads the content of a site and throws on the first failing check (legal texts, then markup, then
+// integrity) with all errors of that check; returns the snapshot it validated
 export async function assertValidRepositoryContent(
 	root: string,
 	referenceLocale: Locale,

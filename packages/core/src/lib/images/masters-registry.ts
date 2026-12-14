@@ -43,17 +43,22 @@ export const mastersRegistryFileSchema = jsonlFileSchema(registryRowSchema).meta
 		'The registry of the photo masters, one row per master: a migrated one by its `legacyId`, a new one by the sha256 of its bytes. The image commands write it.',
 })
 
+// a row of the master registry, of a migrated master or a new one
 export type RegistryRow = z.infer<typeof registryRowSchema>
+// a row of a migrated master, anchored by its `legacyId`
 export type LegacyRegistryRow = z.infer<typeof legacyRegistryRowSchema>
 
+// whether a registry row is of a migrated master
 export const isLegacyRegistryRow = (row: RegistryRow): row is LegacyRegistryRow => 'legacyId' in row
 
+// the rows of the registry's text, validated; an error names the line
 export function parseRegistry(raw: string, filePath = MASTERS_REGISTRY_PATH): RegistryRow[] {
 	return parseJsonl(raw, filePath).map(({ line, value }) =>
 		validate(registryRowSchema, value, `${filePath}:${line}: invalid registry row`),
 	)
 }
 
+// the rows of the site's master registry; a missing file is an error
 export async function loadMastersRegistry(root: string): Promise<RegistryRow[]> {
 	let raw: string
 	try {

@@ -153,6 +153,7 @@ const ADAPTERS = [
 	'images/catalog',
 	'images/public-config',
 	'images/release',
+	'images/masters-registry',
 	'images/build/config',
 	'images/build/watermark-source',
 	'portfolio/photo-page',

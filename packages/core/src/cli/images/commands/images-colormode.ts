@@ -1,11 +1,11 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
 
 import { loadImageConfig } from '../../../lib/images/build/config.ts'
+import { loadMastersRegistry } from '../../../lib/images/masters-registry.ts'
 import { type CliContext, label } from '../../context.ts'
 import { type ColorMode, detectColorMode } from '../colormode.ts'
 import { contentPhotoIds, readContentPhoto } from '../content-photos.ts'
 import { resolveExternalRoots } from '../external-roots.ts'
-import { loadMastersRegistry } from '../masters.ts'
 import { setPhotoColorMode } from '../photo-yaml.ts'
 import { masterRequestFromSource, resolveMaster } from '../source-resolver.ts'
 import { runImageCommand } from './image-command.ts'

@@ -47,6 +47,7 @@ export function resolveSurfaceMedia(
 	}
 }
 
+// whether the manifest has both AVIF and WebP derivatives of a photo within the surface's width
 export function hasSurfaceMedia(
 	manifest: ManifestV3,
 	photoId: string,

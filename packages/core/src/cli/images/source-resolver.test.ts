@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { siteRoot } from '../../config/site-root.ts'
 import { type ImageConfig, loadImageConfig } from '../../lib/images/build/config.ts'
+import type { RegistryRow } from '../../lib/images/masters-registry.ts'
 import { masterBytes, sha256 } from './__fixtures__/index.ts'
-import type { RegistryRow } from './masters.ts'
 import {
 	describeError,
 	type MasterRequest,

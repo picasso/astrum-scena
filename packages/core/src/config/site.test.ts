@@ -1682,3 +1682,63 @@ describe('surfaces (per-surface layout contract)', () => {
 		).toEqual({ width: 'standard', kind: 'grid', ratio: 'vista' })
 	})
 })
+
+describe('migration', () => {
+	const withMigration = (migration: unknown) => ({ ...validSite, migration })
+	const issues = (migration: unknown) => {
+		const result = siteSchema.safeParse(withMigration(migration))
+		return result.success
+			? []
+			: result.error.issues.map((issue) => ({ path: issue.path, message: issue.message }))
+	}
+
+	it('stays out of a config that does not write it', () => {
+		expect(parsed(validSite)).not.toHaveProperty('migration')
+	})
+
+	it('defaults both paths of an empty section and keeps written ones as they are', () => {
+		expect(parsed(withMigration({})).migration).toEqual({
+			dataDir: 'migration/data',
+			reportsDir: 'docs/migration',
+		})
+		expect(
+			parsed(withMigration({ dataDir: 'data/wp', reportsDir: 'reports/wp' })).migration,
+		).toEqual({ dataDir: 'data/wp', reportsDir: 'reports/wp' })
+	})
+
+	it.each(['/tmp/x', '../x', 'data/../x', 'data/', './data', ''])(
+		'rejects the path %j, naming the field',
+		(dir) => {
+			expect(issues({ dataDir: dir }).map(({ path }) => path)).toEqual([
+				['migration', 'dataDir'],
+			])
+			expect(issues({ reportsDir: dir }).map(({ path }) => path)).toEqual([
+				['migration', 'reportsDir'],
+			])
+		},
+	)
+
+	it('rejects the same directory for data and reports, naming the section', () => {
+		expect(issues({ dataDir: 'migration', reportsDir: 'migration' })).toEqual([
+			{
+				path: ['migration'],
+				message: 'dataDir and reportsDir must be different directories',
+			},
+		])
+		expect(issues({ reportsDir: 'migration/data' })).toEqual([
+			{
+				path: ['migration'],
+				message: 'dataDir and reportsDir must be different directories',
+			},
+		])
+	})
+
+	it('rejects an unknown key, naming it', () => {
+		expect(issues({ closed: true })).toEqual([
+			expect.objectContaining({
+				path: ['migration'],
+				message: expect.stringContaining('"closed"'),
+			}),
+		])
+	})
+})

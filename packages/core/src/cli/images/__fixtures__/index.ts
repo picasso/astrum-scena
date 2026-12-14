@@ -6,10 +6,10 @@ import { Readable } from 'node:stream'
 import sharp from 'sharp'
 
 import { siteRoot as demoRoot } from '../../../config/site-root.ts'
+import { JSONL_HEADER } from '../../../lib/images/jsonl.ts'
 import type { Manifest, PhotoManifestEntry } from '../../../lib/images/manifest.ts'
+import { MASTERS_REGISTRY_PATH } from '../../../lib/images/masters-registry.ts'
 import { writeTags } from '../exiftool.ts'
-import { JSONL_HEADER } from '../jsonl.ts'
-import { MASTERS_REGISTRY_PATH } from '../masters.ts'
 import { PLACE_GPS_BOUNDS_PATH } from '../place-gps-bounds.ts'
 import { IMMUTABLE_CACHE_CONTROL, type R2Client } from '../r2-client.ts'
 
