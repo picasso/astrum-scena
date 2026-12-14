@@ -8,7 +8,7 @@ Turn WordPress migration from code that only fits one source repo into a standal
 
 ## Stories
 
-- Story 8.1: Migrate-wp package
+- Story 8.1: Migrate-wp package (split into 8.1a core public API and `migration:` section, done; 8.1b package skeleton and WP parsing; 8.1c importer, decisions, translations, errata; 8.1d snapshots, release gates, docs; order a, b, c, d)
 - Story 8.2: Migration source adapters
 - Story 8.3: Migration phase install
 
@@ -32,7 +32,8 @@ Turn WordPress migration from code that only fits one source repo into a standal
 - Operations are core CLI; the package ships built JS (Node does not run `.ts` in `node_modules`) with no build scripts on install.
 - One version per site: migrate-wp is released with the core under one version (public npm, trusted publishing; ADR-0016) and carries a version stamp checked by the version gate; `import-wp` carries it too. Linked cores are local-only. Install as a normal dependency; the skill via the skills install.
 - Core and migrate-wp tests use fixtures or the demo site, never a real site's config. Identity gate: no domains, names, accounts, local paths or real-site content in the package; owner-specific strings come only from the gitignored denylist.
-- The `packages/migrate-wp` directory currently holds only a placeholder README for `@picasso-ai/astrum-scena-migrate-wp`.
+- Site-specific knowledge in the ported code (languages ru/en, `wpmf-category`, portfolio/articles roots, course pages) is carried over as-is in 8.1 and moved into adapters and config in 8.2; real slugs and WP IDs in tests are replaced with synthetic ones already in 8.1. One `bin` with subcommands modeled on the core CLI registry; `content:translations:draft` is deleted, `refresh-digest` stays as a manual ADR-0011 procedure. Core and migrate-wp release as `0.8.1` in the branch of the last 8.1 part.
+- The core now exposes a migration entry point and a `migration` section in `site.yaml` (8.1a); the `packages/migrate-wp` directory otherwise holds only a placeholder README for `@picasso-ai/astrum-scena-migrate-wp`.
 - Process conventions: story changes to the core release it in the story's own PR (`0.8.<story>`); a changed contract updates the closed story's criterion in the epics file; every suite runs in `pnpm check` or CI; breaking changes get an `UPGRADING.md` section.
 
 ## Cross-Story Dependencies
