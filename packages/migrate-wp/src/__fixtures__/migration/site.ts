@@ -31,6 +31,7 @@ export const ACTIVE_PHOTO_IDS = ['salt-crust', 'salt-dawn'] as const
 const DATA_FIXTURES = [
 	'albumEditorial',
 	'decisions',
+	'errata',
 	'photoEditorial',
 	'publicationInput',
 	'taxonomyAliases',

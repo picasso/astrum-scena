@@ -1,0 +1,201 @@
+import { existsSync } from 'node:fs'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
+
+import { type Migration, writeMigrationSite } from '../../__fixtures__/migration/site.ts'
+import {
+	DEFAULT_MIGRATION,
+	makeTempDir,
+	removeDir,
+	writeSite,
+} from '../../__fixtures__/wordpress/dump.ts'
+import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { DATA_FILE, LEGACY_DIR, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
+import { parseTranslations } from '../../translations.ts'
+import { runCli } from '../run.ts'
+
+let workspace: string
+let root: string
+
+beforeEach(async () => {
+	workspace = await makeTempDir()
+	root = path.join(workspace, 'site')
+})
+
+afterEach(() => removeDir(workspace))
+
+async function run(...args: string[]) {
+	const out: string[] = []
+	const err: string[] = []
+	const code = await runCli([...args, '--root', root], {
+		cwd: workspace,
+		out: (line) => out.push(line),
+		err: (line) => err.push(line),
+	})
+	return { code, out: out.join('\n'), err: err.join('\n') }
+}
+
+const sitePath = (...segments: string[]) => path.join(root, ...segments)
+const reviewPath = (reportsDir = DEFAULT_MIGRATION.reportsDir) =>
+	sitePath(reportsDir, REPORT_FILE.translationReview)
+const contractPath = () => sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.translations)
+
+async function reviewedSite(migration: Migration = DEFAULT_MIGRATION) {
+	await writeMigrationSite(workspace, root, migration)
+	const review = await run('translations:review')
+	expect(review.err).toBe('')
+	expect(review.code).toBe(0)
+}
+
+// an errata edit of the RU side of the approved `field-notes` source
+async function editRuSource() {
+	const corpus = sitePath(
+		DEFAULT_MIGRATION.dataDir,
+		LEGACY_DIR,
+		NORMALIZED_DIR,
+		CORPUS_FILE.articles,
+	)
+	await writeFile(
+		corpus,
+		(await readFile(corpus, 'utf8')).replaceAll('Первый абзац', 'Новый первый абзац'),
+	)
+}
+
+async function digestOf(key: string): Promise<string> {
+	const contract = parseTranslations(parseYaml(await readFile(contractPath(), 'utf8')))
+	return contract.translations.find((entry) => entry.key === key)!.sourceDigest
+}
+
+describe('translations:review and translations:check', () => {
+	it('renders the review and passes the check over a consistent contract', async () => {
+		await reviewedSite()
+		const markdown = await readFile(reviewPath(), 'utf8')
+		expect(markdown).toContain('`field-notes`')
+		expect(markdown).toContain('`first-snow`')
+		expect(markdown).toContain(DATA_FILE.translations)
+
+		const check = await run('translations:check')
+		expect(check.err).toBe('')
+		expect(check.code).toBe(0)
+		expect(check.out).toContain('translations:check OK')
+		expect(check.out).toContain('approved: 1/2')
+	})
+
+	it('fails the check on a missing review', async () => {
+		await writeMigrationSite(workspace, root)
+		const check = await run('translations:check')
+		expect(check.code).toBe(1)
+		expect(check.err).toContain(
+			`${DEFAULT_MIGRATION.reportsDir}/${REPORT_FILE.translationReview} is missing`,
+		)
+		expect(check.err).toContain('astrum-scena-migrate-wp translations:review')
+	})
+
+	it('fails the check when the review no longer matches the contract', async () => {
+		await reviewedSite()
+		await writeFile(
+			contractPath(),
+			(await readFile(contractPath(), 'utf8')).replace(
+				'Two paragraphs from the field.',
+				'Two paragraphs.',
+			),
+		)
+		const check = await run('translations:check')
+		expect(check.code).toBe(1)
+		expect(check.err).toContain('differs from the contract')
+	})
+
+	it('rejects an approved translation whose RU source changed, naming its key', async () => {
+		await reviewedSite()
+		await editRuSource()
+		const check = await run('translations:check')
+		expect(check.code).toBe(1)
+		expect(check.err).toMatch(/"field-notes": sourceDigest is stale/)
+		const review = await run('translations:review')
+		expect(review.code).toBe(1)
+		expect(review.err).toContain('field-notes')
+	})
+
+	it('reads and writes under its own migration layout', async () => {
+		const migration = { dataDir: 'data/wp', reportsDir: 'reports/wp' }
+		await reviewedSite(migration)
+		expect(existsSync(reviewPath('reports/wp'))).toBe(true)
+		expect(existsSync(sitePath(DEFAULT_MIGRATION.reportsDir))).toBe(false)
+		expect((await run('translations:check')).code).toBe(0)
+	})
+
+	it('fails without a migration section and writes nothing', async () => {
+		await writeSite(root)
+		for (const args of [
+			['translations:review'],
+			['translations:check'],
+			['translations:refresh-digest', '--key', 'field-notes'],
+		]) {
+			const result = await run(...args)
+			expect(result.code).toBe(1)
+			expect(result.err).toContain('`migration:`')
+		}
+		expect(await readdir(root)).toEqual(['site.lock.yaml'])
+	})
+})
+
+describe('translations:refresh-digest', () => {
+	it('needs a key', async () => {
+		await writeMigrationSite(workspace, root)
+		const result = await run('translations:refresh-digest')
+		expect(result.code).toBe(2)
+		expect(result.err).toContain('--key')
+	})
+
+	it('fails on a key the contract lacks', async () => {
+		await writeMigrationSite(workspace, root)
+		const result = await run('translations:refresh-digest', '--key', 'ghost')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('"ghost" not found')
+	})
+
+	it('leaves a current digest alone', async () => {
+		await writeMigrationSite(workspace, root)
+		const before = await readFile(contractPath(), 'utf8')
+		const result = await run('translations:refresh-digest', '--key', 'field-notes')
+		expect(result.code).toBe(0)
+		expect(result.out).toContain('already current')
+		expect(await readFile(contractPath(), 'utf8')).toBe(before)
+	})
+
+	// the errata order of ADR-0011: the importer rejects a stale approved digest, so the digest is
+	// refreshed and the contract checked before the import
+	it('runs before the import in the errata order', async () => {
+		await writeMigrationSite(workspace, root)
+		await editRuSource()
+		const stale = await digestOf('field-notes')
+		const draftDigest = await digestOf('first-snow')
+
+		const rejected = await run('import')
+		expect(rejected.code).toBe(1)
+		expect(rejected.err).toMatch(/"field-notes": sourceDigest is stale/)
+		expect(existsSync(sitePath('src/content/articles'))).toBe(false)
+
+		const refresh = await run('translations:refresh-digest', '--key', 'field-notes')
+		expect(refresh.err).toBe('')
+		expect(refresh.code).toBe(0)
+		expect(refresh.out).toContain(stale)
+		expect(await digestOf('field-notes')).not.toBe(stale)
+		expect(await digestOf('first-snow')).toBe(draftDigest)
+		expect(await readFile(contractPath(), 'utf8')).toContain(
+			'# the digests are those of the RU bodies',
+		)
+
+		expect((await run('translations:review')).code).toBe(0)
+		expect((await run('translations:check')).code).toBe(0)
+		const imported = await run('import')
+		expect(imported.err).toBe('')
+		expect(imported.code).toBe(0)
+		expect(
+			await readFile(sitePath('src/content/articles/field-notes.ru.md'), 'utf8'),
+		).toContain('Новый первый абзац')
+	})
+})

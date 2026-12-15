@@ -1,6 +1,12 @@
 import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
+import { errataCheck } from './commands/errata.ts'
 import { importContent } from './commands/import.ts'
 import { normalize } from './commands/normalize.ts'
+import {
+	translationsCheck,
+	translationsRefreshDigest,
+	translationsReview,
+} from './commands/translations.ts'
 
 // the dispatcher of the `astrum-scena-migrate-wp` bin, modeled on the core's: a registry of
 // subcommands, each with its options, and one exit code. Exit codes: 0 done, 1 the command failed,
@@ -68,6 +74,35 @@ export const COMMANDS: readonly CommandSpec[] = [
 		options: ['--root <dir>'],
 		required: [],
 		run: decisionsCheck,
+	},
+	{
+		name: 'translations:review',
+		summary: 'render the owner review of the import-only translation contract',
+		options: ['--root <dir>'],
+		required: [],
+		run: translationsReview,
+	},
+	{
+		name: 'translations:check',
+		summary:
+			'check the translation contract against the decisions, the legacy corpus and its review',
+		options: ['--root <dir>'],
+		required: [],
+		run: translationsCheck,
+	},
+	{
+		name: 'translations:refresh-digest',
+		summary: 'set the source digest of one translation to its current RU source (ADR-0011)',
+		options: ['--root <dir>', '--key <key>'],
+		required: ['--key'],
+		run: translationsRefreshDigest,
+	},
+	{
+		name: 'errata:check',
+		summary: 'check the errata log of the legacy corpus against its schema',
+		options: ['--root <dir>'],
+		required: [],
+		run: errataCheck,
 	},
 ]
 
