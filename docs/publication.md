@@ -7,7 +7,7 @@
 код репо их не делает и ничего не пушит.
 
 Обозначения в командах: `$ZERO` — локальный клон `astrum-scena-zero`, `$PUBLIC` — новый пустой
-каталог для публичного репо, `<owner>` — аккаунт GitHub владельца. Первая npm-версия ядра —
+каталог для публичного репо. Аккаунт владельца на GitHub — `picasso`. Первая npm-версия ядра —
 `0.6.9`, первый тег публичного репо — `v1.6.9` (версия репо истории 6.9).
 
 ## 1. Итоговое дерево в `main` рабочего репо
@@ -93,7 +93,7 @@ git log --format='%an <%ae> / %cn <%ce>'   # обе идентичности —
 
 Владелец, на GitHub:
 
-1. Создать пустой публичный репо `<owner>/astrum-scena` без README, лицензии и `.gitignore`
+1. Создать пустой публичный репо `picasso/astrum-scena` без README, лицензии и `.gitignore`
    (`repository` в `packages/core/package.json` уже указывает на него).
 2. Settings → Secrets and variables → Actions: секрет `IDENTITY_DENYLIST` со списком владельца,
    как в `astrum-scena-zero` (в свежем репо секретов нет; без него CI падает на `check:identity`).
@@ -107,7 +107,7 @@ git log --format='%an <%ae> / %cn <%ce>'   # обе идентичности —
 Владелец, в `$PUBLIC`:
 
 ```sh
-git remote add origin git@github.com:<owner>/astrum-scena.git
+git remote add origin git@github.com:picasso/astrum-scena.git
 git push -u origin main
 git tag v1.6.9
 git push origin v1.6.9
@@ -138,7 +138,7 @@ npmjs.com — версия `0.6.9` и ссылка на репо.
 
 Владелец, на npmjs.com, в настройках пакета `@picasso-ai/astrum-scena` (нужна 2FA):
 
-1. Trusted Publisher → GitHub Actions: владелец `<owner>`, репо `astrum-scena`, workflow
+1. Trusted Publisher → GitHub Actions: владелец `picasso`, репо `astrum-scena`, workflow
    `release.yml`, без environment.
 2. Включить разрешённое действие «Allow npm publish» (по умолчанию разрешён только
    `npm stage publish`, а workflow публикует прямым `npm publish`).
@@ -154,7 +154,7 @@ npmjs.com — версия `0.6.9` и ссылка на репо.
 > `github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
 github.event.workflow_run.conclusion == 'success'`); dry-run — на любом другом событии.
 
-Владелец, отдельным PR в `<owner>/astrum-scena`, только после шагов 7–8:
+Владелец, отдельным PR в `picasso/astrum-scena`, только после шагов 7–8:
 
 - `.github/workflows/release.yml`, шаг `Publish` (`if: github.ref == 'refs/heads/main'`):
   `pnpm release --pack-dir .cache/release` без `--dry-run`; комментарий над шагом о том, что
@@ -316,31 +316,50 @@ gh pr merge "$n" --merge --match-head-commit "$sha"
 ## 14. Первая публикация migrate-wp
 
 Пакет `@picasso-ai/astrum-scena-migrate-wp` выходит вместе с ядром одной версией (ADR-0016), впервые —
-`0.8.1` в PR истории 8.1. Trusted publisher настраивается только у существующего пакета, поэтому
-первую версию владелец публикует вручную с 2FA **до мержа** этого PR (решение владельца 2026-12-15):
+`0.8.1` в PR истории 8.1. На npmjs.com пакет заранее не создаётся: он появляется в момент первого
+`npm publish` в том же scope npm, что и ядро. Trusted publisher настраивается только у пакета, который уже есть
+в npm, поэтому первую версию владелец публикует вручную с 2FA **до мержа** этого PR (решение владельца
+2026-12-15); дальше обе версии публикует CI.
 
-1. На ветке PR, где ядро и migrate-wp уже `0.8.1`, CI зелёный, под своим аккаунтом npm с 2FA:
+Все команды — в терминале своей машины, в корне локального клона репо, на ветке PR (там ядро и
+migrate-wp уже `0.8.1`). `"$PWD"` не заменяется: оболочка сама подставляет текущий каталог.
+
+1. **CI PR зелёный.** Не публиковать, пока проверки PR не прошли.
+
+2. **Вход в npm.** `npm whoami` печатает свой логин; если нет — `npm login` (откроет браузер и
+   спросит 2FA).
+
+3. **Сборка и проверка вхолостую.** Ничего не публикует: собирает оба пакета, кладёт их архивы в
+   `.cache/release/` и проверяет, что версии и состав сходятся.
 
     ```sh
     pnpm install --frozen-lockfile
     pnpm --filter './packages/*' run --if-present build
     pnpm --filter './packages/*' pack --pack-destination "$PWD/.cache/release"
     pnpm release --dry-run --pack-dir "$PWD/.cache/release"
+    ```
+
+    **Проверить:** в выводе последней команды есть архив `…-astrum-scena-migrate-wp-0.8.1.tgz` и
+    `(dry-run)`.
+
+4. **Публикация migrate-wp.** Только его архив: ядро `0.8.1` публикует CI после мержа. `npm publish`
+   спросит код 2FA; `publishConfig.access: public` уже в манифесте пакета. `pnpm release` без
+   `--dry-run` здесь не годится: запрос 2FA до него не дойдёт.
+
+    ```sh
     npm publish "$PWD"/.cache/release/*-astrum-scena-migrate-wp-0.8.1.tgz
     ```
 
-    Публикуется только tarball migrate-wp: ядро `0.8.1` публикует CI после мержа.
-    `publishConfig.access: public` уже в манифесте пакета.
+    **Проверить:** `npm view @picasso-ai/astrum-scena-migrate-wp@0.8.1 version` печатает `0.8.1`.
+    Если пакет сначала завели на сайте npmjs.com, там же появится версия `0.0.0-stage`, заглушка
+    самого npm; она безвредна, `latest` указывает на `0.8.1`.
 
-2. На npmjs.com, в настройках пакета `@picasso-ai/astrum-scena-migrate-wp`, — trusted publisher
-   так же, как у ядра в шаге 8: GitHub Actions, владелец `<owner>`, репо `astrum-scena`, workflow
-   `release.yml`, без environment, «Allow npm publish» включено, «Publishing access» — «require 2FA
-   or granular token with bypass».
+5. **Trusted publisher.** На npmjs.com — страница пакета `@picasso-ai/astrum-scena-migrate-wp` →
+   Settings → Trusted Publisher → GitHub Actions, как у ядра в шаге 8: владелец `picasso`, репо
+   `astrum-scena`, workflow `release.yml`, без environment; включить «Allow npm publish»; «Publishing access» — «require 2FA or granular token with bypass».
 
-3. Мерж PR. `Release` на `main` пропускает migrate-wp как уже опубликованный (`already published`) и
-   публикует ядро `0.8.1`; следующие версии обоих пакетов публикует только CI.
+6. **Мерж PR.** `Release` на `main` пропускает migrate-wp (`skip …: already published`) и публикует
+   ядро `0.8.1`.
 
-**Проверить:** `npm view @picasso-ai/astrum-scena-migrate-wp@0.8.1 version` печатает `0.8.1` до
-мержа; после мержа `npm view @picasso-ai/astrum-scena@0.8.1 version` печатает `0.8.1`, и в логе
-`Release` migrate-wp помечен как уже опубликованный. У `0.8.1` migrate-wp нет provenance (ручная
-публикация), у следующих версий она есть.
+    **Проверить:** `npm view @picasso-ai/astrum-scena@0.8.1 version` печатает `0.8.1`. У `0.8.1`
+    migrate-wp нет provenance (ручная публикация), у следующих версий она есть.
