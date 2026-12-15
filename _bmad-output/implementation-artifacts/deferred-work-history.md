@@ -772,3 +772,19 @@
   partial_by: spec-6-2-c3-epic-5-debt.md -- в ядре подтверждено и удалено: `language.ts` (`containsRussian`, `countRussianLetters` — вызывающие только в `migration/` исходника) и `editHtmlAnchorHref` с `locateAnchorParts` (вызывающих нет ни в ядре, ни в исходнике, skill `factcheck-apply` его не называет); остальные экспорты `errata-edit.ts` живые (skill `factcheck-apply`, `translation-freshness.ts`) и покрыты перенесённым тестом. Осталось для 8.1: `stripPresentation` (`importer.ts`), `translations` из `checkFullCandidate`, `DecisionInventory.masterExcluded`, скрипты `content:translations:draft`/`refresh-digest` — код миграции в ядро не переносится.
   target: story 8-1-migrate-wp-package
   closed_by: spec-8-1c-migrate-wp-importer.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
+  summary: Разбор SQL-дампа (`packages/migrate-wp/src/wordpress/mysql-dump.ts`) молча пропускает `INSERT` с префиксом таблиц не `wp_`, со списком колонок или отступом, и корпус может выйти неполным или пустым.
+  evidence: Codex-ревью 8.1b (blind, edge): регэксп заголовка и `supportedTables` знают только `wp_*`; код перенесён как есть, на сайте №1 префикс `wp_`.
+  closed_by: spec-8-2a-dump-and-qtranslate-parsing.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
+  summary: Обрезанный SQL-дамп, оборванный внутри `INSERT` или строки в кавычках, разбирается без ошибки (`mysql-dump.ts`), и `normalize` пишет неполный корпус.
+  evidence: Codex-ревью 8.1b (blind, edge): в конце потока `parseSqlStream` не проверяет `mode` и `rowParser.complete`.
+  closed_by: spec-8-2a-dump-and-qtranslate-parsing.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
+  summary: Разбор qTranslate (`packages/migrate-wp/src/qtranslate.ts`) кладёт блок третьего языка (`[:de]…`) в оба языка как нейтральный текст.
+  evidence: Codex-ревью 8.1b (blind, edge): ветка `else target = 'neutral'` для любого языка кроме ru/en; сайт №1 двуязычный.
+  closed_by: spec-8-2a-dump-and-qtranslate-parsing.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
+  summary: Пустой EN-блок qTranslate (`[:ru]Текст[:en][:]`) даёт пустой английский без `enMissing`, и пропуск перевода не попадает в quality-отчёт.
+  evidence: Codex-ревью 8.1b (blind): `parseQTranslate` считает перевод присутствующим по одному маркеру `hasEn`.
+  closed_by: spec-8-2a-dump-and-qtranslate-parsing.md

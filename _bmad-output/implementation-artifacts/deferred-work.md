@@ -20,22 +20,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
   target: epic 9
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
-  summary: Разбор SQL-дампа (`packages/migrate-wp/src/wordpress/mysql-dump.ts`) молча пропускает `INSERT` с префиксом таблиц не `wp_`, со списком колонок или отступом, и корпус может выйти неполным или пустым.
-  evidence: Codex-ревью 8.1b (blind, edge): регэксп заголовка и `supportedTables` знают только `wp_*`; код перенесён как есть, на сайте №1 префикс `wp_`.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
-  summary: Обрезанный SQL-дамп, оборванный внутри `INSERT` или строки в кавычках, разбирается без ошибки (`mysql-dump.ts`), и `normalize` пишет неполный корпус.
-  evidence: Codex-ревью 8.1b (blind, edge): в конце потока `parseSqlStream` не проверяет `mode` и `rowParser.complete`.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
-  summary: Разбор qTranslate (`packages/migrate-wp/src/qtranslate.ts`) кладёт блок третьего языка (`[:de]…`) в оба языка как нейтральный текст.
-  evidence: Codex-ревью 8.1b (blind, edge): ветка `else target = 'neutral'` для любого языка кроме ru/en; сайт №1 двуязычный.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1b-migrate-wp-package-and-wp-parsing.md`
-  summary: Пустой EN-блок qTranslate (`[:ru]Текст[:en][:]`) даёт пустой английский без `enMissing`, и пропуск перевода не попадает в quality-отчёт.
-  evidence: Codex-ревью 8.1b (blind): `parseQTranslate` считает перевод присутствующим по одному маркеру `hasEn`.
-  target: story 8-2-migration-source-adapters
 - source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
   summary: Импорт (`packages/migrate-wp/src/import-modes.ts`, `checkFullCandidate`) не сверяет decisions: открытые блокирующие пункты и решения без источника не останавливают `import`, их ловит только `decisions:check`.
   evidence: Codex-ревью 8.1c (blind); в `checkFullCandidate` нет вызова `reconcileDecisions`, в эталоне его нет и в `import-content.ts`.
