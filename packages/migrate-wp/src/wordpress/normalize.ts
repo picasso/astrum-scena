@@ -74,6 +74,7 @@ export type NormalizedWordPress = {
 		brokenTermRelationships: { objectId: number; termTaxonomyId: number }[]
 		duplicateAttachmentFiles: string[]
 		duplicateUrls: string[]
+		foreignLanguageBlocks: string[]
 		missingEnglish: string[]
 		missingAttachmentFiles: number[]
 		missingClassificationRoots: string[]
@@ -142,6 +143,10 @@ function metaByTerm(tables: ParsedTables): Map<number, Record<string, string[]>>
 
 function localizedMissing(id: string, fields: ReturnType<typeof parseQTranslate>[]): string[] {
 	return fields.some((field) => field.enMissing) ? [id] : []
+}
+
+function foreignLanguages(id: string, fields: ReturnType<typeof parseQTranslate>[]): string[] {
+	return fields.some((field) => field.otherLanguages !== undefined) ? [id] : []
 }
 
 function objectValue(value: PhpValue | null, key: string): PhpValue | null {
@@ -401,6 +406,20 @@ export function normalizeWordPress(
 		...photos.flatMap((item) =>
 			localizedMissing(item.legacyId, [item.title, item.caption, item.description, item.alt]),
 		),
+		...taxonomies.flatMap((item) =>
+			localizedMissing(`wp:${item.taxonomy}:${item.id}`, [item.name, item.description]),
+		),
+	]
+	const foreignLanguageBlocks = [
+		...[...albums, ...articles, ...pages].flatMap((item) =>
+			foreignLanguages(item.legacyId, [item.title, item.excerpt, item.content]),
+		),
+		...photos.flatMap((item) =>
+			foreignLanguages(item.legacyId, [item.title, item.caption, item.description, item.alt]),
+		),
+		...taxonomies.flatMap((item) =>
+			foreignLanguages(`wp:${item.taxonomy}:${item.id}`, [item.name, item.description]),
+		),
 	]
 
 	return {
@@ -416,6 +435,7 @@ export function normalizeWordPress(
 			brokenTermRelationships,
 			duplicateAttachmentFiles,
 			duplicateUrls,
+			foreignLanguageBlocks: [...new Set(foreignLanguageBlocks)],
 			missingEnglish: [...new Set(missingEnglish)],
 			missingAttachmentFiles,
 			missingClassificationRoots,

@@ -26,6 +26,7 @@ export const COMMANDS = [
 		options: [
 			ROOT_OPTION,
 			'--sql-zip <zip>',
+			'--table-prefix <prefix>',
 			'--wxr <xml>',
 			'--uploads <dir>',
 			RECONCILIATION_OPTION,
@@ -106,6 +107,8 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'Prints the help of the command it follows, with its purpose and options; alone, every command. Runs nothing.',
 	'--sql-zip':
 		'The SQL zip of the WordPress host, with the dump at `wp-content/mysql.sql`, as a path from the current directory.',
+	'--table-prefix':
+		'The table prefix of the WordPress install in the SQL dump, `wp_` by default; the command fails when the dump has no rows of `<prefix>posts` and names the `posts` tables it found.',
 	'--wxr': 'The WXR export of the WordPress site, as a path from the current directory.',
 	'--uploads':
 		'The WordPress uploads directory the reconciliation previews are cut from, as a path from the current directory.',

@@ -50,6 +50,25 @@ describe('loadNormalizedCorpus', () => {
 })
 
 describe('parseNormalizedCorpus', () => {
+	it('accepts the other languages of a field and of its blocks', async () => {
+		const raw = await dumpContents()
+		const [first, ...rest] = raw.albums.trimEnd().split('\n')
+		const album = JSON.parse(first!) as Record<string, unknown>
+		album.title = {
+			value: { ru: 'А[,]Б', en: 'A[,]B' },
+			enMissing: false,
+			otherLanguages: ['de'],
+			blocks: [
+				{ value: { ru: 'А', en: 'A' }, enMissing: false, otherLanguages: ['de'] },
+				{ value: { ru: 'Б', en: 'B' }, enMissing: false },
+			],
+		}
+		const albums = [JSON.stringify(album), ...rest].join('\n')
+		const corpus = parseNormalizedCorpus({ ...raw, albums })
+		expect(corpus.albums[0]?.title.otherLanguages).toEqual(['de'])
+		expect(corpus.albums[0]?.title.blocks?.[0]?.otherLanguages).toEqual(['de'])
+	})
+
 	it('ignores blank and trailing lines without reporting them', async () => {
 		const raw = await dumpContents()
 		const padded: NormalizedCorpusContents = {

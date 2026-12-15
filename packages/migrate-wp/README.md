@@ -34,7 +34,7 @@ resolved lock. A site without the section fails, so add `migration:` and run
 ## `normalize`
 
 ```sh
-pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml> [--root <dir>] [--uploads <dir>] [--reconciliation <dir>] [--bootstrap]
+pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml> [--table-prefix <prefix>] [--root <dir>] [--uploads <dir>] [--reconciliation <dir>] [--bootstrap]
 ```
 
 It reads the SQL zip of the WordPress host (the dump at `wp-content/mysql.sql`) and the WXR export,
@@ -47,13 +47,20 @@ and writes:
   counts of each kind, and the missing translations, broken gallery links, broken parents and the
   other gaps of the source.
 
+The dump's tables carry the prefix of the WordPress install, `wp_` unless `--table-prefix <prefix>`
+names another; the prefix is not guessed. A dump with no rows of `<prefix>posts` fails and names the
+`posts` tables it has, and a dump cut inside an `INSERT` fails too, so neither writes a partial
+corpus. `INSERT` statements with a column list are read by the column names.
+
 The corpus is edited by hand after the first run, so `normalize` refuses to overwrite an existing
 corpus; `--bootstrap` re-creates it from the export on purpose. `--reconciliation <dir>` also writes a
 catalog, previews and contact sheets for matching the clean masters to the WordPress photos, cut
 from the files it finds under `--uploads <dir>`.
 
 Albums are the child pages of the page `portfolio`, articles the child pages of `articles` and the
-posts; the text is parsed as qTranslate markup in Russian and English.
+posts; the text is parsed as qTranslate markup in Russian and English. An empty English block counts
+as a missing translation; blocks of other languages are left out of both, and the quality report
+lists the entities that had them.
 
 ## The migration data
 

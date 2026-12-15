@@ -32,17 +32,26 @@ export const DEFAULT_MIGRATION = {
 export const parseDumpTables = (): Promise<ParsedTables> =>
 	parseSqlStream(createReadStream(SQL_PATH))
 
+// the synthetic dump with its tables renamed to another prefix; meta keys such as `_wp_attached_file`
+// keep theirs, since only backquoted table names change
+export async function prefixedDump(prefix: string): Promise<string> {
+	return (await readFile(SQL_PATH, 'utf8')).replaceAll('`wp_', `\`${prefix}`)
+}
+
 export const makeTempDir = (): Promise<string> =>
 	mkdtemp(path.join(os.tmpdir(), 'migrate-wp-test-'))
 
 export const removeDir = (directory: string): Promise<void> =>
 	rm(directory, { recursive: true, force: true })
 
-// the SQL zip of a WordPress host: the dump at `wp-content/mysql.sql`
-export async function zipDump(directory: string): Promise<string> {
+// the SQL zip of a WordPress host: the dump at `wp-content/mysql.sql`, the synthetic one unless
+// another text is given
+export async function zipDump(directory: string, sql?: string): Promise<string> {
 	const stage = path.join(directory, 'zip-stage')
-	await mkdir(path.join(stage, 'wp-content'), { recursive: true })
-	await copyFile(SQL_PATH, path.join(stage, 'wp-content', 'mysql.sql'))
+	const target = path.join(stage, 'wp-content', 'mysql.sql')
+	await mkdir(path.dirname(target), { recursive: true })
+	if (sql === undefined) await copyFile(SQL_PATH, target)
+	else await writeFile(target, sql, 'utf8')
 	const zip = path.join(directory, 'wordpress.zip')
 	await execFileAsync('zip', ['-q', '-r', zip, 'wp-content'], { cwd: stage })
 	await rm(stage, { recursive: true })

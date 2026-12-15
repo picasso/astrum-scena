@@ -171,4 +171,54 @@ describe('normalizeWordPress', () => {
 			expect.arrayContaining(['wp:attachment:1104', 'wp:attachment:1104:alt']),
 		)
 	})
+
+	it('lists the entities whose fields carry blocks of other languages', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [
+			post(1, 'page', { post_name: 'portfolio' }),
+			post(2, 'page', { post_name: 'articles' }),
+			post(10, 'page', { post_parent: 1, post_title: '[:ru]Причал[:en]Pier[:de]Kai[:]' }),
+			post(11, 'page', { post_parent: 1, post_title: '[:ru]Маяк[:en]Lighthouse[:]' }),
+			post(20, 'attachment', {
+				post_excerpt: '[:ru]Подпись[:en]Caption[:fr]Légende[:]',
+				post_mime_type: 'image/jpeg',
+			}),
+		]
+		tables.wp_terms = [
+			{ term_id: 100, name: '[:ru]Море[:en]Sea[:it]Mare[:]', slug: 'sea', term_group: 0 },
+			{ term_id: 101, name: '[:ru]Берег[:en][:]', slug: 'shore', term_group: 0 },
+		]
+		tables.wp_term_taxonomy = [
+			{
+				term_taxonomy_id: 1000,
+				term_id: 100,
+				taxonomy: 'post_tag',
+				description: '',
+				parent: 0,
+				count: 0,
+			},
+			{
+				term_taxonomy_id: 1001,
+				term_id: 101,
+				taxonomy: 'post_tag',
+				description: '',
+				parent: 0,
+				count: 0,
+			},
+		]
+
+		const normalized = normalizeWordPress(tables)
+		expect(normalized.albums.find((album) => album.wordpressId === 10)?.title).toEqual({
+			value: { ru: 'Причал', en: 'Pier' },
+			enMissing: false,
+			otherLanguages: ['de'],
+		})
+		expect(normalized.quality.foreignLanguageBlocks).toEqual([
+			'wp:album:10',
+			'wp:attachment:20',
+			'wp:post_tag:100',
+		])
+		expect(normalized.quality.missingEnglish).toContain('wp:post_tag:101')
+		expect(normalized.quality.missingEnglish).not.toContain('wp:post_tag:100')
+	})
 })

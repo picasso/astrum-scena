@@ -7,8 +7,11 @@ export type Localized = {
 
 export type ParseResult = {
 	value: Localized
-	// the English block is missing and filled with Russian
+	// the English block is missing or empty and filled with Russian
 	enMissing: boolean
+	// the languages of the blocks other than ru and en, dropped from both values; present only when
+	// a field has such blocks
+	otherLanguages?: string[]
 }
 
 export type ParseFieldResult = ParseResult & {
@@ -25,6 +28,13 @@ const MARKER_RE =
 
 const BLOCK_SEPARATOR = '[,]'
 
+// a block of empty markup such as `<p></p>` or `&nbsp;` holds no translation
+const hasText = (text: string): boolean =>
+	text
+		.replace(/<[^>]*>/g, '')
+		.replaceAll('&nbsp;', ' ')
+		.trim() !== ''
+
 export function parseQTranslate(raw: string): ParseResult {
 	const s = (raw ?? '').trim()
 
@@ -40,9 +50,12 @@ export function parseQTranslate(raw: string): ParseResult {
 	// line breaks inside are kept for multi-paragraph bodies; only the ends are trimmed
 	let ru = ''
 	let en = ''
+	// a language counts as present only when its block has text: `[:en][:]` is a missing translation
 	let hasRu = false
 	let hasEn = false
-	let target: 'neutral' | 'ru' | 'en' = 'neutral'
+	let hasLanguageMarker = false
+	const otherLanguages: string[] = []
+	let target: 'neutral' | 'ru' | 'en' | 'other' = 'neutral'
 	let lastIndex = 0
 
 	MARKER_RE.lastIndex = 0
@@ -54,24 +67,26 @@ export function parseQTranslate(raw: string): ParseResult {
 			en += text
 		} else if (target === 'ru') {
 			ru += text
-		} else {
+			if (hasText(text)) hasRu = true
+		} else if (target === 'en') {
 			en += text
+			if (hasText(text)) hasEn = true
 		}
 	}
 	while ((match = MARKER_RE.exec(s)) !== null) {
 		emit(s.slice(lastIndex, match.index))
 		const lang =
 			match.groups?.commentLang ?? match.groups?.squareLang ?? match.groups?.braceLang
-		if (match[0] === '[:]' || match[0] === '<!--:-->' || match[0] === '{:}') {
+		if (lang === undefined) {
 			target = 'neutral'
-		} else if (lang === 'ru') {
-			target = 'ru'
-			hasRu = true
-		} else if (lang === 'en') {
-			target = 'en'
-			hasEn = true
 		} else {
-			target = 'neutral'
+			hasLanguageMarker = true
+			if (lang === 'ru' || lang === 'en') {
+				target = lang
+			} else {
+				target = 'other'
+				if (!otherLanguages.includes(lang)) otherLanguages.push(lang)
+			}
 		}
 		lastIndex = MARKER_RE.lastIndex
 	}
@@ -79,18 +94,23 @@ export function parseQTranslate(raw: string): ParseResult {
 
 	ru = ru.trim()
 	en = en.trim()
+	const other = otherLanguages.length > 0 ? { otherLanguages } : {}
 
 	if (hasRu && hasEn) {
-		return { value: { ru, en }, enMissing: false }
+		return { value: { ru, en }, enMissing: false, ...other }
 	}
 	if (hasRu) {
-		return { value: { ru, en: ru }, enMissing: true }
+		return { value: { ru, en: ru }, enMissing: true, ...other }
 	}
 	if (hasEn) {
-		return { value: { ru: en, en }, enMissing: false }
+		return { value: { ru: en, en }, enMissing: false, ...other }
+	}
+	// empty or foreign blocks leave the neutral text, which both languages share
+	if (hasLanguageMarker) {
+		return { value: { ru, en }, enMissing: false, ...other }
 	}
 
-	// markers without a recognised language block mean the same text for every language
+	// markers without a language block mean the same text for every language
 	return { value: { ru: s, en: s }, enMissing: false }
 }
 
@@ -101,9 +121,11 @@ export function parseQTranslateBlocks(raw: string): ParseResult[] {
 export function parseQTranslateField(raw: string): ParseFieldResult {
 	const blocks = parseQTranslateBlocks(raw)
 	if (blocks.length === 1) return blocks[0] ?? parseQTranslate(raw)
+	const otherLanguages = [...new Set(blocks.flatMap((block) => block.otherLanguages ?? []))]
 	return {
 		blocks,
 		enMissing: blocks.some((block) => block.enMissing),
+		...(otherLanguages.length > 0 ? { otherLanguages } : {}),
 		value: {
 			ru: blocks.map((block) => block.value.ru).join(BLOCK_SEPARATOR),
 			en: blocks.map((block) => block.value.en).join(BLOCK_SEPARATOR),

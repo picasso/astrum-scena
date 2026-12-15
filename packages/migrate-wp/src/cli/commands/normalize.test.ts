@@ -9,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
 	DEFAULT_MIGRATION,
 	makeTempDir,
+	prefixedDump,
 	removeDir,
 	SITE_LOCK,
+	SQL_PATH,
 	writeSite,
 	WXR_PATH,
 	zipDump,
@@ -33,10 +35,14 @@ beforeEach(async () => {
 afterEach(() => removeDir(workspace))
 
 async function run(...args: string[]) {
+	return runWith(zip, ...args)
+}
+
+async function runWith(sqlZip: string, ...args: string[]) {
 	const out: string[] = []
 	const err: string[] = []
 	const code = await runCli(
-		['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH, ...args],
+		['normalize', '--root', root, '--sql-zip', sqlZip, '--wxr', WXR_PATH, ...args],
 		{ cwd: workspace, out: (line) => out.push(line), err: (line) => err.push(line) },
 	)
 	return { code, out: out.join('\n'), err: err.join('\n') }
@@ -158,5 +164,79 @@ describe('normalize', () => {
 			'"wp:attachment:1105"',
 		)
 		expect(await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)).toMatch(/\*\*1\/\d+\*\*/)
+	})
+})
+
+describe('normalize source dumps', () => {
+	const corpusDirectory = () =>
+		path.join(root, DEFAULT_MIGRATION.dataDir, LEGACY_DIR, NORMALIZED_DIR)
+
+	async function corpus(): Promise<Record<string, string>> {
+		return Object.fromEntries(
+			await Promise.all(
+				Object.values(CORPUS_FILE).map(async (file) => [
+					file,
+					await readFile(path.join(corpusDirectory(), file), 'utf8'),
+				]),
+			),
+		)
+	}
+
+	it('normalizes a dump of another table prefix into the same corpus', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		expect((await run()).code).toBe(0)
+		const expected = await corpus()
+
+		const prefixed = await zipDump(path.join(workspace, 'prefixed'), await prefixedDump('xy_'))
+		const result = await runWith(prefixed, '--table-prefix', 'xy_', '--bootstrap')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(await corpus()).toEqual(expected)
+	})
+
+	it.each([
+		['a table prefix that does not match', async () => prefixedDump('xy_'), /`xy_posts`/],
+		[
+			'a truncated dump',
+			async () =>
+				`${await readFile(SQL_PATH, 'utf8')}INSERT INTO \`wp_terms\` VALUES (9,'Cut`,
+			/truncated inside INSERT INTO `wp_terms`/,
+		],
+	])('fails on %s and writes nothing', async (_, dump, message) => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		const broken = await zipDump(path.join(workspace, 'broken'), await dump())
+		const result = await runWith(broken)
+		expect(result.code).not.toBe(0)
+		expect(result.err).toMatch(message)
+		expect(await readdir(root)).toEqual([SITE_LOCK])
+	})
+
+	it('lists the entities with other-language blocks and empty English blocks in the quality report', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		const rows = [
+			"(1013,1,'2020-05-01 10:00:00','2020-05-01 10:00:00','','[:ru]Причал[:en]Pier[:de]Kai[:]','','publish','closed','closed','','pier','','','2020-05-01 10:00:00','2020-05-01 10:00:00','',1001,'https://example.test/?p=1013',0,'page','',0)",
+			"(1014,1,'2020-05-01 10:00:00','2020-05-01 10:00:00','','[:ru]Маяк[:en][:]','','publish','closed','closed','','lighthouse','','','2020-05-01 10:00:00','2020-05-01 10:00:00','',1001,'https://example.test/?p=1014',0,'page','',0)",
+		]
+		const dump = `${await readFile(SQL_PATH, 'utf8')}INSERT INTO \`wp_posts\` VALUES ${rows.join(',')};\n`
+		const result = await runWith(await zipDump(path.join(workspace, 'languages'), dump))
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+
+		const albums = nonEmptyLines(
+			await read(DEFAULT_MIGRATION.dataDir, LEGACY_DIR, NORMALIZED_DIR, CORPUS_FILE.albums),
+		).map((line) => JSON.parse(line) as { wordpressId: number; title: unknown })
+		expect(albums.find((album) => album.wordpressId === 1013)?.title).toEqual({
+			value: { ru: 'Причал', en: 'Pier' },
+			enMissing: false,
+			otherLanguages: ['de'],
+		})
+
+		const quality = await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)
+		const section = (heading: string) =>
+			quality.split(`### ${heading}`)[1]?.split('### ')[0] ?? ''
+		expect(section('Блоки других языков')).toContain('`wp:album:1013`')
+		expect(section('Блоки других языков')).not.toContain('`wp:album:1014`')
+		expect(section('Отсутствующие переводы')).toContain('`wp:album:1014`')
+		expect(section('Отсутствующие переводы')).not.toContain('`wp:album:1013`')
 	})
 })

@@ -13,12 +13,19 @@ import type { LegacyContent, LegacyPhoto, LegacyTaxonomy } from './wordpress/nor
 // separate schemas so each matches its source in normalize.ts exactly
 const localizedValueSchema = z.object({ ru: z.string(), en: z.string() }).strict()
 
-const parseResultSchema = z.object({ value: localizedValueSchema, enMissing: z.boolean() }).strict()
+const parseResultSchema = z
+	.object({
+		value: localizedValueSchema,
+		enMissing: z.boolean(),
+		otherLanguages: z.array(z.string()).optional(),
+	})
+	.strict()
 
 const parseFieldResultSchema = z
 	.object({
 		value: localizedValueSchema,
 		enMissing: z.boolean(),
+		otherLanguages: z.array(z.string()).optional(),
 		blocks: z.array(parseResultSchema).optional(),
 	})
 	.strict()

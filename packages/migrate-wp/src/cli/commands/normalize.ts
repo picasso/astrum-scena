@@ -29,6 +29,7 @@ type Options = {
 	bootstrap: boolean
 	reconciliation?: string
 	sqlZip: string
+	tablePrefix?: string
 	uploads?: string
 	wxr: string
 }
@@ -195,6 +196,7 @@ function qualityMarkdown(
 - Изображений-вложений: **${normalized.photos.length}**.
 - Альбомов: **${normalized.albums.length}**.
 - Сущностей с отсутствующим EN-блоком и RU fallback: **${q.missingEnglish.length}**.
+- Сущностей с блоками других языков, отброшенными из RU и EN: **${q.foreignLanguageBlocks.length}**.
 - Сущностей с кириллицей без явной RU/EN-разметки: **${q.ambiguousNeutralLanguage.length}**.
 - Битых ссылок на attachment ID из gallery shortcode: **${q.brokenGalleryAttachmentIds.length}**.
 - Битых \`post_parent\`: **${q.brokenParents.length}**.
@@ -212,6 +214,13 @@ ${localPreviewCount === null ? '' : `- Локально найдено исто�
 ### Отсутствующие переводы
 
 ${q.missingEnglish.length ? q.missingEnglish.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+
+### Блоки других языков
+
+Блоки языков кроме RU и EN не попадают ни в один из них: их текст нужно перенести вручную или
+отказаться от него.
+
+${q.foreignLanguageBlocks.length ? q.foreignLanguageBlocks.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
 
 ### Кириллица без явной языковой разметки
 
@@ -397,6 +406,8 @@ export async function normalize(context: CliContext): Promise<number> {
 		bootstrap: given['--bootstrap'] === true,
 		reconciliation: resolve('--reconciliation'),
 		sqlZip: resolve('--sql-zip')!,
+		tablePrefix:
+			typeof given['--table-prefix'] === 'string' ? given['--table-prefix'] : undefined,
 		uploads: resolve('--uploads'),
 		wxr: resolve('--wxr')!,
 	}
@@ -404,7 +415,7 @@ export async function normalize(context: CliContext): Promise<number> {
 	const paths = migrationPaths(root)
 	await assertBootstrapSafe(paths.legacy, options.bootstrap, cwd)
 	const [tables, wxrRaw, sqlStat, wxrStat, sqlHash, wxrHash] = await Promise.all([
-		parseSqlZip(options.sqlZip),
+		parseSqlZip(options.sqlZip, { tablePrefix: options.tablePrefix }),
 		readFile(options.wxr, 'utf8'),
 		stat(options.sqlZip),
 		stat(options.wxr),

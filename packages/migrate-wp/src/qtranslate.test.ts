@@ -92,3 +92,62 @@ describe('parseQTranslate', () => {
 		})
 	})
 })
+
+describe('parseQTranslate other languages and empty blocks', () => {
+	it('drops a third-language block from both languages and names its language', () => {
+		expect(parseQTranslate('[:ru]А[:en]B[:de]C[:]')).toEqual({
+			value: { ru: 'А', en: 'B' },
+			enMissing: false,
+			otherLanguages: ['de'],
+		})
+	})
+
+	it('a field with only a third-language block is empty in both languages', () => {
+		expect(parseQTranslate('[:de]C[:]')).toEqual({
+			value: { ru: '', en: '' },
+			enMissing: false,
+			otherLanguages: ['de'],
+		})
+	})
+
+	it('an empty English block is a missing translation', () => {
+		expect(parseQTranslate('[:ru]Текст[:en][:]')).toEqual({
+			value: { ru: 'Текст', en: 'Текст' },
+			enMissing: true,
+		})
+	})
+
+	it('an English block of empty markup is a missing translation', () => {
+		expect(parseQTranslate('[:ru]Текст[:en]<p>&nbsp;</p>[:]')).toEqual({
+			value: { ru: 'Текст', en: 'Текст' },
+			enMissing: true,
+		})
+	})
+
+	it('an empty Russian block is filled from English like an English-only field', () => {
+		expect(parseQTranslate('[:ru][:en]Text[:]')).toEqual({
+			value: { ru: 'Text', en: 'Text' },
+			enMissing: false,
+		})
+	})
+
+	it('an empty English block takes the neutral text along with Russian', () => {
+		expect(parseQTranslate('Фото [:ru]Причал[:en][:]')).toEqual({
+			value: { ru: 'Фото Причал', en: 'Фото Причал' },
+			enMissing: true,
+		})
+	})
+
+	it('joins the other languages of every block of a field', () => {
+		expect(
+			parseQTranslateField('[:ru]А[:en]A[:de]D[:][,][:ru]Б[:en]B[:fr]F[:de]E[:]'),
+		).toMatchObject({
+			value: { ru: 'А[,]Б', en: 'A[,]B' },
+			enMissing: false,
+			otherLanguages: ['de', 'fr'],
+		})
+		expect(parseQTranslateField('[:ru]А[:en]A[:][,][:ru]Б[:en]B[:]')).not.toHaveProperty(
+			'otherLanguages',
+		)
+	})
+})
