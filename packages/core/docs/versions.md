@@ -31,6 +31,13 @@ checks a bump of `version` against the file: a release with transitions must be 
 higher `0.y.z` or `1.0.0` under `1.0.0`, from it on the next major), and a breaking release needs its
 section.
 
+The migration package `@picasso-ai/astrum-scena-migrate-wp` ([migrating](migration.md)) is
+released together with the core under the same version: the two versions are always equal, and a
+site installs the migration package at the exact version of its core. The same rules hold for it: a
+change to a file it ships needs a new version of both, and a breaking change of its bin has its
+entry in the same `UPGRADING.md`. `check:api-breaking` fails a pull request whose published packages
+differ in version, and `pnpm release:check` checks both against the story of the repository version.
+
 How a site moves between releases is in [upgrading](upgrading.md).
 
 ## Byte-stable values
@@ -114,6 +121,12 @@ surface, each derived from the source the core itself reads:
   settings are compared as a schema, and any other addition is compatible;
 - `env.json` — the environment variables a site sets. Every name the core reads is declared public or
   internal in `src/consumer-env.ts`; internal ones are not part of the API.
+
+The migration package keeps its own snapshot in `packages/migrate-wp/api-snapshot/` of the
+repository, which it does not ship: `cli.json`, the subcommands of the `astrum-scena-migrate-wp` bin,
+each alone and with each of its options (`astrum-scena-migrate-wp import --check`), compared like the
+core's `cli.json`. Its `migration:` section is a part of `site.yaml` and so of the core's
+`site-files.json`; the formats of the migration data files are not part of the API.
 
 The [reference](README.md#reference) documents every name of these surfaces, generated from the same
 sources.

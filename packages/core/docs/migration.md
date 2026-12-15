@@ -1,0 +1,80 @@
+# Migrating a WordPress site
+
+A site that starts from a WordPress export moves its content over with a second package,
+`@picasso-ai/astrum-scena-migrate-wp`, and its bin `astrum-scena-migrate-wp`. The core never imports
+it: the package reaches the core only through the entry point `@picasso-ai/astrum-scena/migration`,
+and a site without a migration never installs it. Its README describes each file it reads and
+writes: <https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md>. Every
+command and option is in the [reference](reference/migrate-wp-cli.md).
+
+## When to install it
+
+Migration is a phase of a site, not part of its life. Install the package when the phase starts, at
+the exact version of the core, since both are released together under one version:
+
+```sh
+pnpm add --save-exact @picasso-ai/astrum-scena-migrate-wp@<core-version>
+```
+
+Remove it once the content lives in `src/content` and the site is in its working mode (below). The
+package ships compiled JavaScript, so it needs no build step; its peers are the core, `astro` and
+`prettier`, which a site already has.
+
+## The `migration:` section
+
+The package reads where the migration data lives from the `migration:` section of `site.yaml`,
+through the resolved `site.lock.yaml`:
+
+```yaml
+migration:
+    dataDir: migration/data
+    reportsDir: docs/migration
+```
+
+- `dataDir` holds what the owner keeps and the import reads: the normalized legacy corpus in
+  `legacy/normalized/`, the decision contract, the editorial, the taxonomy aliases, the translations,
+  the errata and the import's ownership sidecar;
+- `reportsDir` receives the reports and the review packets the commands write.
+
+Both are paths relative to the site root and default to the values above
+([`migration`](reference/site-yaml.md#migration)). A site without the section has no migration:
+every command that reads migration data fails and names `migration:`. After adding the section, run
+`astrum-scena config resolve`.
+
+## The steps
+
+Each command takes `--root <dir>`, the site root, the current directory by default.
+
+1. **Normalize.** `astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>` parses the SQL
+   dump and the WXR export into the corpus in `<dataDir>/legacy/normalized/` and writes the
+   inventory and quality reports into `<reportsDir>`. The corpus is edited by hand from then on, so
+   a second run refuses to overwrite it without `--bootstrap`. With `--reconciliation <dir>` and
+   `--uploads <dir>` it also prepares the catalog and previews for matching the masters.
+2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
+   becomes, its publication intent and translation. `decisions:review` renders the review packet and
+   `decisions:check` fails on a structural error, an open blocking item or a stale packet.
+3. **Translate and correct.** The English translations the import applies live in
+   `import-translations.yaml`, each with the digest of its Russian source; `translations:review`
+   and `translations:check` keep them and their packet current. A correction to the corpus is logged
+   in `errata.yaml` (`errata:check`), and its translation redone, then
+   `translations:refresh-digest --key <key>` and `translations:check` run before the import, which
+   rejects an approved translation with a stale digest and names its key.
+4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,
+   checks it against the site's schemas and writes `src/content` with the ownership sidecar. The
+   first run bootstraps; a later one writes only with `--bootstrap`, and never over a file edited
+   since. `import --check` writes nothing.
+5. **Match the masters.** `masters:match` proposes a clean master for each WordPress photo of the
+   reconciliation directory, by name and image, and `masters:map` maps the masters the owner found
+   by hand. Neither writes the master registry `data/images/masters.jsonl`: the owner moves the
+   rows they accept into it, cuts the derivatives with `astrum-scena images build` and activates
+   them; a photo is published only with a master and an active release, so the import runs again
+   with `--bootstrap` after that.
+
+## The working mode
+
+While the migration runs, the corpus is the source and `src/content` its projection:
+`import --check` compares them byte for byte and fails on drift. Once the owner edits a file the
+import wrote, the site is in its working mode: `src/content` is the one source, `import --check`
+says so and passes without comparing, and a translation is tracked by the core's
+`translatedFromDigest` marker instead of the import's digest. From then on the site edits its content
+directly; the migration data stays in the repository as a record, and the package can be removed.
