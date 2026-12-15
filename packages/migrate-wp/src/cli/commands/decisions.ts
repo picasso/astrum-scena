@@ -15,7 +15,8 @@ import {
 	reportFile,
 	sitePath,
 } from '../../paths.ts'
-import { BIN, type CliContext } from '../run.ts'
+import { BIN } from '../registry.ts'
+import type { CliContext } from '../run.ts'
 
 // `decisions:review` renders the owner review of the decision contract into `<migration.reportsDir>`;
 // `decisions:check` validates the contract against the legacy inventory and fails on a structural

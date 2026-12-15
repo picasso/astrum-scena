@@ -1,7 +1,16 @@
+import { readFileSync } from 'node:fs'
 import os from 'node:os'
 
 import { describe, expect, it } from 'vitest'
 
+import {
+	BIN,
+	cliSurface,
+	COMMANDS as SPECS,
+	HELP_OPTION,
+	OPTION_DESCRIPTIONS,
+	optionName,
+} from './registry.ts'
 import { COMMANDS, runCli } from './run.ts'
 
 async function run(...argv: string[]) {
@@ -51,5 +60,34 @@ describe('runCli', () => {
 			expect(result.code, argv.join(' ')).toBe(2)
 			expect(result.err).toContain('usage: astrum-scena-migrate-wp normalize')
 		}
+	})
+})
+
+describe('the registry', () => {
+	it('imports neither the runners nor the core, so the repository scripts read it as source', () => {
+		const source = readFileSync(new URL('./registry.ts', import.meta.url), 'utf8')
+		expect(source).not.toMatch(/^import /m)
+	})
+
+	it('gives every command a runner and describes every option it takes', () => {
+		expect(COMMANDS.map(({ name }) => name)).toEqual(SPECS.map(({ name }) => name))
+		for (const { run } of COMMANDS) expect(run).toBeTypeOf('function')
+		const options = new Set(SPECS.flatMap((spec) => spec.options.map(optionName)))
+		for (const option of [...options, HELP_OPTION])
+			expect(OPTION_DESCRIPTIONS[option], option).toBeTruthy()
+	})
+})
+
+describe('the snapshot of the bin', () => {
+	it('marks a required option, so making one required changes its line', () => {
+		const normalize = SPECS.find(({ name }) => name === 'normalize')!
+		const lines = cliSurface()
+		expect(lines).toContain(`${BIN} normalize --sql-zip <zip> (required)`)
+		expect(lines).toContain(`${BIN} normalize --uploads <dir>`)
+		const stricter = cliSurface([
+			{ ...normalize, required: [...normalize.required, '--uploads'] },
+		])
+		expect(stricter).toContain(`${BIN} normalize --uploads <dir> (required)`)
+		expect(stricter).not.toContain(`${BIN} normalize --uploads <dir>`)
 	})
 })

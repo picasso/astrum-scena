@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { coreVersionErrors, releaseSteps, runSteps } from './release-check.ts'
+import { packageVersionErrors, releaseSteps, runSteps } from './release-check.ts'
 
 describe('steps', () => {
 	it('runs the release gates against origin/main, the identity gate with the list required', () => {
@@ -20,7 +20,7 @@ describe('steps', () => {
 					'origin/main..HEAD',
 				],
 			},
-			{ name: 'core version' },
+			{ name: 'package versions' },
 			{ name: 'check:upgrading', command: ['pnpm', 'check:upgrading'] },
 			{ name: 'check:identity', command: ['pnpm', 'check:identity', '--require-list'] },
 		])
@@ -34,21 +34,27 @@ describe('steps', () => {
 	})
 })
 
-describe('core version', () => {
+describe('package versions', () => {
 	it('passes an unchanged core and a core released as 0.<epic>.<story> of the repository', () => {
-		expect(coreVersionErrors('1.6.15', '0.6.15', '0.6.15')).toEqual([])
-		expect(coreVersionErrors('1.6.16', '0.6.15', '0.6.16')).toEqual([])
-		expect(coreVersionErrors('1.6.16', undefined, '0.6.16')).toEqual([])
+		expect(packageVersionErrors('core', '1.6.15', '0.6.15', '0.6.15')).toEqual([])
+		expect(packageVersionErrors('core', '1.6.16', '0.6.15', '0.6.16')).toEqual([])
+		expect(packageVersionErrors('core', '1.6.16', undefined, '0.6.16')).toEqual([])
 	})
 	it('fails a core version that is not the story of the repository version', () => {
-		expect(coreVersionErrors('1.6.15', '0.6.15', '0.6.16')).toEqual([
+		expect(packageVersionErrors('core', '1.6.15', '0.6.15', '0.6.16')).toEqual([
 			'the core version 0.6.15 → 0.6.16 is not 0.6.15, the 0.<epic>.<story> of the repository version 1.6.15',
 		])
-		expect(coreVersionErrors('1.6.16', undefined, '0.7.0')).toEqual([
+		expect(packageVersionErrors('core', '1.6.16', undefined, '0.7.0')).toEqual([
 			expect.stringContaining('the core version (none) → 0.7.0 is not 0.6.16'),
 		])
-		expect(coreVersionErrors('next', '0.6.15', '0.6.16')).toEqual([
+		expect(packageVersionErrors('core', 'next', '0.6.15', '0.6.16')).toEqual([
 			'the repository version "next" is not <major>.<minor>.<patch>',
+		])
+	})
+	it('names migrate-wp when its version is not the story of the repository version', () => {
+		expect(packageVersionErrors('migrate-wp', '1.8.1', '0.0.0', '0.8.1')).toEqual([])
+		expect(packageVersionErrors('migrate-wp', '1.8.1', '0.0.0', '0.8.0')).toEqual([
+			'the migrate-wp version 0.0.0 → 0.8.0 is not 0.8.1, the 0.<epic>.<story> of the repository version 1.8.1',
 		])
 	})
 })

@@ -229,6 +229,17 @@ describe('extraction from the core sources', () => {
 		)
 	})
 
+	// migrate-wp snapshots only its bin: the paths it reads and writes are the core's `migration:`
+	it('holds the migration section migrate-wp reads its paths from', () => {
+		type Section = { properties: Record<string, unknown> }
+		const tree = (
+			snapshot['site-files'] as Record<string, { properties: Record<string, Section> }>
+		)['site.yaml']!
+		expect(Object.keys(tree.properties.migration!.properties)).toEqual(
+			expect.arrayContaining(['dataDir', 'reportsDir']),
+		)
+	})
+
 	// each site file the core reads declares the shape it is written in; the content collections do
 	// not, their version is the one of the config lock
 	it('requires a schemaVersion constant in every site file but the content collections', () => {

@@ -12,6 +12,9 @@ import {
 	docsPaths,
 	generateReference,
 	linkProblems,
+	MIGRATE_WP_CLI,
+	MIGRATE_WP_PAGE,
+	migrateWpCliPage,
 	missingDescriptions,
 	missingPages,
 	namesPerSurface,
@@ -221,6 +224,30 @@ describe('the token map', () => {
 	})
 })
 
+describe('the commands of migrate-wp', () => {
+	it('have a page of the reference with every subcommand of the registry', () => {
+		const page = collectReference(snapshot).pages.find(
+			(candidate) => candidate.file === MIGRATE_WP_PAGE,
+		)!
+		const names = page.sections[0]!.rows.map((row) => row.name)
+		expect(names.length).toBeGreaterThanOrEqual(10)
+		expect(names).toEqual(
+			MIGRATE_WP_CLI.commands.map(({ name }) => `${MIGRATE_WP_CLI.bin} ${name}`),
+		)
+		expect(missingDescriptions([page])).toEqual([])
+	})
+
+	it('name an option without a description', () => {
+		const descriptions = Object.fromEntries(
+			Object.entries(MIGRATE_WP_CLI.descriptions).filter(([name]) => name !== '--wxr'),
+		)
+		const page = migrateWpCliPage({ ...MIGRATE_WP_CLI, descriptions })
+		expect(missingDescriptions([page])).toEqual([
+			{ surface: 'cli', page: MIGRATE_WP_PAGE, name: 'Options: --wxr' },
+		])
+	})
+})
+
 describe('the generated reference on disk', () => {
 	const generated = new Map([['docs/reference/a.md', 'fresh\n']])
 
@@ -306,6 +333,7 @@ describe('the docs scripts', () => {
 	const REPO = path.resolve(import.meta.dirname, '..')
 	const dir = mkdtempSync(path.join(tmpdir(), 'api-docs-'))
 	const page = path.join(dir, 'docs', 'reference', 'cli.md')
+	const migrateWpPage = path.join(dir, 'docs', 'reference', MIGRATE_WP_PAGE)
 	const run = (script: string) =>
 		spawnSync(
 			process.execPath,
@@ -344,6 +372,18 @@ describe('the docs scripts', () => {
 		expect(run('docs-reference').status).toBe(0)
 		expect(readFileSync(page, 'utf8')).not.toContain('edited')
 		expect(run('check-api-docs').status).toBe(0)
+	}, 120_000)
+
+	it('fails on a stale page of the migrate-wp commands, naming it', () => {
+		const fresh = readFileSync(migrateWpPage, 'utf8')
+		expect(fresh).toContain('astrum-scena-migrate-wp import')
+		writeFileSync(migrateWpPage, fresh.replace('astrum-scena-migrate-wp import', 'x'))
+		const stale = run('check-api-docs')
+		expect(stale.status).toBe(1)
+		expect(stale.stderr).toContain(
+			`${migrateWpPage.split(path.sep).join('/')} is not what the generator writes`,
+		)
+		expect(run('docs-reference').status).toBe(0)
 	}, 120_000)
 
 	it('keeps a file of the reference directory it did not write', () => {

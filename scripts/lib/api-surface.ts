@@ -81,14 +81,21 @@ import {
 	TOKEN_USES,
 	type TokenUse,
 } from '../../packages/core/src/theme/tokens.ts'
+import {
+	BIN as MIGRATE_WP_BIN,
+	cliSurface as migrateWpCliSurface,
+} from '../../packages/migrate-wp/src/cli/registry.ts'
 import { flagValue } from './cli.ts'
 
 // the consumer API of the core as plain JSON, one file per surface, each derived from the source
-// the core itself reads; and the classifier that splits a change of it into compatible and breaking.
-// A change the classifier does not recognise is breaking.
+// the core itself reads, and the bin of migrate-wp, the package released with it; and the classifier
+// that splits a change of it into compatible and breaking. A change the classifier does not recognise
+// is breaking.
 
 export const CORE_DIR = fileURLToPath(new URL('../../packages/core/', import.meta.url))
 export const SNAPSHOT_DIR = 'packages/core/api-snapshot'
+export const MIGRATE_WP_DIR = fileURLToPath(new URL('../../packages/migrate-wp/', import.meta.url))
+export const MIGRATE_WP_SNAPSHOT_DIR = 'packages/migrate-wp/api-snapshot'
 
 export const SURFACES = [
 	'exports',
@@ -104,6 +111,9 @@ export const SURFACES = [
 ] as const
 export type Surface = (typeof SURFACES)[number]
 export type Snapshot = Record<Surface, unknown>
+
+// migrate-wp has a single surface, its bin; the schema of its `migration:` section is the core's
+export const MIGRATE_WP_SURFACES = ['cli'] as const satisfies readonly Surface[]
 
 export type SourceFile = { file: string; source: string }
 
@@ -629,16 +639,23 @@ export function extractExportDocs(
 	)
 }
 
-// the commands of the bin with their options, from the registry the CLI dispatches by; the manifest
+// the commands of a bin with their options, from the registry the CLI dispatches by; the manifest
 // must declare that bin and no other
-export function extractCliCommands(coreDir = CORE_DIR): string[] {
-	const { name, bin } = readManifest(coreDir)
+function cliCommands(dir: string, expected: string, surface: () => string[]): string[] {
+	const { name, bin } = readManifest(dir)
 	if (bin === undefined) return []
 	const bins = typeof bin === 'string' ? [name.split('/').at(-1)!] : Object.keys(bin)
-	if (bins.length !== 1 || bins[0] !== BIN)
-		throw new Error(`package.json bin must be { "${BIN}": … }, got ${bins.join(', ')}`)
-	return cliSurface()
+	if (bins.length !== 1 || bins[0] !== expected)
+		throw new Error(`package.json bin must be { "${expected}": … }, got ${bins.join(', ')}`)
+	return surface()
 }
+
+export const extractCliCommands = (coreDir = CORE_DIR): string[] =>
+	cliCommands(coreDir, BIN, cliSurface)
+
+export const extractMigrateWpSnapshot = (dir = MIGRATE_WP_DIR): Pick<Snapshot, 'cli'> => ({
+	cli: cliCommands(dir, MIGRATE_WP_BIN, migrateWpCliSurface),
+})
 
 // the files the published package ships (package.json `files` leaves tests and fixtures out)
 const UNSHIPPED = /\.test\.tsx?$|(?:^|\/)__fixtures__\//
@@ -946,31 +963,70 @@ export const serializeSurface = (value: unknown): string =>
 // ---------------------------------------------------------------------------------------------------
 // snapshot files
 
-// the committed snapshot lives in `packages/core/api-snapshot/`; of it the package ships only
-// `tokens.json`, which the integration checks a site's theme against.
-// `--snapshot-dir <dir>` points the scripts elsewhere, relative to the working directory
-export function snapshotDirArg(argv: readonly string[] = process.argv.slice(2)): string {
-	return path.resolve(flagValue(argv, '--snapshot-dir', 'a directory') ?? SNAPSHOT_DIR)
+// a package whose API the snapshot gates hold: its committed snapshot directory, its surfaces, and
+// the flag that points the scripts elsewhere, relative to the working directory
+export type ApiPackage = {
+	label: string
+	snapshotDir: string
+	surfaces: readonly Surface[]
+	flag: string
+	extract: () => Promise<Partial<Snapshot>>
 }
+
+// the committed snapshot of the core lives in `packages/core/api-snapshot/`, of which the package
+// ships only `tokens.json`, which the integration checks a site's theme against; migrate-wp's in
+// `packages/migrate-wp/api-snapshot/`, which it does not ship
+export const CORE_API: ApiPackage = {
+	label: 'core',
+	snapshotDir: SNAPSHOT_DIR,
+	surfaces: SURFACES,
+	flag: '--snapshot-dir',
+	extract: () => extractSnapshot(),
+}
+
+export const MIGRATE_WP_API: ApiPackage = {
+	label: 'migrate-wp',
+	snapshotDir: MIGRATE_WP_SNAPSHOT_DIR,
+	surfaces: MIGRATE_WP_SURFACES,
+	flag: '--migrate-wp-snapshot-dir',
+	extract: async () => extractMigrateWpSnapshot(),
+}
+
+export const API_PACKAGES: readonly ApiPackage[] = [CORE_API, MIGRATE_WP_API]
+
+export function snapshotDirArg(
+	argv: readonly string[] = process.argv.slice(2),
+	api: ApiPackage = CORE_API,
+): string {
+	return path.resolve(flagValue(argv, api.flag, 'a directory') ?? api.snapshotDir)
+}
+
+// a surface of the core goes by its name, one of another package by the package and the name
+export const surfaceLabel = (api: ApiPackage, surface: Surface): string =>
+	api === CORE_API ? surface : `${api.label} ${surface}`
 
 export const surfaceFile = (surface: Surface): string => `${surface}.json`
 
 // the raw text of each surface file; a missing file is left out
 export const readSnapshotTexts = (
 	read: (file: string) => string | undefined,
+	surfaces: readonly Surface[] = SURFACES,
 ): Partial<Record<Surface, string>> =>
 	Object.fromEntries(
-		SURFACES.flatMap((surface) => {
+		surfaces.flatMap((surface) => {
 			const text = read(surfaceFile(surface))
 			return text === undefined ? [] : [[surface, text]]
 		}),
 	)
 
-export const readSnapshotDir = (dir: string): Partial<Record<Surface, string>> =>
+export const readSnapshotDir = (
+	dir: string,
+	surfaces: readonly Surface[] = SURFACES,
+): Partial<Record<Surface, string>> =>
 	readSnapshotTexts((file) => {
 		const full = path.join(dir, file)
 		return existsSync(full) ? readFileSync(full, 'utf8') : undefined
-	})
+	}, surfaces)
 
 export const parseSnapshot = (texts: Partial<Record<Surface, string>>): Partial<Snapshot> =>
 	Object.fromEntries(
@@ -1542,10 +1598,11 @@ export type SurfaceDrift = { surface: Surface; missing: boolean; changes: Change
 // each surface whose committed file differs from the snapshot of the source, with what changed; a
 // difference the classifier sees no change in is a file not in its generated form
 export function snapshotDrift(
-	computed: Snapshot,
+	computed: Partial<Snapshot>,
 	texts: Partial<Record<Surface, string>>,
+	surfaces: readonly Surface[] = SURFACES,
 ): SurfaceDrift[] {
-	return SURFACES.flatMap((surface): SurfaceDrift[] => {
+	return surfaces.flatMap((surface): SurfaceDrift[] => {
 		const text = texts[surface]
 		if (text === undefined) return [{ surface, missing: true, changes: [] }]
 		if (text === serializeSurface(computed[surface])) return []

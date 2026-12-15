@@ -29,7 +29,8 @@ import { checkFullCandidate, type FullCandidateCheck } from '../../import-modes.
 import type { ImportCandidate } from '../../importer.ts'
 import { dataFile, type MigrationPaths, migrationPaths, reportFile, sitePath } from '../../paths.ts'
 import type { TranslationCounts } from '../../translations.ts'
-import { BIN, type CliContext } from '../run.ts'
+import { BIN } from '../registry.ts'
+import type { CliContext } from '../run.ts'
 
 // `import`: the normalized corpus with the decision contract and the owner's editorial becomes the
 // site's `src/content`, an import report and the ownership sidecar, which records the sha256 of every

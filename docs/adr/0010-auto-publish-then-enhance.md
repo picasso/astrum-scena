@@ -8,7 +8,7 @@
 S10-модель публикации (см. [ADR-0009](0009-alt-caption-derivation.md) и черновой план
 `docs/plans/s10-configurable-portfolio.md` в репо сайта)
 рассчитана на один альбом: чтобы опубликовать фотографию, владелец вручную заполнял
-`migration/data/s10-publication-input.yaml` — локализованные `title`, `description`, `colorMode`,
+`<migration.dataDir>/publication-input.yaml` — локализованные `title`, `description`, `colorMode`,
 `publishedAt`. Это годилось для восьми фотографий `sunrises-for`, но не масштабируется на полный
 корпус S6 (30 сопоставленных мастеров + 34 дополнительных). Требование «сначала напиши прозу, потом
 публикуй» превращает публикацию каждой новой партии в блокирующий ручной ввод текста.
@@ -50,7 +50,7 @@ publishedAt)». Новый инвариант — **«published требует �
 
 Вводится новый owner-authorized источник provenance `image-activation` в `OWNER_PROVENANCE_SOURCES`
 ([`migration/lib/decisions.ts`](../../migration/lib/decisions.ts)). Прежние источники
-(`owner-review`, `s10-publication-input`, `s8-import`) сохраняются. Это **намеренная смена
+(`owner-review`, `publication-input`, `import-confirmation`) сохраняются. Это **намеренная смена
 инварианта** (флаг для аудитора): batch-publish путь принимает published-решение с provenance
 активации образов вместо ручного публикационного ввода. В контракте S12/1b источник ещё не
 используется ни одним решением — это подготовка контракта плана 2.

@@ -74,6 +74,10 @@ import {
 import { draftFiles, loadDrafts } from '../packages/core/src/modules/drafts.ts'
 import type { ModuleManifest } from '../packages/core/src/modules/manifest.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
+import {
+	BIN as MIGRATE_WP_BIN,
+	COMMANDS as MIGRATE_WP_COMMANDS,
+} from '../packages/migrate-wp/src/cli/registry.ts'
 import { flagValue, isMain } from './lib/cli.ts'
 
 // builds the demo the way a site gets the core: from the `pnpm pack` tarball, installed in a directory
@@ -200,6 +204,70 @@ export function portableManifest(
 		dependencies: { ...manifest.dependencies, [CORE]: `file:./${tarball}` },
 		devDependencies: { ...manifest.devDependencies, ...siteLintDevDependencies(root) },
 	}
+}
+
+export const MIGRATE_WP = '@picasso-ai/astrum-scena-migrate-wp'
+export const MIGRATION_SITE = 'migration-site'
+export const siteMigrateWpBin = (site: string): string =>
+	join(site, 'node_modules', '.bin', MIGRATE_WP_BIN)
+
+// the manifest of a site in its migration phase: the packed demo's, with migrate-wp from its tarball
+// beside it
+export const migrationManifest = (site: SiteManifest, tarball: string): SiteManifest => ({
+	...site,
+	dependencies: { ...site.dependencies, [MIGRATE_WP]: `file:./${tarball}` },
+})
+
+// the subcommands of the registry the installed bin's `--help` does not list, or why it failed
+export function migrateWpHelpProblems(
+	result: { status: number | null; output: string },
+	commands: readonly string[] = MIGRATE_WP_COMMANDS.map(({ name }) => name),
+): string[] {
+	if (result.status !== 0)
+		return [
+			`${MIGRATE_WP_BIN} --help exited with ${result.status}:\n${result.output.slice(-2000)}`,
+		]
+	const listed = new Set(
+		result.output.split('\n').flatMap((line) => /^ {2}(\S+) /.exec(line)?.[1] ?? []),
+	)
+	return commands
+		.filter((name) => !listed.has(name))
+		.map((name) => `${MIGRATE_WP_BIN} --help does not list ${name}`)
+}
+
+// migrate-wp as a site gets it for its migration phase: its tarball and the core's installed in a
+// site of their own beside the demo, outside any workspace, where its bin lists every subcommand
+export function assertMigrateWpPacked(work: string, site: string): void {
+	const migration = join(work, MIGRATION_SITE)
+	rmSync(migration, { recursive: true, force: true })
+	mkdirSync(migration)
+	run(ROOT, '--filter', MIGRATE_WP, 'build')
+	run(join(ROOT, 'packages', 'migrate-wp'), 'pack', '--pack-destination', migration)
+	const [tarball, ...more] = readdirSync(migration).filter((file) => file.endsWith('.tgz'))
+	if (tarball === undefined || more.length > 0)
+		throw new Error(`expected one migrate-wp tarball, got ${more.length + (tarball ? 1 : 0)}`)
+	for (const file of readdirSync(site).filter(
+		(entry) => entry.endsWith('.tgz') || entry === 'pnpm-workspace.yaml' || entry === '.nvmrc',
+	))
+		cpSync(join(site, file), join(migration, file))
+	const manifest = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')) as SiteManifest
+	writeFileSync(
+		join(migration, 'package.json'),
+		`${JSON.stringify(migrationManifest(manifest, tarball), null, '\t')}\n`,
+	)
+	run(migration, 'install', '--no-frozen-lockfile')
+	const help = spawnSync(siteMigrateWpBin(migration), ['--help'], {
+		cwd: migration,
+		encoding: 'utf8',
+	})
+	const problems = migrateWpHelpProblems({
+		status: help.status,
+		output: `${help.stdout}${help.stderr}`,
+	})
+	if (problems.length > 0) throw new Error(`the packed migrate-wp fails:\n${problems.join('\n')}`)
+	console.log(
+		`${MIGRATE_WP_BIN} from the packed ${MIGRATE_WP} lists its ${MIGRATE_WP_COMMANDS.length} subcommands`,
+	)
 }
 
 // the site directory is portable: the tarball, pnpm-workspace.yaml, .nvmrc and, after the install,
@@ -2541,6 +2609,7 @@ export async function buildPackedDemo({
 		assertOneLocaleBuild(outDir, site, drafts)
 	})
 	buildInitSite(site, initPnpm)
+	assertMigrateWpPacked(work, site)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)
 	console.log(`demo built from the packed ${CORE} (outside the workspace) in ${site}`)
 	return site

@@ -227,7 +227,7 @@ normalize → preserve semantic links → translate with link nodes → material
 ## Ownership и безопасный повторный запуск
 
 Importer управляет только exact paths из mapping-кандидата и sidecar
-`migration/data/s8-import-ownership.json`. Для каждого owned файла sidecar хранит canonical source
+`<migration.dataDir>/import-ownership.json`. Для каждого owned файла sidecar хранит canonical source
 key и SHA-256 опубликованных байтов.
 
 ```text
@@ -330,13 +330,13 @@ document-цели — `coverId` её записи опорной локали п
 
 ## S12 decision contract
 
-`migration/data/s12-content-decisions.yaml` — versioned (`version: 1`), машинно-валидируемый реестр
+`<migration.dataDir>/content-decisions.yaml` — versioned (`version: 1`), машинно-валидируемый реестр
 редакционных решений по всему S6 inventory. Не содержит нормализованных тел, абсолютных путей и
 master hashes; хранит только disposition per legacy ID. Schema и reconcile: `migration/lib/decisions.ts`.
 
 Каждая сущность несёт `action: import | transform | exclude`, опциональный `canonical`
 (`{ collection, id }`), `reason`, `publicationIntent` (`draft` по умолчанию), опциональные
-`publicationStage` (`current-active | after-s12-images | draft`), `provenance`, `revisit` и
+`publicationStage` (`current-active | awaiting-images | draft`), `provenance`, `revisit` и
 `reviewItems`. Инварианты, которые отклоняет контракт: неполное покрытие exact-set (6/31/19/10),
 пропущенный/повторный legacy ID, `import` без canonical, canonical ID collision, `published` без
 owner provenance, автоматическое наследование legacy publish, `current-active` без ID/ролей в active

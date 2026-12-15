@@ -703,3 +703,135 @@ it(
 	},
 	TIMEOUT,
 )
+
+const MIGRATE_WP = 'packages/migrate-wp'
+const MIGRATE_WP_SNAPSHOT = `${MIGRATE_WP}/api-snapshot`
+
+const migrateWpVersion = (version: string, extra: Record<string, unknown> = {}) =>
+	write(
+		`${MIGRATE_WP}/package.json`,
+		`${JSON.stringify({ name: '@scope/migrate-wp', version, files: ['bin', 'dist', 'README.md', 'LICENSE'], ...extra }, null, '\t')}\n`,
+	)
+
+// migrate-wp on main, released with the core as 0.3.1, with its bin in the snapshot
+const withMigrateWp = () =>
+	onMain(() => {
+		migrateWpVersion('0.3.1')
+		write(`${MIGRATE_WP}/README.md`, '# migrate-wp\n')
+		write(`${MIGRATE_WP}/src/run.test.ts`, 'it.todo("a")\n')
+		write(
+			`${MIGRATE_WP_SNAPSHOT}/cli.json`,
+			`${JSON.stringify(['astrum-scena-migrate-wp import', 'astrum-scena-migrate-wp normalize'])}\n`,
+		)
+	})
+
+it(
+	'fails a change to a shipped file of migrate-wp without a new migrate-wp version, naming it',
+	() => {
+		withMigrateWp()
+		write(`${MIGRATE_WP}/README.md`, '# migrate-wp, changed\n')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('a migrate-wp change without a migrate-wp release')
+		expect(failed.stderr).toContain(
+			'the shipped files of the migrate-wp change (README.md) but its npm version stays 0.3.1',
+		)
+		expect(failed.stderr).not.toContain('a core change without a core release')
+
+		migrateWpVersion('0.3.2')
+		coreVersion('0.3.2')
+		const released = run()
+		expect(released.status, released.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'passes a change to the tests and the snapshot of migrate-wp without a release',
+	() => {
+		withMigrateWp()
+		write(`${MIGRATE_WP}/src/run.test.ts`, 'it.todo("b")\n')
+		const result = run()
+		expect(result.status, result.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails published packages whose versions differ, naming both',
+	() => {
+		withMigrateWp()
+		coreVersion('0.3.2')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain('the published packages differ in version')
+		expect(failed.stderr).toContain('@scope/migrate-wp@0.3.1')
+		// the fixture's core manifest has no name, so the gate names it by its directory
+		expect(failed.stderr).toContain('packages/core@0.3.2')
+
+		migrateWpVersion('0.3.2')
+		const passed = run()
+		expect(passed.status, passed.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'leaves a private migrate-wp out of the release rules',
+	() => {
+		withMigrateWp()
+		migrateWpVersion('0.0.0', { private: true })
+		write(`${MIGRATE_WP}/README.md`, '# migrate-wp, changed\n')
+		const result = run()
+		expect(result.status, result.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails the removal of a migrate-wp subcommand until the CHANGELOG and UPGRADING.md name it',
+	() => {
+		withMigrateWp()
+		write(
+			`${MIGRATE_WP_SNAPSHOT}/cli.json`,
+			`${JSON.stringify(['astrum-scena-migrate-wp import'])}\n`,
+		)
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain(
+			'cli: astrum-scena-migrate-wp normalize — removed [breaking]',
+		)
+
+		changelog('- **Breaking:** `astrum-scena-migrate-wp normalize` is removed.')
+		const untransitioned = run()
+		expect(untransitioned.status).toBe(1)
+		expect(untransitioned.stderr).toContain('breaking changes without an UPGRADING.md entry')
+
+		upgrading([transition('`astrum-scena-migrate-wp normalize`')])
+		const passed = run()
+		expect(passed.status, passed.stderr).toBe(0)
+	},
+	TIMEOUT,
+)
+
+it(
+	'fails a migrate-wp option that becomes required as breaking',
+	() => {
+		const cli = (...lines: string[]) => `${JSON.stringify(lines)}\n`
+		const root = 'astrum-scena-migrate-wp import --root <dir>'
+		onMain(() => {
+			migrateWpVersion('0.3.1')
+			write(`${MIGRATE_WP_SNAPSHOT}/cli.json`, cli('astrum-scena-migrate-wp import', root))
+		})
+		write(
+			`${MIGRATE_WP_SNAPSHOT}/cli.json`,
+			cli('astrum-scena-migrate-wp import', `${root} (required)`),
+		)
+		changelog('- `--root` of `astrum-scena-migrate-wp import` is required.')
+		const failed = run()
+		expect(failed.status).toBe(1)
+		expect(failed.stderr).toContain(`cli: ${root} — removed [breaking]`)
+		expect(failed.stderr).toContain('breaking changes without a CHANGELOG entry')
+	},
+	TIMEOUT,
+)

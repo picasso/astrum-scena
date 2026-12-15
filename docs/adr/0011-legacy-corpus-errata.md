@@ -19,7 +19,7 @@ JSONL. «Неизменность» эмерджентна из двух фак�
   checked-in JSONL сам по себе является каноническим источником, а не воспроизводимым дериватом.
 - Каждый потребитель пересобирается из JSONL и байт-в-байт сверяется с ним. Правку RU ловят два
   всегда-включённых гейта в `pnpm check`: generated-content drift (`content:import:full:check`,
-  сверка `src/content/**` + sidecar `migration/data/s8-import-ownership.json`) и stale
+  сверка `src/content/**` + sidecar `<migration.dataDir>/import-ownership.json`) и stale
   `sourceDigest` переводов (`content:translations:check`).
 
 То есть править источник технически можно — пайплайн для этого и построен: он сам показывает, что

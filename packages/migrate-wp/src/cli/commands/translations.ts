@@ -15,7 +15,8 @@ import {
 	sitePath,
 } from '../../paths.ts'
 import { reconcileTranslations, type TranslationReport } from '../../translations.ts'
-import { BIN, type CliContext } from '../run.ts'
+import { BIN } from '../registry.ts'
+import type { CliContext } from '../run.ts'
 
 // `translations:review` renders the owner review of the import-only translation overlay into
 // `<migration.reportsDir>`; `translations:check` fails when the contract does not parse, does not cover

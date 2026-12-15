@@ -312,3 +312,35 @@ gh pr merge "$n" --merge --match-head-commit "$sha"
 
 **Проверить:** `pnpm check:identity` зелёный локально; CI ветки с новым отпечатком зелёный — секрет
 обновлён.
+
+## 14. Первая публикация migrate-wp
+
+Пакет `@picasso-ai/astrum-scena-migrate-wp` выходит вместе с ядром одной версией (ADR-0016), впервые —
+`0.8.1` в PR истории 8.1. Trusted publisher настраивается только у существующего пакета, поэтому
+первую версию владелец публикует вручную с 2FA **до мержа** этого PR (решение владельца 2026-12-15):
+
+1. На ветке PR, где ядро и migrate-wp уже `0.8.1`, CI зелёный, под своим аккаунтом npm с 2FA:
+
+    ```sh
+    pnpm install --frozen-lockfile
+    pnpm --filter './packages/*' run --if-present build
+    pnpm --filter './packages/*' pack --pack-destination "$PWD/.cache/release"
+    pnpm release --dry-run --pack-dir "$PWD/.cache/release"
+    npm publish "$PWD"/.cache/release/*-astrum-scena-migrate-wp-0.8.1.tgz
+    ```
+
+    Публикуется только tarball migrate-wp: ядро `0.8.1` публикует CI после мержа.
+    `publishConfig.access: public` уже в манифесте пакета.
+
+2. На npmjs.com, в настройках пакета `@picasso-ai/astrum-scena-migrate-wp`, — trusted publisher
+   так же, как у ядра в шаге 8: GitHub Actions, владелец `<owner>`, репо `astrum-scena`, workflow
+   `release.yml`, без environment, «Allow npm publish» включено, «Publishing access» — «require 2FA
+   or granular token with bypass».
+
+3. Мерж PR. `Release` на `main` пропускает migrate-wp как уже опубликованный (`already published`) и
+   публикует ядро `0.8.1`; следующие версии обоих пакетов публикует только CI.
+
+**Проверить:** `npm view @picasso-ai/astrum-scena-migrate-wp@0.8.1 version` печатает `0.8.1` до
+мержа; после мержа `npm view @picasso-ai/astrum-scena@0.8.1 version` печатает `0.8.1`, и в логе
+`Release` migrate-wp помечен как уже опубликованный. У `0.8.1` migrate-wp нет provenance (ручная
+публикация), у следующих версий она есть.

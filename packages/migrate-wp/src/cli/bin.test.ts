@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 
 import { describe, expect, it } from 'vitest'
 
-import { BIN, COMMANDS } from './run.ts'
+import { BIN, COMMANDS } from './registry.ts'
 
 // the committed launcher runs the built `dist/`, as Node runs it in a site: `pnpm typecheck` and
 // `pnpm build` build it first

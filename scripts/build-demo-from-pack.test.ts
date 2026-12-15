@@ -121,6 +121,9 @@ import {
 	MDX_PROBE,
 	MDX_PROBE_WRONG,
 	MDX_TYPES_REFERENCE,
+	MIGRATE_WP,
+	migrateWpHelpProblems,
+	migrationManifest,
 	missingDocs,
 	missingLegalFiles,
 	ONE_LOCALE,
@@ -3164,4 +3167,42 @@ describe('ownerEnv', () => {
 			PATH: '/bin',
 			CI: 'true',
 		}))
+})
+
+describe('the packed migrate-wp', () => {
+	it('joins the packed demo manifest from its tarball beside it', () => {
+		const site = {
+			packageManager: 'pnpm@11.0.0',
+			dependencies: { '@picasso-ai/astrum-scena': 'file:./core-0.1.0.tgz' },
+		}
+		expect(migrationManifest(site, 'migrate-wp-0.1.0.tgz')).toEqual({
+			packageManager: 'pnpm@11.0.0',
+			dependencies: {
+				'@picasso-ai/astrum-scena': 'file:./core-0.1.0.tgz',
+				[MIGRATE_WP]: 'file:./migrate-wp-0.1.0.tgz',
+			},
+		})
+	})
+
+	it('passes a --help that lists every subcommand and names a missing one', () => {
+		const output = [
+			'usage: astrum-scena-migrate-wp <command> [options]',
+			'',
+			'commands:',
+			'  normalize     parse the export',
+			'  errata:check  check the errata',
+		].join('\n')
+		expect(migrateWpHelpProblems({ status: 0, output }, ['normalize', 'errata:check'])).toEqual(
+			[],
+		)
+		expect(migrateWpHelpProblems({ status: 0, output }, ['normalize', 'masters:map'])).toEqual([
+			'astrum-scena-migrate-wp --help does not list masters:map',
+		])
+	})
+
+	it('fails a bin that does not run, with its output', () => {
+		const [problem] = migrateWpHelpProblems({ status: 1, output: 'Cannot find module' })
+		expect(problem).toContain('astrum-scena-migrate-wp --help exited with 1')
+		expect(problem).toContain('Cannot find module')
+	})
 })

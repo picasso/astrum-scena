@@ -1128,29 +1128,29 @@ ADR-0011). Ядро и migrate-wp выпускаются как `0.8.1` ветк
 
 **Acceptance Criteria:**
 
-- [ ] migrate-wp — отдельный пакет в репо ядра со своей версией и тестами вне `check` сайта; `bin` —
+- [x] migrate-wp — отдельный пакет в репо ядра со своей версией и тестами вне `check` сайта; `bin` —
       собранный JS (AD-11, AD-12).
-- [ ] Рантайм ядра не импортирует migrate-wp; хелперы, нужные рантайму (managed-note-регион, свежесть
+- [x] Рантайм ядра не импортирует migrate-wp; хелперы, нужные рантайму (managed-note-регион, свежесть
       перевода), лежат в ядре (AD-8).
-- [ ] migrate-wp берёт загрузчик конфига и валидацию контента только из публичного API ядра (A2 в
+- [x] migrate-wp берёт загрузчик конфига и валидацию контента только из публичного API ядра (A2 в
       `epics-1-5-elicitation.md` репо сайта).
-- [ ] Всё, что знает конкретный сайт (маппинги, decisions, errata, legacy-корпус), остаётся в репо
+- [x] Всё, что знает конкретный сайт (маппинги, decisions, errata, legacy-корпус), остаётся в репо
       сайта как данные миграции; пакет проходит гейт идентичности 6.9 (AD-22).
-- [ ] Тесты пакета работают на синтетическом WP-дампе, включая загрузку `loadContentInventory`
+- [x] Тесты пакета работают на синтетическом WP-дампе, включая загрузку `loadContentInventory`
       (deferred-work: spec-2-4-isolate-migration-zone.md).
-- [ ] Пути вывода берутся из конфига миграции сайта, а не вшиты как `data/migration/…` (deferred-work: spec-2-4-isolate-migration-zone.md).
-- [ ] `content:import:full --check` сравнивает только при ре-bootstrap и не падает на правленом
+- [x] Пути вывода берутся из конфига миграции сайта, а не вшиты как `data/migration/…` (deferred-work: spec-2-4-isolate-migration-zone.md).
+- [x] `content:import:full --check` сравнивает только при ре-bootstrap и не падает на правленом
       `src/content` (ADR-0012; deferred-work: spec-2-4-isolate-migration-zone.md).
-- [ ] Команды CLI migrate-wp и схема конфига миграции — под снапшот-гейтами 6.3 и в документации
+- [x] Команды CLI migrate-wp и схема конфига миграции — под снапшот-гейтами 6.3 и в документации
       ядра (7.1).
-- [ ] Порядок шагов errata-процедуры ADR-0011 проверен: `content:import:full` не отвергает
+- [x] Порядок шагов errata-процедуры ADR-0011 проверен: `content:import:full` не отвергает
       approved-перевод с протухшим `sourceDigest`, иначе шаги переставлены (deferred-work: spec-2-4-isolate-migration-zone.md).
-- [ ] `content:import:fixture:check` и `content:decisions:check` идут в CI пакета или удалены
+- [x] `content:import:fixture:check` и `content:decisions:check` идут в CI пакета или удалены
       (deferred-work: spec-5-10-translate-code-comments-to-english.md).
-- [ ] Строки вывода и отчёты migrate-wp без устаревших этапов и путей («plan 7», «S8 importer»,
+- [x] Строки вывода и отчёты migrate-wp без устаревших этапов и путей («plan 7», «S8 importer»,
       `S12/4`, `data/migration/…`), отчёты регенерированы
       (deferred-work: spec-5-10-translate-code-comments-to-english.md).
-- [ ] Гипотезы о мёртвом коде миграции (`stripPresentation`, `translations` из `checkFullCandidate`,
+- [x] Гипотезы о мёртвом коде миграции (`stripPresentation`, `translations` из `checkFullCandidate`,
       `DecisionInventory.masterExcluded`, скрипты `content:translations:draft`/`refresh-digest`)
       проверены по вызывающим, мёртвое удалено
       (deferred-work: spec-5-10-translate-code-comments-to-english.md).
@@ -1187,6 +1187,7 @@ Objective:
 - [ ] Решение `restore` для медиа страницы About доходит до страницы (deferred-work: spec-8-1c-migrate-wp-importer.md).
 - [ ] Инлайн-изображения документов учитываются в inventory и отчёте импорта (deferred-work: spec-8-1c-migrate-wp-importer.md).
 - [ ] Непереведённое латинское EN-тело не публикуется при draft-переводе (deferred-work: spec-8-1c-migrate-wp-importer.md).
+- [ ] Форматы входов миграции (decisions, editorial, aliases, translations, publication-input, errata) описаны со схемой и примером в документации migrate-wp (deferred-work: spec-8-1d-migrate-wp-gates-and-docs.md).
 
 ### Story 8.3: Migration phase install
 

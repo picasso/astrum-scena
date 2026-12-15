@@ -13,13 +13,22 @@ const TIMEOUT = 30_000
 const script = (name: string) => fileURLToPath(new URL(`./${name}`, import.meta.url))
 
 let dir: string
+let migrateWpDir: string
 // a scratch repository root for the gate's source checks
 let root: string
 
 const runIn = (cwd: string | undefined, name: string, ...args: string[]) =>
 	spawnSync(
 		process.execPath,
-		['--experimental-strip-types', script(name), ...args, '--snapshot-dir', dir],
+		[
+			'--experimental-strip-types',
+			script(name),
+			...args,
+			'--snapshot-dir',
+			dir,
+			'--migrate-wp-snapshot-dir',
+			migrateWpDir,
+		],
 		{ cwd, encoding: 'utf8' },
 	)
 const run = (name: string, ...args: string[]) => runIn(undefined, name, ...args)
@@ -32,12 +41,14 @@ const write = (relative: string, content: string) => {
 
 beforeEach(() => {
 	dir = mkdtempSync(path.join(tmpdir(), 'api-snapshot-'))
+	migrateWpDir = mkdtempSync(path.join(tmpdir(), 'api-snapshot-migrate-wp-'))
 	root = mkdtempSync(path.join(tmpdir(), 'api-snapshot-root-'))
 	write('packages/core/src/lib/clean.ts', 'export const flag = 1\n')
 })
 
 afterEach(() => {
 	rmSync(dir, { recursive: true, force: true })
+	rmSync(migrateWpDir, { recursive: true, force: true })
 	rmSync(root, { recursive: true, force: true })
 })
 
@@ -86,6 +97,28 @@ it(
 		expect(result.stderr).toContain(
 			'env NEW_FLAG is read at packages/core/src/lib/probe.ts:1 but not declared',
 		)
+	},
+	TIMEOUT,
+)
+
+it(
+	'writes the bin of migrate-wp and names migrate-wp on its drift, a removed option breaking',
+	() => {
+		expect(run('api-snapshot.ts', '--update').status).toBe(0)
+		const cli = path.join(migrateWpDir, 'cli.json')
+		const lines = JSON.parse(readFileSync(cli, 'utf8')) as string[]
+		expect(
+			lines.filter((line) => /^astrum-scena-migrate-wp [a-z:-]+$/.test(line)).length,
+		).toBeGreaterThanOrEqual(10)
+
+		// a line the snapshot has and the registry lacks reads as an option removed from the bin
+		const removed = 'astrum-scena-migrate-wp import --dry-run'
+		writeFileSync(cli, `${JSON.stringify([...lines, removed].sort(), null, '\t')}\n`)
+		const result = run('check-api-snapshot.ts')
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('migrate-wp cli:')
+		expect(result.stderr).toContain(`cli: ${removed} — removed [breaking]`)
+		expect(result.stderr).not.toMatch(/^ {2}- cli:/m)
 	},
 	TIMEOUT,
 )

@@ -89,7 +89,7 @@ it('runs every release gate in order when the core is released with its story', 
 	write('packages/core/package.json', '{ "version": "0.6.16" }\n')
 	const result = run()
 	expect(result.status, result.stderr).toBe(0)
-	expect(result.stdout).toContain('core version OK (0.6.16, repository 1.6.16)')
+	expect(result.stdout).toContain('package versions OK (core 0.6.16, repository 1.6.16)')
 	expect(result.stdout).toContain('release:check OK')
 	expect(steps()).toEqual([
 		'api-breaking --base origin/main',
@@ -113,7 +113,7 @@ it('fails a core version that is not the story of the repository version, before
 	expect(result.stderr).toContain(
 		'is not 0.6.15, the 0.<epic>.<story> of the repository version 1.6.15',
 	)
-	expect(result.stderr).toContain('release:check FAILED at core version')
+	expect(result.stderr).toContain('release:check FAILED at package versions')
 	expect(steps()).toEqual([
 		'api-breaking --base origin/main',
 		'commit-msg --range origin/main..HEAD',
@@ -139,7 +139,7 @@ it('reads the core version of the merge base, not of HEAD or of origin/main', ()
 	const result = run()
 	expect(result.status).toBe(1)
 	expect(result.stderr).toContain('the core version 0.6.15 → 0.6.16 is not 0.6.15')
-	expect(result.stderr).toContain('release:check FAILED at core version')
+	expect(result.stderr).toContain('release:check FAILED at package versions')
 })
 
 it('is the release:check script of the root package.json', () => {
@@ -148,5 +148,27 @@ it('is the release:check script of the root package.json', () => {
 	) as { scripts: Record<string, string> }
 	expect(scripts['release:check']).toBe(
 		'node --experimental-strip-types scripts/release-check.ts',
+	)
+})
+
+it('checks the version of a published migrate-wp, naming it, and skips a private one', () => {
+	write('package.json', packageJson('1.6.16'))
+	write('packages/core/package.json', '{ "version": "0.6.16" }\n')
+	write('packages/migrate-wp/package.json', '{ "version": "0.0.0", "private": true }\n')
+	const skipped = run()
+	expect(skipped.status, skipped.stderr).toBe(0)
+	expect(skipped.stdout).toContain('package versions OK (core 0.6.16, repository 1.6.16)')
+
+	write('packages/migrate-wp/package.json', '{ "version": "0.6.15" }\n')
+	const failed = run()
+	expect(failed.status).toBe(1)
+	expect(failed.stderr).toContain('the migrate-wp version (none) → 0.6.15 is not 0.6.16')
+	expect(failed.stderr).toContain('release:check FAILED at package versions')
+
+	write('packages/migrate-wp/package.json', '{ "version": "0.6.16" }\n')
+	const passed = run()
+	expect(passed.status, passed.stderr).toBe(0)
+	expect(passed.stdout).toContain(
+		'package versions OK (core 0.6.16, migrate-wp 0.6.16, repository 1.6.16)',
 	)
 })

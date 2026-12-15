@@ -5,7 +5,9 @@ only: it turns a WordPress export into the normalized legacy corpus, imports tha
 site's `src/content` with the owner's decisions, translations and errata, and matches the clean
 masters to the WordPress photos. It reaches the core only through the entry point
 `@picasso-ai/astrum-scena/migration`. The core never
-imports it. The package is private until it is released together with the core under one version.
+imports it. It is released together with the core under one version; install the exact version of
+the site's core. The core's documentation has the migration guide and the reference of every command
+and option: <https://github.com/picasso/astrum-scena/blob/main/packages/core/docs/migration.md>.
 
 ## The bin
 
@@ -71,6 +73,33 @@ The owner keeps these files in `<dataDir>`, next to the corpus in `legacy/normal
 The import also reads the site's master registry `data/images/masters.jsonl` and its active image
 release, since a published photo needs both.
 
+### Earlier file names
+
+Before the package, the migration kept its data in `migration/data/` and its reports in
+`docs/migration/` under names that carried the stage of the plan; a site that moves its data over
+renames them, and the values inside `content-decisions.yaml` with them:
+
+| Earlier                                                                           | Now                                 |
+| --------------------------------------------------------------------------------- | ----------------------------------- |
+| `migration/data/`                                                                 | `<dataDir>`                         |
+| `docs/migration/`                                                                 | `<reportsDir>`                      |
+| `s12-content-decisions.yaml`                                                      | `content-decisions.yaml`            |
+| `s8-import-ownership.json`                                                        | `import-ownership.json`             |
+| `s12-publication-input.yaml`                                                      | `publication-input.yaml`            |
+| `s12-import-report.json`                                                          | `import-report.json`                |
+| `s12-import-report.md`                                                            | `import-report.md`                  |
+| `s12-content-review.md`                                                           | `content-review.md`                 |
+| `s12-translation-review.md`                                                       | `translation-review.md`             |
+| `s6-inventory.md`                                                                 | `wordpress-inventory.md`            |
+| `s6-quality-report.md`                                                            | `wordpress-quality-report.md`       |
+| provenance `source: s10-publication-input`                                        | `source: publication-input`         |
+| provenance `source: s8-import`                                                    | `source: import-confirmation`       |
+| `publicationStage: after-s12-images`                                              | `publicationStage: awaiting-images` |
+| `s8-content-map.yaml`, `s10-publication-input.yaml`, `s8-import-report.{md,json}` | removed with the fixture mode       |
+
+`import-translations.yaml`, `errata.yaml`, `taxonomy-aliases.yaml`, `album-editorial.yaml` and
+`photo-editorial.yaml` keep their names.
+
 ## `import`
 
 ```sh
@@ -99,7 +128,8 @@ passes without comparing.
 `decisions:review` renders the owner review of the decision contract into
 `<reportsDir>/content-review.md`. `decisions:check` validates the contract against the corpus and
 fails on a structural error, an open blocking item, or a review that no longer matches the contract.
-Both run after the first import, since the inventory reads its sidecar.
+Both run once the contract is written, before or after the first import: without the import's
+sidecar the inventory takes nothing as imported.
 
 ## `translations:review`, `translations:check` and `translations:refresh-digest`
 

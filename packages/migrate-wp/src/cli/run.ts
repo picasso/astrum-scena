@@ -8,14 +8,19 @@ import {
 	translationsRefreshDigest,
 	translationsReview,
 } from './commands/translations.ts'
+import {
+	BIN,
+	type CommandName,
+	COMMANDS as SPECS,
+	type CommandSpec as Spec,
+	HELP_OPTION,
+	optionLine,
+	optionName,
+} from './registry.ts'
 
-// the dispatcher of the `astrum-scena-migrate-wp` bin, modeled on the core's: a registry of
-// subcommands, each with its options, and one exit code. Exit codes: 0 done, 1 the command failed,
-// 2 the command line is wrong
-
-export const BIN = 'astrum-scena-migrate-wp'
-
-export const HELP_OPTION = '--help'
+// the dispatcher of the `astrum-scena-migrate-wp` bin, modeled on the core's: the registry's
+// subcommands, each with its runner, and one exit code. Exit codes: 0 done, 1 the command failed, 2 the
+// command line is wrong
 
 export type CliEnv = {
 	cwd: string
@@ -29,106 +34,26 @@ export type CliContext = CliEnv & { options: CliOptions }
 
 type Runner = (context: CliContext) => number | Promise<number>
 
-// an option is `--name` (a flag) or `--name <value>`; `required` names the ones that must be given
-export type CommandSpec = {
-	name: string
-	summary: string
-	options: readonly string[]
-	required: readonly string[]
-	run: Runner
+export type CommandSpec = Spec & { run: Runner }
+
+const RUNNERS: Record<CommandName, Runner> = {
+	normalize,
+	import: importContent,
+	'decisions:review': decisionsReview,
+	'decisions:check': decisionsCheck,
+	'translations:review': translationsReview,
+	'translations:check': translationsCheck,
+	'translations:refresh-digest': translationsRefreshDigest,
+	'errata:check': errataCheck,
+	'masters:match': mastersMatch,
+	'masters:map': mastersMap,
 }
 
-export const COMMANDS: readonly CommandSpec[] = [
-	{
-		name: 'normalize',
-		summary:
-			'parse a WordPress SQL zip and its WXR export into the normalized legacy corpus and its reports',
-		options: [
-			'--root <dir>',
-			'--sql-zip <zip>',
-			'--wxr <xml>',
-			'--uploads <dir>',
-			'--reconciliation <dir>',
-			'--bootstrap',
-		],
-		required: ['--sql-zip', '--wxr'],
-		run: normalize,
-	},
-	{
-		name: 'import',
-		summary:
-			'import the normalized corpus into src/content with the decision contract and the owner editorial',
-		options: ['--root <dir>', '--check', '--bootstrap', '--expand-ownership <keys>'],
-		required: [],
-		run: importContent,
-	},
-	{
-		name: 'decisions:review',
-		summary: 'render the owner review of the decision contract',
-		options: ['--root <dir>'],
-		required: [],
-		run: decisionsReview,
-	},
-	{
-		name: 'decisions:check',
-		summary: 'check the decision contract against the legacy corpus and its review',
-		options: ['--root <dir>'],
-		required: [],
-		run: decisionsCheck,
-	},
-	{
-		name: 'translations:review',
-		summary: 'render the owner review of the import-only translation contract',
-		options: ['--root <dir>'],
-		required: [],
-		run: translationsReview,
-	},
-	{
-		name: 'translations:check',
-		summary:
-			'check the translation contract against the decisions, the legacy corpus and its review',
-		options: ['--root <dir>'],
-		required: [],
-		run: translationsCheck,
-	},
-	{
-		name: 'translations:refresh-digest',
-		summary: 'set the source digest of one translation to its current RU source (ADR-0011)',
-		options: ['--root <dir>', '--key <key>'],
-		required: ['--key'],
-		run: translationsRefreshDigest,
-	},
-	{
-		name: 'errata:check',
-		summary: 'check the errata log of the legacy corpus against its schema',
-		options: ['--root <dir>'],
-		required: [],
-		run: errataCheck,
-	},
-	{
-		name: 'masters:match',
-		summary:
-			'propose a clean master for each WordPress photo of a reconciliation directory, by name and image',
-		options: [
-			'--root <dir>',
-			'--reconciliation <dir>',
-			'--masters <dir>',
-			'--tracked-output <file>',
-		],
-		required: ['--reconciliation', '--masters'],
-		run: mastersMatch,
-	},
-	{
-		name: 'masters:map',
-		summary:
-			'map the masters dropped into the masters-found folders of a reconciliation directory',
-		options: ['--root <dir>', '--reconciliation <dir>'],
-		required: ['--reconciliation'],
-		run: mastersMap,
-	},
-]
+export const COMMANDS: readonly CommandSpec[] = SPECS.map((spec) => ({
+	...spec,
+	run: RUNNERS[spec.name],
+}))
 
-const optionName = (option: string): string => option.split(' ')[0]!
 const isFlag = (option: string): boolean => !option.includes(' ')
 
 export function usage(): string {
@@ -150,10 +75,7 @@ const commandHelp = (spec: CommandSpec): string =>
 		spec.summary,
 		'',
 		'options:',
-		...spec.options.map(
-			(option) =>
-				`  ${option}${spec.required.includes(optionName(option)) ? ' (required)' : ''}`,
-		),
+		...spec.options.map((option) => `  ${optionLine(spec, option)}`),
 	].join('\n')
 
 // the options of one command: `--name value`, `--name=value` or a flag
