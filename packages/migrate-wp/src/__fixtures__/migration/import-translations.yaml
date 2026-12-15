@@ -1,0 +1,29 @@
+# the digests are those of the RU bodies of the synthetic dump as the importer materializes them
+version: 1
+translations:
+    - key: field-notes
+      sourceLegacyId: wp:article:1020
+      targetCollection: articles
+      sourceLocale: ru
+      targetLocale: en
+      sourceDigest: 40f82e0aa294abd384f6a45da145fdf9bf8aa1276a28c52fa09818b6c60363c4
+      review:
+          status: approved
+          reviewedByOwner: true
+          provenance: { source: owner-review }
+      en:
+          title: Field Notes
+          excerpt: Two paragraphs from the field.
+          body: The first paragraph, then the second one.
+    - key: first-snow
+      sourceLegacyId: wp:article:1030
+      targetCollection: courses
+      sourceLocale: ru
+      targetLocale: en
+      sourceDigest: 18f941b18abb4301d752165529d78875f42ad739c8e8a654e56226b629510ca9
+      review:
+          status: draft
+          reviewedByOwner: false
+      en:
+          title: ''
+          body: ''

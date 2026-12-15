@@ -1,0 +1,3 @@
+version: 1
+photos:
+    - { id: salt-dawn, capturedAt: '2020-07' }

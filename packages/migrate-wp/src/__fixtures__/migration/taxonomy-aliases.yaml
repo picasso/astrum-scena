@@ -1,0 +1,8 @@
+version: 1
+tagAliases:
+    dusk: dusk
+tagDrops: []
+geographicTagDrops: []
+locationAliases:
+    northern-coast: amber-bay
+locationDrops: []

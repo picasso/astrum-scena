@@ -1,3 +1,5 @@
+import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
+import { importContent } from './commands/import.ts'
 import { normalize } from './commands/normalize.ts'
 
 // the dispatcher of the `astrum-scena-migrate-wp` bin, modeled on the core's: a registry of
@@ -44,6 +46,28 @@ export const COMMANDS: readonly CommandSpec[] = [
 		],
 		required: ['--sql-zip', '--wxr'],
 		run: normalize,
+	},
+	{
+		name: 'import',
+		summary:
+			'import the normalized corpus into src/content with the decision contract and the owner editorial',
+		options: ['--root <dir>', '--check', '--bootstrap', '--expand-ownership <keys>'],
+		required: [],
+		run: importContent,
+	},
+	{
+		name: 'decisions:review',
+		summary: 'render the owner review of the decision contract',
+		options: ['--root <dir>'],
+		required: [],
+		run: decisionsReview,
+	},
+	{
+		name: 'decisions:check',
+		summary: 'check the decision contract against the legacy corpus and its review',
+		options: ['--root <dir>'],
+		required: [],
+		run: decisionsCheck,
 	},
 ]
 

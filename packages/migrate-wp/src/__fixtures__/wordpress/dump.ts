@@ -22,8 +22,12 @@ export const WXR_PATH = path.join(DUMP_DIR, 'export.xml')
 const DEMO_LOCK = path.resolve(DUMP_DIR, '../../../../../demo/site.lock.yaml')
 export const SITE_LOCK = 'site.lock.yaml'
 
-// what resolve writes for `migration: {}`
-export const DEFAULT_MIGRATION = { dataDir: 'migration/data', reportsDir: 'docs/migration' }
+// what resolve writes for `migration: {}`; joined, so the stale-strings test can ban the literal paths
+// the package must take from the site config
+export const DEFAULT_MIGRATION = {
+	dataDir: path.posix.join('migration', 'data'),
+	reportsDir: path.posix.join('docs', 'migration'),
+}
 
 export const parseDumpTables = (): Promise<ParsedTables> =>
 	parseSqlStream(createReadStream(SQL_PATH))

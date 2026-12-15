@@ -1,0 +1,90 @@
+# the synthetic decision contract over the corpus `normalize` writes from the synthetic dump; every id
+# is made up
+version: 1
+albums:
+    - legacyId: wp:album:1010
+      action: exclude
+      reason: its gallery references an attachment the dump lacks
+    - legacyId: wp:album:1011
+      action: exclude
+      reason: no gallery and no English text
+    - legacyId: wp:album:1012
+      action: import
+      canonical: { collection: albums, id: salt-flats }
+      reason: a series album published with its images
+      publicationIntent: published
+      provenance: { source: image-activation, note: synthetic batch activation }
+attachments:
+    - legacyId: wp:attachment:1101
+      action: import
+      canonical: { collection: photos, id: harbor-pier }
+      reason: a photo of the excluded album, kept as a draft
+    - legacyId: wp:attachment:1102
+      action: import
+      canonical: { collection: photos, id: harbor-lighthouse }
+      reason: a photo of the excluded album, kept as a draft
+    - legacyId: wp:attachment:1103
+      action: exclude
+      reason: a folder-only photo
+    - legacyId: wp:attachment:1104
+      action: exclude
+      reason: an orphan without English text
+    - legacyId: wp:attachment:1105
+      action: exclude
+      reason: an orphan without English text
+    - legacyId: wp:attachment:1106
+      action: import
+      canonical: { collection: photos, id: salt-dawn }
+      reason: the cover of the salt flats album
+      publicationIntent: published
+      publicationStage: current-active
+      provenance: { source: image-activation }
+    - legacyId: wp:attachment:1107
+      action: import
+      canonical: { collection: photos, id: salt-crust }
+      reason: a member of the salt flats album
+      publicationIntent: published
+      publicationStage: current-active
+      provenance: { source: image-activation }
+articles:
+    - legacyId: wp:article:1020
+      action: import
+      canonical: { collection: articles, id: field-notes }
+      reason: an article with an approved translation
+      publicationIntent: published
+      provenance: { source: import-confirmation }
+      translationAction: translate
+    - legacyId: wp:article:1030
+      action: transform
+      canonical: { collection: courses, id: first-snow }
+      reason: a post that becomes an archive course
+      translationAction: translate
+pages:
+    - legacyId: wp:page:1001
+      action: exclude
+      reason: the portfolio root
+    - legacyId: wp:page:1002
+      action: exclude
+      reason: the articles root
+    - legacyId: wp:page:1003
+      action: import
+      canonical: { collection: pages, id: about }
+      reason: the About page
+      publicationIntent: published
+      provenance: { source: import-confirmation }
+# the count `decisions:check` pins by default
+extraMasters:
+    count: 34
+    action: defer
+    reason: unmatched masters stay outside the corpus
+    provenance: { source: owner-review }
+aboutMedia:
+    legacyId: wp:page:1003
+    galleries: []
+    inProse: []
+documentMedia: []
+ownerDecisions:
+    publishedSubset: [salt-dawn, salt-crust]
+    favorites: []
+    heroSlides: { status: deferred, reason: chosen after the import }
+    provenance: { source: owner-review }

@@ -3,11 +3,11 @@ import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { loadSiteSection } from '@picasso-ai/astrum-scena/migration'
 import { format as formatPrettier } from 'prettier'
 import sharp from 'sharp'
 
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { migrationPaths, NORMALIZED_DIR } from '../../paths.ts'
 import { parseSqlZip } from '../../wordpress/mysql-dump.ts'
 import {
 	type LegacyContent,
@@ -22,8 +22,6 @@ import type { CliContext } from '../run.ts'
 // corpus under `<migration.dataDir>/legacy` and two reports in `<migration.reportsDir>`; both paths
 // come from the `migration` section of the site config
 
-export const LEGACY_DIR = 'legacy'
-export const NORMALIZED_DIR = 'normalized'
 export const INVENTORY_REPORT = 'wordpress-inventory.md'
 export const QUALITY_REPORT = 'wordpress-quality-report.md'
 
@@ -35,23 +33,8 @@ type Options = {
 	wxr: string
 }
 
-type Paths = { output: string; reports: string }
-
 const label = (cwd: string, file: string): string =>
 	path.relative(cwd, file).split(path.sep).join('/') || '.'
-
-// the migration is an explicit phase of a site, so a site without the section gets no default paths
-function migrationPaths(root: string): Paths {
-	const migration = loadSiteSection(root, 'migration')
-	if (!migration)
-		throw new Error(
-			'the site config has no migration section: add `migration:` to site.yaml and run astrum-scena config resolve',
-		)
-	return {
-		output: path.join(root, migration.dataDir, LEGACY_DIR),
-		reports: path.join(root, migration.reportsDir),
-	}
-}
 
 // errata guard (ADR-0011): the normalized JSONL carries hand-made errata edits the raw WordPress
 // export lacks, so an existing corpus is never overwritten without an explicit `--bootstrap`
@@ -419,7 +402,7 @@ export async function normalize(context: CliContext): Promise<number> {
 	}
 	const root = resolve('--root') ?? cwd
 	const paths = migrationPaths(root)
-	await assertBootstrapSafe(paths.output, options.bootstrap, cwd)
+	await assertBootstrapSafe(paths.legacy, options.bootstrap, cwd)
 	const [tables, wxrRaw, sqlStat, wxrStat, sqlHash, wxrHash] = await Promise.all([
 		parseSqlZip(options.sqlZip),
 		readFile(options.wxr, 'utf8'),
@@ -430,7 +413,7 @@ export async function normalize(context: CliContext): Promise<number> {
 	])
 	const normalized = normalizeWordPress(tables, extractWxrLinks(wxrRaw))
 	const wxr = analyzeWxr(wxrRaw)
-	const normalizedDirectory = path.join(paths.output, NORMALIZED_DIR)
+	const normalizedDirectory = path.join(paths.legacy, NORMALIZED_DIR)
 	await Promise.all([
 		mkdir(normalizedDirectory, { recursive: true }),
 		mkdir(paths.reports, { recursive: true }),
@@ -494,7 +477,7 @@ export async function normalize(context: CliContext): Promise<number> {
 			)}\n`,
 			'json',
 		).then((content) =>
-			writeFile(path.join(paths.output, 'source-manifest.json'), content, 'utf8'),
+			writeFile(path.join(paths.legacy, 'source-manifest.json'), content, 'utf8'),
 		),
 		formatArtifact(inventoryMarkdown(normalized, wxr, tableCounts), 'markdown').then(
 			(content) => writeFile(path.join(paths.reports, INVENTORY_REPORT), content, 'utf8'),

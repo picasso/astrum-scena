@@ -58,6 +58,16 @@
 			<wp:post_type><![CDATA[page]]></wp:post_type>
 		</item>
 		<item>
+			<title><![CDATA[[:ru]Солончак[:en]Salt Flats[:]]]></title>
+			<link>https://example.test/salt-flats/</link>
+			<wp:post_id>1012</wp:post_id>
+			<wp:post_date><![CDATA[2020-05-01 10:00:00]]></wp:post_date>
+			<wp:post_name><![CDATA[salt-flats]]></wp:post_name>
+			<wp:status><![CDATA[publish]]></wp:status>
+			<wp:post_parent>1001</wp:post_parent>
+			<wp:post_type><![CDATA[page]]></wp:post_type>
+		</item>
+		<item>
 			<title><![CDATA[[:ru]Полевые заметки[:en]Field Notes[:]]]></title>
 			<link>https://example.test/field-notes/</link>
 			<wp:post_id>1020</wp:post_id>
@@ -135,6 +145,26 @@
 			<wp:post_name><![CDATA[hills-02]]></wp:post_name>
 			<wp:status><![CDATA[publish]]></wp:status>
 			<wp:post_parent>1011</wp:post_parent>
+			<wp:post_type><![CDATA[attachment]]></wp:post_type>
+		</item>
+		<item>
+			<title><![CDATA[[:ru]Рассвет на солончаке[:en]Salt Dawn[:]]]></title>
+			<link>https://example.test/wp-content/uploads/salt-01.jpg</link>
+			<wp:post_id>1106</wp:post_id>
+			<wp:post_date><![CDATA[2020-05-01 10:00:00]]></wp:post_date>
+			<wp:post_name><![CDATA[salt-01]]></wp:post_name>
+			<wp:status><![CDATA[publish]]></wp:status>
+			<wp:post_parent>1012</wp:post_parent>
+			<wp:post_type><![CDATA[attachment]]></wp:post_type>
+		</item>
+		<item>
+			<title><![CDATA[[:ru]Соляная корка[:en]Salt Crust[:]]]></title>
+			<link>https://example.test/wp-content/uploads/salt-02.jpg</link>
+			<wp:post_id>1107</wp:post_id>
+			<wp:post_date><![CDATA[2020-05-01 10:00:00]]></wp:post_date>
+			<wp:post_name><![CDATA[salt-02]]></wp:post_name>
+			<wp:status><![CDATA[publish]]></wp:status>
+			<wp:post_parent>1012</wp:post_parent>
 			<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		</item>
 		<item>

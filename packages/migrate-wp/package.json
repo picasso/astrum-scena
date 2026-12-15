@@ -27,7 +27,8 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"sharp": "0.35.5"
+		"sharp": "0.35.5",
+		"yaml": "^2.9.0"
 	},
 	"peerDependencies": {
 		"@picasso-ai/astrum-scena": "workspace:*",
@@ -38,7 +39,6 @@
 		"@picasso-ai/astrum-scena": "workspace:*",
 		"astro": "^7.1.1",
 		"prettier": "^3.9.5",
-		"typescript": "^6.0.3",
-		"yaml": "^2.9.0"
+		"typescript": "^6.0.3"
 	}
 }

@@ -1,3 +1,5 @@
+import os from 'node:os'
+
 import { describe, expect, it } from 'vitest'
 
 import { COMMANDS, runCli } from './run.ts'
@@ -6,7 +8,7 @@ async function run(...argv: string[]) {
 	const out: string[] = []
 	const err: string[] = []
 	const code = await runCli(argv, {
-		cwd: process.cwd(),
+		cwd: os.tmpdir(),
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})

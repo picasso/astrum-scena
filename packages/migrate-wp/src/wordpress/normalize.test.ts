@@ -136,11 +136,11 @@ describe('normalizeWordPress', () => {
 	it('classifies the synthetic dump and reports its quality issues', async () => {
 		const normalized = normalizeWordPress(await parseDumpTables())
 		const ids = (items: { wordpressId: number }[]) => items.map((item) => item.wordpressId)
-		expect(ids(normalized.albums)).toEqual([1010, 1011])
+		expect(ids(normalized.albums)).toEqual([1010, 1011, 1012])
 		expect(ids(normalized.articles)).toEqual([1020, 1030])
 		expect(ids(normalized.pages)).toEqual([1001, 1002, 1003])
 		// the PDF attachment is not a photo
-		expect(ids(normalized.photos)).toEqual([1101, 1102, 1103, 1104, 1105])
+		expect(ids(normalized.photos)).toEqual([1101, 1102, 1103, 1104, 1105, 1106, 1107])
 		const photo = (id: number) => normalized.photos.find((item) => item.wordpressId === id)
 		// by gallery ids, by tag and by media folder
 		expect(photo(1101)?.albumIds).toEqual([1010])

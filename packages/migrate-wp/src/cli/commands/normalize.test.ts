@@ -16,8 +16,9 @@ import {
 	zipDump,
 } from '../../__fixtures__/wordpress/dump.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { LEGACY_DIR, NORMALIZED_DIR } from '../../paths.ts'
 import { runCli } from '../run.ts'
-import { INVENTORY_REPORT, LEGACY_DIR, NORMALIZED_DIR, QUALITY_REPORT } from './normalize.ts'
+import { INVENTORY_REPORT, QUALITY_REPORT } from './normalize.ts'
 
 let workspace: string
 let root: string
