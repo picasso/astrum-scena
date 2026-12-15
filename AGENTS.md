@@ -69,8 +69,9 @@ spine and `EH-*` are items from the streamline catalog.
   from a fork, check only the patterns with a warning on stderr; `--require-list` fails without it
   anywhere. A list line `!<context>` allows an entry only inside that context (the npm
   scope, the repository URL). It scans the whole tree, `docs/` and `_bmad-output/` included, and file
-  names as well as contents; binary files by their text runs and PNG text chunks, inflated. The
-  list's sha256 is committed in `scripts/identity-denylist.sha256`; a list that differs fails, and
+  names as well as contents; binary files by their text runs and PNG text chunks, inflated. The text
+  of `docs/publication.md`, the owner's runbook that names the account to enter, is exempt from the
+  list but not from the patterns (`LIST_EXEMPT_FILES`). The list's sha256 is committed in `scripts/identity-denylist.sha256`; a list that differs fails, and
   `pnpm identity:fingerprint` rewrites the file when the owner changes the list. The CI job `pr-text`
   runs the PR's title, body and branch through the same rules (`docs/publication.md`, section 13).
 - `pnpm check:local-paths` scans the whole repo, `docs/` included.

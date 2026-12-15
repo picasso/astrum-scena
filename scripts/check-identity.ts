@@ -10,6 +10,7 @@ import {
 	FORK_WARNING,
 	forkPullRequest,
 	type Leak,
+	LIST_EXEMPT_FILES,
 	listRequired,
 	loadDenylist,
 	MISSING_DENYLIST_HINT,
@@ -23,6 +24,8 @@ import { isBinary, readScannedFile } from './lib/local-paths.ts'
 // generic patterns still apply, and CI, where the list is a secret, keeps failing without it, except
 // in a pull request from a fork. `--require-list` fails without the list anywhere, for the owner's
 // checks before a merge or a release. A list whose fingerprint differs from the committed one fails.
+
+const NO_LIST = { entries: [], allowed: [] }
 
 async function main(): Promise<void> {
 	const requireList = process.argv.slice(2).includes('--require-list')
@@ -69,10 +72,11 @@ async function main(): Promise<void> {
 			continue
 		}
 		if (!buffer) continue
+		const contentList = LIST_EXEMPT_FILES.includes(file) ? NO_LIST : denylist
 		if (isBinary(buffer)) {
 			let leaks: Leak[]
 			try {
-				leaks = findBinaryLeaks(buffer, denylist)
+				leaks = findBinaryLeaks(buffer, contentList)
 			} catch (error) {
 				offenders.push(`${label}: ${(error as Error).message}`)
 				continue
@@ -83,7 +87,7 @@ async function main(): Promise<void> {
 		}
 		const text = buffer.toString('utf8')
 		text.split('\n').forEach((line, index) => {
-			for (const leak of findLeaks(line, denylist))
+			for (const leak of findLeaks(line, contentList))
 				offenders.push(`${label}:${index + 1}:${leak.column}: ${describeLeak(leak)}`)
 		})
 	}
