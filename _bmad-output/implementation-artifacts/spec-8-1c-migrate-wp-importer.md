@@ -2,7 +2,7 @@
 title: '8.1c — импортёр migrate-wp: import, decisions, translations, errata, masters'
 type: 'feature'
 created: '2026-12-14'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '7ed4181d0190e6e58303d271d9ca6e5c705d996d'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -170,22 +170,22 @@ decisions, переводы, errata, publication-input и сопоставлен
 
 Партия C:
 
-- [ ] `packages/migrate-wp/src/masters/{match,map}.ts` и тесты; `src/cli/commands/masters.ts`.
-- [ ] `packages/migrate-wp/README.md`, `CHANGELOG.md`.
+- [x] `packages/migrate-wp/src/masters/{match,map}.ts` и тесты; `src/cli/commands/masters.ts`.
+- [x] `packages/migrate-wp/README.md`, `CHANGELOG.md`.
 
 **Acceptance Criteria:**
 
-- [ ] `pnpm check` и `pnpm build` зелёные; тесты всех подкоманд идут в проекте vitest migrate-wp.
-- [ ] Каждая строка матрицы покрыта тестом.
-- [ ] В `packages/migrate-wp/src` нет `migration/data`, `docs/migration`, `data/migration`, `S12/`,
+- [x] `pnpm check` и `pnpm build` зелёные; тесты всех подкоманд идут в проекте vitest migrate-wp.
+- [x] Каждая строка матрицы покрыта тестом.
+- [x] В `packages/migrate-wp/src` нет `migration/data`, `docs/migration`, `data/migration`, `S12/`,
       `plan 7`, метки «S8» с пробелом и `process.cwd()` вне входа `bin` (`src/cli/index.ts`, он
       заполняет `CliEnv.cwd`) — проверяет тест пакета.
-- [ ] `pnpm check:identity` с локальным списком владельца проходит.
-- [ ] `git diff --stat packages/core` пуст.
+- [x] `pnpm check:identity` с локальным списком владельца проходит.
+- [x] `git diff --stat packages/core` пуст.
 
 ## Implementation Notes
 
-Текущая партия: C. Задачи партии C отметить `[x]`, а в Verification записать наблюдённые регрессии, относящиеся к C; после неё закрыть критерии приёмки целиком. Партия A закрыта 2026-12-14 (проход 1 ревью), партия B закрыта 2026-12-14 (проход 2 ревью); после патчей B `pnpm check` (3502 теста), `pnpm build` и `pnpm check:identity` со списком владельца зелёные.
+Партия C закрыта 2026-12-15 (проход 3 ревью); критерии приёмки закрыты целиком, после патчей C `pnpm check` (3511 тестов), `pnpm build` и `pnpm check:identity` со списком владельца зелёные, `git diff --stat packages/core` пуст. Партия A закрыта 2026-12-14 (проход 1 ревью), партия B закрыта 2026-12-14 (проход 2 ревью); после патчей B `pnpm check` (3502 теста), `pnpm build` и `pnpm check:identity` со списком владельца зелёные.
 
 Партия A (2026-12-14), решения исполнителя:
 
@@ -220,6 +220,24 @@ decisions, переводы, errata, publication-input и сопоставлен
   переводы (`refresh-digest`, `translations:review`, `translations:check`) стоят шагом 3, `import
   --bootstrap` — шагом 4. Тест «runs before the import in the errata order» фиксирует отказ импорта и
   порядок.
+
+Партия C (2026-12-15), решения исполнителя:
+
+- `masters:map` принимал `--root` как каталог сверки; теперь `--root` — корень сайта, как у всех
+  подкоманд, а каталог сверки — `--reconciliation`, как у `masters:match` и `normalize`. Относительные
+  пути обеих команд разрешаются от корня сайта; раздел `migration:` им не нужен: они не читают ни
+  `dataDir`, ни `reportsDir`.
+- Модули: `src/masters/match.ts` (`matchMasters` и чистые `classifyCandidates`, `matchPhoto`,
+  `candidatesCsv`, `proposedMapCsv`, `trackedRows`, `summarizeMatches`), `src/masters/map.ts`
+  (`mapMasters`, `masterMapStatus`, `masterMapCsv`, `countByStatus`), общие `sha256File`, `csv`,
+  `wordpressKey` — в `src/masters/files.ts`.
+- Превью ищется только для JPEG-фото; JPEG без превью — ошибка с WordPress ID (в эталоне падал `sharp`
+  на чтении файла). Исключённое фото в pair sheets не попадает: превью у него нет.
+- Заголовок HTML-ревью — «Сопоставление мастеров», без «S6». Файлы в `masters-found/wp-NNNNNN/`
+  сортируются, чтобы строки `ambiguous` шли в одном порядке.
+- `normalize` пишет только JPEG-вложения, поэтому тест `excluded` дописывает PNG-строку в
+  `legacy-photos.jsonl`. Изображения тест рисует `sharp` блоками псевдослучайного шума: синусы разных
+  частот давали ложное `auto-matched`.
 
 ## Spec Change Log
 
@@ -264,6 +282,22 @@ decisions, переводы, errata, publication-input и сопоставлен
 | 25 | blind | ADR-0011 `:56`: «digest покрывает `title`+`content`» неверно | low | Подтверждено: `sanitizedSourceDigest` хэширует тело, заголовок лишь снимает его повтор (`translations.ts:129-131`); правка — формулировка ADR | patch |
 | 26 | edge | `content-translations-io.ts:86`: refresh обновляет и draft-перевод | low | Обновление draft нужно (сверка отвергает и протухший draft, как в эталоне), но сводка в `run.ts` говорила «approved» | patch |
 | 27 | vgap | EN-заголовок в пакете не проверяется | — | Пробел проверки, принят как подан | patch |
+
+Проход 3, партия C (Codex: blind, edge-case, verification-gap), 2026-12-15. Дифф от коммита партии B.
+Логика `masters:*` перенесена из `match-masters.ts` и `map-found-masters.ts` эталона.
+
+| # | Слой | Находка | Вердикт | Обоснование | Маршрут |
+|---|---|---|---|---|---|
+| 28 | blind | `match.ts:144`: JPEG без превью обрывает весь `masters:match` | low | Достижимо (`normalize` пишет «Нет превью» при пропавшем файле), но отказ громкий и называет WP ID, в эталоне был сбой `sharp`; продолжение потребовало бы нового статуса | reject |
+| 29 | blind, edge | `match.ts:125`: совпадение имени даёт `auto-matched` даже при втором кандидате с тем же нормализованным именем | maybe-false | Мастера читаются из одного каталога, где точные дубли имён невозможны; неясно, даёт ли `filenameSimilarity` 1 вариантам вроде `x (1).jpg`; как в эталоне (`match-masters.ts:115`). Решит тест с двумя такими файлами | defer → triage |
+| 30 | blind, edge | `match.ts:318`: мастера во вложенных каталогах не читаются | low | Как в эталоне; README описывает плоский каталог `--masters` | reject |
+| 31 | blind, edge | `map.ts:39`: папки `wp-` с ID длиннее шести цифр пропускаются | low | Подтверждено: `normalize` дополняет до шести цифр, но не обрезает; правка прямая | patch |
+| 32 | blind | `map.ts:94`: удалённая папка не даёт строки `missing` | low | Папки создаёт `normalize`, удаляет только владелец; сверка с каталогом — новая логика | reject |
+| 33 | blind, edge | `match.ts:386`: повторный запуск оставляет устаревшие листы пар | low | Подтверждено, как в эталоне; правка прямая (очистить каталог листов) | patch |
+| 34 | blind | `match.ts:490`: `--tracked-output` может перезаписать реестр | low | README прямо предупреждает; путь задаёт владелец явно | reject |
+| 35 | blind | `match.ts:457`: неограниченный параллелизм `sharp` | low | Как в эталоне, где команда прошла на реальном архиве; ограничение — новая логика | reject |
+| 36 | vgap | SHA-256 в `master-map.generated.csv` проверяется только по форме | — | Пробел проверки, принят как подан | patch |
+| 37 | vgap | `candidates.csv` проверяется только на непустоту | — | Пробел проверки, принят как подан | patch |
 
 ## Design Notes
 
@@ -328,6 +362,18 @@ decisions, переводы, errata, publication-input и сопоставлен
 - Путь журнала в `errata:check` вшит как `<root>/migration/data/errata.yaml` → падает только «reads under
   its own migration layout» (код 1 вместо 0); остальные тесты errata на раскладке по умолчанию проходят.
 
+Наблюдено в партии C (2026-12-15; правка вносилась вживую и откатывалась):
+
+- `pnpm check` — 0 (3511 тестов), `pnpm build` — 0, `pnpm check:identity` со списком владельца — OK
+  (12 записей), `git diff --stat packages/core` пуст. Проект vitest migrate-wp: 30 файлов, 180 тестов.
+- Фильтр файлов мастеров в `listMasters` (`match.ts`) и в `mapMasters` (`map.ts`) заменён на `false` →
+  падают «proposes a master by name and by image…» (`masterPath` пуст вместо `harbor-01.jpg`) и «maps
+  one dropped master as found…» (7 строк CSV вместо 8). Контроль: без правки в предложенной карте
+  строка на каждое фото, в карте найденных — строка `found` для `wp-001101`.
+
 - Патчи ревью B (проход 2): EN-заголовок проверяется внутри секции `field-notes` — с заголовком-константой в
   `translation-review.ts` тест «marks an approved entry» падает; сводка `translations:refresh-digest` без
   «approved»; ADR-0011 говорит, что digest — хэш RU-тела, а `title` и `excerpt` гейт не ловит.
+- Патчи ревью C (проход 3): папки `wp-` с ID длиннее шести цифр попадают в карту; `pair-sheets` очищается
+  перед записью; тест `masters:map` сверяет SHA-256 с независимо посчитанным, тест `masters:match` —
+  строки `candidates.csv` фото 1102 (ранги 1–3, мастер `DSC_7731.jpg`, статус).
