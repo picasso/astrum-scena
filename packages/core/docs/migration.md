@@ -48,8 +48,10 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
 1. **Normalize.** `astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>` parses the SQL
    dump and the WXR export into the corpus in `<dataDir>/legacy/normalized/` and writes the
    inventory and quality reports into `<reportsDir>`. The corpus is edited by hand from then on, so
-   a second run refuses to overwrite it without `--bootstrap`. With `--reconciliation <dir>` and
-   `--uploads <dir>` it also prepares the catalog and previews for matching the masters.
+   a second run refuses to overwrite it without `--bootstrap`. A dump whose tables have a prefix
+   other than `wp_` needs `--table-prefix <prefix>`; a dump without rows of `<prefix>posts` or cut
+   inside an `INSERT` fails without writing. With `--reconciliation <dir>` and `--uploads <dir>` it
+   also prepares the catalog and previews for matching the masters.
 2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
    becomes, its publication intent and translation. `decisions:review` renders the review packet and
    `decisions:check` fails on a structural error, an open blocking item or a stale packet.
