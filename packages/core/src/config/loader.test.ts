@@ -262,6 +262,27 @@ describe('config loader', () => {
 			'config/images.yaml': 'folded into site.yaml (images)',
 		})
 	})
+
+	it('locks `migration` only for a site that writes it, an empty one at its default paths', () => {
+		const lockedMigration = (config: object) => {
+			const root = writeSiteFiles(makeRoot(), config)
+			const lock = parse(readFileSync(path.join(root, SITE_LOCK_PATH), 'utf8')) as Lock
+			return { lock: lock.site, section: loadSiteSection(root, 'migration') }
+		}
+		const without = lockedMigration(buildSiteConfig())
+		expect(without.lock).not.toHaveProperty('migration')
+		expect(without.section).toBeUndefined()
+
+		const empty = lockedMigration({ ...buildSiteConfig(), migration: {} })
+		const defaults = { dataDir: 'migration/data', reportsDir: 'docs/migration' }
+		expect(empty.lock.migration).toEqual(defaults)
+		expect(empty.section).toEqual(defaults)
+
+		const paths = { dataDir: 'data/wp', reportsDir: 'reports/wp' }
+		const own = lockedMigration({ ...buildSiteConfig(), migration: paths })
+		expect(own.lock.migration).toEqual(paths)
+		expect(own.section).toEqual(paths)
+	})
 })
 
 // the three files of the old shape (a copy of the demo's before the merge) and the steps of

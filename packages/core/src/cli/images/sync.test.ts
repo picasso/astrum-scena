@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import type { ImageConfig } from '../../lib/images/build/config.ts'
+import { JSONL_HEADER } from '../../lib/images/jsonl.ts'
 import { serializeManifest } from '../../lib/images/manifest.ts'
 import { releaseManifestPath } from '../../lib/images/release.ts'
 import {
@@ -14,7 +15,6 @@ import {
 	syntheticManifest,
 } from './__fixtures__/index.ts'
 import type { CheckResult } from './check-derivatives.ts'
-import { JSONL_HEADER } from './jsonl.ts'
 import { ledgerKey, ledgerPath, readLedger } from './ledger.ts'
 import { IMMUTABLE_CACHE_CONTROL } from './r2-client.ts'
 import { type SyncOptions, syncRelease } from './sync.ts'

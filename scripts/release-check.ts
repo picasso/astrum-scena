@@ -1,36 +1,51 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 import { git } from './lib/cli.ts'
 import {
-	coreVersionErrors,
+	packageVersionErrors,
 	RELEASE_BASE,
 	type ReleaseStep,
 	releaseSteps,
 	runSteps,
 } from './lib/release-check.ts'
 
-// repeats before the release PR the gates CI would show only after a push: the API and core release
-// gate and the commit messages against origin/main, the core version against the repository version,
-// UPGRADING.md and the identity gate with the owner's list required. Stops at the first failure.
+// repeats before the release PR the gates CI would show only after a push: the API and release gate
+// and the commit messages against origin/main, the versions of the published packages against the
+// repository version, UPGRADING.md and the identity gate with the owner's list required. Stops at the
+// first failure.
 
-const CORE_PACKAGE = 'packages/core/package.json'
+// the published packages; one missing or marked `private` is not released
+const PACKAGES = [
+	{ label: 'core', manifest: 'packages/core/package.json' },
+	{ label: 'migrate-wp', manifest: 'packages/migrate-wp/package.json' },
+] as const
 
-const versionOf = (text: string) => (JSON.parse(text) as { version: string }).version
+type Manifest = { version: string; private?: boolean }
 
-function coreVersionStep(): boolean {
+const manifestOf = (text: string) => JSON.parse(text) as Manifest
+
+function packageVersionsStep(): boolean {
 	const mergeBase = git('merge-base', RELEASE_BASE, 'HEAD').trim()
-	let coreFrom: string | undefined
-	try {
-		coreFrom = versionOf(git('show', `${mergeBase}:${CORE_PACKAGE}`))
-	} catch {
-		coreFrom = undefined
+	const repoVersion = manifestOf(readFileSync('package.json', 'utf8')).version
+	const errors: string[] = []
+	const released: string[] = []
+	for (const { label, manifest } of PACKAGES) {
+		if (!existsSync(manifest)) continue
+		const head = manifestOf(readFileSync(manifest, 'utf8'))
+		if (head.private === true) continue
+		let from: string | undefined
+		try {
+			from = manifestOf(git('show', `${mergeBase}:${manifest}`)).version
+		} catch {
+			from = undefined
+		}
+		errors.push(...packageVersionErrors(label, repoVersion, from, head.version))
+		released.push(`${label} ${head.version}`)
 	}
-	const repoVersion = versionOf(readFileSync('package.json', 'utf8'))
-	const coreTo = versionOf(readFileSync(CORE_PACKAGE, 'utf8'))
-	const errors = coreVersionErrors(repoVersion, coreFrom, coreTo)
 	for (const error of errors) console.error(`  - ${error}`)
-	if (errors.length === 0) console.log(`core version OK (${coreTo}, repository ${repoVersion})`)
+	if (errors.length === 0)
+		console.log(`package versions OK (${released.join(', ')}, repository ${repoVersion})`)
 	return errors.length === 0
 }
 
@@ -38,7 +53,7 @@ function runStep(step: ReleaseStep): boolean {
 	console.log(`release:check → ${step.name}`)
 	if (!step.command) {
 		try {
-			return coreVersionStep()
+			return packageVersionsStep()
 		} catch (error) {
 			console.error(`  - ${(error as Error).message}`)
 			return false

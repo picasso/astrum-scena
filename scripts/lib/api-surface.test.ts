@@ -84,6 +84,7 @@ describe('extraction from the core sources', () => {
 			'@picasso-ai/astrum-scena/eslint',
 			'@picasso-ai/astrum-scena/markdownlint.json',
 			'@picasso-ai/astrum-scena/mdx',
+			'@picasso-ai/astrum-scena/migration',
 			'@picasso-ai/astrum-scena/prettier',
 			'@picasso-ai/astrum-scena/tsconfig.json',
 		])
@@ -225,6 +226,17 @@ describe('extraction from the core sources', () => {
 		expect(serializeSurface(snapshot['site-files'])).not.toContain('$schema')
 		expect(serializeSurface((await extractSnapshot())['site-files'])).toBe(
 			serializeSurface(snapshot['site-files']),
+		)
+	})
+
+	// migrate-wp snapshots only its bin: the paths it reads and writes are the core's `migration:`
+	it('holds the migration section migrate-wp reads its paths from', () => {
+		type Section = { properties: Record<string, unknown> }
+		const tree = (
+			snapshot['site-files'] as Record<string, { properties: Record<string, Section> }>
+		)['site.yaml']!
+		expect(Object.keys(tree.properties.migration!.properties)).toEqual(
+			expect.arrayContaining(['dataDir', 'reportsDir']),
 		)
 	})
 

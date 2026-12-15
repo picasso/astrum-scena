@@ -6,7 +6,7 @@ import { z } from 'astro/zod'
 
 import { sha256HexSchema } from '../../config/sha256-schema.ts'
 import { validate } from '../../config/yaml-file.ts'
-import { jsonlFileSchema, parseJsonl, serializeJsonl } from './jsonl.ts'
+import { jsonlFileSchema, parseJsonl, serializeJsonl } from '../../lib/images/jsonl.ts'
 
 // the publication ledger of a site, one row per published release, written only after a fully
 // successful sync. Keyed by release id and manifest digest, so a repeated sync of the same release

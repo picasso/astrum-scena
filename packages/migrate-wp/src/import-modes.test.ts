@@ -1,0 +1,134 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { loadSyntheticInputs, type SyntheticInputs } from './__fixtures__/migration/site.ts'
+import { removeDir } from './__fixtures__/wordpress/dump.ts'
+import { buildFullDraftCandidate } from './full-mapping.ts'
+import { applyPublicationIntent, checkFullCandidate } from './import-modes.ts'
+import { dataFile } from './paths.ts'
+
+let synthetic: SyntheticInputs
+
+beforeEach(async () => {
+	synthetic = await loadSyntheticInputs()
+})
+
+afterEach(() => removeDir(synthetic.workspace))
+
+describe('applyPublicationIntent', () => {
+	it('publishes by intent and dates a photo without one by the activation date', () => {
+		const draft = buildFullDraftCandidate(
+			synthetic.inputs,
+			synthetic.siteTaxonomy,
+			synthetic.site,
+		)
+		// one photo arrives dated, the other without a date
+		const dated = draft.snapshot.photos.map((photo) => {
+			if (photo.id === 'salt-dawn')
+				return { ...photo, data: { ...photo.data, publishedAt: '2025-03-04' } }
+			if (photo.id === 'salt-crust')
+				return { ...photo, data: { ...photo.data, publishedAt: undefined } }
+			return photo
+		})
+		const snapshot = applyPublicationIntent(
+			{ ...draft.snapshot, photos: dated },
+			synthetic.decisions,
+			'2026-02-01',
+			synthetic.site,
+		)
+		const status = (id: string) => snapshot.photos.find((photo) => photo.id === id)?.data.status
+		expect(status('salt-dawn')).toBe('published')
+		expect(status('harbor-pier')).toBe('draft')
+		expect(snapshot.albums.find((album) => album.id === 'salt-flats')?.data.status).toBe(
+			'published',
+		)
+		const publishedAt = (id: string) =>
+			snapshot.photos.find((photo) => photo.id === id)?.data.publishedAt
+		expect(publishedAt('salt-crust')).toBe('2026-02-01')
+		expect(publishedAt('salt-dawn')).toBe('2025-03-04')
+	})
+})
+
+describe('checkFullCandidate', () => {
+	it('builds and reconciles the whole candidate without writing', async () => {
+		const check = await checkFullCandidate(synthetic.root, synthetic.paths)
+		expect(Object.keys(check).sort()).toEqual([
+			'candidate',
+			'decisions',
+			'reconciliation',
+			'referenceLocale',
+			'translationCounts',
+		])
+		expect(check.referenceLocale).toBe('en')
+		expect(check.translationCounts.approved).toBe(1)
+	})
+
+	it('fails closed on a published photo without active images', async () => {
+		const release = path.join(synthetic.root, 'src/generated/images-release.json')
+		const descriptor = JSON.parse(await readFile(release, 'utf8')) as {
+			manifest: { photos: Record<string, unknown> }
+		}
+		delete descriptor.manifest.photos['salt-crust']
+		await writeFile(release, JSON.stringify(descriptor))
+		await expect(checkFullCandidate(synthetic.root, synthetic.paths)).rejects.toThrow(
+			'published photo "salt-crust" is absent from the active image descriptor',
+		)
+	})
+
+	// harbor-pier is in no published album, so only the gate over standalone photos sees its text
+	async function publishStandalonePier(englishTitle: string): Promise<void> {
+		const decisionsFile = dataFile(synthetic.paths, 'decisions')
+		await writeFile(
+			decisionsFile,
+			(await readFile(decisionsFile, 'utf8')).replace(
+				'reason: a photo of the excluded album, kept as a draft',
+				'reason: a standalone photo\n      publicationIntent: published\n      publicationStage: current-active\n      provenance: { source: image-activation }',
+			),
+		)
+		const release = path.join(synthetic.root, 'src/generated/images-release.json')
+		const descriptor = JSON.parse(await readFile(release, 'utf8')) as {
+			manifest: { photos: Record<string, { derivatives: { objectKey: string }[] }> }
+		}
+		const template = descriptor.manifest.photos['salt-dawn']!
+		descriptor.manifest.photos['harbor-pier'] = {
+			...template,
+			derivatives: template.derivatives.map((derivative) => ({
+				...derivative,
+				objectKey: derivative.objectKey.replace('salt-dawn/', 'harbor-pier/'),
+			})),
+		}
+		await writeFile(release, JSON.stringify(descriptor))
+		const photos = path.join(synthetic.paths.normalized, 'photos.jsonl')
+		await writeFile(
+			photos,
+			(await readFile(photos, 'utf8')).replace('"en":"Pier"', `"en":"${englishTitle}"`),
+		)
+	}
+
+	it('publishes a standalone photo with clean English text', async () => {
+		await publishStandalonePier('Pier')
+		const check = await checkFullCandidate(synthetic.root, synthetic.paths)
+		const pier = check.candidate.snapshot.photos.find((photo) => photo.id === 'harbor-pier')
+		expect(pier?.data.status).toBe('published')
+	})
+
+	it('gates a published standalone photo whose English text has Cyrillic', async () => {
+		await publishStandalonePier('Причал')
+		await expect(checkFullCandidate(synthetic.root, synthetic.paths)).rejects.toThrow(
+			/harbor-pier.*contains Cyrillic characters/,
+		)
+	})
+
+	it('fails closed on an approved translation the decisions do not expect', async () => {
+		const file = dataFile(synthetic.paths, 'translations')
+		await writeFile(
+			file,
+			(await readFile(file, 'utf8')).replace('key: field-notes', 'key: field-notes-old'),
+		)
+		await expect(checkFullCandidate(synthetic.root, synthetic.paths)).rejects.toThrow(
+			'translations: key "field-notes-old" is not in the decision translate-set',
+		)
+	})
+})

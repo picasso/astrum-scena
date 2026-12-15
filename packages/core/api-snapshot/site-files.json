@@ -1938,6 +1938,36 @@
 						],
 						"type": "object"
 					},
+					"migration": {
+						"additionalProperties": false,
+						"description": "The paths of the WordPress migration of the site; a site that does not migrate leaves the section out.",
+						"properties": {
+							"dataDir": {
+								"default": "migration/data",
+								"description": "The directory of the migration data (mappings, decisions, errata, the legacy corpus): a path relative to the site root, without empty, `.` or `..` segments, other than `reportsDir`.",
+								"type": "string",
+								"x-refinements": [
+									"9a446e9379b4"
+								]
+							},
+							"reportsDir": {
+								"default": "docs/migration",
+								"description": "The directory the migration writes its reports to: a path relative to the site root, without empty, `.` or `..` segments, other than `dataDir`.",
+								"type": "string",
+								"x-refinements": [
+									"9a446e9379b4"
+								]
+							}
+						},
+						"required": [
+							"dataDir",
+							"reportsDir"
+						],
+						"type": "object",
+						"x-refinements": [
+							"837b57048007"
+						]
+					},
 					"modules": {
 						"additionalProperties": {},
 						"default": {},
@@ -4706,6 +4736,32 @@
 					"items"
 				],
 				"type": "object"
+			},
+			"migration": {
+				"additionalProperties": false,
+				"description": "The paths of the WordPress migration of the site; a site that does not migrate leaves the section out.",
+				"properties": {
+					"dataDir": {
+						"default": "migration/data",
+						"description": "The directory of the migration data (mappings, decisions, errata, the legacy corpus): a path relative to the site root, without empty, `.` or `..` segments, other than `reportsDir`.",
+						"type": "string",
+						"x-refinements": [
+							"9a446e9379b4"
+						]
+					},
+					"reportsDir": {
+						"default": "docs/migration",
+						"description": "The directory the migration writes its reports to: a path relative to the site root, without empty, `.` or `..` segments, other than `dataDir`.",
+						"type": "string",
+						"x-refinements": [
+							"9a446e9379b4"
+						]
+					}
+				},
+				"type": "object",
+				"x-refinements": [
+					"837b57048007"
+				]
 			},
 			"modules": {
 				"additionalProperties": {},

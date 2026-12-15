@@ -95,6 +95,21 @@ describe('check-identity CLI', () => {
 		expect(result.stderr).not.toMatch(/acme/i)
 	})
 
+	it('lets only the publication runbook name the owner, still checking its patterns', () => {
+		const runbook = `owner \`${OWNER}\`\n${LEAKED_URL}\n`
+		const repo = repoWith({
+			'docs/publication.md': runbook,
+			'docs/other.md': runbook,
+			'docs/nested/docs/publication.md': runbook,
+		})
+		const result = run(repo, OWNER)
+		expect(result.status).toBe(1)
+		expect(result.stderr).not.toContain('- docs/publication.md:1:')
+		expect(result.stderr).toContain('- docs/publication.md:2:1: domain')
+		expect(result.stderr).toContain('docs/other.md:1:8: denylist entry #1')
+		expect(result.stderr).toContain('docs/nested/docs/publication.md:1:8: denylist entry #1')
+	})
+
 	it('fails on an owner string with file, line and entry number, never the string', () => {
 		const repo = repoWith({
 			'packages/core/index.ts': `// one\n// by ${OWNER.toUpperCase()}\n`,

@@ -11,6 +11,8 @@ export const ENTRY_POINT_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		"The API of the pages of a site's draft: `DraftPage`, the page in the site's shell, `draftPaths` for its routes, and `draftTranslations`, `draftConfig` and `draftEntries`, which read the draft's texts, its section `drafts.<id>` and its collections, typed from its manifest.",
 	'./eslint':
 		"The ESLint presets: `astrumScenaEslint()`, which bans imports of the core's internals and inline config comments, and `astrumScenaStyle()`, the code style of the core.",
+	'./migration':
+		'The API of the WordPress migration package: the loader of the locked site config, the content schemas, the readers and writers of content files, the content integrity check, the legacy-link helpers, the release descriptor and the master registry. Its graph runs in plain Node, outside Vite.',
 	'./mdx':
 		'Types only: the global MDX components with the types of their props, for the MDX language server.',
 	'./prettier':

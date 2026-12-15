@@ -20,6 +20,9 @@ export const FINGERPRINT_FILE = 'scripts/identity-denylist.sha256'
 // set by CI to `true` in a pull request whose head lives in a fork
 export const FORK_ENV = 'IDENTITY_FORK_PR'
 export const MISSING_DENYLIST_HINT = `Locally put one string per line into the gitignored ${DENYLIST_FILE}; in CI set the ${DENYLIST_ENV} secret (a set but empty ${DENYLIST_ENV} also counts as no list).`
+// the owner's publication runbook says which account goes into which field, so the owner's list does
+// not apply to its text; the patterns and its file name are still checked
+export const LIST_EXEMPT_FILES: readonly string[] = ['docs/publication.md']
 
 // hosts that are public and name nobody; any other host in a URL is a leak. An entry also covers its
 // subdomains, and the reserved TLDs (RFC 2606) cover every name under them.

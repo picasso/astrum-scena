@@ -1,0 +1,41 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { parse as parseYaml } from 'yaml'
+
+import { errataIssues, parseErrata } from '../../errata.ts'
+import { dataFile, migrationPaths, sitePath } from '../../paths.ts'
+import type { CliContext } from '../run.ts'
+
+// `errata:check` validates the errata log of ADR-0011 against its schema, lists every problem and
+// writes nothing
+
+export async function errataCheck({ cwd, options, out, err }: CliContext): Promise<number> {
+	const root = path.resolve(cwd, typeof options['--root'] === 'string' ? options['--root'] : '.')
+	const file = dataFile(migrationPaths(root), 'errata')
+	const name = sitePath(root, file)
+	let raw: string
+	try {
+		raw = await readFile(file, 'utf8')
+	} catch (error) {
+		err(`errata:check FAIL: cannot read ${name}: ${(error as Error).message}`)
+		return 1
+	}
+	let value: unknown
+	try {
+		value = parseYaml(raw)
+	} catch (error) {
+		err(`errata:check FAIL: ${name} is not valid YAML: ${(error as Error).message}`)
+		return 1
+	}
+	const issues = errataIssues(value)
+	if (issues.length > 0) {
+		err(
+			`errata:check FAIL: ${name} has ${issues.length} problem(s):\n${issues.map((issue) => `  - ${issue}`).join('\n')}`,
+		)
+		return 1
+	}
+	out('errata:check OK')
+	out(`  corrections: ${parseErrata(value).corrections.length}`)
+	return 0
+}

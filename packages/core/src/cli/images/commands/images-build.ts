@@ -7,6 +7,7 @@ import { computeConfigDigest, loadImageConfig } from '../../../lib/images/build/
 import { buildPhotoLadder } from '../../../lib/images/build/engine.ts'
 import { createWatermarkResolver } from '../../../lib/images/build/watermark-source.ts'
 import { type Manifest, parseManifestV3, serializeManifest } from '../../../lib/images/manifest.ts'
+import { loadMastersRegistry } from '../../../lib/images/masters-registry.ts'
 import {
 	IMAGE_RELEASES_RELATIVE_PATH,
 	releaseDirPath,
@@ -18,7 +19,6 @@ import { contentPhotoIds, photoPlaceId, readContentPhoto } from '../content-phot
 import { resolveExternalRoots } from '../external-roots.ts'
 import { gpsPlaceWarning, proposePlaceId } from '../gps-place.ts'
 import { withLock } from '../locking.ts'
-import { loadMastersRegistry } from '../masters.ts'
 import { createRightsWriter, readMasterGps } from '../metadata.ts'
 import { loadPlaceGpsBounds } from '../place-gps-bounds.ts'
 import { swapRelease } from '../release-fs.ts'

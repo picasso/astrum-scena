@@ -1,0 +1,3 @@
+version: 1
+albums:
+    - { id: salt-flats, category: journeys }

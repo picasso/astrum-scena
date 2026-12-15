@@ -1,0 +1,242 @@
+import {
+	type ContentEntry,
+	type ContentSnapshot,
+	isoDateSchema,
+	kebabIdSchema,
+	type Locale,
+	localizedText,
+} from '@picasso-ai/astrum-scena/migration'
+import { z } from 'astro/zod'
+
+import { containsRussian } from './language.ts'
+import {
+	type AlbumData,
+	albumSchema,
+	type ImportSite,
+	type PhotoData,
+	photoSchema,
+} from './site.ts'
+
+// versioned publication input for one album: owner-approved editorial (title, description,
+// colorMode, publishedAt, optional caption) from `publication-input.yaml` of the migration data.
+// Membership (photoIds, order, placeId, capturedAt, tags) belongs to the mapped snapshot; the overlay
+// never changes it, never changes a status (that comes from the decisions' publication intent) and
+// only checks category and coverId for drift
+
+const publicationPhotoSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			id: kebabIdSchema,
+			title: localizedText(locales),
+			description: localizedText(locales),
+			caption: localizedText(locales).optional(),
+			colorMode: z.enum(['color', 'black-and-white']),
+			publishedAt: isoDateSchema,
+		})
+		.strict()
+
+const publicationAlbumSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			id: kebabIdSchema,
+			// one of the site's categories; it must equal the mapped album's
+			category: z.string().min(1),
+			coverId: kebabIdSchema,
+			title: localizedText(locales),
+			description: localizedText(locales),
+		})
+		.strict()
+
+export const publicationInputSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			version: z.literal(1),
+			// image batch activation date (ADR-0010): the computed `publishedAt` for auto-published
+			// photos without an authored or legacy date
+			activationDate: isoDateSchema.optional(),
+			album: publicationAlbumSchemaFor(locales),
+			photos: z.array(publicationPhotoSchemaFor(locales)).min(1),
+		})
+		.strict()
+		.superRefine((value, context) => {
+			const ids = value.photos.map((photo) => photo.id)
+			if (new Set(ids).size !== ids.length) {
+				context.addIssue({
+					code: 'custom',
+					message: 'Publication photo IDs must be unique',
+					path: ['photos'],
+				})
+			}
+			if (!ids.includes(value.album.coverId)) {
+				context.addIssue({
+					code: 'custom',
+					message: 'Publication coverId must be present in photos',
+					path: ['album', 'coverId'],
+				})
+			}
+		})
+
+export type PublicationInput = z.infer<ReturnType<typeof publicationInputSchemaFor>>
+
+export function parsePublicationInput(
+	value: unknown,
+	locales: readonly Locale[],
+): PublicationInput {
+	return publicationInputSchemaFor(locales).parse(value)
+}
+
+export function applyPublicationInput(
+	snapshot: ContentSnapshot,
+	input: PublicationInput,
+	site: ImportSite,
+): ContentSnapshot {
+	const album = snapshot.albums.find((entry) => entry.id === input.album.id)
+	if (!album) {
+		throw new Error(`publication input references unknown album "${input.album.id}"`)
+	}
+	if (album.data.category !== input.album.category) {
+		throw new Error(
+			`publication input category "${input.album.category}" disagrees with mapped album category "${album.data.category}" for "${input.album.id}"`,
+		)
+	}
+	if (album.data.coverId !== input.album.coverId) {
+		throw new Error(
+			`publication input coverId "${input.album.coverId}" disagrees with mapped coverId "${album.data.coverId}" for "${input.album.id}"`,
+		)
+	}
+
+	// the input must cover album.photoIds exactly: otherwise a published album would reference an
+	// unedited draft photo, or editorial would land on a photo outside the album
+	const members = new Set(album.data.photoIds)
+	const inputIds = new Set(input.photos.map((photo) => photo.id))
+	const missing = album.data.photoIds.filter((id) => !inputIds.has(id))
+	if (missing.length > 0) {
+		throw new Error(
+			`publication input is missing editorial for album "${input.album.id}" members: ${missing.join(', ')}`,
+		)
+	}
+	const extra = input.photos.map((photo) => photo.id).filter((id) => !members.has(id))
+	if (extra.length > 0) {
+		throw new Error(
+			`publication input includes photos outside album "${input.album.id}": ${extra.join(', ')}`,
+		)
+	}
+
+	const overlayById = new Map(input.photos.map((photo) => [photo.id, photo]))
+	const photoById = new Map(snapshot.photos.map((photo) => [photo.id, photo]))
+	for (const id of album.data.photoIds) {
+		if (!photoById.has(id)) {
+			throw new Error(
+				`publication input references photo "${id}" absent from content snapshot`,
+			)
+		}
+	}
+
+	const photos: ContentEntry<PhotoData>[] = snapshot.photos.map((photo) => {
+		const overlay = overlayById.get(photo.id)
+		if (!overlay) return photo
+		return {
+			id: photo.id,
+			data: photoSchema(site).parse({
+				...photo.data,
+				title: overlay.title,
+				description: overlay.description,
+				...(overlay.caption ? { caption: overlay.caption } : {}),
+				publishedAt: overlay.publishedAt,
+				colorMode: overlay.colorMode,
+			}),
+		}
+	})
+
+	const albums: ContentEntry<AlbumData>[] = snapshot.albums.map((entry) => {
+		if (entry.id !== album.id) return entry
+		return {
+			id: entry.id,
+			data: albumSchema(site).parse({
+				...entry.data,
+				title: input.album.title,
+				description: input.album.description,
+			}),
+		}
+	})
+
+	return { ...snapshot, albums, photos }
+}
+
+// keeps TODO(owner), a forgotten legacy placeholder or lorem ipsum out of published content
+const PLACEHOLDER_MARKERS: RegExp[] = [
+	/\btodo\b/i,
+	/\bTBD\b/i,
+	/lorem ipsum/i,
+	/\bplaceholder\b/i,
+	/пока ничего не придумал/i,
+]
+
+export class PublicationGateError extends Error {
+	readonly issues: string[]
+
+	constructor(issues: string[]) {
+		super(`Publication gate failed:\n${issues.map((issue) => `- ${issue}`).join('\n')}`)
+		this.name = 'PublicationGateError'
+		this.issues = issues
+	}
+}
+
+type LocalizedValue = Partial<Record<Locale, string>>
+
+function checkLocalized(issues: string[], label: string, text: LocalizedValue): void {
+	for (const locale of ['en', 'ru'] as const) {
+		const value = text[locale] ?? ''
+		if (!value.trim()) {
+			issues.push(`${label}.${locale} is empty`)
+			continue
+		}
+		const marker = PLACEHOLDER_MARKERS.find((pattern) => pattern.test(value))
+		if (marker) {
+			issues.push(`${label}.${locale} contains a placeholder marker (${marker.source})`)
+		}
+	}
+	if (text.en?.trim() && containsRussian(text.en)) {
+		issues.push(`${label}.en contains Cyrillic characters; English text required`)
+	}
+}
+
+function checkLocalizedIfPresent(
+	issues: string[],
+	label: string,
+	text: LocalizedValue | undefined,
+): void {
+	if (!text) return
+	for (const locale of ['en', 'ru'] as const) {
+		const value = text[locale]
+		if (!value || !value.trim()) continue
+		const marker = PLACEHOLDER_MARKERS.find((pattern) => pattern.test(value))
+		if (marker) {
+			issues.push(`${label}.${locale} contains a placeholder marker (${marker.source})`)
+		}
+	}
+	if (text.en?.trim() && containsRussian(text.en)) {
+		issues.push(`${label}.en contains Cyrillic characters; English text required`)
+	}
+}
+
+// working-mode gate (ADR-0010, ADR-0012): publishing needs no prose, only a localized album title,
+// since a series page without a name is meaningless; present text is still checked for placeholders
+// and Cyrillic in EN. alt and caption stay out of it (ADR-0009), `publishedAt` is enforced by the
+// schema, `colorMode` is auto-detected, and image coverage is `assertPublishedMediaCovered`
+export function runPublishGate(
+	album: ContentEntry<AlbumData>,
+	memberPhotos: ContentEntry<PhotoData>[],
+): void {
+	const issues: string[] = []
+	checkLocalized(issues, `album "${album.id}" title`, album.data.title)
+	checkLocalizedIfPresent(issues, `album "${album.id}" description`, album.data.description)
+	for (const photo of memberPhotos) collectPhotoPublishIssues(issues, photo)
+	if (issues.length > 0) throw new PublicationGateError(issues)
+}
+
+// shared with the check of standalone published photos that belong to no published album
+export function collectPhotoPublishIssues(issues: string[], photo: ContentEntry<PhotoData>): void {
+	checkLocalizedIfPresent(issues, `photo "${photo.id}" title`, photo.data.title)
+	checkLocalizedIfPresent(issues, `photo "${photo.id}" description`, photo.data.description)
+}

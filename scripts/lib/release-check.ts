@@ -1,7 +1,7 @@
 import { parseVersion } from './upgrading.ts'
 
 export const RELEASE_BASE = 'origin/main'
-export const CORE_VERSION_STEP = 'core version'
+export const PACKAGE_VERSIONS_STEP = 'package versions'
 
 export type ReleaseStep = { name: string; command?: readonly string[] }
 
@@ -23,26 +23,27 @@ export function releaseSteps(node: string): ReleaseStep[] {
 				`${RELEASE_BASE}..HEAD`,
 			],
 		},
-		{ name: CORE_VERSION_STEP },
+		{ name: PACKAGE_VERSIONS_STEP },
 		{ name: 'check:upgrading', command: ['pnpm', 'check:upgrading'] },
 		{ name: 'check:identity', command: ['pnpm', 'check:identity', '--require-list'] },
 	]
 }
 
-// a branch that changes the core's npm version releases it as `0.<epic>.<story>` of the story,
-// which is the repository version `1.<epic>.<story>`
-export function coreVersionErrors(
+// a branch that changes the npm version of a published package releases it as `0.<epic>.<story>` of
+// the story, which is the repository version `1.<epic>.<story>`; `label` names the package
+export function packageVersionErrors(
+	label: string,
 	repoVersion: string,
-	coreFrom: string | undefined,
-	coreTo: string,
+	from: string | undefined,
+	to: string,
 ): string[] {
-	if (coreFrom === coreTo) return []
+	if (from === to) return []
 	const repo = parseVersion(repoVersion)
 	if (!repo) return [`the repository version "${repoVersion}" is not <major>.<minor>.<patch>`]
 	const expected = `0.${repo.minor}.${repo.patch}`
-	if (coreTo === expected) return []
+	if (to === expected) return []
 	return [
-		`the core version ${coreFrom ?? '(none)'} → ${coreTo} is not ${expected}, the 0.<epic>.<story> of the repository version ${repoVersion}`,
+		`the ${label} version ${from ?? '(none)'} → ${to} is not ${expected}, the 0.<epic>.<story> of the repository version ${repoVersion}`,
 	]
 }
 

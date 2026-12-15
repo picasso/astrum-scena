@@ -11,15 +11,19 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
+import { JSONL_HEADER, parseJsonl, serializeJsonl } from '../../lib/images/jsonl.ts'
+import {
+	loadMastersRegistry,
+	MASTERS_REGISTRY_PATH,
+	parseRegistry,
+} from '../../lib/images/masters-registry.ts'
 import { upgradeJsonl } from './__fixtures__/index.ts'
-import { JSONL_HEADER, parseJsonl, serializeJsonl } from './jsonl.ts'
 import {
 	type LedgerEntry,
 	PUBLICATION_LEDGER_PATH,
 	readLedger,
 	recordPublication,
 } from './ledger.ts'
-import { loadMastersRegistry, MASTERS_REGISTRY_PATH, parseRegistry } from './masters.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-jsonl-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))

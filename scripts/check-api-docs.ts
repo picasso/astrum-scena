@@ -18,7 +18,8 @@ import {
 import { extractSnapshot, type Snapshot, SURFACES } from './lib/api-surface.ts'
 import { isMain } from './lib/cli.ts'
 
-// always-on gate of the core's documentation: every name of the API snapshot that needs a description
+// always-on gate of the core's documentation: every name of the API snapshot, and every command and
+// option of the migrate-wp bin, that needs a description
 // has one in its declaration, the generated reference in packages/core/docs/reference/ is what
 // `pnpm docs:reference` writes, every surface has a page, the README keeps to its storefront sections,
 // and every relative link of the docs and the README reaches its file and anchor inside the package.

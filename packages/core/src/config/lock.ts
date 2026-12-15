@@ -23,6 +23,7 @@ import { readYaml, validate } from './yaml-file.ts'
 // site commits and everything else reads (src/config/loader.ts). A new core default thus reaches a
 // site only as a diff of its lock. This module is the only reader of site.yaml.
 
+// the site's own config file, relative to the site root
 export const SITE_CONFIG_PATH = 'site.yaml'
 export const SITE_LOCK_PATH = 'site.lock.yaml'
 

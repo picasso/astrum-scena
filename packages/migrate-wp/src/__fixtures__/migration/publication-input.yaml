@@ -1,0 +1,19 @@
+version: 1
+activationDate: '2026-01-15'
+album:
+    id: salt-flats
+    category: journeys
+    coverId: salt-dawn
+    title: { en: Salt Flats, ru: Солончак }
+    description: { en: A white plain at first light., ru: Белая равнина на рассвете. }
+photos:
+    - id: salt-dawn
+      title: { en: Salt Dawn, ru: Рассвет на солончаке }
+      description: { en: The sun over the salt., ru: Солнце над солью. }
+      colorMode: color
+      publishedAt: '2026-01-15'
+    - id: salt-crust
+      title: { en: Salt Crust, ru: Соляная корка }
+      description: { en: The cracked crust., ru: Потрескавшаяся корка. }
+      colorMode: black-and-white
+      publishedAt: '2026-01-15'

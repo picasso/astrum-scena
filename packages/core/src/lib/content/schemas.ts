@@ -24,6 +24,7 @@ function isValidIsoDate(value: string): boolean {
 }
 
 export const statusSchema = z.enum(['draft', 'published'])
+// an id in kebab case, the form of every content id
 export const kebabIdSchema = z.string().regex(KEBAB_CASE_PATTERN)
 // an unquoted `YYYY-MM-DD` parses to a string in the `yaml` package but to a `Date` in Astro's
 // loader (js-yaml, YAML 1.1 timestamps); both normalize to one canonical string so a single schema
@@ -113,6 +114,7 @@ export function refineSourceIdentity(
 	}
 }
 
+// the legacy id of a photo's source identity, if it has one
 export function sourceLegacyId(
 	value: { legacyId?: string } | undefined | null,
 ): string | undefined {
@@ -236,6 +238,7 @@ export const mediaDescriptorSchema = z
 // the localized data schemas are built from the site's `content.locales` (its lock): a text has
 // exactly the active locales, so a one-locale site writes one text per field
 
+// the schema of a photo record for the site's locales
 export const photoSchemaFor = (locales: readonly Locale[]) =>
 	z
 		.object({
@@ -447,6 +450,7 @@ export const localizedDocumentBaseSchema = z
 	})
 	.strict()
 
+// the frontmatter schema of an article, one file per locale
 export const articleSchema = localizedDocumentBaseSchema
 	.extend({
 		publishedAt: isoDateSchema.optional().meta({

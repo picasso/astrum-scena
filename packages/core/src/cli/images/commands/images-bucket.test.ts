@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { editSiteConfig } from '../../../config/__fixtures__/site-files.ts'
 import { computeConfigDigest, loadImageConfig } from '../../../lib/images/build/config.ts'
+import { JSONL_HEADER } from '../../../lib/images/jsonl.ts'
 import {
 	buildEmptyManifest,
 	parseManifest,
@@ -30,7 +31,6 @@ import {
 	syntheticManifest,
 } from '../__fixtures__/index.ts'
 import { endExifTool } from '../exiftool.ts'
-import { JSONL_HEADER } from '../jsonl.ts'
 import { PUBLICATION_LEDGER_PATH } from '../ledger.ts'
 import type { FetchLike } from '../public-domain-check.ts'
 import { type BucketOptions, IMMUTABLE_CACHE_CONTROL } from '../r2-client.ts'

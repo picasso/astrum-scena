@@ -116,6 +116,10 @@ A site calls them from its package scripts (`"check:site": "astrum-scena check"`
 A failure names the file and the command that fixes it; an unknown command exits with 2 and the list
 of commands, an unknown option with 2 and the options of its command.
 
+A site in its WordPress migration also installs the `astrum-scena-migrate-wp` bin of the migration
+package; its commands are in [migrating a WordPress site](migration.md) and the
+[migration command reference](reference/migrate-wp-cli.md).
+
 ## CI
 
 The core ships the CI of a site as the reusable workflow `.github/workflows/site.yml` of its

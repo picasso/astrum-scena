@@ -8,7 +8,11 @@ import sharp, { type Metadata } from 'sharp'
 import { sourceIdentitySchema } from '../../lib/content/schemas.ts'
 import type { ImageConfig } from '../../lib/images/build/config.ts'
 import { planLadderWidths } from '../../lib/images/build/ladder.ts'
-import { isLegacyRegistryRow, type LegacyRegistryRow, type RegistryRow } from './masters.ts'
+import {
+	isLegacyRegistryRow,
+	type LegacyRegistryRow,
+	type RegistryRow,
+} from '../../lib/images/masters-registry.ts'
 
 // the master of a photo and its preflight: the registry row, the one file under the masters root,
 // its sha256, its format and size, and the year of its archive copies. It writes nothing and names

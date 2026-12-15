@@ -1,0 +1,16 @@
+# the synthetic errata log: corrections to the RU side of the synthetic corpus
+version: 1
+corrections:
+    - date: 2026-08-24
+      docLegacyId: wp:article:1020
+      locale: ru
+      field: content
+      kind: typo
+      summary: fixed a misspelled word in the first paragraph
+    - date: 2026-09-01
+      docLegacyId: wp:attachment:1101
+      locale: ru
+      field: caption
+      kind: factcheck
+      summary: renamed the pier after a fact-check
+      note: the old name is in the git diff

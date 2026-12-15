@@ -1,0 +1,336 @@
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { type Migration, writeMigrationSite } from '../../__fixtures__/migration/site.ts'
+import {
+	DEFAULT_MIGRATION,
+	makeTempDir,
+	removeDir,
+	writeSite,
+} from '../../__fixtures__/wordpress/dump.ts'
+import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { DATA_FILE, LEGACY_DIR, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
+import { runCli } from '../run.ts'
+import { runImport } from './import.ts'
+
+let workspace: string
+let root: string
+
+beforeEach(async () => {
+	workspace = await makeTempDir()
+	root = path.join(workspace, 'site')
+})
+
+afterEach(() => removeDir(workspace))
+
+async function run(...args: string[]) {
+	const out: string[] = []
+	const err: string[] = []
+	const code = await runCli([...args, '--root', root], {
+		cwd: workspace,
+		out: (line) => out.push(line),
+		err: (line) => err.push(line),
+	})
+	return { code, out: out.join('\n'), err: err.join('\n') }
+}
+
+const sitePath = (...segments: string[]) => path.join(root, ...segments)
+const read = (...segments: string[]) => readFile(sitePath(...segments), 'utf8')
+
+async function bootstrap(migration: Migration = DEFAULT_MIGRATION) {
+	await writeMigrationSite(workspace, root, migration)
+	const result = await run('import')
+	expect(result.err).toBe('')
+	expect(result.code).toBe(0)
+	return result
+}
+
+// every file under the directory, as paths relative to the site root with their bytes
+async function snapshotTree(...segments: string[]): Promise<Map<string, string>> {
+	const entries = await readdir(sitePath(...segments), { recursive: true, withFileTypes: true })
+	const files = new Map<string, string>()
+	for (const entry of entries) {
+		if (!entry.isFile()) continue
+		const file = path.join(entry.parentPath, entry.name)
+		files.set(path.relative(root, file), await readFile(file, 'utf8'))
+	}
+	return files
+}
+
+describe('import', () => {
+	it('bootstraps src/content, the ownership sidecar and the import report', async () => {
+		const result = await bootstrap()
+		expect(result.out).toMatch(/import: published generation [0-9a-f]{64}/)
+
+		expect((await readdir(sitePath('src/content/albums'))).sort()).toEqual(['salt-flats.yaml'])
+		expect((await readdir(sitePath('src/content/photos'))).sort()).toEqual([
+			'harbor-lighthouse.yaml',
+			'harbor-pier.yaml',
+			'salt-crust.yaml',
+			'salt-dawn.yaml',
+		])
+		expect((await readdir(sitePath('src/content/courses'))).sort()).toEqual([
+			'first-snow.en.md',
+			'first-snow.ru.md',
+		])
+		// the approved translation replaced the legacy English
+		expect(await read('src/content/articles/field-notes.en.md')).toContain(
+			'The first paragraph, then the second one.',
+		)
+		// the album and its photos are published by intent, carrying the publication input's editorial
+		const album = await read('src/content/albums/salt-flats.yaml')
+		expect(album).toContain('status: published')
+		expect(album).toContain('A white plain at first light.')
+		expect(await read('src/content/photos/harbor-pier.yaml')).toContain('status: draft')
+
+		const ownership = JSON.parse(
+			await read(DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership),
+		) as { files: { path: string; sourceKey: string }[] }
+		const owned = ownership.files.map((file) => file.path)
+		expect(owned).toContain('src/content/albums/salt-flats.yaml')
+		expect(owned).toContain(`${DEFAULT_MIGRATION.reportsDir}/${REPORT_FILE.importReport}`)
+		expect(owned).toContain(`${DEFAULT_MIGRATION.dataDir}/${DATA_FILE.importReport}`)
+		expect(
+			ownership.files.find((file) => file.path.endsWith('first-snow.ru.md'))?.sourceKey,
+		).toBe('wp:article:1030:ru')
+		const report = await read(DEFAULT_MIGRATION.reportsDir, REPORT_FILE.importReport)
+		expect(report).toContain('# Отчёт импорта')
+		expect(report).toContain('astrum-scena-migrate-wp import')
+		// the run leaves no lock or journal behind
+		expect(existsSync(sitePath('.cache/content-import/lock'))).toBe(false)
+		expect(existsSync(sitePath('.cache/content-import/journal.json'))).toBe(false)
+	})
+
+	it('refuses to bootstrap over a file it does not own', async () => {
+		await writeMigrationSite(workspace, root)
+		await mkdir(sitePath('src/content/albums'), { recursive: true })
+		await writeFile(sitePath('src/content/albums/salt-flats.yaml'), 'foreign: true\n')
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(
+			'Refusing to bootstrap over unowned file: src/content/albums/salt-flats.yaml',
+		)
+		expect(existsSync(sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership))).toBe(false)
+	})
+
+	it('refuses to re-import over an existing generation without --bootstrap and writes nothing', async () => {
+		await bootstrap()
+		const before = await snapshotTree('.')
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('Refusing to re-import over the existing import generation')
+		expect(result.err).toContain('ADR-0011')
+		expect(await snapshotTree('.')).toEqual(before)
+	})
+
+	it('re-imports an untouched generation with --bootstrap to the same bytes', async () => {
+		await bootstrap()
+		const before = await snapshotTree('src/content')
+		const result = await run('import', '--bootstrap')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(await snapshotTree('src/content')).toEqual(before)
+	})
+
+	it('refuses --bootstrap over an owned file edited since the import', async () => {
+		await bootstrap()
+		const edited = sitePath('src/content/photos/harbor-pier.yaml')
+		await writeFile(edited, `${await readFile(edited, 'utf8')}# owner edit\n`)
+		const result = await run('import', '--bootstrap')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(
+			'Manual drift detected in importer-owned file: src/content/photos/harbor-pier.yaml',
+		)
+		expect(await readFile(edited, 'utf8')).toContain('# owner edit')
+	})
+
+	it('--check compares the untouched tree byte for byte and passes', async () => {
+		await bootstrap()
+		const result = await run('import', '--check')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(result.out).toMatch(/import check: PASS \(\d+ artifacts; imported albums=1 photos=4/)
+	})
+
+	it('--check fails on a candidate that drifted from the untouched tree', async () => {
+		await bootstrap()
+		// the inputs change, the tree stays the import's: the projection no longer matches it
+		const input = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.publicationInput)
+		await writeFile(
+			input,
+			(await readFile(input, 'utf8')).replace(
+				'A white plain at first light.',
+				'A white plain.',
+			),
+		)
+		const result = await run('import', '--check')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('Generated content drift: src/content/albums/salt-flats.yaml')
+	})
+
+	it('--check in working mode checks the inputs, skips the comparison and passes', async () => {
+		await bootstrap()
+		const edited = sitePath('src/content/articles/field-notes.en.md')
+		await writeFile(edited, `${await readFile(edited, 'utf8')}\nAn owner paragraph.\n`)
+		const result = await run('import', '--check')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(result.out).toContain('working mode (ADR-0012)')
+		expect(result.out).toContain('src/content/articles/field-notes.en.md')
+	})
+
+	it('--check in working mode still fails on broken inputs', async () => {
+		await bootstrap()
+		const edited = sitePath('src/content/articles/field-notes.en.md')
+		await writeFile(edited, `${await readFile(edited, 'utf8')}\nAn owner paragraph.\n`)
+		await writeFile(
+			sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.albumEditorial),
+			'version: 2\n',
+		)
+		const result = await run('import', '--check')
+		expect(result.code).toBe(1)
+		expect(result.out).not.toContain('working mode')
+	})
+
+	it('rejects an approved translation whose RU source changed, naming its key', async () => {
+		await writeMigrationSite(workspace, root)
+		const corpus = sitePath(
+			DEFAULT_MIGRATION.dataDir,
+			LEGACY_DIR,
+			NORMALIZED_DIR,
+			CORPUS_FILE.articles,
+		)
+		await writeFile(
+			corpus,
+			(await readFile(corpus, 'utf8')).replaceAll('Первый абзац', 'Новый первый абзац'),
+		)
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('Translation contract reconciliation failed')
+		expect(result.err).toMatch(/field-notes.*stale|stale.*field-notes/)
+		expect(existsSync(sitePath('src/content/articles'))).toBe(false)
+	})
+
+	it('reads and writes under its own migration layout', async () => {
+		const migration = { dataDir: 'data/wp', reportsDir: 'reports/wp' }
+		await bootstrap(migration)
+		expect((await readdir(sitePath('src/content/albums'))).length).toBeGreaterThanOrEqual(1)
+		expect(existsSync(sitePath('data/wp', DATA_FILE.ownership))).toBe(true)
+		expect(existsSync(sitePath('data/wp', DATA_FILE.importReport))).toBe(true)
+		expect(existsSync(sitePath('reports/wp', REPORT_FILE.importReport))).toBe(true)
+		expect(existsSync(sitePath(DEFAULT_MIGRATION.dataDir))).toBe(false)
+		expect(existsSync(sitePath(DEFAULT_MIGRATION.reportsDir))).toBe(false)
+		expect((await run('import', '--check')).code).toBe(0)
+	})
+
+	it('fails without a migration section and writes nothing', async () => {
+		await writeSite(root)
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('`migration:`')
+		expect(await readdir(root)).toEqual(['site.lock.yaml'])
+	})
+
+	it('--check takes no write options', async () => {
+		await bootstrap()
+		const result = await run('import', '--check', '--bootstrap')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('--check writes nothing')
+	})
+})
+
+describe('import transaction', () => {
+	const context = () => ({
+		cwd: workspace,
+		options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
+		positionals: [],
+		out: () => {},
+		err: () => {},
+	})
+
+	it('rolls a failed publish back to the previous generation', async () => {
+		await bootstrap()
+		const before = await snapshotTree('.')
+		const input = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.publicationInput)
+		const changedInput = (await readFile(input, 'utf8')).replace('Salt Flats', 'Salt Plains')
+		await writeFile(input, changedInput)
+		before.set(path.relative(root, input), changedInput)
+		await expect(runImport(context(), { failAfter: 2 })).rejects.toThrow(
+			'Injected publish failure after 2 files',
+		)
+		expect(await snapshotTree('.')).toEqual(before)
+		expect(existsSync(sitePath('.cache/content-import/lock'))).toBe(false)
+	})
+
+	it('recovers an interrupted run on the next one once the lock expires', async () => {
+		await bootstrap()
+		const albumBefore = await read('src/content/albums/salt-flats.yaml')
+		const input = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.publicationInput)
+		await writeFile(input, (await readFile(input, 'utf8')).replace('Salt Flats', 'Salt Plains'))
+		const inspectProcess = async (pid: number) =>
+			pid === process.pid
+				? { state: 'running' as const, start: 'now' }
+				: { state: 'absent' as const }
+		await expect(
+			runImport(context(), { interruptAfter: 1, inspectProcess, leaseMs: 30_000 }),
+		).rejects.toThrow('Interrupted after 1 files')
+		expect(existsSync(sitePath('.cache/content-import/journal.json'))).toBe(true)
+
+		// a live lease blocks the next run
+		await expect(runImport(context(), { inspectProcess })).rejects.toThrow(
+			'The import lock is active',
+		)
+		// an expired lease of a gone process is taken over and the transaction rolled back first
+		const lockPath = sitePath('.cache/content-import/lock')
+		const lock = JSON.parse(await readFile(lockPath, 'utf8')) as Record<string, unknown>
+		await writeFile(
+			lockPath,
+			JSON.stringify({ ...lock, pid: 999_999, heartbeatAt: '2000-01-01T00:00:00.000Z' }),
+		)
+		const out: string[] = []
+		await runImport({ ...context(), out: (line: string) => out.push(line) }, { inspectProcess })
+		expect(out).toContain('import: recovered an interrupted transaction')
+		expect(await read('src/content/albums/salt-flats.yaml')).not.toBe(albumBefore)
+		expect(await read('src/content/albums/salt-flats.yaml')).toContain('Salt Plains')
+		expect(existsSync(sitePath('.cache/content-import/journal.json'))).toBe(false)
+	})
+
+	it('expands ownership to a newly imported entity over an untouched generation', async () => {
+		await bootstrap()
+		const decisionsFile = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		const decisions = await readFile(decisionsFile, 'utf8')
+		await writeFile(
+			decisionsFile,
+			decisions.replace(
+				`    - legacyId: wp:attachment:1103
+      action: exclude
+      reason: a folder-only photo`,
+				`    - legacyId: wp:attachment:1103
+      action: import
+      canonical: { collection: photos, id: harbor-folder }
+      reason: a folder-only photo kept as a draft`,
+			),
+		)
+		const unknown = await run(
+			'import',
+			'--bootstrap',
+			'--expand-ownership',
+			'wp:attachment:9999',
+		)
+		expect(unknown.code).toBe(1)
+		expect(unknown.err).toContain('Expansion source keys are absent from the import mapping')
+
+		const result = await run(
+			'import',
+			'--bootstrap',
+			'--expand-ownership',
+			'wp:attachment:1103',
+		)
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(existsSync(sitePath('src/content/photos/harbor-folder.yaml'))).toBe(true)
+	})
+})

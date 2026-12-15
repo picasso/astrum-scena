@@ -1,8 +1,10 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { defaultTreeAdapter, type DefaultTreeAdapterTypes, parseFragment } from 'parse5'
 
+// the syntax a link of a legacy document was written in
 export type LegacyLinkSyntax = 'html' | 'markdown-inline' | 'markdown-reference' | 'autolink'
 
+// where a link sits in the source text: offsets and 1-based lines and columns
 export type LegacyLinkSourceLocation = {
 	startOffset: number
 	endOffset: number
@@ -12,6 +14,8 @@ export type LegacyLinkSourceLocation = {
 	endColumn: number
 }
 
+// one link of a legacy document, numbered by its order in the text; `safe` is false when a
+// diagnostic was reported for it
 export type LegacyLinkOccurrence = {
 	documentKey?: string
 	ordinal: number
@@ -22,6 +26,7 @@ export type LegacyLinkOccurrence = {
 	safe: boolean
 }
 
+// a problem with a link that keeps it from being emitted as a link
 export type LegacyLinkDiagnostic = {
 	code: 'empty-destination' | 'empty-label' | 'malformed-anchor' | 'unsafe-destination'
 	ordinal: number
@@ -29,11 +34,14 @@ export type LegacyLinkDiagnostic = {
 	sourceLocation: LegacyLinkSourceLocation
 }
 
+// the links of a document and the problems found in them
 export type LegacyLinkExtraction = {
 	occurrences: LegacyLinkOccurrence[]
 	diagnostics: LegacyLinkDiagnostic[]
 }
 
+// a text whose links are replaced by placeholder tokens, with `restore` putting the rendered links
+// back after the text has been transformed
 export type ProtectedLegacyLinks = LegacyLinkExtraction & {
 	value: string
 	emittedLinkOccurrences: number
@@ -316,6 +324,8 @@ function diagnosticFor(candidate: Candidate, ordinal: number): LegacyLinkDiagnos
 	}
 }
 
+// every link of a legacy HTML or Markdown text with its location and diagnostics, without changing
+// the text
 export function extractLegacyLinks(
 	value: string,
 	options: { documentKey?: string } = {},
@@ -339,6 +349,8 @@ export function extractLegacyLinks(
 	return { occurrences, diagnostics }
 }
 
+// replaces each link of a legacy text with a token so a conversion cannot mangle it; `restore`
+// writes the safe links back as Markdown links and the others as their labels
 export function protectLegacyLinks(
 	value: string,
 	renderLabel: (value: string, sourceSyntax: LegacyLinkSyntax) => string,

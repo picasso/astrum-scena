@@ -267,20 +267,32 @@ export const shippedFiles = (
 
 const LISTED_FILES = 10
 
-// any change to what the core ships is released with a new npm version in the same pull request, so
-// main never holds a core npm does not have; work outside a story touches no shipped file
-export function unreleasedCoreErrors(
-	coreFrom: string | undefined,
-	coreTo: string | undefined,
+// any change to what a published package ships is released with a new npm version in the same pull
+// request, so main never holds a package npm does not have; work outside a story touches no shipped
+// file. `label` names the package: `core` or `migrate-wp`
+export function unreleasedPackageErrors(
+	label: string,
+	from: string | undefined,
+	to: string | undefined,
 	changedShipped: readonly string[],
 ): string[] {
-	if (changedShipped.length === 0 || coreTo === undefined || coreFrom !== coreTo) return []
+	if (changedShipped.length === 0 || to === undefined || from !== to) return []
 	const listed = changedShipped.slice(0, LISTED_FILES).join(', ')
 	const more =
 		changedShipped.length > LISTED_FILES
 			? ` and ${changedShipped.length - LISTED_FILES} more`
 			: ''
 	return [
-		`the shipped files of the core change (${listed}${more}) but its npm version stays ${coreTo}; bump it to the story's 0.<epic>.<story> in the same pull request`,
+		`the shipped files of the ${label} change (${listed}${more}) but its npm version stays ${to}; bump it to the story's 0.<epic>.<story> in the same pull request`,
+	]
+}
+
+export type PublishedVersion = { name: string; version: string }
+
+// the published packages are released together under one version (ADR-0016)
+export function sharedVersionErrors(packages: readonly PublishedVersion[]): string[] {
+	if (new Set(packages.map(({ version }) => version)).size <= 1) return []
+	return [
+		`the published packages must share one npm version: ${packages.map(({ name, version }) => `${name}@${version}`).join(', ')}; set each to the story's 0.<epic>.<story>`,
 	]
 }

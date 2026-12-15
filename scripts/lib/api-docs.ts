@@ -24,17 +24,24 @@ import { POINTS, type ReplacementPoint } from '../../packages/core/src/overrides
 import { TOKEN_DESCRIPTIONS } from '../../packages/core/src/styles/token-descriptions.ts'
 import { layoutTokens } from '../../packages/core/src/theme/tokens.ts'
 import {
+	BIN as MIGRATE_WP_BIN,
+	COMMANDS as MIGRATE_WP_COMMANDS,
+	OPTION_DESCRIPTIONS as MIGRATE_WP_OPTION_DESCRIPTIONS,
+} from '../../packages/migrate-wp/src/cli/registry.ts'
+import {
 	CORE_DIR,
 	type ExportEntry,
 	extractExportDocs,
+	extractMigrateWpSnapshot,
+	MIGRATE_WP_DIR,
 	type ModuleEntry,
 	type Snapshot,
 	type Surface,
 	SURFACES,
 } from './api-surface.ts'
 
-// the API reference of the core: one generated markdown page per surface of the API snapshot, each name
-// with the description its declaration carries. The names come from the snapshot of the source, never
+// the API reference of the core: one generated markdown page per surface of the API snapshot, and one
+// for the bin of migrate-wp, each name with the description its declaration carries. The names come from the snapshot of the source, never
 // from the committed json; `pnpm docs:reference` writes the pages and `pnpm check:api-docs` fails on a
 // name without a description or a page that differs from what the generator writes
 
@@ -403,9 +410,25 @@ const gateOf = (command: string): Gate | undefined => {
 		: undefined
 }
 
-function cliPage(bin: string): Page {
+// the commands of a bin and what each of its options means, by the option's name
+export type CommandsSource = {
+	bin: string
+	commands: readonly {
+		name: string
+		summary: string
+		options: readonly string[]
+		required?: readonly string[]
+	}[]
+	descriptions: Readonly<Record<string, string>>
+}
+
+type CommandsPage = Pick<Page, 'file' | 'title' | 'intro'> & {
+	describe?: (command: string) => string | undefined
+}
+
+function commandsPage({ bin, commands, descriptions }: CommandsSource, page: CommandsPage): Page {
 	const options = new Map<string, { form: string; commands: string[] }>()
-	for (const command of COMMANDS)
+	for (const command of commands)
 		for (const option of command.options) {
 			const name = optionName(option)
 			const known = options.get(name) ?? { form: option, commands: [] }
@@ -414,9 +437,9 @@ function cliPage(bin: string): Page {
 		}
 	return {
 		surface: 'cli',
-		file: 'cli.md',
-		title: 'Commands',
-		intro: `The \`${bin}\` bin of the package; a site runs it with \`pnpm exec ${bin} <command>\` or from its package scripts. Every command works on one site, whose root \`--root <dir>\` names. An unknown command exits with 2 and the list of commands, an unknown option with 2 and the options of its command.`,
+		file: page.file,
+		title: page.title,
+		intro: page.intro,
 		sections: [
 			{
 				title: 'Commands',
@@ -424,13 +447,11 @@ function cliPage(bin: string): Page {
 				required: false,
 				notes: [],
 				columns: ['Options'],
-				rows: COMMANDS.map((command) => ({
+				rows: commands.map((command) => ({
 					name: `${bin} ${command.name}`,
 					anchor: slug(command.name),
 					cells: [command.options.map(code).join(' ')],
-					description: gateOf(command.name)
-						? gateDescription(gateOf(command.name)!)
-						: command.summary,
+					description: page.describe?.(command.name) ?? command.summary,
 					required: true,
 				})),
 			},
@@ -442,23 +463,21 @@ function cliPage(bin: string): Page {
 				notes: [],
 				columns: ['Form', 'Commands'],
 				rows: [
-					...[...options].map(([name, { form, commands }]) => ({
+					...[...options].map(([name, { form, commands: takers }]) => ({
 						name,
 						anchor: `option-${slug(name)}`,
 						cells: [
 							code(form),
-							commands.length === COMMANDS.length
-								? 'every command'
-								: commands.join(', '),
+							takers.length === commands.length ? 'every command' : takers.join(', '),
 						],
-						description: OPTION_DESCRIPTIONS[name],
+						description: descriptions[name],
 						required: true,
 					})),
 					{
 						name: '--help',
 						anchor: 'option-help',
 						cells: [code('--help'), 'every command'],
-						description: OPTION_DESCRIPTIONS['--help'],
+						description: descriptions['--help'],
 						required: true,
 					},
 				],
@@ -467,15 +486,52 @@ function cliPage(bin: string): Page {
 	}
 }
 
-// the lines of the cli snapshot the page covers: a mismatch is a bug of the generator
-function cliLines(bin: string): string[] {
-	return [
+const cliPage = (bin: string): Page =>
+	commandsPage(
+		{ bin, commands: COMMANDS, descriptions: OPTION_DESCRIPTIONS },
+		{
+			file: 'cli.md',
+			title: 'Commands',
+			intro: `The \`${bin}\` bin of the package; a site runs it with \`pnpm exec ${bin} <command>\` or from its package scripts. Every command works on one site, whose root \`--root <dir>\` names. An unknown command exits with 2 and the list of commands, an unknown option with 2 and the options of its command.`,
+			describe: (command) => {
+				const gate = gateOf(command)
+				return gate ? gateDescription(gate) : undefined
+			},
+		},
+	)
+
+export const MIGRATE_WP_CLI: CommandsSource = {
+	bin: MIGRATE_WP_BIN,
+	commands: MIGRATE_WP_COMMANDS,
+	descriptions: MIGRATE_WP_OPTION_DESCRIPTIONS,
+}
+
+export const MIGRATE_WP_PAGE = 'migrate-wp-cli.md'
+
+export const migrateWpCliPage = (source: CommandsSource = MIGRATE_WP_CLI): Page =>
+	commandsPage(source, {
+		file: MIGRATE_WP_PAGE,
+		title: 'Migration commands',
+		intro: `The \`${source.bin}\` bin of the package \`@picasso-ai/astrum-scena-migrate-wp\`, which a site installs for its WordPress migration only; a site runs it with \`pnpm exec ${source.bin} <command>\`. Every command works on one site, whose root \`--root <dir>\` names; the commands that read migration data take it from \`migration.dataDir\` and write into \`migration.reportsDir\`. An unknown command or option exits with 2 and the usage, a failed command with 1.`,
+	})
+
+// the lines of a cli snapshot the page of a bin covers: a mismatch is a bug of the generator
+const commandLines = ({ bin, commands }: CommandsSource): string[] =>
+	[
 		`${bin} --help`,
-		...COMMANDS.flatMap(({ name, options }) => [
+		...commands.flatMap(({ name, options, required = [] }) => [
 			`${bin} ${name}`,
-			...options.map((option) => `${bin} ${name} ${option}`),
+			...options.map(
+				(option) =>
+					`${bin} ${name} ${option}${required.includes(optionName(option)) ? ' (required)' : ''}`,
+			),
 		]),
 	].sort()
+
+// the options a description names that no command of the bin takes
+const unusedDescriptions = ({ commands, descriptions }: CommandsSource): string[] => {
+	const used = new Set(['--help', ...commands.flatMap(({ options }) => options.map(optionName))])
+	return Object.keys(descriptions).filter((name) => !used.has(name))
 }
 
 function mdxPage(components: Record<string, Json>): Page {
@@ -708,7 +764,11 @@ type Manifest = { name: string; bin?: Record<string, string>; exports: Record<st
 
 export type Reference = { pages: Page[]; problems: string[] }
 
-export function collectReference(snapshot: Snapshot, coreDir = CORE_DIR): Reference {
+export function collectReference(
+	snapshot: Snapshot,
+	coreDir = CORE_DIR,
+	migrateWpDir = MIGRATE_WP_DIR,
+): Reference {
 	const manifest = JSON.parse(
 		readFileSync(path.join(coreDir, 'package.json'), 'utf8'),
 	) as Manifest
@@ -725,15 +785,24 @@ export function collectReference(snapshot: Snapshot, coreDir = CORE_DIR): Refere
 				`exports: src/entry-points.ts describes ${key}, which package.json does not export`,
 			)
 
-	const lines = cliLines(bin)
-	if (JSON.stringify(lines) !== JSON.stringify(snapshot.cli))
+	const core = { bin, commands: COMMANDS, descriptions: OPTION_DESCRIPTIONS }
+	if (JSON.stringify(commandLines(core)) !== JSON.stringify(snapshot.cli))
 		throw new Error(
 			'the cli page does not cover the cli snapshot: the generator is out of date',
 		)
-	const used = new Set(['--help', ...COMMANDS.flatMap(({ options }) => options.map(optionName))])
-	for (const name of Object.keys(OPTION_DESCRIPTIONS))
-		if (!used.has(name))
-			problems.push(`cli: OPTION_DESCRIPTIONS describes ${name}, which no command takes`)
+	for (const name of unusedDescriptions(core))
+		problems.push(`cli: OPTION_DESCRIPTIONS describes ${name}, which no command takes`)
+	if (
+		JSON.stringify(commandLines(MIGRATE_WP_CLI)) !==
+		JSON.stringify(extractMigrateWpSnapshot(migrateWpDir).cli)
+	)
+		throw new Error(
+			'the migrate-wp cli page does not cover its cli snapshot: the generator is out of date',
+		)
+	for (const name of unusedDescriptions(MIGRATE_WP_CLI))
+		problems.push(
+			`migrate-wp cli: OPTION_DESCRIPTIONS describes ${name}, which no command takes`,
+		)
 
 	const tokens = snapshot.tokens as Record<string, string>
 	const coverage = tokenCoverage(Object.keys(tokens))
@@ -747,6 +816,7 @@ export function collectReference(snapshot: Snapshot, coreDir = CORE_DIR): Refere
 	const pages = [
 		exportsPage(exports, extractExportDocs(coreDir), manifest, ENTRY_POINT_DESCRIPTIONS),
 		cliPage(bin),
+		migrateWpCliPage(),
 		...siteFilePages(snapshot['site-files'] as Record<string, Json>),
 		mdxPage(snapshot['mdx-components'] as Record<string, Json>),
 		directivesPage(

@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest'
+
+import { parseDumpTables } from '../__fixtures__/wordpress/dump.ts'
+import type { ParsedTables, SqlRecord } from './mysql-dump.ts'
+import { extractGalleryRefs, normalizeWordPress } from './normalize.ts'
+
+function post(ID: number, postType: string, overrides: Partial<SqlRecord> = {}): SqlRecord {
+	return {
+		ID,
+		guid: `https://example.test/?p=${ID}`,
+		post_content: '',
+		post_date: '2020-01-01 00:00:00',
+		post_excerpt: '',
+		post_mime_type: '',
+		post_name: `item-${ID}`,
+		post_parent: 0,
+		post_status: 'publish',
+		post_title: `Item ${ID}`,
+		post_type: postType,
+		...overrides,
+	}
+}
+
+function emptyTables(): ParsedTables {
+	return {
+		wp_postmeta: [],
+		wp_posts: [],
+		wp_term_relationships: [],
+		wp_term_taxonomy: [],
+		wp_termmeta: [],
+		wp_terms: [],
+	}
+}
+
+describe('extractGalleryRefs', () => {
+	it('extracts ids, folders and tag from a legacy shortcode', () => {
+		expect(
+			extractGalleryRefs(
+				'[gallery kind="justified" ids="1101,1102" albums="5" tag="recent"]',
+			),
+		).toEqual([{ attachmentIds: [1101, 1102], folderIds: [5], tag: 'recent' }])
+	})
+
+	it('normalizes the case of shortcode attributes', () => {
+		expect(extractGalleryRefs('[gallery IDS="24,25" ALBUMS="5" TAG="Recent"]')).toEqual([
+			{ attachmentIds: [24, 25], folderIds: [5], tag: 'Recent' },
+		])
+	})
+})
+
+describe('normalizeWordPress', () => {
+	it('keeps Gutenberg blocks and termmeta and links tag and folder galleries to photos', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [
+			post(1, 'page', { post_name: 'portfolio' }),
+			post(2, 'page', { post_name: 'articles' }),
+			post(10, 'page', {
+				post_content: '[gallery tag="featured"][gallery albums="101"]',
+				post_name: 'album',
+				post_parent: 1,
+			}),
+			post(11, 'page', {
+				post_content: '[:ru]Первый[:en]First[:][,][:ru]Второй[:en]Second[:]',
+				post_name: 'story',
+				post_parent: 2,
+			}),
+			post(12, 'page', { post_name: 'about' }),
+			post(20, 'attachment', {
+				post_mime_type: 'image/jpeg',
+				post_name: 'tag-photo',
+			}),
+			post(21, 'attachment', {
+				post_mime_type: 'image/jpeg',
+				post_name: 'folder-photo',
+			}),
+		]
+		tables.wp_postmeta = [
+			{ meta_id: 1, post_id: 20, meta_key: '_wp_attached_file', meta_value: 'tag.jpg' },
+			{
+				meta_id: 2,
+				post_id: 21,
+				meta_key: '_wp_attached_file',
+				meta_value: 'folder.jpg',
+			},
+		]
+		tables.wp_terms = [
+			{ term_id: 100, name: 'Featured', slug: 'featured', term_group: 0 },
+			{ term_id: 101, name: 'Folder', slug: 'folder', term_group: 0 },
+		]
+		tables.wp_term_taxonomy = [
+			{
+				term_taxonomy_id: 1000,
+				term_id: 100,
+				taxonomy: 'post_tag',
+				description: '',
+				parent: 0,
+				count: 1,
+			},
+			{
+				term_taxonomy_id: 1001,
+				term_id: 101,
+				taxonomy: 'wpmf-category',
+				description: '',
+				parent: 0,
+				count: 1,
+			},
+		]
+		tables.wp_term_relationships = [
+			{ object_id: 20, term_taxonomy_id: 1000, term_order: 0 },
+			{ object_id: 21, term_taxonomy_id: 1001, term_order: 0 },
+		]
+		tables.wp_termmeta = [
+			{ meta_id: 1, term_id: 101, meta_key: 'folder_color', meta_value: '#fff' },
+		]
+
+		const normalized = normalizeWordPress(tables)
+		expect(normalized.articles[0]?.content.blocks).toHaveLength(2)
+		expect(normalized.photos.find((photo) => photo.wordpressId === 20)?.albumIds).toEqual([10])
+		expect(normalized.photos.find((photo) => photo.wordpressId === 21)?.albumIds).toEqual([10])
+		expect(normalized.taxonomies.find((taxonomy) => taxonomy.id === 101)?.meta).toEqual({
+			folder_color: ['#fff'],
+		})
+	})
+
+	it('does not classify pages as albums or articles when the roots are missing', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [post(12, 'page', { post_name: 'about' })]
+
+		const normalized = normalizeWordPress(tables)
+		expect(normalized.albums).toHaveLength(0)
+		expect(normalized.articles).toHaveLength(0)
+		expect(normalized.pages.map((page) => page.wordpressId)).toEqual([12])
+		expect(normalized.quality.missingClassificationRoots).toEqual(['portfolio', 'articles'])
+	})
+
+	it('classifies the synthetic dump and reports its quality issues', async () => {
+		const normalized = normalizeWordPress(await parseDumpTables())
+		const ids = (items: { wordpressId: number }[]) => items.map((item) => item.wordpressId)
+		expect(ids(normalized.albums)).toEqual([1010, 1011, 1012])
+		expect(ids(normalized.articles)).toEqual([1020, 1030])
+		expect(ids(normalized.pages)).toEqual([1001, 1002, 1003])
+		// the PDF attachment is not a photo
+		expect(ids(normalized.photos)).toEqual([1101, 1102, 1103, 1104, 1105, 1106, 1107])
+		const photo = (id: number) => normalized.photos.find((item) => item.wordpressId === id)
+		// by gallery ids, by tag and by media folder
+		expect(photo(1101)?.albumIds).toEqual([1010])
+		expect(photo(1102)?.albumIds).toEqual([1010])
+		expect(photo(1103)?.albumIds).toEqual([1010])
+		expect(photo(1101)).toMatchObject({
+			width: 1600,
+			height: 1067,
+			previewFile: '2020/05/harbor-01-150x150.jpg',
+		})
+		expect(normalized.articles[0]?.content.blocks).toHaveLength(2)
+		expect(normalized.taxonomies.map((taxonomy) => taxonomy.taxonomy).sort()).toEqual([
+			'category',
+			'location',
+			'post_tag',
+			'wpmf-category',
+		])
+		expect(normalized.quality).toMatchObject({
+			brokenGalleryAttachmentIds: [1199],
+			missingClassificationRoots: [],
+			unparsedAttachmentMetadata: [],
+			orphanPhotoIds: [1104, 1105],
+		})
+		expect(normalized.quality.missingEnglish).toEqual(
+			expect.arrayContaining(['wp:album:1011', 'wp:attachment:1105']),
+		)
+		expect(normalized.quality.ambiguousNeutralLanguage).toEqual(
+			expect.arrayContaining(['wp:attachment:1104', 'wp:attachment:1104:alt']),
+		)
+	})
+})

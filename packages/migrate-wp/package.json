@@ -1,0 +1,46 @@
+{
+	"name": "@picasso-ai/astrum-scena-migrate-wp",
+	"version": "0.8.1",
+	"description": "Astrum Scena: the WordPress migration of a site",
+	"license": "MIT",
+	"type": "module",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/picasso/astrum-scena.git",
+		"directory": "packages/migrate-wp"
+	},
+	"bin": {
+		"astrum-scena-migrate-wp": "./bin/astrum-scena-migrate-wp.js"
+	},
+	"files": [
+		"bin",
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"build": "rm -rf dist && tsc -p tsconfig.build.json",
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"sharp": "0.35.5",
+		"yaml": "^2.9.0"
+	},
+	"peerDependencies": {
+		"@picasso-ai/astrum-scena": "workspace:*",
+		"astro": "^7.1.1",
+		"prettier": "^3.9.5"
+	},
+	"devDependencies": {
+		"@picasso-ai/astrum-scena": "workspace:*",
+		"astro": "^7.1.1",
+		"prettier": "^3.9.5",
+		"typescript": "^6.0.3"
+	}
+}

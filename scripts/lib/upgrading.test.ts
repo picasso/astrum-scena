@@ -10,8 +10,9 @@ import {
 	parseVersion,
 	removedEntries,
 	sectionHeadings,
+	sharedVersionErrors,
 	shippedFiles,
-	unreleasedCoreErrors,
+	unreleasedPackageErrors,
 	versionBumpErrors,
 } from './upgrading.ts'
 
@@ -342,25 +343,57 @@ describe('shippedFiles', () => {
 	})
 })
 
-describe('unreleasedCoreErrors', () => {
+describe('unreleasedPackageErrors', () => {
 	it('fails a change to a shipped file without a new core version, in a story or not', () => {
-		expect(unreleasedCoreErrors('0.6.10', '0.6.10', ['src/a.ts', 'README.md'])).toEqual([
+		expect(
+			unreleasedPackageErrors('core', '0.6.10', '0.6.10', ['src/a.ts', 'README.md']),
+		).toEqual([
 			"the shipped files of the core change (src/a.ts, README.md) but its npm version stays 0.6.10; bump it to the story's 0.<epic>.<story> in the same pull request",
 		])
 	})
 
 	it('names at most ten files', () => {
 		const files = Array.from({ length: 12 }, (_, index) => `src/f${index}.ts`)
-		const [error] = unreleasedCoreErrors('0.6.10', '0.6.10', files)
+		const [error] = unreleasedPackageErrors('core', '0.6.10', '0.6.10', files)
 		expect(error).toContain('src/f9.ts and 2 more')
 		expect(error).not.toContain('src/f10.ts')
 	})
 
 	it('passes a bumped core, no shipped change or no core', () => {
-		expect(unreleasedCoreErrors('0.6.10', '0.6.11', ['src/a.ts'])).toEqual([])
-		expect(unreleasedCoreErrors('0.6.10', '0.6.11', [])).toEqual([])
-		expect(unreleasedCoreErrors('0.6.10', '0.6.10', [])).toEqual([])
-		expect(unreleasedCoreErrors(undefined, '0.6.11', ['src/a.ts'])).toEqual([])
-		expect(unreleasedCoreErrors(undefined, undefined, ['src/a.ts'])).toEqual([])
+		expect(unreleasedPackageErrors('core', '0.6.10', '0.6.11', ['src/a.ts'])).toEqual([])
+		expect(unreleasedPackageErrors('core', '0.6.10', '0.6.11', [])).toEqual([])
+		expect(unreleasedPackageErrors('core', '0.6.10', '0.6.10', [])).toEqual([])
+		expect(unreleasedPackageErrors('core', undefined, '0.6.11', ['src/a.ts'])).toEqual([])
+		expect(unreleasedPackageErrors('core', undefined, undefined, ['src/a.ts'])).toEqual([])
+	})
+})
+
+describe('unreleasedPackageErrors of migrate-wp', () => {
+	it('names the package whose shipped files change without a new version', () => {
+		expect(unreleasedPackageErrors('migrate-wp', '0.8.1', '0.8.1', ['README.md'])).toEqual([
+			"the shipped files of the migrate-wp change (README.md) but its npm version stays 0.8.1; bump it to the story's 0.<epic>.<story> in the same pull request",
+		])
+	})
+})
+
+describe('sharedVersionErrors', () => {
+	it('names every published package when their versions differ', () => {
+		const [error] = sharedVersionErrors([
+			{ name: '@scope/core', version: '0.8.1' },
+			{ name: '@scope/core-migrate-wp', version: '0.8.0' },
+		])
+		expect(error).toContain('must share one npm version')
+		expect(error).toContain('@scope/core@0.8.1, @scope/core-migrate-wp@0.8.0')
+	})
+
+	it('passes one version and a single package', () => {
+		expect(
+			sharedVersionErrors([
+				{ name: 'a', version: '0.8.1' },
+				{ name: 'b', version: '0.8.1' },
+			]),
+		).toEqual([])
+		expect(sharedVersionErrors([{ name: 'a', version: '0.8.1' }])).toEqual([])
+		expect(sharedVersionErrors([])).toEqual([])
 	})
 })

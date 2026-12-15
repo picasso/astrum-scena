@@ -23,6 +23,9 @@ describe('readers of site.yaml', () => {
 		// the integration watches site.yaml in `astro dev` only to tell the author to resolve it
 		'packages/core/src/index.ts',
 		'packages/core/src/index.test.ts',
+		// the migration entry re-exports the constant for the migration package, which reads no file
+		// by it in the core
+		'packages/core/src/migration.ts',
 		// the API snapshot keys the schema of site.yaml by the file's name
 		'scripts/lib/api-surface.ts',
 		'scripts/lib/api-surface.test.ts',
