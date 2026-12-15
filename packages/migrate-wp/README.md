@@ -1,8 +1,10 @@
 # @picasso-ai/astrum-scena-migrate-wp
 
 The WordPress migration of an Astrum Scena site. A site installs the package for its migration phase
-only: it turns a WordPress export into the normalized legacy corpus the import builds on, and it
-reaches the core only through the entry point `@picasso-ai/astrum-scena/migration`. The core never
+only: it turns a WordPress export into the normalized legacy corpus, imports that corpus into the
+site's `src/content` with the owner's decisions, translations and errata, and matches the clean
+masters to the WordPress photos. It reaches the core only through the entry point
+`@picasso-ai/astrum-scena/migration`. The core never
 imports it. The package is private until it is released together with the core under one version.
 
 ## The bin
@@ -10,6 +12,22 @@ imports it. The package is private until it is released together with the core u
 `astrum-scena-migrate-wp <command> [options]` runs a subcommand; `--help` lists the subcommands,
 and `<command> --help` lists the options of one. Exit codes: `0` done, `1` the command failed, `2`
 the command line is wrong.
+
+| Command                                     | What it does                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------- |
+| `normalize`                                 | parses the WordPress export into the normalized legacy corpus and its reports |
+| `import`                                    | imports the corpus into `src/content`; `--check` checks it without writing    |
+| `decisions:review`, `decisions:check`       | render and check the decision contract                                        |
+| `translations:review`, `translations:check` | render and check the import-only translations                                 |
+| `translations:refresh-digest`               | sets the source digest of one translation (ADR-0011)                          |
+| `errata:check`                              | checks the errata log of the corpus                                           |
+| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos                               |
+
+Every command takes `--root <dir>`, the site root, the current directory by default. The commands
+that read migration data take it from `<dataDir>` and write their reports and review packets into
+`<reportsDir>`; both come from the `migration:` section of the site's `site.yaml`, read from its
+resolved lock. A site without the section fails, so add `migration:` and run
+`astrum-scena config resolve` first.
 
 ## `normalize`
 
@@ -27,10 +45,6 @@ and writes:
   counts of each kind, and the missing translations, broken gallery links, broken parents and the
   other gaps of the source.
 
-`dataDir` and `reportsDir` come from the `migration:` section of the site's `site.yaml`, read from its
-resolved lock: a site without the section fails, so add `migration:` and run
-`astrum-scena config resolve` first. `--root` names the site root, the current directory by default.
-
 The corpus is edited by hand after the first run, so `normalize` refuses to overwrite an existing
 corpus; `--bootstrap` re-creates it from the export on purpose. `--reconciliation <dir>` also writes a
 catalog, previews and contact sheets for matching the clean masters to the WordPress photos, cut
@@ -38,3 +52,89 @@ from the files it finds under `--uploads <dir>`.
 
 Albums are the child pages of the page `portfolio`, articles the child pages of `articles` and the
 posts; the text is parsed as qTranslate markup in Russian and English.
+
+## The migration data
+
+The owner keeps these files in `<dataDir>`, next to the corpus in `legacy/normalized/`:
+
+- `content-decisions.yaml` — the decision contract: whether each WordPress entity is imported,
+  transformed or excluded, into which collection, its publication intent and translation, the About
+  page and its media;
+- `album-editorial.yaml` and `photo-editorial.yaml` — the owner's editorial of albums and photos;
+- `taxonomy-aliases.yaml` — the map of WordPress terms to the site's categories, tags and places;
+- `import-translations.yaml` — the English translations the import applies, each with the digest of
+  its Russian source;
+- `publication-input.yaml` — the owner-approved editorial of the albums the import publishes;
+- `errata.yaml` — the log of corrections to the corpus (ADR-0011);
+- `import-ownership.json` and `import-report.json` — written by the import.
+
+The import also reads the site's master registry `data/images/masters.jsonl` and its active image
+release, since a published photo needs both.
+
+## `import`
+
+```sh
+pnpm exec astrum-scena-migrate-wp import [--root <dir>] [--check] [--bootstrap] [--expand-ownership <keys>]
+```
+
+It builds the content candidate from the corpus and the data above, checks it (the translations
+against their sources, the coverage of the photos, the publication gates and the site's content
+schemas), and writes `src/content`, the sidecar `import-ownership.json` with the SHA-256 of each file
+it owns, and the reports `import-report.md` in `<reportsDir>` and `import-report.json` in `<dataDir>`.
+The write is one transaction under a lock in `.cache/content-import/`, rolled back on failure; an
+interrupted run is rolled back by the next one.
+
+The first run bootstraps and refuses to overwrite a file it does not own. Once the sidecar exists, the
+import writes again only with `--bootstrap`, since the content may already carry corrections
+(ADR-0011), and never over a file edited since the import; new paths join the import's ownership by
+themselves, or only the source keys listed in `--expand-ownership <key,key>`.
+
+`--check` writes nothing. It always checks the inputs and the candidate; while every file of the
+sidecar still matches its SHA-256 it also compares the candidate byte for byte with `src/content` and
+fails on drift. Once a file is edited, the site is in working mode (ADR-0012): the check says so and
+passes without comparing.
+
+## `decisions:review` and `decisions:check`
+
+`decisions:review` renders the owner review of the decision contract into
+`<reportsDir>/content-review.md`. `decisions:check` validates the contract against the corpus and
+fails on a structural error, an open blocking item, or a review that no longer matches the contract.
+Both run after the first import, since the inventory reads its sidecar.
+
+## `translations:review`, `translations:check` and `translations:refresh-digest`
+
+`translations:review` renders the owner review of `import-translations.yaml` into
+`<reportsDir>/translation-review.md`. `translations:check` fails when the contract does not cover the
+entities the decisions mark for translation exactly, carries a stale source digest, is approved
+without the owner's provenance, or its review no longer matches it.
+
+`translations:refresh-digest --key <key>` sets the source digest of one translation to its current
+Russian source: the manual step of the errata loop of ADR-0011 after the translation was redone.
+
+## `errata:check`
+
+It validates `<dataDir>/errata.yaml` against its schema and lists every wrong entry. The order of the
+errata loop (ADR-0011): correct the corpus, log the correction, redo the translation, then
+`translations:refresh-digest` and `translations:check`, and only then `import --bootstrap`, since the
+import rejects an approved translation with a stale digest and names its key.
+
+## `masters:match` and `masters:map`
+
+```sh
+pnpm exec astrum-scena-migrate-wp masters:match --reconciliation <dir> --masters <dir> [--tracked-output <file>] [--root <dir>]
+pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir> [--root <dir>]
+```
+
+Both work in the reconciliation directory `normalize --reconciliation` wrote; relative paths resolve
+from the site root. `masters:match` scores every JPEG in `--masters` against the preview of each
+WordPress photo, by file name and by a small grayscale signature, and writes into
+`<reconciliation>/master-matching/` the proposed map `master-map.proposed.csv` (`auto-matched`,
+`review`, `unmatched`, and `excluded` for a non-JPEG attachment), the three best candidates of each
+photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took.
+`--tracked-output <file>` also writes the proposal as JSONL with master file names only; it replaces
+the file whole, so never point it at the master registry.
+
+`masters:map` reads the masters the owner dropped into `<reconciliation>/masters-found/wp-NNNNNN/` and
+writes `master-map.generated.csv` with the path, SHA-256, size and dimensions of each: `found` for one
+file in a folder, `ambiguous` for several, `missing` for none. Neither command writes the master
+registry: the owner moves the rows they accept into it.

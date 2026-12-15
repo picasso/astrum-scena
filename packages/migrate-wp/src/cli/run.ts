@@ -1,6 +1,7 @@
 import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
 import { errataCheck } from './commands/errata.ts'
 import { importContent } from './commands/import.ts'
+import { mastersMap, mastersMatch } from './commands/masters.ts'
 import { normalize } from './commands/normalize.ts'
 import {
 	translationsCheck,
@@ -103,6 +104,27 @@ export const COMMANDS: readonly CommandSpec[] = [
 		options: ['--root <dir>'],
 		required: [],
 		run: errataCheck,
+	},
+	{
+		name: 'masters:match',
+		summary:
+			'propose a clean master for each WordPress photo of a reconciliation directory, by name and image',
+		options: [
+			'--root <dir>',
+			'--reconciliation <dir>',
+			'--masters <dir>',
+			'--tracked-output <file>',
+		],
+		required: ['--reconciliation', '--masters'],
+		run: mastersMatch,
+	},
+	{
+		name: 'masters:map',
+		summary:
+			'map the masters dropped into the masters-found folders of a reconciliation directory',
+		options: ['--root <dir>', '--reconciliation <dir>'],
+		required: ['--reconciliation'],
+		run: mastersMap,
 	},
 ]
 
