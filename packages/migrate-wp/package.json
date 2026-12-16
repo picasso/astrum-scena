@@ -15,9 +15,14 @@
 	"files": [
 		"bin",
 		"dist",
+		"skills",
 		"README.md",
 		"LICENSE"
 	],
+	"astrum-scena": {
+		"skills": "skills",
+		"phase": "migration"
+	},
 	"publishConfig": {
 		"access": "public"
 	},

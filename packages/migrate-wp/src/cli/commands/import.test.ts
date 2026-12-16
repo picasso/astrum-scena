@@ -3,18 +3,20 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parse, stringify } from 'yaml'
 
 import { type Migration, writeMigrationSite } from '../../__fixtures__/migration/site.ts'
 import {
 	DEFAULT_MIGRATION,
 	makeTempDir,
 	removeDir,
+	SITE_LOCK,
 	writeSite,
 } from '../../__fixtures__/wordpress/dump.ts'
 import { loadContentInventory } from '../../content-inventory.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
 import { DATA_FILE, LEGACY_DIR, migrationPaths, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
-import { runCli } from '../run.ts'
+import { CLOSED_PHASE, COMMANDS, runCli } from '../run.ts'
 import { runImport } from './import.ts'
 
 let workspace: string
@@ -48,6 +50,10 @@ async function bootstrap(migration: Migration = DEFAULT_MIGRATION) {
 	expect(result.code).toBe(0)
 	return result
 }
+
+// a value for each required option of a command, so the command line parses
+const requiredOptions = (name: string): string[] =>
+	COMMANDS.find((spec) => spec.name === name)!.required.flatMap((option) => [option, 'x'])
 
 // every file under the directory, as paths relative to the site root with their bytes
 async function snapshotTree(...segments: string[]): Promise<Map<string, string>> {
@@ -408,5 +414,43 @@ describe('import transaction', () => {
 		expect(result.err).toBe('')
 		expect(result.code).toBe(0)
 		expect(existsSync(sitePath('src/content/photos/harbor-folder.yaml'))).toBe(true)
+	})
+})
+
+describe('a closed migration phase', () => {
+	// the lock of the site with `migration.closed` set, as config resolve writes it from site.yaml
+	async function closeMigration(closed: boolean) {
+		const file = sitePath(SITE_LOCK)
+		const lock = parse(await readFile(file, 'utf8')) as { site: { migration: object } }
+		lock.site.migration = { ...lock.site.migration, closed }
+		await writeFile(file, stringify(lock), 'utf8')
+	}
+
+	it('fails import before writing any file, and imports once the phase is open again', async () => {
+		await writeMigrationSite(workspace, root)
+		await closeMigration(true)
+		const before = await snapshotTree()
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toBe(`import FAIL: ${CLOSED_PHASE}`)
+		expect(await snapshotTree()).toEqual(before)
+		expect(existsSync(sitePath('src/content/albums'))).toBe(false)
+
+		await closeMigration(false)
+		const open = await run('import')
+		expect(open.err).toBe('')
+		expect(open.code).toBe(0)
+		expect(existsSync(sitePath('src/content/albums'))).toBe(true)
+	})
+
+	it('fails every command but --help', async () => {
+		await writeMigrationSite(workspace, root)
+		await closeMigration(true)
+		for (const { name } of COMMANDS) {
+			const result = await run(name, ...requiredOptions(name))
+			expect(result.code, name).toBe(1)
+			expect(result.err, name).toBe(`${name} FAIL: ${CLOSED_PHASE}`)
+		}
+		expect((await run('import', '--help')).code).toBe(0)
 	})
 })
