@@ -209,14 +209,23 @@ export function serializeDecisionsReview(
 	// --- Document embedded media -------------------------------------------
 	lines.push('## Embedded media остальных документов')
 	lines.push('')
-	lines.push(row(['Legacy ID', 'Disposition', 'Gallery attachment IDs', 'Причина']))
-	lines.push(row(['---', '---', '---', '---']))
+	lines.push(
+		row([
+			'Legacy ID',
+			'Disposition',
+			'Gallery attachment IDs',
+			'In-prose attachment IDs',
+			'Причина',
+		]),
+	)
+	lines.push(row(['---', '---', '---', '---', '---']))
 	for (const media of contract.documentMedia) {
 		lines.push(
 			row([
 				media.legacyId,
 				media.disposition,
-				media.galleryAttachmentIds.join(', '),
+				media.galleryAttachmentIds?.join(', ') ?? '—',
+				media.inProseAttachmentIds?.join(', ') ?? '—',
 				media.reason,
 			]),
 		)

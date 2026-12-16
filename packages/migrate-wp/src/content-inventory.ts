@@ -10,6 +10,7 @@ import {
 
 import type { DecisionInventory } from './decisions.ts'
 import { buildActivePhotoRoles } from './image-coverage.ts'
+import { inProseAttachmentIds } from './importer.ts'
 import { loadNormalizedCorpus } from './legacy-corpus.ts'
 import { dataFile, type MigrationPaths } from './paths.ts'
 import type { LegacyContent } from './wordpress/normalize.ts'
@@ -38,43 +39,44 @@ function galleryIds(row: LegacyContent): number[] {
 }
 
 type MediaIndex = {
-	documentsWithGalleries: string[]
+	documentsWithMedia: string[]
 	documentGalleryIds: Map<string, number[]>
+	documentInProseIds: Map<string, number[]>
 	aboutGalleries: number[][]
 	aboutInProseIds: number[]
 }
 
 // exact-set reference for the `aboutMedia` and `documentMedia` decisions: About keeps its galleries
-// and in-prose `wp-image` IDs, other documents only their gallery attachment IDs
+// and in-prose `wp-image` IDs, every other document its gallery and in-prose attachment IDs
 function buildMediaIndex(
 	documents: LegacyContent[],
 	aboutLegacyId: string | undefined,
 ): MediaIndex {
-	const documentsWithGalleries: string[] = []
+	const documentsWithMedia: string[] = []
 	const documentGalleryIds = new Map<string, number[]>()
+	const documentInProseIds = new Map<string, number[]>()
 	let aboutGalleries: number[][] = []
-	const aboutInProseIds = new Set<number>()
+	let aboutInProseIds: number[] = []
 	for (const row of documents) {
+		const inProse = inProseAttachmentIds(row.content)
 		if (row.legacyId === aboutLegacyId) {
 			aboutGalleries = row.galleries
 				.map((gallery) => uniqueSorted(gallery.attachmentIds))
 				.filter((ids) => ids.length > 0)
-			const body = Object.values(row.content.value).join('\n')
-			for (const match of body.matchAll(/wp-image-(\d+)/g))
-				aboutInProseIds.add(Number(match[1]))
+			aboutInProseIds = inProse
 			continue
 		}
 		const ids = galleryIds(row)
-		if (ids.length > 0) {
-			documentsWithGalleries.push(row.legacyId)
-			documentGalleryIds.set(row.legacyId, ids)
-		}
+		if (ids.length > 0) documentGalleryIds.set(row.legacyId, ids)
+		if (inProse.length > 0) documentInProseIds.set(row.legacyId, inProse)
+		if (ids.length > 0 || inProse.length > 0) documentsWithMedia.push(row.legacyId)
 	}
 	return {
-		documentsWithGalleries,
+		documentsWithMedia,
 		documentGalleryIds,
+		documentInProseIds,
 		aboutGalleries,
-		aboutInProseIds: [...aboutInProseIds].sort((a, b) => a - b),
+		aboutInProseIds,
 	}
 }
 
@@ -96,7 +98,7 @@ async function importedCanonicalIds(
 	}
 	const ownership = JSON.parse(raw) as OwnershipFile
 	const imported = new Set<string>()
-	const localized = new RegExp(`\\.(?:${locales.join('|')})\\.md$`)
+	const localized = new RegExp(`\\.(?:${locales.join('|')})\\.mdx?$`)
 	for (const file of ownership.files) {
 		const matched = /^src\/content\/(albums|photos|articles|pages|courses)\/([^/]+)$/.exec(
 			file.path,
@@ -104,7 +106,7 @@ async function importedCanonicalIds(
 		if (!matched) continue
 		const id = matched[2]!
 			.replace(localized, '')
-			.replace(/\.md$/, '')
+			.replace(/\.mdx?$/, '')
 			.replace(/\.ya?ml$/, '')
 		imported.add(`${matched[1]}/${id}`)
 	}
@@ -140,8 +142,9 @@ export async function loadContentInventory(
 		extraMastersCount,
 		importedCanonical,
 		activePhotoRoles: buildActivePhotoRoles(loadReleaseDescriptor(root).descriptor),
-		documentsWithGalleries: media.documentsWithGalleries,
+		documentsWithMedia: media.documentsWithMedia,
 		documentGalleryIds: media.documentGalleryIds,
+		documentInProseIds: media.documentInProseIds,
 		aboutGalleries: media.aboutGalleries,
 		aboutInProseIds: media.aboutInProseIds,
 	}

@@ -26,7 +26,7 @@ import { format, resolveConfig } from 'prettier'
 import type { ContentDecisions } from '../../decisions.ts'
 import type { FullReconciliation } from '../../full-mapping.ts'
 import { checkFullCandidate, type FullCandidateCheck } from '../../import-modes.ts'
-import type { ImportCandidate } from '../../importer.ts'
+import type { ImportCandidate, ImportedDocument } from '../../importer.ts'
 import { dataFile, type MigrationPaths, migrationPaths, reportFile, sitePath } from '../../paths.ts'
 import type { TranslationCounts } from '../../translations.ts'
 import { BIN } from '../registry.ts'
@@ -348,6 +348,9 @@ function reportMarkdown({
 		.map((ref) => `\`${ref.canonicalPhotoId}\` @${ref.stage ?? 'current-active'} (${ref.ref})`)
 	const docMediaBy = (disposition: string): number =>
 		decisions.documentMedia.filter((media) => media.disposition === disposition).length
+	const inlineDrops = candidate.report.filter(
+		(item) => item.field === 'content.images' && item.action === 'drop',
+	).length
 
 	return `# Отчёт импорта
 
@@ -403,12 +406,16 @@ Translate-set (\`translationAction: translate\`) — **${translationCounts.trans
 ## Embedded-media reconciliation
 
 About-страница (\`${decisions.aboutMedia.legacyId}\`): **${aboutBy('restore')}** restore, **${aboutBy('defer')}** defer,
-**${aboutBy('exclude')}** exclude. Restore-ссылки остаются typed refs (canonical photo @ stage) и
-восстанавливаются по мере active image coverage — это не безымянная sanitization-потеря:
+**${aboutBy('exclude')}** exclude. Каждый restore стоит в странице блоком \`WrapAround\` перед
+блоком с якорем своей локали, и страница пишется как \`.mdx\`; локаль без якоря остаётся без
+фото (строка review в таблице):
 ${aboutRestores.map((entry) => `- ${entry}`).join('\n')}
 
 Прочие документы (\`documentMedia\`): **${docMediaBy('defer')}** defer, **${docMediaBy('exclude')}**
 exclude (restore для не-About запрещён контрактом).
+
+Инлайн-изображения (\`wp-image\`), снятые из тел документов: **${inlineDrops}**; каждое — строка
+\`content.images\` в таблице «Решения и потери»; фото, которое вернул restore, там не значится.
 
 ## Решения и потери
 
@@ -426,8 +433,9 @@ function requireLegacyId(source: { legacyId?: string } | undefined, artifactPath
 	return legacyId
 }
 
-const documentPath = (collection: string, translationKey: string, locale: string): string =>
-	`src/content/${collection}/${translationKey}.${locale}.md`
+// a document with a block of the core is written as MDX; ownership and `--check` take the same path
+const documentPath = ({ collection, entry, format }: ImportedDocument): string =>
+	`src/content/${collection}/${entry.data.translationKey}.${entry.data.locale}.${format}`
 
 type ReportPaths = { json: string; markdown: string }
 
@@ -455,18 +463,17 @@ function artifactSourceKeys(
 	// `legacyId` is a reference-locale field (ADR-0013) that other locale files lack, so every locale
 	// file takes its ownership key from the reference sibling
 	const referenceLegacyIdByKey = new Map<string, string>()
-	for (const { collection, entry } of candidate.documents) {
+	for (const document of candidate.documents) {
+		const { collection, entry } = document
 		if (entry.data.locale !== referenceLocale) continue
 		referenceLegacyIdByKey.set(
 			`${collection}:${entry.data.translationKey}`,
-			requireLegacyId(
-				entry.data,
-				documentPath(collection, entry.data.translationKey, entry.data.locale),
-			),
+			requireLegacyId(entry.data, documentPath(document)),
 		)
 	}
-	for (const { collection, entry } of candidate.documents) {
-		const file = documentPath(collection, entry.data.translationKey, entry.data.locale)
+	for (const document of candidate.documents) {
+		const { collection, entry } = document
+		const file = documentPath(document)
 		const legacyId = referenceLegacyIdByKey.get(`${collection}:${entry.data.translationKey}`)
 		if (!legacyId) {
 			throw new Error(`import artifact "${file}" has no reference-locale legacy source`)
@@ -491,13 +498,11 @@ async function buildArtifacts(
 		await add(`src/content/albums/${entry.id}.yaml`, serializeYamlDocument(entry.data))
 	for (const entry of candidate.snapshot.photos)
 		await add(`src/content/photos/${entry.id}.yaml`, serializeYamlDocument(entry.data))
-	for (const document of candidate.documents) {
-		const { data } = document.entry
+	for (const document of candidate.documents)
 		await add(
-			documentPath(document.collection, data.translationKey, data.locale),
-			serializeMarkdownDocument(data, document.body),
+			documentPath(document),
+			serializeMarkdownDocument(document.entry.data, document.body),
 		)
-	}
 	const reports = reportPaths(workspace)
 	await add(reports.json, `${JSON.stringify({ version: 1, items: candidate.report }, null, 2)}\n`)
 	await add(reports.markdown, reportMarkdown(inputs))

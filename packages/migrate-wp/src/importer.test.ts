@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { loadSyntheticInputs, type SyntheticInputs } from './__fixtures__/migration/site.ts'
 import { removeDir } from './__fixtures__/wordpress/dump.ts'
+import type { AboutMediaRef } from './decisions.ts'
 import { buildFullMapping } from './full-mapping.ts'
 import {
 	buildImportCandidate,
@@ -260,5 +261,154 @@ describe('gallery report', () => {
 			action: 'review',
 			detail: 'photos of media folders 301 not added: the gallery names attachments',
 		})
+	})
+})
+
+describe('inline images', () => {
+	type Document = SyntheticInputs['corpus']['pages'][number]
+	const withBody = (document: Document, ru: string, en: string): Document => ({
+		...document,
+		content: { ...document.content, value: { ...document.content.value, ru, en } },
+	})
+	const withAboutBody = (ru: string, en: string) => ({
+		...synthetic.corpus,
+		pages: synthetic.corpus.pages.map((page) =>
+			page.legacyId === 'wp:page:1003' ? withBody(page, ru, en) : page,
+		),
+	})
+	const image = (id: number) => `<img class="alignleft wp-image-${id}" src="photo-${id}.jpg" />`
+
+	it('lists each inline image an article body loses as dropped', () => {
+		const corpus = {
+			...synthetic.corpus,
+			articles: synthetic.corpus.articles.map((article) =>
+				article.legacyId === 'wp:article:1030'
+					? withBody(
+							article,
+							`Запись блога.\n\n${image(1107)}`,
+							`A blog post.\n\n${image(1107)} ${image(1101)}`,
+						)
+					: article,
+			),
+		}
+		const candidate = buildImportCandidate(
+			corpus,
+			mapping(),
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+		const english = candidate.documents.find(
+			(document) =>
+				document.entry.data.translationKey === 'first-snow' &&
+				document.entry.data.locale === 'en',
+		)
+		expect(english?.body).toBe('A blog post.')
+		expect(
+			candidate.report
+				.filter(
+					(item) => item.entity === 'wp:article:1030' && item.field === 'content.images',
+				)
+				.map((item) => `${item.action} ${item.detail}`),
+		).toEqual([
+			'drop inline image of attachment 1101 removed',
+			'drop inline image of attachment 1107 removed',
+		])
+	})
+
+	const restore = (placement: Record<string, string>): AboutMediaRef => ({
+		ref: 'inline photo of the About page',
+		legacyAttachmentId: 1106,
+		disposition: 'restore',
+		canonicalPhotoId: 'salt-dawn',
+		stage: 'current-active',
+		placement,
+		reason: 'the portrait of the author',
+		provenance: { source: 'owner-review' },
+		reviewItems: [],
+	})
+	const restoredAbout = (placement: Record<string, string>) => {
+		const corpus = withAboutBody(
+			`Синтетическая страница.\n\n${image(1106)}${image(1107)}\n\nВторой абзац.`,
+			`A synthetic page.\n\n${image(1106)}\n\nA second paragraph.`,
+		)
+		const decisions = {
+			...synthetic.decisions,
+			aboutMedia: { ...synthetic.decisions.aboutMedia, inProse: [restore(placement)] },
+		}
+		return buildImportCandidate(
+			corpus,
+			buildFullMapping(
+				{ ...synthetic.inputs, corpus, decisions },
+				synthetic.site,
+				synthetic.source,
+			),
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+	}
+	const about = (candidate: ReturnType<typeof build>, locale: string) =>
+		candidate.documents.find(
+			(document) =>
+				document.entry.data.translationKey === 'about' &&
+				document.entry.data.locale === locale,
+		)
+
+	it('puts a restored About photo before the block of its anchor as an MDX page', () => {
+		const candidate = restoredAbout({ ru: 'Второй абзац' })
+		expect(about(candidate, 'ru')).toMatchObject({
+			format: 'mdx',
+			body: 'Синтетическая страница.\n\n<WrapAround imageId="salt-dawn" />\n\nВторой абзац.',
+		})
+		// a locale without an anchor stays without the photo, listed for review
+		expect(about(candidate, 'en')).toMatchObject({
+			format: 'mdx',
+			body: 'A synthetic page.\n\nA second paragraph.',
+		})
+		const rows = candidate.report
+			.filter((item) => item.entity === 'wp:page:1003')
+			.filter((item) => item.field === 'content.images' || item.field.endsWith('.restore'))
+			.map((item) => `${item.field} ${item.action} ${item.detail}`)
+		expect(rows).toEqual([
+			'content.en.restore review photo salt-dawn restored without an anchor of en, which shows no image',
+			'content.images drop inline image of attachment 1107 removed',
+		])
+		// a page without a restore stays Markdown
+		expect(about(build(), 'ru')?.format).toBe('md')
+	})
+
+	it('matches an anchor across emphasis and a link label as a reader sees them', () => {
+		const corpus = withAboutBody(
+			'Синтетическая страница.\n\nСнимаю <strong>горы</strong> и <a href="https://example.test/sea">море_синее</a> зимой.',
+			'A synthetic page.',
+		)
+		const decisions = {
+			...synthetic.decisions,
+			aboutMedia: {
+				...synthetic.decisions.aboutMedia,
+				inProse: [restore({ ru: 'горы и море_синее зимой' })],
+			},
+		}
+		const candidate = buildImportCandidate(
+			corpus,
+			buildFullMapping(
+				{ ...synthetic.inputs, corpus, decisions },
+				synthetic.site,
+				synthetic.source,
+			),
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+		const body = about(candidate, 'ru')?.body ?? ''
+		expect(body).toContain('**горы**')
+		expect(body).toMatch(/<WrapAround imageId="salt-dawn" \/>\n\nСнимаю \*\*горы\*\* и \[/)
+	})
+
+	it('fails on an anchor the body of its locale lacks', () => {
+		expect(() => restoredAbout({ ru: 'Второй абзац', en: 'A third paragraph' })).toThrow(
+			'Restore of salt-dawn on wp:page:1003: the en body has no block with the anchor "A third paragraph"',
+		)
 	})
 })

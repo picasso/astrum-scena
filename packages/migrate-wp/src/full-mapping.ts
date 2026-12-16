@@ -7,6 +7,7 @@ import { z } from 'astro/zod'
 
 import type { ContentDecisions } from './decisions.ts'
 import {
+	albumPhotoIds,
 	buildImportCandidate,
 	type ContentImportMapping,
 	type ImportCandidate,
@@ -22,7 +23,7 @@ import type { ImportSite, SiteTaxonomy } from './site.ts'
 import type { SourceConfig } from './source-config.ts'
 import type { TaxonomyAliases } from './taxonomy-aliases.ts'
 import { type Translations, verifyTranslation } from './translations.ts'
-import { galleryPhotoIds, type LegacyContent } from './wordpress/normalize.ts'
+import type { LegacyContent } from './wordpress/normalize.ts'
 
 type ArticleMapping = ContentImportMapping['documents']['articles'][number]
 type PageMapping = ContentImportMapping['documents']['pages'][number]
@@ -158,6 +159,40 @@ const omittedBodies = (source: LegacyContent, site: SiteLanguages) => {
 	return locales.length > 0 ? { omittedBodies: locales } : {}
 }
 
+// a published article the owner sends to translation omits every translated body, whatever its
+// script, until `applyApprovedTranslations` puts the approved one in; another keeps a translated body
+// unless it is still reference text
+function omittedArticleBodies(
+	decision: ContentDecisions['articles'][number],
+	source: LegacyContent,
+	site: SiteLanguages,
+) {
+	if (decision.translationAction !== 'translate') return omittedBodies(source, site)
+	const locales = translatedLocales(site)
+	return locales.length > 0 ? { omittedBodies: locales } : {}
+}
+
+// the About photos restored by the owner, each with its anchor in every locale that places it
+function aboutRestores(decisions: ContentDecisions): NonNullable<PageMapping['restores']> {
+	return [...decisions.aboutMedia.galleries, ...decisions.aboutMedia.inProse].flatMap((ref) => {
+		if (ref.disposition !== 'restore' || ref.canonicalPhotoId === undefined) return []
+		const placement = Object.fromEntries(
+			Object.entries(ref.placement ?? {}).filter(
+				(entry): entry is [string, string] => entry[1] !== undefined,
+			),
+		)
+		return [
+			{
+				photoId: ref.canonicalPhotoId,
+				...(ref.legacyAttachmentId === undefined
+					? {}
+					: { attachmentId: ref.legacyAttachmentId }),
+				placement,
+			},
+		]
+	})
+}
+
 // fail-closed: every document decision is classified explicitly, so an unhandled shape throws
 // instead of silently dropping a document
 function buildDocuments(
@@ -182,7 +217,7 @@ function buildDocuments(
 			)
 		}
 		const published = decision.publicationIntent === 'published'
-		const omitted = published ? omittedBodies(source, site) : {}
+		const omitted = published ? omittedArticleBodies(decision, source, site) : {}
 		if (decision.action === 'import' && canonical.collection === 'articles') {
 			articles.push({
 				legacyId: decision.legacyId,
@@ -212,8 +247,16 @@ function buildDocuments(
 		)
 	}
 
+	const restores = aboutRestores(decisions)
+	const aboutLegacyId = decisions.aboutMedia.legacyId
 	for (const decision of decisions.pages) {
-		if (decision.action === 'exclude') continue
+		if (decision.action === 'exclude') {
+			if (decision.legacyId === aboutLegacyId && restores.length > 0)
+				throw new Error(
+					`About page "${aboutLegacyId}" is excluded, so its restored photos have no page`,
+				)
+			continue
+		}
 		const canonical = decision.canonical
 		if (decision.action !== 'import' || canonical?.collection !== 'pages') {
 			throw new Error(
@@ -229,6 +272,7 @@ function buildDocuments(
 			slug: canonical.id,
 			...(published ? { status: 'published' as const } : {}),
 			...(published ? omittedBodies(source, site) : {}),
+			...(decision.legacyId === aboutLegacyId && restores.length > 0 ? { restores } : {}),
 		})
 	}
 
@@ -391,8 +435,7 @@ export function buildFullMapping(
 				throw new Error(
 					`Album editorial is missing category for "${decision.id}", and its root sets no default category`,
 				)
-			const gallery = source.galleries[0]
-			const photoIds = gallery ? galleryPhotoIds(gallery) : []
+			const photoIds = albumPhotoIds(source.galleries)
 			if (photoIds.length === 0) {
 				throw new Error(`Album "${decision.legacyId}" has no gallery to derive membership`)
 			}
@@ -400,7 +443,7 @@ export function buildFullMapping(
 				legacyId: decision.legacyId,
 				id: decision.id,
 				category,
-				galleryIndex: 0,
+				// the first photo of the first gallery that has any
 				legacyCoverPhotoId: photoIds[0]!,
 				coverProvenance: 'legacy-gallery-first' as const,
 				photoIds,
@@ -468,6 +511,8 @@ export function applyApprovedTranslations(
 
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 	const applied = new Set<string>()
+	// the omitted bodies the approved text fills, whose drop rows no longer describe the file
+	const filled = new Set<string>()
 
 	const documents = candidate.documents.map((document): ImportedDocument => {
 		const entry = approved.get(document.entry.data.translationKey)
@@ -498,6 +543,7 @@ export function applyApprovedTranslations(
 			)
 		}
 		applied.add(entry.key)
+		filled.add(`${source.legacyId}\0content.${entry.targetLocale}`)
 		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
 		// the legacy one instead of keeping it
 		const { text } = entry
@@ -517,7 +563,15 @@ export function applyApprovedTranslations(
 		)
 	}
 
-	return { ...candidate, documents }
+	const report = candidate.report.filter(
+		(item) =>
+			!(
+				item.action === 'drop' &&
+				item.detail.includes('body omitted') &&
+				filled.has(`${item.entity}\0${item.field}`)
+			),
+	)
+	return { ...candidate, documents, report }
 }
 
 export type FullReconciliation = {

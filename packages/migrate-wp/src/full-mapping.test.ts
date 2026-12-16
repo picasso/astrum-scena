@@ -157,6 +157,104 @@ describe('buildFullMapping', () => {
 	})
 })
 
+describe('album membership', () => {
+	type Gallery = SyntheticInputs['corpus']['albums'][number]['galleries'][number]
+	const gallery = (attachmentIds: number[], folderIds: number[] = []): Gallery => ({
+		attachmentIds,
+		folderIds,
+		tag: null,
+	})
+	const withGalleries = (galleries: Gallery[]) => ({
+		...synthetic.inputs,
+		corpus: {
+			...synthetic.corpus,
+			albums: synthetic.corpus.albums.map((album) =>
+				album.legacyId === 'wp:album:1012' ? { ...album, galleries } : album,
+			),
+		},
+	})
+	const saltFlats = (inputs: ReturnType<typeof withGalleries>) =>
+		mapping(inputs).albums.find((album) => album.id === 'salt-flats')
+
+	it('takes the photos of every gallery in order, each once, the cover from the first', () => {
+		const inputs = withGalleries([gallery([1106, 1107]), gallery([1101, 1107])])
+		expect(saltFlats(inputs)).toMatchObject({
+			photoIds: [1106, 1107, 1101],
+			legacyCoverPhotoId: 1106,
+		})
+		const album = draftCandidate(inputs).snapshot.albums.find(
+			(entry) => entry.id === 'salt-flats',
+		)
+		expect(album?.data).toMatchObject({
+			coverId: 'salt-dawn',
+			photoIds: ['salt-dawn', 'salt-crust', 'harbor-pier'],
+		})
+	})
+
+	it('takes the cover from the first gallery with a photo', () => {
+		const inputs = withGalleries([gallery([], [99]), gallery([1107])])
+		expect(saltFlats(inputs)).toMatchObject({ photoIds: [1107], legacyCoverPhotoId: 1107 })
+	})
+
+	it('fails on an album without a gallery of photos', () => {
+		expect(() => mapping(withGalleries([gallery([], [99])]))).toThrow(
+			'Album "wp:album:1012" has no gallery to derive membership',
+		)
+	})
+})
+
+describe('translated bodies of a published article', () => {
+	const fieldNotes = (inputs = synthetic.inputs) =>
+		mapping(inputs).documents.articles.find((entry) => entry.translationKey === 'field-notes')
+	const english = (candidate: ReturnType<typeof draftCandidate>) =>
+		candidate.documents.find(
+			(document) =>
+				document.entry.data.translationKey === 'field-notes' &&
+				document.entry.data.locale === 'en',
+		)
+
+	it('omits a Latin English body sent to translation until the translation is approved', () => {
+		expect(fieldNotes()?.omittedBodies).toEqual(['en'])
+		const drafts: Translations = {
+			version: 1,
+			translations: translations.translations.map((entry) => ({
+				...entry,
+				review: { status: 'draft' as const, reviewedByOwner: false },
+			})),
+		}
+		const candidate = draftCandidate()
+		expect(english(candidate)?.body).toBe('')
+		expect(
+			english(applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site))
+				?.body,
+		).toBe('')
+		expect(
+			english(
+				applyApprovedTranslations(
+					candidate,
+					translations,
+					synthetic.corpus,
+					synthetic.site,
+				),
+			)?.body,
+		).toBe('The first paragraph, then the second one.')
+	})
+
+	it('keeps the English body of an article that needs no translation', () => {
+		const decisions: ContentDecisions = {
+			...synthetic.decisions,
+			articles: synthetic.decisions.articles.map((article) =>
+				article.legacyId === 'wp:article:1020'
+					? { ...article, translationAction: 'not-needed' as const }
+					: article,
+			),
+		}
+		const inputs = { ...synthetic.inputs, decisions }
+		expect(fieldNotes(inputs)?.omittedBodies).toBeUndefined()
+		expect(english(draftCandidate(inputs))?.body).not.toBe('')
+	})
+})
+
 describe('applyApprovedTranslations', () => {
 	it('returns the candidate unchanged without an approved entry', () => {
 		const candidate = draftCandidate()
@@ -187,6 +285,26 @@ describe('applyApprovedTranslations', () => {
 			)
 		expect(english('field-notes')?.body).toBe('The first paragraph, then the second one.')
 		expect(english('field-notes')?.entry.data.excerpt).toBe('Two paragraphs from the field.')
+		const omittedRow = (value: typeof candidate) =>
+			value.report.some(
+				(item) =>
+					item.entity === 'wp:article:1020' &&
+					item.field === 'content.en' &&
+					item.action === 'drop',
+			)
+		// the approved body fills the omitted one, so its drop row goes; a draft keeps it
+		expect(omittedRow(applied)).toBe(false)
+		const drafts: Translations = {
+			version: 1,
+			translations: translations.translations.filter(
+				(entry) => entry.review.status !== 'approved',
+			),
+		}
+		expect(
+			omittedRow(
+				applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site),
+			),
+		).toBe(true)
 		expect(english('first-snow')?.body).toBe(
 			candidate.documents.find(
 				(document) =>

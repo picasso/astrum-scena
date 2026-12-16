@@ -39,6 +39,7 @@ import {
 import type { SourceConfig } from './source-config.ts'
 import {
 	galleryPhotoIds,
+	type GalleryRef,
 	type LegacyContent,
 	type LegacyPhoto,
 	parseShortcodeAttributes,
@@ -52,6 +53,16 @@ const publicationStatusSchema = z.literal('published').optional()
 // an explicit editorial decision to drop the body of these translated locales until a real
 // translation exists; title and excerpt stay legacy text and still go through the publish gate
 const omittedBodiesSchema = z.array(z.string().min(1)).min(1).optional()
+
+// a photo put back into a page: before the first block of each locale whose text holds the anchor of
+// that locale; a locale without an anchor shows no image
+const restoreSchema = z
+	.object({
+		photoId: kebabIdSchema,
+		attachmentId: z.number().int().positive().optional(),
+		placement: z.record(z.string(), z.string().min(1)),
+	})
+	.strict()
 
 const ARTICLE_LEGACY_PREFIX = 'wp:article:'
 const PAGE_LEGACY_PREFIX = 'wp:page:'
@@ -75,9 +86,9 @@ const mappingSchema = z
 					id: kebabIdSchema,
 					// one of the site's categories, which the album schema checks
 					category: z.string().min(1),
-					galleryIndex: z.number().int().nonnegative(),
 					legacyCoverPhotoId: z.number().int().positive(),
 					coverProvenance: z.literal('legacy-gallery-first'),
+					// the photos of every gallery of the album in order, each at its first one
 					photoIds: z.array(z.number().int().positive()).min(1),
 					status: publicationStatusSchema,
 				})
@@ -173,6 +184,9 @@ const mappingSchema = z
 							slug: kebabIdSchema,
 							status: publicationStatusSchema,
 							omittedBodies: omittedBodiesSchema,
+							// the photos the About page gets back as blocks of the core, which make
+							// it an MDX page
+							restores: z.array(restoreSchema).min(1).optional(),
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -234,6 +248,8 @@ export type ImportedDocument = {
 	collection: DocumentCollection
 	entry: ContentEntry<DocumentData>
 	body: string
+	// a body with a block of the core is MDX
+	format: 'md' | 'mdx'
 }
 
 export type ImportCandidate = {
@@ -489,6 +505,19 @@ export function serializeLegacyMarkdown(
 	options: { title?: string; documentKey?: string } = {},
 ): string {
 	return serializeLegacyMarkdownDetailed(value, options).markdown
+}
+
+// the photos of an album: those of each of its galleries in order, a photo at its first gallery only
+export function albumPhotoIds(galleries: readonly GalleryRef[]): number[] {
+	return [...new Set(galleries.flatMap(galleryPhotoIds))]
+}
+
+// the attachments a legacy body shows inline, by their `wp-image-<id>` class, in any locale
+export function inProseAttachmentIds(content: LegacyContent['content']): number[] {
+	const ids = Object.values(content.value).flatMap((body) =>
+		[...body.matchAll(/wp-image-(\d+)/g)].map((match) => Number(match[1])),
+	)
+	return [...new Set(ids)].sort((left, right) => left - right)
 }
 
 // what the importer takes from the migration source config: the WordPress taxonomies of tags, places
@@ -810,6 +839,70 @@ function legacyBodyEmbeds(
 	})
 }
 
+type Restore = NonNullable<ContentImportMapping['documents']['pages'][number]['restores']>[number]
+
+// markdown text as a reader sees it, for matching an anchor the owner copied from the page: a link
+// keeps its label, emphasis marks go, escaped characters stay as text
+const readableText = (block: string): string =>
+	block
+		.replace(/(?<!\\)\[((?:\\.|[^\]\\])*)\]\((?:<[^>]*>|[^)]*)\)/g, '$1')
+		.replace(/(?<!\\)(?:\*\*|_)/g, '')
+		.replace(/\\(.)/g, '$1')
+
+// a restored photo goes before the first block holding its anchor of the locale, as the core's
+// wrap-around block; an anchor the body lacks fails before anything is written
+function placeRestores(
+	markdown: string,
+	restores: readonly Restore[],
+	locale: string,
+	entity: string,
+): string {
+	const blocks = markdown === '' ? [] : markdown.split('\n\n')
+	const before = new Map<number, string[]>()
+	for (const restore of restores) {
+		const anchor = restore.placement[locale]
+		if (anchor === undefined) continue
+		const index = blocks.findIndex((block) => readableText(block).includes(anchor))
+		if (index === -1)
+			throw new Error(
+				`Restore of ${restore.photoId} on ${entity}: the ${locale} body has no block with the anchor "${anchor}"`,
+			)
+		before.set(index, [
+			...(before.get(index) ?? []),
+			`<WrapAround imageId="${restore.photoId}" />`,
+		])
+	}
+	return blocks.flatMap((block, index) => [...(before.get(index) ?? []), block]).join('\n\n')
+}
+
+// each inline image the body loses, but one a restore puts back, and each locale a restore leaves
+// without its photo
+function reportInlineImages(
+	source: LegacyContent,
+	restores: readonly Restore[],
+	locales: readonly string[],
+	report: ImportReportItem[],
+): void {
+	const restored = new Set(restores.map((restore) => restore.attachmentId))
+	for (const id of inProseAttachmentIds(source.content)) {
+		if (restored.has(id)) continue
+		report.push({
+			entity: source.legacyId,
+			field: 'content.images',
+			action: 'drop',
+			detail: `inline image of attachment ${id} removed`,
+		})
+	}
+	for (const restore of restores)
+		for (const locale of locales.filter((value) => restore.placement[value] === undefined))
+			report.push({
+				entity: source.legacyId,
+				field: `content.${locale}.restore`,
+				action: 'review',
+				detail: `photo ${restore.photoId} restored without an anchor of ${locale}, which shows no image`,
+			})
+}
+
 // a page mapping of kind `course` becomes a document of the courses collection
 function documentCollection(
 	collection: 'articles' | 'pages',
@@ -875,9 +968,20 @@ function importDocuments(
 					),
 				]),
 		)
+		const restores: readonly Restore[] =
+			'restores' in documentMap ? (documentMap.restores ?? []) : []
 		const bodies = Object.fromEntries(
-			locales.map((locale) => [locale, serializedBodies[locale]?.markdown ?? '']),
+			locales.map((locale) => [
+				locale,
+				placeRestores(
+					serializedBodies[locale]?.markdown ?? '',
+					restores,
+					locale,
+					source.legacyId,
+				),
+			]),
 		)
+		reportInlineImages(source, restores, locales, report)
 		const titles = plainText(source.title.value, site)
 		const excerpts = plainText(source.excerpt.value, site)
 		if (documentMap.status === 'published') {
@@ -925,6 +1029,7 @@ function importDocuments(
 					data: parseDocumentData(target, data),
 				},
 				body: bodies[locale] ?? '',
+				format: restores.length > 0 ? 'mdx' : 'md',
 			})
 			if (serializedBody === undefined) continue
 			if (serializedBody.occurrences.length > 0) {
@@ -1111,9 +1216,7 @@ export function buildImportCandidate(
 		if (albumMap.status === 'published' && hasTranslationGap) {
 			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
 		}
-		const gallery = source.galleries[albumMap.galleryIndex]
-		if (!gallery) throw new Error(`Missing gallery index for ${source.legacyId}`)
-		if (JSON.stringify(galleryPhotoIds(gallery)) !== JSON.stringify(albumMap.photoIds)) {
+		if (JSON.stringify(albumPhotoIds(source.galleries)) !== JSON.stringify(albumMap.photoIds)) {
 			throw new Error(`Gallery order drift for ${source.legacyId}`)
 		}
 		const canonicalPhotoIds = albumMap.photoIds.map((legacyId) => {
@@ -1204,6 +1307,15 @@ export function buildImportCandidate(
 			detail: drop.reason,
 		})
 	}
+
+	// a restored photo is one of the import, so the page never names a photo the site lacks
+	const mappedPhotoIds = new Set(mapping.photos.map((photo) => photo.id))
+	for (const page of mapping.documents.pages)
+		for (const restore of page.restores ?? [])
+			if (!mappedPhotoIds.has(restore.photoId))
+				throw new Error(
+					`Restore of ${restore.photoId} on ${page.legacyId} names a photo the import lacks`,
+				)
 
 	const documents = [
 		...importDocuments('articles', corpus, mapping.documents.articles, report, site),

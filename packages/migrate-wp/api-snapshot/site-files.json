@@ -1,4 +1,948 @@
 {
+	"<migration.dataDir>/content-decisions.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"aboutMedia": {
+				"additionalProperties": false,
+				"properties": {
+					"galleries": {
+						"items": {
+							"additionalProperties": false,
+							"properties": {
+								"canonicalPhotoId": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								},
+								"disposition": {
+									"enum": [
+										"defer",
+										"exclude",
+										"restore"
+									],
+									"type": "string"
+								},
+								"legacyAttachmentId": {
+									"maximum": 9007199254740991,
+									"minimum": -9007199254740991,
+									"type": "integer"
+								},
+								"placement": {
+									"additionalProperties": false,
+									"properties": {
+										"<locale>": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										}
+									},
+									"type": "object"
+								},
+								"provenance": {
+									"additionalProperties": false,
+									"properties": {
+										"note": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										},
+										"source": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										}
+									},
+									"required": [
+										"source"
+									],
+									"type": "object"
+								},
+								"reason": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"ref": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"reviewItems": {
+									"default": [],
+									"items": {
+										"minLength": 1,
+										"type": "string",
+										"x-refinements": [
+											"8e54805a6f83",
+											"c146461e2056"
+										]
+									},
+									"type": "array"
+								},
+								"stage": {
+									"enum": [
+										"awaiting-images",
+										"current-active"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"disposition",
+								"reason",
+								"ref"
+							],
+							"type": "object",
+							"x-refinements": [
+								"fad71b2b362d"
+							]
+						},
+						"type": "array"
+					},
+					"inProse": {
+						"items": {
+							"additionalProperties": false,
+							"properties": {
+								"canonicalPhotoId": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								},
+								"disposition": {
+									"enum": [
+										"defer",
+										"exclude",
+										"restore"
+									],
+									"type": "string"
+								},
+								"legacyAttachmentId": {
+									"maximum": 9007199254740991,
+									"minimum": -9007199254740991,
+									"type": "integer"
+								},
+								"placement": {
+									"additionalProperties": false,
+									"properties": {
+										"<locale>": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										}
+									},
+									"type": "object"
+								},
+								"provenance": {
+									"additionalProperties": false,
+									"properties": {
+										"note": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										},
+										"source": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										}
+									},
+									"required": [
+										"source"
+									],
+									"type": "object"
+								},
+								"reason": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"ref": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"reviewItems": {
+									"default": [],
+									"items": {
+										"minLength": 1,
+										"type": "string",
+										"x-refinements": [
+											"8e54805a6f83",
+											"c146461e2056"
+										]
+									},
+									"type": "array"
+								},
+								"stage": {
+									"enum": [
+										"awaiting-images",
+										"current-active"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"disposition",
+								"reason",
+								"ref"
+							],
+							"type": "object",
+							"x-refinements": [
+								"fad71b2b362d"
+							]
+						},
+						"type": "array"
+					},
+					"legacyId": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": [
+					"galleries",
+					"inProse",
+					"legacyId"
+				],
+				"type": "object"
+			},
+			"albums": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"action": {
+							"enum": [
+								"exclude",
+								"import",
+								"transform"
+							],
+							"type": "string"
+						},
+						"canonical": {
+							"additionalProperties": false,
+							"properties": {
+								"collection": {
+									"enum": [
+										"albums",
+										"articles",
+										"courses",
+										"pages",
+										"photos"
+									],
+									"type": "string"
+								},
+								"id": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								}
+							},
+							"required": [
+								"collection",
+								"id"
+							],
+							"type": "object"
+						},
+						"legacyId": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"provenance": {
+							"additionalProperties": false,
+							"properties": {
+								"note": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"source": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								}
+							},
+							"required": [
+								"source"
+							],
+							"type": "object"
+						},
+						"publicationIntent": {
+							"default": "draft",
+							"enum": [
+								"draft",
+								"published"
+							],
+							"type": "string"
+						},
+						"publicationStage": {
+							"enum": [
+								"awaiting-images",
+								"current-active",
+								"draft"
+							],
+							"type": "string"
+						},
+						"reason": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						},
+						"reviewItems": {
+							"default": [],
+							"items": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"type": "array"
+						},
+						"revisit": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						}
+					},
+					"required": [
+						"action",
+						"legacyId",
+						"reason"
+					],
+					"type": "object",
+					"x-refinements": [
+						"a5d742983a37"
+					]
+				},
+				"type": "array"
+			},
+			"articles": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"action": {
+							"enum": [
+								"exclude",
+								"import",
+								"transform"
+							],
+							"type": "string"
+						},
+						"canonical": {
+							"additionalProperties": false,
+							"properties": {
+								"collection": {
+									"enum": [
+										"albums",
+										"articles",
+										"courses",
+										"pages",
+										"photos"
+									],
+									"type": "string"
+								},
+								"id": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								}
+							},
+							"required": [
+								"collection",
+								"id"
+							],
+							"type": "object"
+						},
+						"legacyId": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"provenance": {
+							"additionalProperties": false,
+							"properties": {
+								"note": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"source": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								}
+							},
+							"required": [
+								"source"
+							],
+							"type": "object"
+						},
+						"publicationIntent": {
+							"default": "draft",
+							"enum": [
+								"draft",
+								"published"
+							],
+							"type": "string"
+						},
+						"publicationStage": {
+							"enum": [
+								"awaiting-images",
+								"current-active",
+								"draft"
+							],
+							"type": "string"
+						},
+						"reason": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						},
+						"reviewItems": {
+							"default": [],
+							"items": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"type": "array"
+						},
+						"revisit": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						},
+						"translationAction": {
+							"enum": [
+								"exclude",
+								"not-needed",
+								"translate"
+							],
+							"type": "string"
+						}
+					},
+					"required": [
+						"action",
+						"legacyId",
+						"reason",
+						"translationAction"
+					],
+					"type": "object",
+					"x-refinements": [
+						"165f95486e4e"
+					]
+				},
+				"type": "array"
+			},
+			"attachments": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"action": {
+							"enum": [
+								"exclude",
+								"import",
+								"transform"
+							],
+							"type": "string"
+						},
+						"canonical": {
+							"additionalProperties": false,
+							"properties": {
+								"collection": {
+									"enum": [
+										"albums",
+										"articles",
+										"courses",
+										"pages",
+										"photos"
+									],
+									"type": "string"
+								},
+								"id": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								}
+							},
+							"required": [
+								"collection",
+								"id"
+							],
+							"type": "object"
+						},
+						"legacyId": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"provenance": {
+							"additionalProperties": false,
+							"properties": {
+								"note": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"source": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								}
+							},
+							"required": [
+								"source"
+							],
+							"type": "object"
+						},
+						"publicationIntent": {
+							"default": "draft",
+							"enum": [
+								"draft",
+								"published"
+							],
+							"type": "string"
+						},
+						"publicationStage": {
+							"enum": [
+								"awaiting-images",
+								"current-active",
+								"draft"
+							],
+							"type": "string"
+						},
+						"reason": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						},
+						"reviewItems": {
+							"default": [],
+							"items": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"type": "array"
+						},
+						"revisit": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						}
+					},
+					"required": [
+						"action",
+						"legacyId",
+						"reason"
+					],
+					"type": "object",
+					"x-refinements": [
+						"a5d742983a37"
+					]
+				},
+				"type": "array"
+			},
+			"documentMedia": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"disposition": {
+							"enum": [
+								"defer",
+								"exclude"
+							],
+							"type": "string"
+						},
+						"galleryAttachmentIds": {
+							"items": {
+								"maximum": 9007199254740991,
+								"minimum": -9007199254740991,
+								"type": "integer"
+							},
+							"minItems": 1,
+							"type": "array"
+						},
+						"inProseAttachmentIds": {
+							"items": {
+								"maximum": 9007199254740991,
+								"minimum": -9007199254740991,
+								"type": "integer"
+							},
+							"minItems": 1,
+							"type": "array"
+						},
+						"legacyId": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"reason": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						}
+					},
+					"required": [
+						"disposition",
+						"legacyId",
+						"reason"
+					],
+					"type": "object",
+					"x-refinements": [
+						"164c18d4928a"
+					]
+				},
+				"type": "array"
+			},
+			"extraMasters": {
+				"additionalProperties": false,
+				"properties": {
+					"action": {
+						"const": "defer",
+						"type": "string"
+					},
+					"count": {
+						"maximum": 9007199254740991,
+						"minimum": 0,
+						"type": "integer"
+					},
+					"provenance": {
+						"additionalProperties": false,
+						"properties": {
+							"note": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"source": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							}
+						},
+						"required": [
+							"source"
+						],
+						"type": "object"
+					},
+					"reason": {
+						"minLength": 1,
+						"type": "string",
+						"x-refinements": [
+							"8e54805a6f83",
+							"c146461e2056"
+						]
+					}
+				},
+				"required": [
+					"action",
+					"count",
+					"provenance",
+					"reason"
+				],
+				"type": "object"
+			},
+			"ownerDecisions": {
+				"additionalProperties": false,
+				"properties": {
+					"favorites": {
+						"items": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"heroSlides": {
+						"additionalProperties": false,
+						"properties": {
+							"reason": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"slides": {
+								"default": [],
+								"items": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"status": {
+								"enum": [
+									"deferred",
+									"selected"
+								],
+								"type": "string"
+							}
+						},
+						"required": [
+							"reason",
+							"status"
+						],
+						"type": "object",
+						"x-refinements": [
+							"e342f64df7b6"
+						]
+					},
+					"provenance": {
+						"additionalProperties": false,
+						"properties": {
+							"note": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"source": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							}
+						},
+						"required": [
+							"source"
+						],
+						"type": "object"
+					},
+					"publishedSubset": {
+						"items": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"favorites",
+					"heroSlides",
+					"provenance",
+					"publishedSubset"
+				],
+				"type": "object"
+			},
+			"pages": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"action": {
+							"enum": [
+								"exclude",
+								"import",
+								"transform"
+							],
+							"type": "string"
+						},
+						"canonical": {
+							"additionalProperties": false,
+							"properties": {
+								"collection": {
+									"enum": [
+										"albums",
+										"articles",
+										"courses",
+										"pages",
+										"photos"
+									],
+									"type": "string"
+								},
+								"id": {
+									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+									"type": "string"
+								}
+							},
+							"required": [
+								"collection",
+								"id"
+							],
+							"type": "object"
+						},
+						"legacyId": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"provenance": {
+							"additionalProperties": false,
+							"properties": {
+								"note": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								},
+								"source": {
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"8e54805a6f83",
+										"c146461e2056"
+									]
+								}
+							},
+							"required": [
+								"source"
+							],
+							"type": "object"
+						},
+						"publicationIntent": {
+							"default": "draft",
+							"enum": [
+								"draft",
+								"published"
+							],
+							"type": "string"
+						},
+						"publicationStage": {
+							"enum": [
+								"awaiting-images",
+								"current-active",
+								"draft"
+							],
+							"type": "string"
+						},
+						"reason": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						},
+						"reviewItems": {
+							"default": [],
+							"items": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"type": "array"
+						},
+						"revisit": {
+							"minLength": 1,
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c146461e2056"
+							]
+						}
+					},
+					"required": [
+						"action",
+						"legacyId",
+						"reason"
+					],
+					"type": "object",
+					"x-refinements": [
+						"a5d742983a37"
+					]
+				},
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"aboutMedia",
+			"albums",
+			"articles",
+			"attachments",
+			"documentMedia",
+			"extraMasters",
+			"ownerDecisions",
+			"pages",
+			"version"
+		],
+		"type": "object"
+	},
 	"<migration.dataDir>/source.yaml": {
 		"additionalProperties": false,
 		"properties": {

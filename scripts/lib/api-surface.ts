@@ -85,6 +85,7 @@ import {
 	BIN as MIGRATE_WP_BIN,
 	cliSurface as migrateWpCliSurface,
 } from '../../packages/migrate-wp/src/cli/registry.ts'
+import { contentDecisionsSchemaFor } from '../../packages/migrate-wp/src/decisions.ts'
 import { sourceConfigSchema } from '../../packages/migrate-wp/src/source-config-schema.ts'
 import { flagValue } from './cli.ts'
 
@@ -113,11 +114,13 @@ export const SURFACES = [
 export type Surface = (typeof SURFACES)[number]
 export type Snapshot = Record<Surface, unknown>
 
-// migrate-wp has its bin and the one site file it defines, the migration source config; the schema of
-// the `migration:` section that places it is the core's
+// migrate-wp has its bin and the site files it defines, the migration source config and the decision
+// contract; the schema of the `migration:` section that places them is the core's
 export const MIGRATE_WP_SURFACES = ['cli', 'site-files'] as const satisfies readonly Surface[]
 
+// the placement anchors of an About restore are keyed by the site's locales, shown as one placeholder
 export const MIGRATE_WP_SITE_FILES: Record<string, Schema> = {
+	'<migration.dataDir>/content-decisions.yaml': contentDecisionsSchemaFor(['<locale>']),
 	'<migration.dataDir>/source.yaml': sourceConfigSchema,
 }
 

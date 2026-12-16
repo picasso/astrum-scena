@@ -254,16 +254,27 @@ const aboutMediaSchemaFor = (locales: readonly Locale[]) =>
 		})
 		.strict()
 
-// gallery shortcodes of every non-About document with media; restore is About-only, so these are
-// deferred or excluded. Attachment IDs are kept so no legacy reference disappears silently
+// the gallery shortcodes and inline `wp-image` images of every non-About document with media;
+// restore is About-only, so these are deferred or excluded. Attachment IDs are kept so no legacy
+// reference disappears silently
 const documentMediaSchema = z
 	.object({
 		legacyId: z.string().min(1),
-		galleryAttachmentIds: z.array(z.number().int()).min(1),
+		galleryAttachmentIds: z.array(z.number().int()).min(1).optional(),
+		inProseAttachmentIds: z.array(z.number().int()).min(1).optional(),
 		disposition: z.enum(['defer', 'exclude']),
 		reason: safeTextSchema,
 	})
 	.strict()
+	.superRefine((value, context) => {
+		if (!value.galleryAttachmentIds && !value.inProseAttachmentIds) {
+			context.addIssue({
+				code: 'custom',
+				message: 'documentMedia requires galleryAttachmentIds and/or inProseAttachmentIds',
+				path: ['galleryAttachmentIds'],
+			})
+		}
+	})
 
 // global owner decisions carry explicit provenance because legacy data is not a source for them
 const heroSlidesSchema = z
@@ -360,11 +371,13 @@ export type DecisionInventory = {
 	importedCanonical: Set<string>
 	// roles of each photo in the current active image descriptor
 	activePhotoRoles: Map<string, Set<string>>
-	// legacy ids of articles and pages (except About) with at least one gallery shortcode — the exact
-	// set for documentMedia
-	documentsWithGalleries: string[]
+	// legacy ids of articles and pages (except About) with at least one gallery shortcode or inline
+	// image — the exact set for documentMedia
+	documentsWithMedia: string[]
 	// sorted unique gallery attachment ids per document, to reconcile documentMedia
 	documentGalleryIds: Map<string, number[]>
+	// sorted unique inline `wp-image` attachment ids per document, to reconcile documentMedia
+	documentInProseIds: Map<string, number[]>
 	// ordered attachment ids per About gallery: position ↔ gallery ref, attachment ↔ source
 	aboutGalleries: number[][]
 	// unique in-prose attachment ids of About in every locale — the exact set for aboutMedia.inProse
@@ -400,6 +413,8 @@ function reconcileCoverage(
 	decisions: { legacyId: string }[],
 	expected: string[],
 	errors: string[],
+	// what a missing legacy ID holds, so the error names it
+	holding: (legacyId: string) => string = () => '',
 ): void {
 	const expectedSet = new Set(expected)
 	const seen = new Set<string>()
@@ -416,7 +431,8 @@ function reconcileCoverage(
 		}
 	}
 	for (const id of expected) {
-		if (!seen.has(id)) errors.push(`${label}: missing disposition for legacy ID "${id}"`)
+		if (!seen.has(id))
+			errors.push(`${label}: missing disposition for legacy ID "${id}"${holding(id)}`)
 	}
 }
 
@@ -643,15 +659,38 @@ export function reconcileDecisions(
 		}
 	}
 
-	// documentMedia covers exactly the non-About documents with gallery shortcodes, with their real
-	// normalized gallery IDs, so no reference vanishes silently
+	// documentMedia covers exactly the non-About documents with gallery shortcodes or inline images,
+	// with their real normalized attachment IDs, so no reference vanishes silently
+	const mediaOf = (legacyId: string): string => {
+		const parts = [
+			['gallery attachments', inventory.documentGalleryIds.get(legacyId)],
+			['inline images', inventory.documentInProseIds.get(legacyId)],
+		] as const
+		return parts
+			.flatMap(([kind, ids]) => (ids === undefined ? [] : [` (${kind} ${ids.join(', ')})`]))
+			.join('')
+	}
 	reconcileCoverage(
 		'documentMedia',
 		contract.documentMedia,
-		inventory.documentsWithGalleries,
+		inventory.documentsWithMedia,
 		errors,
+		mediaOf,
 	)
 	const documentIds = new Set([...inventory.articles, ...inventory.pages])
+	const compareIds = (
+		media: ContentDecisions['documentMedia'][number],
+		field: 'galleryAttachmentIds' | 'inProseAttachmentIds',
+		expected: readonly number[],
+		source: string,
+	) => {
+		const got = [...(media[field] ?? [])].sort((a, b) => a - b)
+		if (got.length !== expected.length || got.some((id, index) => id !== expected[index])) {
+			errors.push(
+				`documentMedia "${media.legacyId}" ${field} [${got.join(', ')}] disagree with the ${source} [${expected.join(', ')}]`,
+			)
+		}
+	}
 	for (const media of contract.documentMedia) {
 		if (media.legacyId === contract.aboutMedia.legacyId) {
 			errors.push(
@@ -661,18 +700,19 @@ export function reconcileDecisions(
 		if (!documentIds.has(media.legacyId)) {
 			errors.push(`documentMedia "${media.legacyId}" is not a known article or page`)
 		}
-		const expectedIds = inventory.documentGalleryIds.get(media.legacyId)
-		if (expectedIds) {
-			const got = [...media.galleryAttachmentIds].sort((a, b) => a - b)
-			if (
-				got.length !== expectedIds.length ||
-				got.some((id, index) => id !== expectedIds[index])
-			) {
-				errors.push(
-					`documentMedia "${media.legacyId}" galleryAttachmentIds [${got.join(', ')}] disagree with the normalized galleries [${expectedIds.join(', ')}]`,
-				)
-			}
-		}
+		if (!inventory.documentsWithMedia.includes(media.legacyId)) continue
+		compareIds(
+			media,
+			'galleryAttachmentIds',
+			inventory.documentGalleryIds.get(media.legacyId) ?? [],
+			'normalized galleries',
+		)
+		compareIds(
+			media,
+			'inProseAttachmentIds',
+			inventory.documentInProseIds.get(media.legacyId) ?? [],
+			'inline images of its body',
+		)
 	}
 
 	const translationBatch = contract.articles.filter(

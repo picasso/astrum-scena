@@ -32,7 +32,8 @@ function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventor
 			['salt-dawn', ALL_ROLES],
 			['salt-crust', ALL_ROLES],
 		]),
-		documentsWithGalleries: [],
+		documentsWithMedia: [],
+		documentInProseIds: new Map(),
 		documentGalleryIds: new Map(),
 		aboutGalleries: [],
 		aboutInProseIds: [],
@@ -162,5 +163,67 @@ describe('reconcileDecisions', () => {
 			inventory({ activePhotoRoles: new Map([['salt-dawn', ALL_ROLES]]) }),
 		)
 		expect(report.errors.join('\n')).toContain('salt-crust')
+	})
+
+	it('accepts an About restore of an active photo placed in one locale', async () => {
+		const decisions = await contract()
+		const restored: ContentDecisions = {
+			...decisions,
+			aboutMedia: {
+				...decisions.aboutMedia,
+				inProse: [
+					{
+						ref: 'the portrait of the author',
+						legacyAttachmentId: 1106,
+						disposition: 'restore',
+						canonicalPhotoId: 'salt-dawn',
+						stage: 'current-active',
+						placement: { ru: 'Синтетическая' },
+						reason: 'the portrait returns to the page',
+						provenance: { source: 'owner-review' },
+						reviewItems: [],
+					},
+				],
+			},
+		}
+		expect(reconcileDecisions(restored, inventory({ aboutInProseIds: [1106] })).errors).toEqual(
+			[],
+		)
+	})
+
+	it('covers the inline images of a document with documentMedia as an exact set', async () => {
+		const decisions = await contract()
+		const withImage = inventory({
+			documentsWithMedia: ['wp:article:1020'],
+			documentInProseIds: new Map([['wp:article:1020', [7]]]),
+		})
+		expect(reconcileDecisions(decisions, withImage).errors).toEqual([
+			'documentMedia: missing disposition for legacy ID "wp:article:1020" (inline images 7)',
+		])
+		const covered = (ids: number[]): ContentDecisions => ({
+			...decisions,
+			documentMedia: [
+				{
+					legacyId: 'wp:article:1020',
+					inProseAttachmentIds: ids,
+					disposition: 'exclude',
+					reason: 'an inline image the article no longer needs',
+				},
+			],
+		})
+		expect(reconcileDecisions(covered([7]), withImage).errors).toEqual([])
+		expect(reconcileDecisions(covered([7, 8]), withImage).errors).toEqual([
+			'documentMedia "wp:article:1020" inProseAttachmentIds [7, 8] disagree with the inline images of its body [7]',
+		])
+	})
+})
+
+describe('documentMedia', () => {
+	it('names the gallery or the inline attachments of its document', async () => {
+		const raw = (await readDataFixture('decisions')) as Record<string, unknown>
+		raw.documentMedia = [{ legacyId: 'wp:article:1020', disposition: 'defer', reason: 'later' }]
+		expect(() => parseContentDecisions(raw, LOCALES)).toThrow(
+			'documentMedia requires galleryAttachmentIds and/or inProseAttachmentIds',
+		)
 	})
 })

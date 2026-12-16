@@ -11,8 +11,9 @@ import {
 	removeDir,
 	writeSite,
 } from '../../__fixtures__/wordpress/dump.ts'
+import { loadContentInventory } from '../../content-inventory.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
-import { DATA_FILE, LEGACY_DIR, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
+import { DATA_FILE, LEGACY_DIR, migrationPaths, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
 import { runCli } from '../run.ts'
 import { runImport } from './import.ts'
 
@@ -239,6 +240,81 @@ describe('import', () => {
 		const result = await run('import', '--check', '--bootstrap')
 		expect(result.code).toBe(1)
 		expect(result.err).toContain('--check writes nothing')
+	})
+})
+
+describe('About restore', () => {
+	const RESTORE = `aboutMedia:
+    legacyId: wp:page:1003
+    galleries: []
+    inProse:
+        - ref: the portrait of the author
+          legacyAttachmentId: 1106
+          disposition: restore
+          canonicalPhotoId: salt-dawn
+          stage: current-active
+          placement: { ru: ANCHOR }
+          reason: the author's portrait returns to the page
+          provenance: { source: owner-review }
+`
+
+	// the About page shows the photo inline, and the contract restores it before the anchor
+	async function restoredSite(anchor: string) {
+		await writeMigrationSite(workspace, root)
+		const pages = sitePath(
+			DEFAULT_MIGRATION.dataDir,
+			LEGACY_DIR,
+			NORMALIZED_DIR,
+			CORPUS_FILE.pages,
+		)
+		await writeFile(
+			pages,
+			(await readFile(pages, 'utf8')).replace(
+				'Синтетическая страница.',
+				'<img class=\\"wp-image-1106\\" src=\\"salt-01.jpg\\" />\\n\\nСинтетическая страница.',
+			),
+		)
+		const decisions = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		await writeFile(
+			decisions,
+			(await readFile(decisions, 'utf8')).replace(
+				/aboutMedia:\n(?: {4}.*\n)+/,
+				RESTORE.replace('ANCHOR', anchor),
+			),
+		)
+	}
+
+	it('writes the About page as MDX with the photo before the block of its anchor', async () => {
+		await restoredSite('Синтетическая')
+		const result = await run('import')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect((await readdir(sitePath('src/content/pages'))).sort()).toEqual([
+			'about.en.mdx',
+			'about.ru.mdx',
+		])
+		const russian = await read('src/content/pages/about.ru.mdx')
+		expect(russian).toMatch(/<WrapAround imageId="salt-dawn" \/>\n\nСинтетическая страница\./)
+		expect(await read('src/content/pages/about.en.mdx')).not.toContain('WrapAround')
+		const report = await read(DEFAULT_MIGRATION.reportsDir, REPORT_FILE.importReport)
+		expect(report).toContain('content.en.restore')
+		expect(report).not.toContain('inline image of attachment 1106 removed')
+		// ownership and --check take the same path
+		const check = await run('import', '--check')
+		expect(check.err).toBe('')
+		expect(check.code).toBe(0)
+		const inventory = await loadContentInventory(root, migrationPaths(root))
+		expect(inventory.importedCanonical.has('pages/about')).toBe(true)
+	})
+
+	it('fails on an anchor the page lacks and writes nothing', async () => {
+		await restoredSite('Нет такого текста')
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(
+			'Restore of salt-dawn on wp:page:1003: the ru body has no block with the anchor "Нет такого текста"',
+		)
+		expect(existsSync(sitePath('src/content/pages'))).toBe(false)
 	})
 })
 
