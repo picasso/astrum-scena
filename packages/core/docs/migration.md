@@ -104,12 +104,19 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
    without rows of `<prefix>posts` or cut inside an `INSERT` fails without writing. With `--reconciliation <dir>` and `--uploads <dir>` it
    also prepares the catalog and previews for matching the masters.
 2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
-   becomes, its publication intent and translation. `decisions:review` renders the review packet and
-   `decisions:check` fails on a structural error, an open blocking item or a stale packet.
+   becomes, its publication intent and translation
+   ([keys and example](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#content-decisionsyaml)). `decisions:review` renders the review packet and
+   `decisions:check` fails on a structural error, an open blocking item or a stale packet. The editorial
+   the import also needs is written the same way: the albums' categories in
+   [`album-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#album-editorialyaml), the photos' capture dates and places in
+   [`photo-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#photo-editorialyaml), the legacy terms' mapping in
+   [`taxonomy-aliases.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#taxonomy-aliasesyaml) and the published album's text in
+   [`publication-input.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#publication-inputyaml).
 3. **Translate and correct.** The translations the import applies from the reference locale live in
-   `import-translations.yaml`, each with the digest of its reference source; `translations:review`
-   and `translations:check` keep them and their packet current. A correction to the corpus is logged
-   in `errata.yaml` (`errata:check`), and its translation redone, then
+   [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#import-translationsyaml), each with the digest of its reference
+   source; `translations:review` and `translations:check` keep them and their packet current. A
+   correction to the corpus is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`), and its
+   translation redone, then
    `translations:refresh-digest --key <key>` and `translations:check` run before the import, which
    rejects an approved translation with a stale digest and names its key.
 4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,
