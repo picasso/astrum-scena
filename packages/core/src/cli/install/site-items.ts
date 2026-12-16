@@ -2,6 +2,7 @@ import {
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	readlinkSync,
 	realpathSync,
@@ -11,9 +12,9 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
-import { type CoreBundle, type CoreItem, filesUnder, stampVersion } from './bundle.ts'
+import { type CoreItem, filesUnder, SKILL_ROOTS, stampVersion } from './bundle.ts'
 
-// the core's skills and agents as the site holds them. A site may link one skill root to the other
+// the skills and agents of the core and its extensions as the site holds them. A site may link one skill root to the other
 // (`.agents/skills` → `.claude/skills`) or a skill to its twin, so each item is placed at its real
 // path and an item whose real path another already takes is written and checked once
 
@@ -30,9 +31,9 @@ export function realPathOf(file: string): string {
 	return parent === file ? file : path.join(realPathOf(parent), path.basename(file))
 }
 
-export function siteItems(root: string, bundle: CoreBundle): SiteItem[] {
+export function siteItems(root: string, items: readonly CoreItem[]): SiteItem[] {
 	const seen = new Set<string>()
-	return bundle.items.flatMap((item) => {
+	return items.flatMap((item) => {
 		const realPath = realPathOf(path.join(root, item.sitePath))
 		if (seen.has(realPath)) return []
 		seen.add(realPath)
@@ -77,4 +78,32 @@ export function writeItem(item: SiteItem): void {
 		mkdirSync(path.dirname(target), { recursive: true })
 		writeFileSync(target, text)
 	}
+}
+
+export type OrphanSkill = { sitePath: string; version: string }
+
+// the skill directories of the site that carry the install stamp while no installed package ships a
+// skill of their name: left behind by a removed package or by a skill an older core had
+export function orphanSkills(root: string, shipped: ReadonlySet<string>): OrphanSkill[] {
+	const seen = new Set<string>()
+	return SKILL_ROOTS.flatMap((skillRoot) => {
+		const directory = path.join(root, skillRoot)
+		if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) return []
+		return readdirSync(directory)
+			.sort()
+			.flatMap((name): OrphanSkill[] => {
+				if (shipped.has(name)) return []
+				const realPath = realPathOf(path.join(directory, name))
+				if (
+					seen.has(realPath) ||
+					!statSync(realPath, { throwIfNoEntry: false })?.isDirectory()
+				)
+					return []
+				seen.add(realPath)
+				const version = [...filesUnder(realPath).values()]
+					.map(stampVersion)
+					.find((stamp) => stamp !== undefined)
+				return version === undefined ? [] : [{ sitePath: `${skillRoot}/${name}`, version }]
+			})
+	})
 }

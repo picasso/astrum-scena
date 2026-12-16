@@ -83,12 +83,13 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 		writer: 'content factcheck review',
 	},
 	skills: {
-		contract: "the core's skills and agents in the site are the copies of the installed core",
+		contract:
+			'the skills and agents of the core and its extensions in the site are the copies of the installed packages',
 		writer: 'install',
 	},
 	'core-version': {
 		contract:
-			"the site's workflows run site.yml of the installed core, which CI installs from the lockfile",
+			"the site's workflows run site.yml of the installed core, which CI installs from the lockfile, and its extensions are at its version",
 		writer: OWNER,
 	},
 }

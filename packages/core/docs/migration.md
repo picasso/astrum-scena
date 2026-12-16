@@ -16,9 +16,16 @@ the exact version of the core, since both are released together under one versio
 pnpm add --save-exact @picasso-ai/astrum-scena-migrate-wp@<core-version>
 ```
 
-Remove it once the content lives in `src/content` and the site is in its working mode (below). The
-package ships compiled JavaScript, so it needs no build step; its peers are the core, `astro` and
-`prettier`, which a site already has.
+Then run `astrum-scena install`: besides the core's skills it installs the package's skill
+`/import-wp` ([content skills](skills.md#import-wp)) into `.agents/skills/` and `.claude/skills/`,
+with the package's version stamp. The core finds the package by the field `astrum-scena` of its
+`package.json`, `{ "skills": "skills", "phase": "migration" }`, not by its name. The gate `skills`
+checks the installed copy of the skill like the core's, and the gate `core-version` fails while the
+package's version differs from the core's, naming both.
+
+Remove it once the content lives in `src/content` and the site is in its working mode (below), by
+closing the phase ([closing the phase](#closing-the-phase)). The package ships compiled JavaScript,
+so it needs no build step; its peers are the core, `astro` and `prettier`, which a site already has.
 
 ## The `migration:` section
 
@@ -137,4 +144,40 @@ While the migration runs, the corpus is the source and `src/content` its project
 import wrote, the site is in its working mode: `src/content` is the one source, `import --check`
 says so and passes without comparing, and a translation is tracked by the core's
 `translatedFromDigest` marker instead of the import's digest. From then on the site edits its content
-directly; the migration data stays in the repository as a record, and the package can be removed.
+directly; the migration data stays in the repository as a record, and the phase can be closed.
+
+## Closing the phase
+
+The phase ends with a flag in `site.yaml`, which makes the gates require that the package and its
+skill are gone and stops the package from writing:
+
+1. Set `closed: true` in the section and resolve the lock:
+
+    ```yaml
+    migration:
+        dataDir: migration/data
+        reportsDir: docs/migration
+        closed: true
+    ```
+
+    ```sh
+    pnpm exec astrum-scena config resolve
+    ```
+
+    From then on every command of `astrum-scena-migrate-wp` but `--help` fails before writing
+    anything, saying the phase is closed, so the import cannot overwrite the edited `src/content`.
+
+2. Remove the package, `pnpm remove @picasso-ai/astrum-scena-migrate-wp`, and the skill's directory
+   `import-wp` from `.agents/skills/` and `.claude/skills/`. Until then `astrum-scena check` fails:
+   the gate `core-version` names the package still installed, the gate `skills` each `import-wp`
+   directory that carries the install stamp while no installed package ships it, and
+   `astrum-scena install` refuses to run while the package is installed. The version of the package
+   is no longer compared with the core's.
+
+3. Run `astrum-scena check`: with both gone it passes.
+
+`dataDir` and `reportsDir` stay in the section and their directories in the repository: the corpus,
+the decisions, the errata and the reports are the record of the migration. What the living site reads
+(the master registry `data/images/masters.jsonl`, the fact-check ledger `data/factcheck/`) belongs to
+the core: the package reads the registry only through the core's entry point and writes neither, so
+both keep working without it.

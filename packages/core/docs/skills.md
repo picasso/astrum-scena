@@ -16,6 +16,11 @@ do by hand. `astrum-scena install` puts them into the site with the core's versi
   fact-check finding, or writes to a bucket without a checkpoint of its own; it proposes a commit
   message and leaves the changes in the working tree.
 
+A package that extends the core ships skills of its own the same way: the migration package brings
+`/import-wp`, which `astrum-scena install` puts beside the core's skills with the package's version
+stamp while the site depends on it ([migration](migration.md#closing-the-phase)). It calls the
+package's bin `astrum-scena-migrate-wp` besides the core's.
+
 These rules live once, in `astrum-scena-shared`, which every skill links instead of repeating them.
 It is not a skill to invoke, so it has no section below. A skill reads a document of the site, such
 as a voice guide for translations, an editorial policy or a catalog of frontend traps, only when the
@@ -79,6 +84,7 @@ bucket the live check of the images runs only while its secrets are set
 | A new album from local masters                                         | `/add-album [<album-id>]`           |
 | Build, check, publish and activate the derivatives of the photos       | `/process-images [<photo-ids>]`     |
 | Audit the changed frontend against the rules and the known traps       | `/front-audit [routes\|components]` |
+| Walk the WordPress migration, while its package is installed           | `/import-wp [<step>]`               |
 
 ## The translation status
 
@@ -330,3 +336,37 @@ core's catalog is never edited in the site; a trap in the core's code is reporte
 - `astrum-scena check skills`
 - `astrum-scena install`
 - `astrum-scena layout-tokens`
+
+## /import-wp
+
+**Purpose.** Walks the WordPress migration of the site in its fixed order: normalize the export into
+the legacy corpus, render and check the owner's decisions, import into `src/content`, keep the
+import-only translations and the errata current, then close the phase. It ships with the migration
+package, not with the core, and leaves the site with it.
+
+**When to run.** While the site is in its migration phase, with the package installed:
+`/import-wp` finds the current step itself, `/import-wp import` names one. After the closure the
+package's commands fail without writing, and the skill only walks the owner through removing the
+package and itself.
+
+**Where it stops for the owner.** Before every command that writes: the normalization (and
+`--bootstrap`, which drops the owner's edits to the corpus), the import, a refreshed translation
+digest and each step of the closure. The decisions, the editorial, the translations and the errata
+are the owner's; the skill proposes an edit and writes it only on a "yes". It never re-imports over
+an edited `src/content` and never deletes the migration data.
+
+**Commands.**
+
+- `astrum-scena check`
+- `astrum-scena check content`
+- `astrum-scena config resolve`
+- `astrum-scena-migrate-wp decisions:check`
+- `astrum-scena-migrate-wp decisions:review`
+- `astrum-scena-migrate-wp errata:check`
+- `astrum-scena-migrate-wp import`
+- `astrum-scena-migrate-wp masters:match`
+- `astrum-scena-migrate-wp masters:map`
+- `astrum-scena-migrate-wp normalize`
+- `astrum-scena-migrate-wp translations:check`
+- `astrum-scena-migrate-wp translations:refresh-digest`
+- `astrum-scena-migrate-wp translations:review`

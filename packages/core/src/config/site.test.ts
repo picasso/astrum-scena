@@ -1733,11 +1733,21 @@ describe('migration', () => {
 		])
 	})
 
+	it('keeps `closed` only where it is written, and only as a boolean', () => {
+		expect(parsed(withMigration({})).migration).not.toHaveProperty('closed')
+		expect(parsed(withMigration({ closed: true })).migration).toEqual({
+			dataDir: 'migration/data',
+			reportsDir: 'docs/migration',
+			closed: true,
+		})
+		expect(issues({ closed: 'yes' }).map(({ path }) => path)).toEqual([['migration', 'closed']])
+	})
+
 	it('rejects an unknown key, naming it', () => {
-		expect(issues({ closed: true })).toEqual([
+		expect(issues({ open: true })).toEqual([
 			expect.objectContaining({
 				path: ['migration'],
-				message: expect.stringContaining('"closed"'),
+				message: expect.stringContaining('"open"'),
 			}),
 		])
 	})

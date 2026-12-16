@@ -226,7 +226,7 @@ export async function init(context: CliContext): Promise<number> {
 		context.err('Nothing was written.')
 		return 1
 	}
-	const foreign = siteItems(context.root, readCoreBundle(context.coreRoot)).filter(
+	const foreign = siteItems(context.root, readCoreBundle(context.coreRoot).items).filter(
 		(item) => inspect(item).state === 'foreign',
 	)
 	if (foreign.length > 0) {

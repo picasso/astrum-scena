@@ -32,3 +32,9 @@ export const loadSiteSection = <K extends keyof SiteConfig>(
 	key: K,
 	lockPath = siteLockPath(),
 ): SiteConfig[K] => loadSiteConfig(root, lockPath)[key]
+
+// whether the site closed its migration phase (`migration.closed`). A root without a lock counts as
+// open: nothing there can be read, and the gate `config-lock` fails on it by itself
+export const isMigrationClosed = (root: string, lockPath = siteLockPath()): boolean =>
+	existsSync(path.resolve(root, lockPath)) &&
+	loadSiteSection(root, 'migration', lockPath)?.closed === true

@@ -8,7 +8,13 @@ import { parse, stringify } from 'yaml'
 import { withCoursesModule } from './__fixtures__/courses-module-upgrade.ts'
 import { buildSiteConfig, contentConfig } from './__fixtures__/site-config.ts'
 import { writeSiteConfig, writeSiteFiles } from './__fixtures__/site-files.ts'
-import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV, siteLockPath } from './loader.ts'
+import {
+	isMigrationClosed,
+	loadSiteConfig,
+	loadSiteSection,
+	SITE_LOCK_ENV,
+	siteLockPath,
+} from './loader.ts'
 import { effectiveCatalog } from './locale-schema.ts'
 import { COLLECTION_VERSIONS, RETIRED_CONFIG_FILES, SITE_LOCK_PATH } from './lock.ts'
 import { siteRoot } from './site-root.ts'
@@ -282,6 +288,17 @@ describe('config loader', () => {
 		const own = lockedMigration({ ...buildSiteConfig(), migration: paths })
 		expect(own.lock.migration).toEqual(paths)
 		expect(own.section).toEqual(paths)
+	})
+
+	it('reads the migration phase as closed only from a lock that closes it', () => {
+		const closed = (config: object) => isMigrationClosed(writeSiteFiles(makeRoot(), config))
+		expect(closed(buildSiteConfig())).toBe(false)
+		expect(closed({ ...buildSiteConfig(), migration: {} })).toBe(false)
+		expect(closed({ ...buildSiteConfig(), migration: { closed: false } })).toBe(false)
+		expect(closed({ ...buildSiteConfig(), migration: { closed: true } })).toBe(true)
+		expect(
+			isMigrationClosed(writeSiteConfig(makeRoot(), 'migration: { closed: true }\n')),
+		).toBe(false)
 	})
 })
 

@@ -3,26 +3,47 @@ import path from 'node:path'
 
 import { type CliContext, label } from '../../context.ts'
 import { AGENTS_FILE, renderBlock, withBlock } from '../agents-md.ts'
-import { readCoreBundle } from '../bundle.ts'
+import { SKILL_ROOTS } from '../bundle.ts'
 import { planConfigs, type PresetConfig } from '../configs.ts'
-import { inspect, siteItems, writeItem } from '../site-items.ts'
+import { writeItem } from '../site-items.ts'
+import { closedPhaseExtensions, extensionSummary, readSiteSkills } from '../site-skills.ts'
 
 const foreignReason = (config: PresetConfig, packageName: string): string =>
 	config.kind === 'preset'
 		? `does not extend the core's ${config.tool} preset ${packageName}/${config.entry}`
 		: `does not import the core's ${config.tool} from ${packageName}/${config.entry}`
 
-// installs the core's skills and agents with its version stamp, the managed block of AGENTS.md, the
-// configs that extend its presets and the Pages Function wrappers of its contact handler. Everything
-// is checked before the first write: a site file under a name of the core stops the run with nothing
-// written. A file already equal to the core's copy is not rewritten, so a second run changes nothing
+// installs the core's skills and agents with its version stamp, the skills of the extensions the site
+// depends on with theirs, the managed block of AGENTS.md, the configs that extend its presets and the
+// Pages Function wrappers of its contact handler. Everything is checked before the first write: a
+// site file under a name of the core or an extension, or a package of a migration phase the site has
+// closed, stops the run with nothing written. A file already equal to its package's copy is not
+// rewritten, so a second run changes nothing
 export function install(context: CliContext): number {
-	const bundle = readCoreBundle(context.coreRoot)
-	const items = siteItems(context.root, bundle).map((item) => ({ item, state: inspect(item) }))
+	const { core: bundle, extensions, items, orphans } = readSiteSkills(context)
+	const closed = closedPhaseExtensions(context, extensions)
+	if (closed.length > 0) {
+		context.err(
+			'install FAIL: the site closed its migration phase (migration.closed in site.yaml), but packages of that phase are installed:',
+		)
+		for (const extension of closed)
+			context.err(
+				`  ${extension.name} ${extension.version}, with the skills ${extension.skills.join(', ')}`,
+			)
+		context.err(
+			`Remove them from the site's dependencies and their skills from ${SKILL_ROOTS.join(' and ')}, then run the install again.`,
+		)
+		return 1
+	}
 	const foreign = items.filter(({ state }) => state.state === 'foreign')
 	if (foreign.length > 0) {
+		const reserved = [
+			...bundle.skills,
+			...bundle.agents,
+			...extensions.flatMap((extension) => extension.skills),
+		]
 		context.err(
-			`install FAIL: the names of the core's skills and agents are reserved (${[...bundle.skills, ...bundle.agents].join(', ')}), and the site has its own:`,
+			`install FAIL: the names of the core's skills and agents are reserved (${reserved.join(', ')}), and the site has its own:`,
 		)
 		for (const { item } of foreign)
 			context.err(`  ${label(context, path.join(context.root, item.sitePath))}`)
@@ -56,10 +77,18 @@ export function install(context: CliContext): number {
 					`install WARN: ${label(context, path.join(context.root, file))} ${foreignReason(plan.config, bundle.name)}; it is kept as it is`,
 				)
 	}
+	for (const { sitePath, version } of orphans)
+		context.err(
+			`install WARN: ${label(context, path.join(context.root, sitePath))} was installed at ${version}, and no installed package ships it any more; remove it`,
+		)
 	for (const file of written)
 		context.out(`  wrote ${label(context, path.join(context.root, file))}`)
+	const summaries = [
+		`${bundle.name} ${bundle.version}: ${bundle.skills.length} skills, ${bundle.agents.length} agents`,
+		...extensions.map(extensionSummary),
+	]
 	context.out(
-		`install OK (${bundle.name} ${bundle.version}: ${bundle.skills.length} skills, ${bundle.agents.length} agents; ${written.length} written, ${items.length + 1 + configs.length - written.length} unchanged)`,
+		`install OK (${summaries.join('; ')}; ${written.length} written, ${items.length + 1 + configs.length - written.length} unchanged)`,
 	)
 	return 0
 }
