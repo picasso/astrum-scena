@@ -9,7 +9,7 @@ Turn WordPress migration from code that only fits one source repo into a standal
 ## Stories
 
 - Story 8.1: Migrate-wp package (split into 8.1a core public API and `migration:` section, done; 8.1b package skeleton and WP parsing, done; 8.1c importer, decisions, translations, errata, master matching, done; 8.1d snapshots, release gates, docs, done; released as 0.8.1)
-- Story 8.2: Migration source adapters (split into 8.2a SQL dump and qTranslate parsing, done; 8.2b migration config and language adapters; 8.2c media and post-format adapters; 8.2d importer gaps; 8.2e site 1 parity, identity gate, input docs; order a to e)
+- Story 8.2: Migration source adapters (split into 8.2a SQL dump and qTranslate parsing, done; 8.2b migration config and language adapters, done; 8.2c media and post-format adapters, done; 8.2d importer gaps; 8.2e site 1 parity, identity gate, input docs; order a to e)
 - Story 8.3: Migration phase install
 
 ## Requirements & Constraints
