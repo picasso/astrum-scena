@@ -58,7 +58,8 @@ path:
 | `skipPages`                  | slugs of pages left out of the corpus, listed in the quality report            | none                                  |
 | `taxonomies.tags`, `.places` | the WordPress taxonomies whose terms are tags and places                       | none read                             |
 | `taxonomies.dimensions`      | a WordPress taxonomy per dimension of the site; its term slug is the value     | no dimensions                         |
-| `mediaFolders`               | `{ taxonomy, privatePattern? }`: the media folders, and the private ones       | no folder membership, nothing private |
+| `media`                      | `{ adapter, taxonomy?, privatePattern?, inheritPrivacy? }`: the media library  | no folder membership, nothing private |
+| `postFormats`                | `article` or `skip` for each post format but `standard`                        | any other format fails the import     |
 | `anchors`                    | `watermark`, `dynamicAlbum`, `about`: legacy ids the decisions are checked by  | not checked                           |
 | `placeholderMarkers`         | texts of unfinished copy, searched before publishing besides the generic ones  | the generic ones only                 |
 
@@ -67,7 +68,8 @@ version: 1
 language: { adapter: qtranslate }
 roots: { albums: [{ page: portfolio, category: journeys }], articles: [{ page: articles }] }
 taxonomies: { tags: [post_tag], places: [location], dimensions: { events: competition } }
-mediaFolders: { taxonomy: wpmf-category, privatePattern: _private }
+media: { adapter: zu-media, taxonomy: wpmf-category, privatePattern: _private }
+postFormats: { video: article }
 anchors: { watermark: 'wp:attachment:1', dynamicAlbum: 'wp:album:2', about: 'wp:page:3' }
 ```
 
@@ -77,6 +79,18 @@ reference text and is listed as a missing translation. A site of one locale has 
 all. A root category must be a category of the site, a dimension one of
 `content.taxonomy.dimensions`, and a term slug of a dimension taxonomy a value of its dictionary; the
 import fails on another and names the photo and the slug.
+
+`media.adapter` is the media library plugin, `zu-media` or `wp-media-folder`; it knows the folder
+taxonomy of the plugin (`zumedia-folders`, `wpmf-category`), which `media.taxonomy` overrides. A
+gallery links its folders by `albums`, `ids="folder:N"`, `randset` or `wpmf_folder_id`, and a gallery
+without attachment IDs shows the photos of its folders; `randset="true"` is listed as a dynamic gallery
+and not expanded. A folder is private by `privatePattern` on its name or, for `zu-media`, by its
+termmeta `lock`; `inheritPrivacy: true` makes the folders under it private too, and the photos of a
+private folder are imported unlisted. The corpus keeps each article's post format: a format
+`postFormats` skips is left out and listed in the import report, one it does not name fails the
+import, and a `video` post becomes an article whose embeds stay links, listed for review. The quality
+and import reports list missing gallery attachments and folders, and the import report every embed it
+strips.
 
 ## The steps
 
