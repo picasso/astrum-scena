@@ -1,0 +1,132 @@
+---
+name: import-wp
+description: "Explicit invocation only: /import-wp in Claude Code or $import-wp in Codex. Walk the WordPress migration phase of the site with the astrum-scena-migrate-wp commands: normalize the export, review and check the owner's decisions, import into src/content, keep the translations and errata current, then close the phase. Stops for the owner before the normalization, the import, a refreshed translation digest, an edit of the owner's data files and each step of the closure; never edits the owner's decisions, deletes migration data or closes the phase on its own."
+---
+
+# Import WP — the migration phase of a site, from the export to its closure
+
+A site that starts from a WordPress export moves its content into `src/content` with the migration
+package and its bin `astrum-scena-migrate-wp`. The phase has a fixed order: normalize the export,
+decide what each entity becomes, import, keep the translations and errata current, close. This skill
+reports where the site stands in that order, runs the next step after the owner's "yes" and stops.
+
+## When to use
+
+Only when the user explicitly invokes `/import-wp` in Claude Code or `$import-wp` in Codex, optionally
+followed by a step name (`normalize`, `decide`, `import`, `translate`, `close`). Never trigger on
+"import my blog". Without an argument the skill finds the current step itself.
+
+## Shared safety
+
+This skill inherits [`../astrum-scena-shared/safety.md`](../astrum-scena-shared/safety.md) and
+[`AGENTS.md`](../../../AGENTS.md). The rules below narrow them for the migration.
+
+## Core contract
+
+- **The package is installed only for the phase.** The skill comes with the package and goes with it.
+  Once `migration.closed: true` in `site.yaml` is resolved into `site.lock.yaml`, every
+  `astrum-scena-migrate-wp` command fails without writing; the skill then only walks the owner through the closure.
+- **The owner decides.** The decisions, the editorial, the taxonomy aliases, the translations and the
+  errata in `<dataDir>` are the owner's. The skill renders the review packets, explains the checks
+  and proposes an edit; it writes one of these files only after the owner's "yes" to that exact edit.
+- **The commands do the work.** Every parse, check and import is a command of
+  `pnpm exec astrum-scena-migrate-wp …` or `pnpm exec astrum-scena …` from the site root; never
+  reimplement them and never edit the corpus, a report or `src/content` to make a check pass.
+- **The edited content wins.** Once the owner edits a file the import wrote, the site is in its
+  working mode: `import --check` says so and stops comparing. Never re-import with `--bootstrap` over
+  an edited `src/content`; the import refuses, and so does this skill.
+- **Migration data stays.** `<dataDir>` and `<reportsDir>` stay in the repository after the phase as
+  its record. Never delete them, not even at the closure.
+
+## Workflow
+
+### Phase 0 — Find the step without questions
+
+Read the `migration:` section of the resolved `site.lock.yaml` (`dataDir`, `reportsDir`, `closed`;
+`site.yaml` may leave the paths at their defaults, and a `closed: true` there acts only once
+`config resolve` writes it into the lock) and what exists
+under `<dataDir>`: the corpus in `legacy/normalized/`, `source.yaml`, the decisions, the translations,
+the errata and the import's ownership sidecar. Run `pnpm exec astrum-scena-migrate-wp --help` to
+confirm the package is installed. Report the step the site is at and the next one, then stop for the
+owner's choice.
+
+A site without the `migration:` section has no migration: say that the owner adds `migration:` to
+`site.yaml` and runs `pnpm exec astrum-scena config resolve` first.
+
+### Phase 1 — Normalize the export
+
+The owner names the SQL zip and the WXR export; `<dataDir>/source.yaml` must exist first. After a
+"yes", run:
+
+```sh
+pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>
+```
+
+with `--table-prefix <prefix>` for a dump whose tables have another prefix, and
+`--reconciliation <dir> --uploads <dir>` when the masters are to be matched. Summarize the inventory
+and quality reports in `<reportsDir>`: missing translations, broken gallery links, skipped pages. A
+second run over an existing corpus needs `--bootstrap`, which re-creates it and drops the owner's
+edits to the corpus: ask for it by name and never add it on your own.
+
+### Phase 2 — Decide
+
+The owner writes `content-decisions.yaml` and the editorial in `<dataDir>`. Render and check them:
+
+```sh
+pnpm exec astrum-scena-migrate-wp decisions:review
+pnpm exec astrum-scena-migrate-wp decisions:check
+```
+
+Explain each failure of `decisions:check` with the entity it names and the choice it needs. An open
+blocking item is a question for the owner, never a default the skill picks.
+
+### Phase 3 — Import
+
+The first import has no ownership sidecar yet, so `import --check` cannot run before it: after the
+owner's "yes", run the import directly. Before every later import, check first, then write after a
+"yes":
+
+```sh
+pnpm exec astrum-scena-migrate-wp import
+pnpm exec astrum-scena-migrate-wp import --check
+```
+
+Then run `pnpm exec astrum-scena check content` and report the import report in `<reportsDir>`:
+stripped embeds, skipped post formats, missing media. Photos are published only with a registered
+master and an active release. These propose masters:
+
+```sh
+pnpm exec astrum-scena-migrate-wp masters:match --reconciliation <dir> --masters <dir>
+pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir>
+```
+
+The owner moves the rows they accept into the master registry; after the release is active, a later
+import runs with `--bootstrap` only while no imported file is edited.
+
+### Phase 4 — Translations and errata
+
+Keep the import-only translations and the corrections of the corpus current:
+
+```sh
+pnpm exec astrum-scena-migrate-wp translations:review
+pnpm exec astrum-scena-migrate-wp translations:check
+pnpm exec astrum-scena-migrate-wp errata:check
+```
+
+After a correction in `errata.yaml` and a redone translation, the owner confirms the translation and
+the skill runs `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`, then
+`translations:check` and `import --check`.
+
+### Phase 5 — Close the phase
+
+When the content lives in `src/content` and the owner works on it directly, propose the closure as one
+plan and wait for the "yes":
+
+1. set `closed: true` in the `migration:` section of `site.yaml` and run
+   `pnpm exec astrum-scena config resolve`;
+2. the owner removes the migration package from the site's dependencies with the package manager;
+3. remove this skill's directory `import-wp` from `.agents/skills/` and `.claude/skills/`;
+4. run `pnpm exec astrum-scena check`: it fails while the package or the skill is still there, naming
+   each, and passes once both are gone.
+
+Keep `<dataDir>` and `<reportsDir>`. Propose a commit message for the closure; never commit.

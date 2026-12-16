@@ -13,11 +13,19 @@ import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
-import { writeSiteConfig } from '../../config/__fixtures__/site-files.ts'
+import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
+import { writeSiteConfig, writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
 import { CORE_ROOT } from '../../core-root.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
 import { AGENTS_FILE, BLOCK_BEGIN, BLOCK_END, withBlock } from './agents-md.ts'
-import { readCoreBundle, SKILL_ROOTS, stampVersion } from './bundle.ts'
+import {
+	EXTENSION_FIELD,
+	MIGRATION_PHASE,
+	readCoreBundle,
+	SKILL_ROOTS,
+	stamped,
+	stampVersion,
+} from './bundle.ts'
 import { PRESET_CONFIGS } from './configs.ts'
 
 // `install` and the gate `skills` on temporary sites: neither reads the site config, so a site is a
@@ -65,6 +73,43 @@ function coreAt(version: string): string {
 		symlinkSync(path.join(CORE_ROOT, directory), path.join(root, directory))
 	return root
 }
+
+const EXTENSION = 'site-extension'
+const EXTENSION_SKILL = 'import-demo'
+
+// a package of the site that extends the core with one skill, in node_modules and in the site's
+// package.json
+function addExtension(
+	root: string,
+	{ version = bundle.version, phase }: { version?: string; phase?: string } = {},
+): void {
+	const packageRoot = path.join(root, 'node_modules', EXTENSION)
+	write(
+		path.join(packageRoot, 'package.json'),
+		JSON.stringify({
+			name: EXTENSION,
+			version,
+			[EXTENSION_FIELD]: { skills: 'skills', ...(phase ? { phase } : {}) },
+		}),
+	)
+	write(
+		path.join(packageRoot, 'skills', EXTENSION_SKILL, 'SKILL.md'),
+		`---\nname: ${EXTENSION_SKILL}\n---\n\nImports the demo.\n`,
+	)
+	write(
+		path.join(root, 'package.json'),
+		JSON.stringify({ devDependencies: { [EXTENSION]: version } }),
+	)
+}
+
+// the package gone from node_modules and the site's package.json, its installed skills left behind
+function removeExtension(root: string): void {
+	rmSync(path.join(root, 'node_modules', EXTENSION), { recursive: true })
+	write(path.join(root, 'package.json'), '{}')
+}
+
+const closeMigration = (root: string) =>
+	writeSiteFiles(root, { ...buildSiteConfig(), migration: { closed: true } })
 
 describe('astrum-scena install', () => {
 	it('installs the skills, agents, AGENTS.md block and configs, which check skills passes', async () => {
@@ -288,6 +333,93 @@ describe('astrum-scena install', () => {
 		expect((await checkSkills(root)).status).toBe(0)
 	})
 
+	it("installs an extension's skills with its version stamp, which check skills passes", async () => {
+		const root = makeSite()
+		addExtension(root, { phase: MIGRATION_PHASE })
+		const result = await install(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(`${EXTENSION} ${bundle.version}: 1 skills;`)
+		for (const skillRoot of SKILL_ROOTS) {
+			const skill = readFileSync(
+				path.join(root, skillRoot, EXTENSION_SKILL, 'SKILL.md'),
+				'utf8',
+			)
+			expect(stampVersion(skill), skillRoot).toBe(bundle.version)
+		}
+		const check = await checkSkills(root)
+		expect(check.status, check.stderr).toBe(0)
+		expect(check.stdout).toContain(`; ${EXTENSION} ${bundle.version}: 1 skills)`)
+		expect((await install(root)).stdout).toContain('; 0 written,')
+	})
+
+	it('refuses a package of the migration phase the site closed, writing nothing', async () => {
+		const root = makeSite()
+		addExtension(root, { phase: MIGRATION_PHASE })
+		closeMigration(root)
+		const before = snapshot(root)
+		const result = await install(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('the site closed its migration phase')
+		expect(result.stderr).toContain(
+			`  ${EXTENSION} ${bundle.version}, with the skills ${EXTENSION_SKILL}\n`,
+		)
+		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('reads an extension of optionalDependencies too', async () => {
+		const root = makeSite()
+		addExtension(root)
+		write(
+			path.join(root, 'package.json'),
+			JSON.stringify({ optionalDependencies: { [EXTENSION]: bundle.version } }),
+		)
+		const result = await install(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(existsSync(path.join(root, '.claude/skills', EXTENSION_SKILL))).toBe(true)
+	})
+
+	it('installs a package of a phase the site has not closed, and one of no phase', async () => {
+		for (const phase of [MIGRATION_PHASE, undefined]) {
+			const root = makeSite()
+			writeSiteFiles(root, { ...buildSiteConfig(), migration: {} })
+			addExtension(root, phase ? { phase } : {})
+			const result = await install(root)
+			expect(result.status, result.stderr).toBe(0)
+			expect(existsSync(path.join(root, '.claude/skills', EXTENSION_SKILL))).toBe(true)
+		}
+		const closed = makeSite()
+		addExtension(closed)
+		closeMigration(closed)
+		expect((await install(closed)).status).toBe(0)
+	})
+
+	it('fails on an extension skill under a name of the core', async () => {
+		const root = makeSite()
+		addExtension(root)
+		write(
+			path.join(root, 'node_modules', EXTENSION, 'skills', 'validate', 'SKILL.md'),
+			'# validate\n',
+		)
+		const result = await install(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`the skill validate of ${EXTENSION} takes a name of ${bundle.name}`,
+		)
+	})
+
+	it('warns about a stamped skill no installed package ships, and keeps it', async () => {
+		const root = makeSite()
+		addExtension(root)
+		expect((await install(root)).status).toBe(0)
+		removeExtension(root)
+		const result = await install(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).toContain(
+			`install WARN: .agents/skills/${EXTENSION_SKILL} was installed at ${bundle.version}, and no installed package ships it any more; remove it`,
+		)
+		expect(existsSync(path.join(root, '.agents/skills', EXTENSION_SKILL))).toBe(true)
+	})
+
 	it('replaces a skill of an older core, a file added to it included', async () => {
 		const root = makeSite()
 		expect((await install(root, coreAt('0.0.0-old'))).status).toBe(0)
@@ -340,6 +472,36 @@ describe('check skills', () => {
 		expect(result.stderr).toContain(
 			`.agents/skills/validate: installed by ${bundle.name} 9.9.9, the installed core is ${bundle.version}`,
 		)
+	})
+
+	it('fails on the skills of a removed package of the closed phase, naming each directory', async () => {
+		const root = makeSite()
+		addExtension(root, { phase: MIGRATION_PHASE })
+		expect((await install(root)).status).toBe(0)
+		removeExtension(root)
+		closeMigration(root)
+		const result = await checkSkills(root)
+		expect(result.status).toBe(1)
+		for (const skillRoot of SKILL_ROOTS)
+			expect(result.stderr).toContain(
+				`  ${skillRoot}/${EXTENSION_SKILL}: installed at ${bundle.version}, and no installed package ships it any more; remove it\n`,
+			)
+		expect(result.stderr).not.toContain('Reinstall them')
+		for (const skillRoot of SKILL_ROOTS)
+			rmSync(path.join(root, skillRoot, EXTENSION_SKILL), { recursive: true })
+		const clean = await checkSkills(root)
+		expect(clean.status, clean.stderr).toBe(0)
+	})
+
+	it('fails on a stamped skill alone, with nothing else installed', async () => {
+		const root = makeSite()
+		write(
+			path.join(root, '.claude/skills/old-skill/SKILL.md'),
+			stamped('SKILL.md', '---\nname: old-skill\n---\n', '0.0.1'),
+		)
+		const result = await checkSkills(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('.claude/skills/old-skill: installed at 0.0.1')
 	})
 
 	it('fails on a missing skill once any is installed', async () => {

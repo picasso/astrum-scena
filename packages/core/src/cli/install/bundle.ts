@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { BIN } from '../registry.ts'
@@ -6,7 +6,9 @@ import { BIN } from '../registry.ts'
 // what `astrum-scena install` puts into a site, read from the installed core: the skills under
 // `skills/` (a directory each, the directory of shared rules among them), the agents of each host under
 // `agents/<host>/` and the text of the managed AGENTS.md block. Every installed file but the block
-// carries the version stamp of the core, so the site's copy is the core's copy byte for byte
+// carries the version stamp of the core, so the site's copy is the core's copy byte for byte. A
+// package the site depends on extends the core when its package.json has the field `astrum-scena`:
+// its skills are installed and stamped the same way, at its own version
 
 export const SKILLS_DIR = 'skills'
 export const AGENTS_DIR = 'agents'
@@ -19,6 +21,8 @@ export const SKILL_ROOTS = ['.agents/skills', '.claude/skills'] as const
 export const AGENT_ROOTS = { claude: '.claude/agents', codex: '.codex/agents' } as const
 
 export type CoreItem = {
+	// the package that ships the item, at the version its stamp carries
+	owner: { name: string; version: string }
 	// the path the site sees from its root, a directory for a skill and a file for an agent
 	sitePath: string
 	kind: 'directory' | 'file'
@@ -84,38 +88,51 @@ export function filesUnder(directory: string): Map<string, string> {
 	return new Map(files)
 }
 
-const subdirectories = (directory: string): string[] =>
+export const subdirectories = (directory: string): string[] =>
 	readdirSync(directory, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name)
 		.sort()
 
-export function readCoreBundle(coreRoot: string): CoreBundle {
-	const { name, version } = JSON.parse(
-		readFileSync(path.join(coreRoot, 'package.json'), 'utf8'),
-	) as { name: string; version: string }
-	const skillsDir = path.join(coreRoot, SKILLS_DIR)
+// the skills of a package, one item per skill root and skill
+function skillItems(
+	owner: CoreItem['owner'],
+	skillsDir: string,
+): { skills: string[]; items: CoreItem[] } {
 	const skills = subdirectories(skillsDir)
-	const skillItems = SKILL_ROOTS.flatMap((root) =>
+	const items = SKILL_ROOTS.flatMap((root) =>
 		skills.map((skill): CoreItem => {
 			const source = filesUnder(path.join(skillsDir, skill))
 			const stampFile = source.has('SKILL.md')
 				? 'SKILL.md'
 				: [...source.keys()].find((file) => file.endsWith('.md'))
 			if (stampFile === undefined)
-				throw new Error(`${SKILLS_DIR}/${skill} of the core has no Markdown file to stamp`)
+				throw new Error(
+					`${SKILLS_DIR}/${skill} of ${owner.name} has no Markdown file to stamp`,
+				)
 			return {
+				owner,
 				sitePath: `${root}/${skill}`,
 				kind: 'directory',
 				files: new Map(
-					[...source].map(([file, text]) => [file, stamped(file, text, version)]),
+					[...source].map(([file, text]) => [file, stamped(file, text, owner.version)]),
 				),
 				stampFile,
 			}
 		}),
 	)
+	return { skills, items }
+}
+
+export function readCoreBundle(coreRoot: string): CoreBundle {
+	const { name, version } = JSON.parse(
+		readFileSync(path.join(coreRoot, 'package.json'), 'utf8'),
+	) as { name: string; version: string }
+	const owner = { name, version }
+	const { skills, items } = skillItems(owner, path.join(coreRoot, SKILLS_DIR))
 	const agentItems = Object.entries(AGENT_ROOTS).flatMap(([host, root]) =>
 		[...filesUnder(path.join(coreRoot, AGENTS_DIR, host))].map(([file, text]): CoreItem => ({
+			owner,
 			sitePath: `${root}/${file}`,
 			kind: 'file',
 			files: new Map([['', stamped(file, text, version)]]),
@@ -127,7 +144,81 @@ export function readCoreBundle(coreRoot: string): CoreBundle {
 		version,
 		skills,
 		agents: [...new Set(agentItems.map((item) => path.posix.parse(item.sitePath).name))],
-		items: [...skillItems, ...agentItems],
+		items: [...items, ...agentItems],
 		block: readFileSync(path.join(coreRoot, BLOCK_FILE), 'utf8'),
 	}
+}
+
+// the field of a package.json that makes a package an extension of the core
+export const EXTENSION_FIELD = BIN
+// the phase of an extension the site removes once it is over
+export const MIGRATION_PHASE = 'migration'
+
+export type Extension = {
+	name: string
+	version: string
+	// the site's phase the package belongs to, or undefined for its whole life
+	phase: string | undefined
+	skills: readonly string[]
+	items: readonly CoreItem[]
+}
+
+type ExtensionManifest = {
+	name: string
+	version: string
+	[EXTENSION_FIELD]?: unknown
+}
+
+// the fields of the site's package.json whose packages may extend the core
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'] as const
+
+type SiteManifest = Partial<Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, string>>>
+
+const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
+
+function extensionOf(packageRoot: string, manifest: ExtensionManifest): Extension | undefined {
+	const field = manifest[EXTENSION_FIELD]
+	if (field === undefined) return undefined
+	const { skills, phase } = (field ?? {}) as { skills?: unknown; phase?: unknown }
+	if (typeof skills !== 'string' || (phase !== undefined && typeof phase !== 'string'))
+		throw new Error(
+			`${manifest.name}: the field "${EXTENSION_FIELD}" of its package.json is not { "skills": "<dir>", "phase"?: "<phase>" }`,
+		)
+	const owner = { name: manifest.name, version: manifest.version }
+	return {
+		...owner,
+		phase,
+		...skillItems(owner, path.join(packageRoot, skills)),
+	}
+}
+
+// the extensions among the packages the site's package.json depends on, optionally included, and node_modules holds,
+// by name. A skill name another extension or the core already takes fails, naming both packages
+export function readExtensions(
+	siteRoot: string,
+	core: Pick<CoreBundle, 'name' | 'skills'>,
+): Extension[] {
+	const siteManifest = path.join(siteRoot, 'package.json')
+	if (!existsSync(siteManifest)) return []
+	const manifest = readJson<SiteManifest>(siteManifest)
+	const names = [
+		...new Set(DEPENDENCY_FIELDS.flatMap((field) => Object.keys(manifest[field] ?? {}))),
+	]
+		.filter((name) => name !== core.name)
+		.sort()
+	const owners = new Map(core.skills.map((skill) => [skill, core.name]))
+	return names.flatMap((name) => {
+		const packageRoot = path.join(siteRoot, 'node_modules', ...name.split('/'))
+		const file = path.join(packageRoot, 'package.json')
+		if (!existsSync(file)) return []
+		const extension = extensionOf(packageRoot, readJson<ExtensionManifest>(file))
+		if (!extension) return []
+		for (const skill of extension.skills) {
+			const owner = owners.get(skill)
+			if (owner !== undefined)
+				throw new Error(`the skill ${skill} of ${extension.name} takes a name of ${owner}`)
+			owners.set(skill, extension.name)
+		}
+		return [extension]
+	})
 }

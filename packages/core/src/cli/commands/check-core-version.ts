@@ -2,12 +2,16 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 
 import { type CliContext, label } from '../context.ts'
+import { readExtensions, SKILL_ROOTS } from '../install/bundle.ts'
+import { closedPhaseExtensions } from '../install/site-skills.ts'
 
 // a site runs the core's reusable workflow at the version it installs: every reference of its
 // workflows to the core's `site.yml` is pinned to a commit SHA whose `# v<version>` comment names the
 // installed core, and in CI the core comes from the site's lockfile, never from `pnpm link`. The
 // skills stamp is the gate `skills`, not this one. The SHA is not matched against the tag: that
-// needs the network
+// needs the network. A site runs one version: each extension of the core it installs (a package with
+// the field `astrum-scena`) is at the version of the core, and a package of the migration phase is
+// not installed at all once the site has closed that phase, whose version is then not compared
 
 const WORKFLOWS_DIR = '.github/workflows'
 const WORKFLOW_FILE = /\.ya?ml$/
@@ -95,11 +99,32 @@ function installProblem(context: CliContext, name: string): string | undefined {
 	return `${label(context, installed)} resolves to ${real}, outside ${label(context, modules)}: CI installs the core from the site's lockfile, not through pnpm link`
 }
 
+function extensionProblems(context: CliContext, core: CoreManifest): string[] {
+	// skill names are the gate `skills`' concern, so the core's are not read here
+	const extensions = readExtensions(context.root, { name: core.name, skills: [] })
+	const closed = new Set(closedPhaseExtensions(context, extensions))
+	return extensions.flatMap((extension) => {
+		if (closed.has(extension))
+			return [
+				`${extension.name} ${extension.version} is installed, but the site closed its migration phase (migration.closed in site.yaml): remove it from the site's dependencies and its skills (${extension.skills.join(', ')}) from ${SKILL_ROOTS.join(' and ')}`,
+			]
+		return extension.version === core.version
+			? []
+			: [
+					`${extension.name} ${extension.version} is installed, the installed core is ${core.version}: install both at one version`,
+				]
+	})
+}
+
 export function checkCoreVersion(context: CliContext): number {
 	const core = readJson<CoreManifest>(path.join(context.coreRoot, 'package.json'))
 	const workflows = workflowProblems(context, core)
 	const install = installProblem(context, core.name)
-	const problems = [...(workflows ?? []), ...(install === undefined ? [] : [install])]
+	const problems = [
+		...(workflows ?? []),
+		...(install === undefined ? [] : [install]),
+		...extensionProblems(context, core),
+	]
 	if (problems.length > 0) {
 		context.err(`check core-version FAIL: the site does not run ${core.name} ${core.version}:`)
 		for (const line of problems) context.err(`  ${line}`)

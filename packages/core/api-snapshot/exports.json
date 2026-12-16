@@ -257,6 +257,10 @@
 			"declaration": "(row: import(\"./lib/images/masters-registry.ts\").RegistryRow) => row is import(\"./lib/images/masters-registry.ts\").LegacyRegistryRow",
 			"kind": "value"
 		},
+		"isMigrationClosed": {
+			"declaration": "(root: string, lockPath?: string) => boolean",
+			"kind": "value"
+		},
 		"isoDateSchema": {
 			"declaration": "import(\"astro/zod\").ZodPipe<import(\"astro/zod\").ZodUnion<readonly [import(\"astro/zod\").ZodString, import(\"astro/zod\").ZodDate]>, import(\"astro/zod\").ZodTransform<string, string | Date>>",
 			"kind": "value"

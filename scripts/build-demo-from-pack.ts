@@ -28,7 +28,7 @@ import {
 } from '../packages/core/src/cli/commands/init.ts'
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
-import { AGENT_ROOTS, SKILL_ROOTS } from '../packages/core/src/cli/install/bundle.ts'
+import { AGENT_ROOTS, SKILL_ROOTS, stampVersion } from '../packages/core/src/cli/install/bundle.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { writeSiteFiles } from '../packages/core/src/config/__fixtures__/site-files.ts'
 import {
@@ -37,7 +37,7 @@ import {
 	siteLockPath,
 } from '../packages/core/src/config/loader.ts'
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
-import { SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
+import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
@@ -235,38 +235,187 @@ export function migrateWpHelpProblems(
 		.map((name) => `${MIGRATE_WP_BIN} --help does not list ${name}`)
 }
 
-// migrate-wp as a site gets it for its migration phase: its tarball and the core's installed in a
-// site of their own beside the demo, outside any workspace, where its bin lists every subcommand
+// the skill migrate-wp ships, which the core's install puts into a site that depends on it
+export const MIGRATION_SKILL = 'import-wp'
+const migrationSkillDirs = (site: string): string[] =>
+	SKILL_ROOTS.map((root) => join(site, root, MIGRATION_SKILL))
+
+// site.yaml with the migration phase closed, its other text kept
+export function closedMigrationConfig(text: string): string {
+	const document = parseDocument(text)
+	document.setIn(['migration', 'closed'], true)
+	return document.toString()
+}
+
+// the runs of the migration phase of the packed site: the install and the gates while it is open,
+// the gates, the install and a migrate-wp command once it is closed, then the gates with the package
+// removed and its skill left, and with both removed
+export type MigrationPhaseRuns = {
+	openInstall: BuildResult
+	openCheck: BuildResult
+	closedCheck: BuildResult
+	closedInstall: BuildResult
+	closedCommand: BuildResult
+	skillLeftCheck: BuildResult
+	removedCheck: BuildResult
+}
+
+// what the runs of the migration phase got wrong; `stamps` are the versions the installed skill
+// directories carry, `version` the version of the core and migrate-wp
+export function migrationPhaseProblems(
+	runs: MigrationPhaseRuns,
+	stamps: readonly (string | undefined)[],
+	version: string,
+): string[] {
+	const problems: string[] = []
+	const expect = (what: string, result: BuildResult, status: number, ...texts: string[]) => {
+		const missing = texts.filter((text) => !result.output.includes(text))
+		if (result.status !== status || missing.length > 0)
+			problems.push(
+				`${what}: expected exit ${status}${missing.length > 0 ? ` and ${missing.map((text) => JSON.stringify(text)).join(', ')}` : ''}, got exit ${result.status}:\n${result.output.slice(-2000)}`,
+			)
+	}
+	expect(
+		`${BIN} install in the open phase`,
+		runs.openInstall,
+		0,
+		`${MIGRATE_WP} ${version}: 1 skills`,
+	)
+	if (stamps.length !== SKILL_ROOTS.length || stamps.some((stamp) => stamp !== version))
+		problems.push(
+			`${MIGRATION_SKILL} is not installed into ${SKILL_ROOTS.join(' and ')} with the stamp ${version}: [${stamps.join(', ')}]`,
+		)
+	expect(
+		`${BIN} check in the open phase`,
+		runs.openCheck,
+		0,
+		'check skills OK',
+		`${MIGRATE_WP} ${version}: 1 skills)`,
+		'check core-version OK',
+	)
+	expect(
+		`${BIN} check in the closed phase`,
+		runs.closedCheck,
+		1,
+		`${MIGRATE_WP} ${version} is installed, but the site closed its migration phase`,
+	)
+	expect(
+		`${BIN} install in the closed phase`,
+		runs.closedInstall,
+		1,
+		'install FAIL: the site closed its migration phase',
+	)
+	expect(
+		`${MIGRATE_WP_BIN} in the closed phase`,
+		runs.closedCommand,
+		1,
+		'the site closed its migration phase',
+	)
+	expect(
+		`${BIN} check with ${MIGRATION_SKILL} left`,
+		runs.skillLeftCheck,
+		1,
+		...SKILL_ROOTS.map(
+			(root) =>
+				`${root}/${MIGRATION_SKILL}: installed at ${version}, and no installed package ships it any more`,
+		),
+	)
+	expect(
+		`${BIN} check with migrate-wp and ${MIGRATION_SKILL} removed`,
+		runs.removedCheck,
+		0,
+		'check skills OK',
+		'check core-version OK',
+	)
+	return problems
+}
+
+// migrate-wp as a site gets it for its migration phase: its tarball and the core's installed in a copy
+// of the packed demo beside it, outside any workspace, where its bin lists every subcommand. The site
+// then goes through the phase: install puts import-wp in with the version stamp and the gates pass;
+// closed, the gates, the install and every migrate-wp command fail; with the package removed the
+// stamped skill left behind fails the gates, and with both removed they pass
 export function assertMigrateWpPacked(work: string, site: string): void {
 	const migration = join(work, MIGRATION_SITE)
 	rmSync(migration, { recursive: true, force: true })
-	mkdirSync(migration)
+	cpSync(site, migration, {
+		recursive: true,
+		filter: (source) => !NOT_COPIED.has(basename(source)),
+	})
 	run(ROOT, '--filter', MIGRATE_WP, 'build')
 	run(join(ROOT, 'packages', 'migrate-wp'), 'pack', '--pack-destination', migration)
-	const [tarball, ...more] = readdirSync(migration).filter((file) => file.endsWith('.tgz'))
+	const coreTarballs = new Set(readdirSync(site).filter((file) => file.endsWith('.tgz')))
+	const [tarball, ...more] = readdirSync(migration).filter(
+		(file) => file.endsWith('.tgz') && !coreTarballs.has(file),
+	)
 	if (tarball === undefined || more.length > 0)
 		throw new Error(`expected one migrate-wp tarball, got ${more.length + (tarball ? 1 : 0)}`)
-	for (const file of readdirSync(site).filter(
-		(entry) => entry.endsWith('.tgz') || entry === 'pnpm-workspace.yaml' || entry === '.nvmrc',
-	))
-		cpSync(join(site, file), join(migration, file))
 	const manifest = JSON.parse(readFileSync(join(site, 'package.json'), 'utf8')) as SiteManifest
 	writeFileSync(
 		join(migration, 'package.json'),
 		`${JSON.stringify(migrationManifest(manifest, tarball), null, '\t')}\n`,
 	)
 	run(migration, 'install', '--no-frozen-lockfile')
-	const help = spawnSync(siteMigrateWpBin(migration), ['--help'], {
-		cwd: migration,
-		encoding: 'utf8',
-	})
-	const problems = migrateWpHelpProblems({
-		status: help.status,
-		output: `${help.stdout}${help.stderr}`,
-	})
+	const migrateWp = (args: readonly string[]): BuildResult => {
+		const result = spawnSync(siteMigrateWpBin(migration), args, {
+			cwd: migration,
+			encoding: 'utf8',
+		})
+		return { status: result.status, output: `${result.stdout}${result.stderr}` }
+	}
+	const problems = migrateWpHelpProblems(migrateWp(['--help']))
 	if (problems.length > 0) throw new Error(`the packed migrate-wp fails:\n${problems.join('\n')}`)
 	console.log(
 		`${MIGRATE_WP_BIN} from the packed ${MIGRATE_WP} lists its ${MIGRATE_WP_COMMANDS.length} subcommands`,
+	)
+
+	const bin = (args: readonly string[]) => runSiteBin(migration, args, {})
+	const openInstall = bin(['install'])
+	const stamps = migrationSkillDirs(migration).map((directory) => {
+		const file = join(directory, 'SKILL.md')
+		return existsSync(file) ? stampVersion(readFileSync(file, 'utf8')) : undefined
+	})
+	const openCheck = bin(['check'])
+	const config = join(migration, SITE_CONFIG_PATH)
+	writeFileSync(config, closedMigrationConfig(readFileSync(config, 'utf8')))
+	const resolve = bin(['config', 'resolve'])
+	if (resolve.status !== 0)
+		throw new Error(
+			`${BIN} config resolve failed in the closed migration site:\n${resolve.output}`,
+		)
+	const closedCheck = bin(['check'])
+	const closedInstall = bin(['install'])
+	const closedCommand = migrateWp(['errata:check'])
+	run(migration, 'remove', MIGRATE_WP)
+	const skillLeftCheck = bin(['check'])
+	for (const directory of migrationSkillDirs(migration))
+		rmSync(directory, { recursive: true, force: true })
+	const removedCheck = bin(['check'])
+	const version = (
+		JSON.parse(
+			readFileSync(
+				join(migration, 'node_modules', ...CORE.split('/'), 'package.json'),
+				'utf8',
+			),
+		) as { version: string }
+	).version
+	const phaseProblems = migrationPhaseProblems(
+		{
+			openInstall,
+			openCheck,
+			closedCheck,
+			closedInstall,
+			closedCommand,
+			skillLeftCheck,
+			removedCheck,
+		},
+		stamps,
+		version,
+	)
+	if (phaseProblems.length > 0)
+		throw new Error(`the migration phase of the packed site:\n  ${phaseProblems.join('\n  ')}`)
+	console.log(
+		`${MIGRATION_SKILL} installed with ${MIGRATE_WP} ${version}; the closed phase fails the gates and ${MIGRATE_WP_BIN} until both are removed`,
 	)
 }
 

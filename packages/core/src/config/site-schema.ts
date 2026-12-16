@@ -953,6 +953,10 @@ const migrationSchema = z
 			description:
 				'The directory the migration writes its reports to: a path relative to the site root, without empty, `.` or `..` segments, other than `dataDir`.',
 		}),
+		closed: z.boolean().optional().meta({
+			description:
+				'`true` closes the migration phase: the gates fail while the migration package or its skills are still installed, and its commands write nothing. Left out, the phase is open; the data and reports directories stay in the repository either way.',
+		}),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -966,7 +970,7 @@ const migrationSchema = z
 	.optional()
 	.meta({
 		description:
-			'The paths of the WordPress migration of the site; a site that does not migrate leaves the section out.',
+			'The paths and the phase of the WordPress migration of the site; a site that does not migrate leaves the section out.',
 	})
 
 // the image rights derived from `origin` need the root, which no section default can see

@@ -1,3 +1,7 @@
+import path from 'node:path'
+
+import { isMigrationClosed } from '@picasso-ai/astrum-scena/migration'
+
 import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
 import { errataCheck } from './commands/errata.ts'
 import { importContent } from './commands/import.ts'
@@ -53,6 +57,10 @@ export const COMMANDS: readonly CommandSpec[] = SPECS.map((spec) => ({
 	...spec,
 	run: RUNNERS[spec.name],
 }))
+
+// a site that closed its migration phase lets no command run, so nothing reaches src/content again
+export const CLOSED_PHASE =
+	'the site closed its migration phase (migration.closed in site.yaml), so nothing is written: remove this package from its dependencies and the import-wp skill from .agents/skills and .claude/skills'
 
 const isFlag = (option: string): boolean => !option.includes(' ')
 
@@ -125,6 +133,14 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
 		return 2
 	}
 	try {
+		const root = path.resolve(
+			env.cwd,
+			typeof options['--root'] === 'string' ? options['--root'] : '.',
+		)
+		if (isMigrationClosed(root)) {
+			env.err(`${spec.name} FAIL: ${CLOSED_PHASE}`)
+			return 1
+		}
 		return await spec.run({ ...env, options })
 	} catch (error) {
 		env.err(`${spec.name} FAIL: ${(error as Error).message}`)

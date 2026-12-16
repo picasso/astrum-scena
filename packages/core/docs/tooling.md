@@ -38,13 +38,17 @@ sources from the installed package:
   disabled; an integrity failure names its error code and the entry, the others name the file) and
   `factcheck` (the optional fact-check ledger parses, has an entry only for a reference-locale
   document and no blocking issue, and `data/factcheck/review.md` is its projection; a stale digest
-  or a document without an entry only warns), `skills` (the core's skills and agents in the site
-  are the copies of the installed core with its version stamp; a site without any passes) and
+  or a document without an entry only warns), `skills` (the core's skills and agents in the site,
+  and the skills of the packages that extend the core, are the copies of the installed packages with
+  their version stamps, and no stamped skill stays once no installed package ships it; a site without
+  any passes) and
   `core-version` (every `uses:` of the site's `.github/workflows/*.yml` that runs the core's
   `site.yml` is pinned to a 40-hex commit SHA with a `# v<version>` comment naming the installed
   core, and with `CI=true` the core is installed under the site's `node_modules`, not linked from
   outside it by `pnpm link`, unless `package.json` takes it from a `workspace:`; a site without
-  such a reference passes the first half). The SHA is not matched against the tag, and the skills
+  such a reference passes the first half; each package that extends the core is at the core's
+  version, and once `migration.closed` is `true` a package of the migration phase is not installed
+  at all). The SHA is not matched against the tag, and the skills
   stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
   pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
 - `astrum-scena content translation-marker check` reports each translation of `articles`, `pages`
@@ -242,6 +246,15 @@ file under one of them without the stamp, and the gate `skills` fails on any of 
 installed core's copy (edited, of another core version, or the site's own). A skill of the site takes
 a name of its own. After upgrading the core, run `astrum-scena install` again: a run with the same
 version changes nothing.
+
+A package the site depends on extends the core when its `package.json` has the field
+`astrum-scena`, `{ "skills": "<dir>", "phase"?: "<phase>" }`: install puts the skills of that
+directory into the same two directories with the package's version stamp, and their names are
+reserved too. The migration package is one, of the phase `migration`; once the site closes the phase
+(`migration.closed: true`), install refuses to run while the package is installed
+([closing the phase](migration.md#closing-the-phase)). A stamped skill no installed package ships
+any more, left behind by a removed package, makes install warn and the gate `skills` fail until it is
+deleted.
 
 The presets are entry points of the package, so the site's lockfile pins them with the core:
 

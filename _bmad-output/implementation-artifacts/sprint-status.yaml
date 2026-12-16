@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 10-08-2026 21:47
-last_updated: 12-16-2026 16:19
+last_updated: 12-16-2026 19:18
 project: astrum-scena
 project_key: NOKEY
 tracking_system: file-system
@@ -148,7 +148,7 @@ development_status:
   8-2c-media-and-post-format-adapters: done
   8-2d-importer-gaps: done
   8-2e-site-parity-and-input-docs: done
-  8-3-migration-phase-install: backlog
+  8-3-migration-phase-install: done
   epic-8-retrospective: optional
 action_items:
   - id: "epic-6-retro-item-1-release-the-core-only-after-green-ci-on"

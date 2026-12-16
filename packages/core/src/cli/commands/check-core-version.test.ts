@@ -4,8 +4,11 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
 import { CORE_ROOT } from '../../core-root.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
+import { EXTENSION_FIELD, MIGRATION_PHASE } from '../install/bundle.ts'
 
 // a fixture core under `core/` at another version than this checkout, a site beside it; the bin runs
 // in `site/`
@@ -189,6 +192,62 @@ describe('the installed core in CI', () => {
 		dependOn('workspace:*')
 		pnpmLink()
 		const result = await run({ CI: 'true' })
+		expect(result.status, result.stderr).toBe(0)
+	})
+})
+
+describe('the extensions of the core', () => {
+	const EXTENSION = 'site-extension'
+
+	// a package of the site with the extension field, at `version`, beside the core in its manifest
+	function addExtension(version: string, phase?: string) {
+		write(
+			'site/package.json',
+			JSON.stringify({ dependencies: { [NAME]: `~${VERSION}`, [EXTENSION]: version } }),
+		)
+		write(
+			`site/node_modules/${EXTENSION}/package.json`,
+			JSON.stringify({
+				name: EXTENSION,
+				version,
+				[EXTENSION_FIELD]: { skills: 'skills', ...(phase ? { phase } : {}) },
+			}),
+		)
+		write(`site/node_modules/${EXTENSION}/skills/import-demo/SKILL.md`, '# import\n')
+	}
+
+	const closeMigration = () =>
+		writeSiteFiles(site(), { ...buildSiteConfig(), migration: { closed: true } })
+
+	it('passes an extension at the version of the core, naming nothing', async () => {
+		addExtension(VERSION, MIGRATION_PHASE)
+		const result = await run()
+		expect(result.status, result.stderr).toBe(0)
+	})
+
+	it('fails on an extension at another version, naming both versions', async () => {
+		addExtension('0.1.0')
+		const result = await run()
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`${EXTENSION} 0.1.0 is installed, the installed core is ${VERSION}: install both at one version`,
+		)
+	})
+
+	it('fails on a package of the closed migration phase without comparing its version', async () => {
+		addExtension('0.1.0', MIGRATION_PHASE)
+		closeMigration()
+		const result = await run()
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`${EXTENSION} 0.1.0 is installed, but the site closed its migration phase (migration.closed in site.yaml): remove it from the site's dependencies and its skills (import-demo) from .agents/skills and .claude/skills`,
+		)
+		expect(result.stderr).not.toContain('the installed core is')
+	})
+
+	it('passes a closed phase once its package is gone', async () => {
+		closeMigration()
+		const result = await run()
 		expect(result.status, result.stderr).toBe(0)
 	})
 })

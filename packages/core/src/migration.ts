@@ -2,7 +2,7 @@
 // content checks it builds on. Its graph runs in plain Node, so it never reaches the integration or
 // Astro's virtual modules
 
-export { loadSiteSection } from './config/loader.ts'
+export { isMigrationClosed, loadSiteSection } from './config/loader.ts'
 export { type Locale } from './config/locale-schema.ts'
 export { type LocalizedText, localizedText } from './config/localized-text.ts'
 export { SITE_CONFIG_PATH } from './config/lock.ts'
