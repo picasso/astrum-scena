@@ -69,7 +69,7 @@ reference locale (`content.referenceLocale`) and counts as a missing translation
 other languages are left out, listed in the quality report. The `monolingual` adapter reads a
 WordPress site of one language for a site of one locale; it fails on qTranslate markup.
 
-## The migration source config
+## `source.yaml`, the migration source config
 
 `<dataDir>/source.yaml` names the parts of the WordPress source that differ from site to site. A key
 left out turns its feature off rather than guessing it; an unknown key fails with its path.
@@ -91,6 +91,19 @@ postFormats: { video: article, aside: skip } # standard is always an article
 anchors: { watermark: 'wp:attachment:1', dynamicAlbum: 'wp:album:2', about: 'wp:page:3' }
 placeholderMarkers: [lorem ipsum] # besides the generic ones, searched before publishing
 ```
+
+| Key                  | What it holds                                                       | Required |
+| -------------------- | ------------------------------------------------------------------- | -------- |
+| `version`            | `1`                                                                 | yes      |
+| `tablePrefix`        | the table prefix of the dump, `wp_` by default                      | no       |
+| `language`           | `{ adapter }`: `qtranslate` or `monolingual`                        | yes      |
+| `roots`              | the pages whose child pages are albums and articles                 | no       |
+| `skipPages`          | slugs of pages left out of the corpus                               | no       |
+| `taxonomies`         | the WordPress taxonomies of the tags, the places and the dimensions | no       |
+| `media`              | the media library adapter and its folder privacy                    | no       |
+| `postFormats`        | `article` or `skip` for each post format but `standard`             | no       |
+| `anchors`            | legacy IDs the decisions are checked by                             | no       |
+| `placeholderMarkers` | texts of unfinished copy, searched before publishing                | no       |
 
 The adapter must fit the site: `monolingual` needs one locale, `qtranslate` two or more. A root
 category must be a category of the site and a dimension one of its `content.taxonomy.dimensions`. An
@@ -119,23 +132,281 @@ import report both list a gallery's missing attachments and missing folders.
 
 ## The migration data
 
-The owner keeps these files in `<dataDir>`, next to the corpus in `legacy/normalized/`:
+The owner keeps these files in `<dataDir>`, next to the corpus in `legacy/normalized/` and the
+`source.yaml` above. Every file is a YAML document with `version: 1`, and its schema is strict: an
+unknown key fails with its path. The `import` reads the six files from `content-decisions.yaml` to
+`publication-input.yaml`, so each must exist. Their minimum content differs: `taxonomy-aliases.yaml`
+may hold only empty maps and lists, `import-translations.yaml` an empty `translations` list (a site of
+one locale), `album-editorial.yaml` and `photo-editorial.yaml` at least one entry, and
+`publication-input.yaml` an `album` and at least one photo. `errata.yaml` is read only by
+`errata:check`. The import also reads the site's master registry `data/images/masters.jsonl` and its
+active image release, since a published photo needs both. The examples are synthetic and each one passes the schema of its file; the
+test `readme-examples.test.ts` keeps them so. A text value such as `title` holds one entry per locale of the site; `placement` is the exception,
+where a restore needs at least one locale and a locale without an anchor shows no image and gets a
+`review` row. The examples are for a site of `ru` and `en`, with `ru` as the reference locale.
 
-- `source.yaml` — the migration source config above;
-- `content-decisions.yaml` — the decision contract: whether each WordPress entity is imported,
-  transformed or excluded, into which collection, its publication intent and translation, the About
-  page and its media;
-- `album-editorial.yaml` and `photo-editorial.yaml` — the owner's editorial of albums and photos;
-- `taxonomy-aliases.yaml` — the map of WordPress terms to the site's categories, tags and places;
-- `import-translations.yaml` — the translations the import applies from the reference locale into
-  the other locales of the site, each with the digest of its reference source; a site of one locale
-  has none;
-- `publication-input.yaml` — the owner-approved editorial of the albums the import publishes;
-- `errata.yaml` — the log of corrections to the corpus (ADR-0011);
-- `import-ownership.json` and `import-report.json` — written by the import.
+### `content-decisions.yaml`
 
-The import also reads the site's master registry `data/images/masters.jsonl` and its active image
-release, since a published photo needs both.
+The decision contract: what each WordPress entity becomes, over the whole legacy inventory. The
+owner writes it, `decisions:review` renders it for review, and `decisions:check`, `translations:check`
+and `import` read it. Each legacy ID of the corpus appears exactly once.
+
+| Key                                                        | What it sets                                                                                                                                                                                                                                                                       | Required      |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `version`                                                  | `1`                                                                                                                                                                                                                                                                                | yes           |
+| `albums[]`, `attachments[]`, `pages[]`                     | one decision per album, photo and page: `legacyId`, `action`, `reason` and the keys below                                                                                                                                                                                          | yes           |
+| `articles[]`                                               | the same, plus `translationAction`: `translate`, `not-needed` or `exclude`                                                                                                                                                                                                         | yes           |
+| `*[].action`                                               | `import`, `transform` (an article becomes a course) or `exclude`                                                                                                                                                                                                                   | yes           |
+| `*[].canonical`                                            | `{ collection, id }` the entity becomes; required by `import`, forbidden by `exclude`                                                                                                                                                                                              | no            |
+| `*[].publicationIntent`                                    | `draft` (the default) or `published`; `published` needs `provenance`                                                                                                                                                                                                               | no            |
+| `*[].publicationStage`                                     | `current-active`, `awaiting-images` or `draft`; `awaiting-images` cannot be published                                                                                                                                                                                              | no            |
+| `*[].provenance`                                           | `{ source, note? }`; a published source is `owner-review`, `publication-input`, `import-confirmation` or `image-activation`                                                                                                                                                        | no            |
+| `*[].revisit`, `*[].reviewItems`                           | work deferred to later; items the owner still has to resolve, which fail `decisions:check` until none                                                                                                                                                                              | no            |
+| `extraMasters`                                             | `{ count, action: defer, reason, provenance }`: the masters no photo took, kept as one pool                                                                                                                                                                                        | yes           |
+| `aboutMedia`                                               | `{ legacyId, galleries[], inProse[] }`: the media of the About page, each `restore`, `defer` or `exclude`                                                                                                                                                                          | yes           |
+| `aboutMedia.*[].placement`                                 | per locale, the text the restored image goes before; `restore` needs at least one                                                                                                                                                                                                  | for `restore` |
+| `aboutMedia.*[].canonicalPhotoId`, `.provenance`, `.stage` | a `restore` needs all three: the photo, the owner provenance and `current-active` or `awaiting-images`; no other disposition may set `canonicalPhotoId` or `stage`                                                                                                                 | for `restore` |
+| `documentMedia[]`                                          | the galleries and inline images of the other documents: `legacyId`, `galleryAttachmentIds` and `inProseAttachmentIds` (at least one of them, and together exactly the document's gallery attachments and inline `wp-image-N` images), `disposition` `defer` or `exclude`, `reason` | yes           |
+| `ownerDecisions`                                           | `{ publishedSubset, favorites, heroSlides, provenance }`: the owner's global choices                                                                                                                                                                                               | yes           |
+
+```yaml
+version: 1
+albums:
+    - legacyId: wp:album:1012
+      action: import
+      canonical: { collection: albums, id: salt-flats }
+      reason: a series album published with its images
+      publicationIntent: published
+      provenance: { source: image-activation, note: synthetic batch activation }
+attachments:
+    - legacyId: wp:attachment:1106
+      action: import
+      canonical: { collection: photos, id: salt-dawn }
+      reason: the cover of the salt flats album
+      publicationIntent: published
+      publicationStage: current-active
+      provenance: { source: image-activation }
+articles:
+    - legacyId: wp:article:1020
+      action: import
+      canonical: { collection: articles, id: field-notes }
+      reason: an article with an approved translation
+      publicationIntent: published
+      provenance: { source: import-confirmation }
+      translationAction: translate
+    - legacyId: wp:article:1030
+      action: transform
+      canonical: { collection: courses, id: first-snow }
+      reason: a post that becomes an archive course
+      translationAction: translate
+pages:
+    - legacyId: wp:page:1001
+      action: exclude
+      reason: the portfolio root
+    - legacyId: wp:page:1003
+      action: import
+      canonical: { collection: pages, id: about }
+      reason: the About page
+      publicationIntent: published
+      provenance: { source: import-confirmation }
+extraMasters:
+    count: 34
+    action: defer
+    reason: unmatched masters stay outside the corpus
+    provenance: { source: owner-review }
+aboutMedia:
+    legacyId: wp:page:1003
+    galleries: []
+    inProse:
+        - ref: wp-image-1107
+          legacyAttachmentId: 1107
+          disposition: restore
+          canonicalPhotoId: salt-crust
+          stage: current-active
+          placement: { en: The crust cracks in the heat., ru: Корка трескается на жаре. }
+          reason: the portrait the page was written around
+          provenance: { source: owner-review }
+documentMedia: []
+ownerDecisions:
+    publishedSubset: [salt-dawn]
+    favorites: []
+    heroSlides: { status: deferred, reason: chosen after the import }
+    provenance: { source: owner-review }
+```
+
+### `album-editorial.yaml`
+
+The category of each album that cannot be read from the source. The owner writes it and `import` reads
+it. An album without an entry takes the default category of its root in `source.yaml`.
+
+| Key                 | What it sets                                        | Required |
+| ------------------- | --------------------------------------------------- | -------- |
+| `version`           | `1`                                                 | yes      |
+| `albums[]`          | at least one entry, with an ID of its own each time | yes      |
+| `albums[].id`       | the album's canonical ID                            | yes      |
+| `albums[].category` | a category of the site                              | yes      |
+
+```yaml
+version: 1
+albums:
+    - { id: salt-flats, category: journeys }
+```
+
+### `photo-editorial.yaml`
+
+The photo fields no source provides. The owner writes it and `import` reads it; it covers a subset of
+the photos.
+
+| Key                   | What it sets                                          | Required |
+| --------------------- | ----------------------------------------------------- | -------- |
+| `version`             | `1`                                                   | yes      |
+| `photos[]`            | at least one entry, with an ID of its own each time   | yes      |
+| `photos[].id`         | the photo's canonical ID                              | yes      |
+| `photos[].capturedAt` | the capture date, partial allowed (`2020-07`)         | no       |
+| `photos[].placeId`    | a place for a photo whose source has no location term | no       |
+
+An entry sets `capturedAt`, `placeId` or both.
+
+```yaml
+version: 1
+photos:
+    - { id: salt-dawn, capturedAt: '2020-07' }
+```
+
+### `taxonomy-aliases.yaml`
+
+How the legacy terms of the corpus become the site's tags and places. The owner writes it and
+`import` reads it.
+
+| Key                  | What it sets                                               | Required |
+| -------------------- | ---------------------------------------------------------- | -------- |
+| `version`            | `1`                                                        | yes      |
+| `tagAliases`         | a map of a legacy tag slug to the ID of the site's tag     | yes      |
+| `tagDrops`           | legacy tag slugs the import leaves out                     | yes      |
+| `geographicTagDrops` | legacy tag slugs that name a place, left out of the tags   | yes      |
+| `locationAliases`    | a map of a legacy place slug to the ID of the site's place | yes      |
+| `locationDrops`      | legacy place slugs the import leaves out                   | yes      |
+
+A key with nothing to map is an empty map or list, not left out.
+
+```yaml
+version: 1
+tagAliases:
+    dusk: dusk
+tagDrops: []
+geographicTagDrops: []
+locationAliases:
+    northern-coast: amber-bay
+locationDrops: []
+```
+
+### `import-translations.yaml`
+
+The translations the import applies from the reference locale into another locale, for the entities
+the decisions mark `translate`. The owner approves them by editing the file; a model never sets
+`reviewedByOwner`. `translations:review` and `translations:check` read it, `import` applies an entry
+only once approved and fresh, and `translations:refresh-digest` rewrites a `sourceDigest`. A site of
+one locale has `translations: []`.
+
+| Key                               | What it sets                                                                                                                                                                                | Required |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `version`                         | `1`                                                                                                                                                                                         | yes      |
+| `translations[].key`              | the canonical ID of the target document                                                                                                                                                     | yes      |
+| `translations[].sourceLegacyId`   | the legacy ID of the source article                                                                                                                                                         | yes      |
+| `translations[].targetCollection` | `articles` or `courses`                                                                                                                                                                     | yes      |
+| `translations[].sourceLocale`     | the site's reference locale                                                                                                                                                                 | yes      |
+| `translations[].targetLocale`     | a locale of the site other than the reference one                                                                                                                                           | yes      |
+| `translations[].sourceDigest`     | the SHA-256 of the source's reference body as the importer writes it; a stale one is rejected                                                                                               | yes      |
+| `translations[].review`           | `{ status: draft or approved, reviewedByOwner, provenance? }`; approved needs `reviewedByOwner: true` and a `provenance` whose `source` is `owner-review`, any other source fails the check | yes      |
+| `translations[].<locale>`         | the text under the key of the target locale: `title`, `excerpt?`, `body`; approved needs a title and a body                                                                                 | yes      |
+
+```yaml
+version: 1
+translations:
+    - key: field-notes
+      sourceLegacyId: wp:article:1020
+      targetCollection: articles
+      sourceLocale: ru
+      targetLocale: en
+      sourceDigest: 40f82e0aa294abd384f6a45da145fdf9bf8aa1276a28c52fa09818b6c60363c4
+      review:
+          status: approved
+          reviewedByOwner: true
+          provenance: { source: owner-review }
+      en:
+          title: Field Notes
+          excerpt: Two paragraphs from the field.
+          body: The first paragraph, then the second one.
+```
+
+### `publication-input.yaml`
+
+The owner-approved editorial of the one album the import publishes and its photos. The owner writes it
+and `import` reads it; it never changes the album's members or a status. It checks that the category and the cover agree
+with the mapped album and that `photos[]` covers the album's photos exactly, none missing and none
+extra.
+
+| Key                  | What it sets                                                                                  | Required |
+| -------------------- | --------------------------------------------------------------------------------------------- | -------- |
+| `version`            | `1`                                                                                           | yes      |
+| `activationDate`     | the date of the image batch activation, the `publishedAt` of a photo without its own          | no       |
+| `album`              | `{ id, category, coverId, title, description }`, the text per locale                          | yes      |
+| `photos[]`           | at least one: `id`, `title`, `description`, `caption?` per locale, `colorMode`, `publishedAt` | yes      |
+| `photos[].colorMode` | `color` or `black-and-white`                                                                  | yes      |
+
+`album.coverId` is one of the photos' IDs and the IDs are unique.
+
+```yaml
+version: 1
+activationDate: '2026-01-15'
+album:
+    id: salt-flats
+    category: journeys
+    coverId: salt-dawn
+    title: { en: Salt Flats, ru: Солончак }
+    description: { en: A white plain at first light., ru: Белая равнина на рассвете. }
+photos:
+    - id: salt-dawn
+      title: { en: Salt Dawn, ru: Рассвет на солончаке }
+      description: { en: The sun over the salt., ru: Солнце над солью. }
+      colorMode: color
+      publishedAt: '2026-01-15'
+```
+
+### `errata.yaml`
+
+The log of corrections to the reference-locale text of the corpus (ADR-0011): what changed and why, not
+the text itself, which is in the git diff of the corpus. The owner writes it and `errata:check`
+reads it; `import` does not.
+
+| Key                         | What it sets                                                             | Required |
+| --------------------------- | ------------------------------------------------------------------------ | -------- |
+| `version`                   | `1`                                                                      | yes      |
+| `corrections[].date`        | the date of the correction, `YYYY-MM-DD`                                 | yes      |
+| `corrections[].docLegacyId` | the legacy ID of the document, photo or term, as in the corpus           | yes      |
+| `corrections[].locale`      | the site's reference locale                                              | yes      |
+| `corrections[].field`       | `title`, `excerpt`, `content`, `caption`, `description`, `alt` or `name` | yes      |
+| `corrections[].kind`        | `typo`, `factcheck`, `linkfix`, `deadnote` or `deletion`                 | yes      |
+| `corrections[].summary`     | one line, no pipe character                                              | yes      |
+| `corrections[].note`        | one more line, no pipe character                                         | no       |
+
+```yaml
+version: 1
+corrections:
+    - date: 2026-09-01
+      docLegacyId: wp:attachment:1101
+      locale: ru
+      field: caption
+      kind: factcheck
+      summary: renamed the pier after a fact-check
+      note: the old name is in the git diff
+```
+
+### `import-ownership.json` and `import-report.json`
+
+Written by `import`, never by the owner: the SHA-256 of each file the import owns in `src/content`
+(`import-ownership.json`) and the machine-readable report of the run (`import-report.json`), both in
+`<dataDir>`; the readable `import-report.md` goes to `<reportsDir>`.
 
 ### Earlier file names
 

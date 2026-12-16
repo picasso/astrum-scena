@@ -86,7 +86,15 @@ import {
 	cliSurface as migrateWpCliSurface,
 } from '../../packages/migrate-wp/src/cli/registry.ts'
 import { contentDecisionsSchemaFor } from '../../packages/migrate-wp/src/decisions.ts'
+import { errataSchemaFor } from '../../packages/migrate-wp/src/errata.ts'
+import {
+	albumEditorialSchema,
+	photoEditorialSchema,
+} from '../../packages/migrate-wp/src/full-mapping.ts'
+import { publicationInputSchemaFor } from '../../packages/migrate-wp/src/publication-input.ts'
 import { sourceConfigSchema } from '../../packages/migrate-wp/src/source-config-schema.ts'
+import { taxonomyAliasesSchema } from '../../packages/migrate-wp/src/taxonomy-aliases.ts'
+import { translationsSchemaFor } from '../../packages/migrate-wp/src/translations.ts'
 import { flagValue } from './cli.ts'
 
 // the consumer API of the core as plain JSON, one file per surface, each derived from the source
@@ -118,10 +126,20 @@ export type Snapshot = Record<Surface, unknown>
 // contract; the schema of the `migration:` section that places them is the core's
 export const MIGRATE_WP_SURFACES = ['cli', 'site-files'] as const satisfies readonly Surface[]
 
-// the placement anchors of an About restore are keyed by the site's locales, shown as one placeholder
+// the locale-keyed values of the files are shown as one placeholder; the translations carry the text of
+// their target locale under its key, so they get a reference and a target placeholder
 export const MIGRATE_WP_SITE_FILES: Record<string, Schema> = {
+	'<migration.dataDir>/album-editorial.yaml': albumEditorialSchema,
 	'<migration.dataDir>/content-decisions.yaml': contentDecisionsSchemaFor(['<locale>']),
+	'<migration.dataDir>/errata.yaml': errataSchemaFor('<reference locale>'),
+	'<migration.dataDir>/import-translations.yaml': translationsSchemaFor({
+		locales: ['<reference locale>', '<target locale>'],
+		referenceLocale: '<reference locale>',
+	}),
+	'<migration.dataDir>/photo-editorial.yaml': photoEditorialSchema,
+	'<migration.dataDir>/publication-input.yaml': publicationInputSchemaFor(['<locale>']),
 	'<migration.dataDir>/source.yaml': sourceConfigSchema,
+	'<migration.dataDir>/taxonomy-aliases.yaml': taxonomyAliasesSchema,
 }
 
 export type SourceFile = { file: string; source: string }

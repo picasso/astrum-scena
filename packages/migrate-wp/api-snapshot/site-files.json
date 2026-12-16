@@ -1,4 +1,43 @@
 {
+	"<migration.dataDir>/album-editorial.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"albums": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"category": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"id": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						}
+					},
+					"required": [
+						"category",
+						"id"
+					],
+					"type": "object"
+				},
+				"minItems": 1,
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"albums",
+			"version"
+		],
+		"type": "object",
+		"x-refinements": [
+			"1892c9b657e5"
+		]
+	},
 	"<migration.dataDir>/content-decisions.yaml": {
 		"additionalProperties": false,
 		"properties": {
@@ -943,6 +982,421 @@
 		],
 		"type": "object"
 	},
+	"<migration.dataDir>/errata.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"corrections": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"date": {
+							"type": "string",
+							"x-refinements": [
+								"858d6a51ef53"
+							]
+						},
+						"docLegacyId": {
+							"type": "string",
+							"x-refinements": [
+								"c307d2d8ccb5"
+							]
+						},
+						"field": {
+							"enum": [
+								"alt",
+								"caption",
+								"content",
+								"description",
+								"excerpt",
+								"name",
+								"title"
+							],
+							"type": "string"
+						},
+						"kind": {
+							"enum": [
+								"deadnote",
+								"deletion",
+								"factcheck",
+								"linkfix",
+								"typo"
+							],
+							"type": "string"
+						},
+						"locale": {
+							"const": "<reference locale>",
+							"type": "string"
+						},
+						"note": {
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c307d2d8ccb5"
+							]
+						},
+						"summary": {
+							"type": "string",
+							"x-refinements": [
+								"8e54805a6f83",
+								"c307d2d8ccb5"
+							]
+						}
+					},
+					"required": [
+						"date",
+						"docLegacyId",
+						"field",
+						"kind",
+						"locale",
+						"summary"
+					],
+					"type": "object"
+				},
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"corrections",
+			"version"
+		],
+		"type": "object"
+	},
+	"<migration.dataDir>/import-translations.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"translations": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"<target locale>": {
+							"additionalProperties": false,
+							"properties": {
+								"body": {
+									"type": "string"
+								},
+								"excerpt": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"body",
+								"title"
+							],
+							"type": "object"
+						},
+						"key": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"review": {
+							"additionalProperties": false,
+							"properties": {
+								"provenance": {
+									"additionalProperties": false,
+									"properties": {
+										"note": {
+											"minLength": 1,
+											"type": "string"
+										},
+										"source": {
+											"minLength": 1,
+											"type": "string"
+										}
+									},
+									"required": [
+										"source"
+									],
+									"type": "object"
+								},
+								"reviewedByOwner": {
+									"type": "boolean"
+								},
+								"status": {
+									"enum": [
+										"approved",
+										"draft"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"reviewedByOwner",
+								"status"
+							],
+							"type": "object"
+						},
+						"sourceDigest": {
+							"pattern": "^[0-9a-f]{64}$",
+							"type": "string"
+						},
+						"sourceLegacyId": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"sourceLocale": {
+							"const": "<reference locale>",
+							"type": "string"
+						},
+						"targetCollection": {
+							"enum": [
+								"articles",
+								"courses"
+							],
+							"type": "string"
+						},
+						"targetLocale": {
+							"type": "string",
+							"x-refinements": [
+								"9cf6c169238a"
+							]
+						}
+					},
+					"required": [
+						"key",
+						"review",
+						"sourceDigest",
+						"sourceLegacyId",
+						"sourceLocale",
+						"targetCollection",
+						"targetLocale"
+					],
+					"type": "object",
+					"x-refinements": [
+						"f1c313413116"
+					],
+					"x-transforms": [
+						"03b41dde0b20"
+					]
+				},
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"translations",
+			"version"
+		],
+		"type": "object"
+	},
+	"<migration.dataDir>/photo-editorial.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"photos": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"capturedAt": {
+							"pattern": "^\\d{4}(?:-(?:0[1-9]|1[0-2]))?$",
+							"type": "string"
+						},
+						"id": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"placeId": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						}
+					},
+					"required": [
+						"id"
+					],
+					"type": "object",
+					"x-refinements": [
+						"917a1deb4e4b"
+					]
+				},
+				"minItems": 1,
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"photos",
+			"version"
+		],
+		"type": "object",
+		"x-refinements": [
+			"3cf8f3b0efb4"
+		]
+	},
+	"<migration.dataDir>/publication-input.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"activationDate": {
+				"anyOf": [
+					{
+						"type": "string"
+					},
+					{}
+				],
+				"x-refinements": [
+					"240518844663"
+				],
+				"x-transforms": [
+					"9182c854783f"
+				]
+			},
+			"album": {
+				"additionalProperties": false,
+				"properties": {
+					"category": {
+						"minLength": 1,
+						"type": "string"
+					},
+					"coverId": {
+						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+						"type": "string"
+					},
+					"description": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"pattern": "^[a-z]{2,3}$",
+							"type": "string"
+						},
+						"type": "object",
+						"x-refinements": [
+							"fef96968d470"
+						]
+					},
+					"id": {
+						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+						"type": "string"
+					},
+					"title": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"pattern": "^[a-z]{2,3}$",
+							"type": "string"
+						},
+						"type": "object",
+						"x-refinements": [
+							"fef96968d470"
+						]
+					}
+				},
+				"required": [
+					"category",
+					"coverId",
+					"description",
+					"id",
+					"title"
+				],
+				"type": "object"
+			},
+			"photos": {
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"caption": {
+							"additionalProperties": {
+								"type": "string"
+							},
+							"propertyNames": {
+								"pattern": "^[a-z]{2,3}$",
+								"type": "string"
+							},
+							"type": "object",
+							"x-refinements": [
+								"fef96968d470"
+							]
+						},
+						"colorMode": {
+							"enum": [
+								"black-and-white",
+								"color"
+							],
+							"type": "string"
+						},
+						"description": {
+							"additionalProperties": {
+								"type": "string"
+							},
+							"propertyNames": {
+								"pattern": "^[a-z]{2,3}$",
+								"type": "string"
+							},
+							"type": "object",
+							"x-refinements": [
+								"fef96968d470"
+							]
+						},
+						"id": {
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"publishedAt": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{}
+							],
+							"x-refinements": [
+								"240518844663"
+							],
+							"x-transforms": [
+								"9182c854783f"
+							]
+						},
+						"title": {
+							"additionalProperties": {
+								"type": "string"
+							},
+							"propertyNames": {
+								"pattern": "^[a-z]{2,3}$",
+								"type": "string"
+							},
+							"type": "object",
+							"x-refinements": [
+								"fef96968d470"
+							]
+						}
+					},
+					"required": [
+						"colorMode",
+						"description",
+						"id",
+						"publishedAt",
+						"title"
+					],
+					"type": "object"
+				},
+				"minItems": 1,
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"album",
+			"photos",
+			"version"
+		],
+		"type": "object",
+		"x-refinements": [
+			"ed6aa213383a"
+		]
+	},
 	"<migration.dataDir>/source.yaml": {
 		"additionalProperties": false,
 		"properties": {
@@ -1142,6 +1596,62 @@
 		},
 		"required": [
 			"language",
+			"version"
+		],
+		"type": "object"
+	},
+	"<migration.dataDir>/taxonomy-aliases.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"geographicTagDrops": {
+				"items": {
+					"type": "string"
+				},
+				"type": "array"
+			},
+			"locationAliases": {
+				"additionalProperties": {
+					"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+					"type": "string"
+				},
+				"propertyNames": {
+					"type": "string"
+				},
+				"type": "object"
+			},
+			"locationDrops": {
+				"items": {
+					"type": "string"
+				},
+				"type": "array"
+			},
+			"tagAliases": {
+				"additionalProperties": {
+					"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+					"type": "string"
+				},
+				"propertyNames": {
+					"type": "string"
+				},
+				"type": "object"
+			},
+			"tagDrops": {
+				"items": {
+					"type": "string"
+				},
+				"type": "array"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"geographicTagDrops",
+			"locationAliases",
+			"locationDrops",
+			"tagAliases",
+			"tagDrops",
 			"version"
 		],
 		"type": "object"
