@@ -7,6 +7,19 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-16
+
+### Added
+
+- `@picasso-ai/astrum-scena-migrate-wp` reads the WordPress source of a site from `<migration.dataDir>/source.yaml`, a strict config that selects the language adapter (qTranslate or a single language), the root pages, the taxonomies, the media library adapter with its folder taxonomy, private folders and gallery syntax, what each post format becomes (an article or a skip) and the anchors; the corpus and the importer follow the site's locales, the package's code names no concrete site, and an existing corpus is rebuilt with `normalize --bootstrap`. Broken media folders and removed embeds are reported.
+- `normalize --table-prefix <prefix>` reads a dump whose tables use a prefix other than `wp_`; a dump without them fails, naming the prefixes it found.
+- The README of migrate-wp describes every migration input file (`source.yaml`, `content-decisions.yaml`, `album-editorial.yaml`, `photo-editorial.yaml`, `taxonomy-aliases.yaml`, `import-translations.yaml`, `publication-input.yaml`, `errata.yaml`) with a key table and a synthetic example that a test parses against the file's schema, and its API snapshot covers those schemas. The core's migration guide documents `source.yaml`, the table prefix, the media and post-format settings, and links each input file to its README section.
+
+### Fixed
+
+- The SQL dump parser reads inserts with a column list and fails on a cut-off dump instead of yielding an incomplete corpus, and the qTranslate parser no longer leaks a third language or an empty English block into both locales; the quality report lists the dropped foreign blocks and every missing translation.
+- The importer joins all galleries of an album instead of its first, writes an About page with a restore as MDX with WrapAround before its anchor, reconciles inline images in `documentMedia` and reports the dropped ones, and omits the English body of a translated article whose translation is not approved.
+
 ## [1.8.1] - 2026-12-15
 
 ### Added
