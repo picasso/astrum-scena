@@ -8,7 +8,7 @@ import {
 } from '@picasso-ai/astrum-scena/migration'
 import { parse as parseYaml } from 'yaml'
 
-import { type ContentDecisions, type DecisionAnchors, parseContentDecisions } from './decisions.ts'
+import { type ContentDecisions, parseContentDecisions } from './decisions.ts'
 import {
 	type AlbumEditorial,
 	applyApprovedTranslations,
@@ -29,6 +29,8 @@ import {
 	parsePublicationInput,
 	PublicationGateError,
 	type PublicationInput,
+	type PublishGate,
+	publishGate,
 	runPublishGate,
 } from './publication-input.ts'
 import {
@@ -36,10 +38,12 @@ import {
 	albumSchema,
 	type ImportSite,
 	loadImportSite,
+	loadSiteLanguages,
 	type PhotoData,
 	photoSchema,
 	type SiteTaxonomy,
 } from './site.ts'
+import { loadSourceConfig, type SourceConfig } from './source-config.ts'
 import { parseTaxonomyAliases, type TaxonomyAliases } from './taxonomy-aliases.ts'
 import {
 	parseTranslations,
@@ -57,6 +61,7 @@ export function applyPublicationOverlay(
 	candidate: ImportCandidate,
 	input: PublicationInput,
 	site: ImportSite,
+	gate: PublishGate,
 ): ImportCandidate {
 	const overlaid: ImportCandidate = {
 		...candidate,
@@ -81,7 +86,7 @@ export function applyPublicationOverlay(
 		if (!photo) throw new Error(`Overlaid album member "${id}" is missing`)
 		return photo
 	})
-	runPublishGate(album, members)
+	runPublishGate(album, members, gate)
 	return overlaid
 }
 
@@ -141,8 +146,8 @@ export function applyPublicationIntent(
 }
 
 // standalone published photos (in no published album) are gated too, otherwise a placeholder or
-// Cyrillic in their text would slip through. Image coverage is a separate gate
-function runPublishGateForAllPublished(snapshot: ContentSnapshot): void {
+// untranslated reference text would slip through. Image coverage is a separate gate
+function runPublishGateForAllPublished(snapshot: ContentSnapshot, gate: PublishGate): void {
 	const photoById = new Map(snapshot.photos.map((photo) => [photo.id, photo]))
 	const coveredByAlbum = new Set<string>()
 	for (const album of snapshot.albums) {
@@ -151,12 +156,12 @@ function runPublishGateForAllPublished(snapshot: ContentSnapshot): void {
 			.map((id) => photoById.get(id))
 			.filter((photo): photo is ContentEntry<PhotoData> => photo !== undefined)
 		for (const member of members) coveredByAlbum.add(member.id)
-		runPublishGate(album, members)
+		runPublishGate(album, members, gate)
 	}
 	const standaloneIssues: string[] = []
 	for (const photo of snapshot.photos) {
 		if (photo.data.status !== 'published' || coveredByAlbum.has(photo.id)) continue
-		collectPhotoPublishIssues(standaloneIssues, photo)
+		collectPhotoPublishIssues(standaloneIssues, photo, gate)
 	}
 	if (standaloneIssues.length > 0) throw new PublicationGateError(standaloneIssues)
 }
@@ -169,11 +174,12 @@ type FullInputs = {
 	taxonomy: TaxonomyAliases
 	// it carries `activationDate` and the authored editorial of one album and its photos
 	publicationInput: PublicationInput
-	// reconcile checks the translate set against it. Approved entries replace the legacy EN, drafts
+	// reconcile checks the translate set against it. Approved entries replace the legacy translated text, drafts
 	// are ignored
 	translations: Translations
 	site: ImportSite
 	siteTaxonomy: SiteTaxonomy
+	source: SourceConfig
 }
 
 const readYaml = async (file: string): Promise<unknown> => parseYaml(await readFile(file, 'utf8'))
@@ -188,8 +194,9 @@ async function loadFullInputs(root: string, paths: MigrationPaths): Promise<Full
 		publicationInput,
 		translations,
 		{ site, taxonomy: siteTaxonomy },
+		source,
 	] = await Promise.all([
-		loadNormalizedCorpus(paths.normalized),
+		loadNormalizedCorpus(paths.normalized, loadSiteLanguages(root)),
 		readYaml(dataFile(paths, 'decisions')),
 		readYaml(dataFile(paths, 'albumEditorial')),
 		readYaml(dataFile(paths, 'photoEditorial')),
@@ -197,17 +204,19 @@ async function loadFullInputs(root: string, paths: MigrationPaths): Promise<Full
 		readYaml(dataFile(paths, 'publicationInput')),
 		readYaml(dataFile(paths, 'translations')),
 		loadImportSite(root),
+		loadSourceConfig(root, paths),
 	])
 	return {
 		corpus,
-		decisions: parseContentDecisions(decisions),
+		decisions: parseContentDecisions(decisions, site.locales),
 		albumEditorial: parseAlbumEditorial(albumEditorial),
 		photoEditorial: parsePhotoEditorial(photoEditorial),
 		taxonomy: parseTaxonomyAliases(taxonomy),
 		publicationInput: parsePublicationInput(publicationInput, site.locales),
-		translations: parseTranslations(translations),
+		translations: parseTranslations(translations, site),
 		site,
 		siteTaxonomy,
+		source,
 	}
 }
 
@@ -224,15 +233,16 @@ export type FullCandidateCheck = {
 export async function checkFullCandidate(
 	root: string,
 	paths: MigrationPaths,
-	anchors: DecisionAnchors = {},
 ): Promise<FullCandidateCheck> {
 	const inputs = await loadFullInputs(root, paths)
-	// fail-closed before anything is built, so approved EN can never diverge from the decisions and a
+	const gate = publishGate(inputs.site, inputs.source.placeholderMarkers)
+	// fail-closed before anything is built, so an approved translation can never diverge from the decisions and a
 	// stale translation is named before the rest of the inputs are judged
 	const translationReport = reconcileTranslations(
 		inputs.translations,
 		inputs.decisions,
 		inputs.corpus,
+		inputs.site,
 	)
 	if (translationReport.errors.length > 0) {
 		throw new Error(
@@ -241,7 +251,7 @@ export async function checkFullCandidate(
 				.join('\n')}`,
 		)
 	}
-	const draft = buildFullDraftCandidate(inputs, inputs.siteTaxonomy, inputs.site, anchors)
+	const draft = buildFullDraftCandidate(inputs, inputs.siteTaxonomy, inputs.site, inputs.source)
 	// status comes from publicationIntent first; the overlay then adds only authored editorial,
 	// since a status flip there could publish an entity whose intent is draft
 	const publishedByIntent: ImportCandidate = {
@@ -257,13 +267,19 @@ export async function checkFullCandidate(
 		publishedByIntent,
 		inputs.publicationInput,
 		inputs.site,
+		gate,
 	)
-	const candidate = applyApprovedTranslations(published, inputs.translations, inputs.corpus)
+	const candidate = applyApprovedTranslations(
+		published,
+		inputs.translations,
+		inputs.corpus,
+		inputs.site,
+	)
 	// a published photo without an active image (with all required roles) would render a broken page
 	const activePhotoRoles = buildActivePhotoRoles(loadReleaseDescriptor(root).descriptor)
 	assertPublishedMediaCovered(candidate.snapshot.photos, activePhotoRoles)
 	// albums published by intent have no overlay entry, so they are gated here too
-	runPublishGateForAllPublished(candidate.snapshot)
+	runPublishGateForAllPublished(candidate.snapshot, gate)
 	const reconciliation = reconcileFullCandidate(candidate, inputs.decisions)
 	return {
 		candidate,

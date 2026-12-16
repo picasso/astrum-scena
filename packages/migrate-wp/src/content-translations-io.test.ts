@@ -4,6 +4,8 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { refreshDigestScalar } from './content-translations-io.ts'
 import { parseTranslations } from './translations.ts'
 
+const SITE = { locales: ['en', 'ru'], referenceLocale: 'ru' } as const
+
 const HEX_A = 'a'.repeat(64)
 const HEX_B = 'b'.repeat(64)
 const HEX_C = 'c'.repeat(64)
@@ -35,14 +37,14 @@ describe('refreshDigestScalar', () => {
 			makeEntry('field-notes', HEX_A),
 			makeEntry('first-snow', HEX_C),
 		])
-		const { yaml, previous } = refreshDigestScalar(yamlText, 'field-notes', HEX_B)
+		const { yaml, previous } = refreshDigestScalar(yamlText, 'field-notes', HEX_B, SITE)
 		expect(previous).toBe(HEX_A)
-		const parsed = parseTranslations(parseYaml(yaml))
+		const parsed = parseTranslations(parseYaml(yaml), SITE)
 		const target = parsed.translations.find((entry) => entry.key === 'field-notes')!
 		const other = parsed.translations.find((entry) => entry.key === 'first-snow')!
 		expect(target.sourceDigest).toBe(HEX_B)
 		expect(other.sourceDigest).toBe(HEX_C)
-		expect(target.en).toEqual({ title: 'Title', body: 'Body' })
+		expect(target.text).toEqual({ title: 'Title', body: 'Body' })
 		expect(target.review.provenance).toEqual({ source: 'owner-review', note: 'x' })
 	})
 
@@ -51,7 +53,7 @@ describe('refreshDigestScalar', () => {
 			makeEntry('field-notes', HEX_A),
 			makeEntry('first-snow', HEX_C),
 		])
-		const { yaml } = refreshDigestScalar(yamlText, 'field-notes', HEX_B)
+		const { yaml } = refreshDigestScalar(yamlText, 'field-notes', HEX_B, SITE)
 		const before = yamlText.split('\n')
 		const after = yaml.split('\n')
 		expect(after).toHaveLength(before.length)
@@ -64,11 +66,11 @@ describe('refreshDigestScalar', () => {
 
 	it('throws on a missing key', () => {
 		const yamlText = contractYaml([makeEntry('field-notes', HEX_A)])
-		expect(() => refreshDigestScalar(yamlText, 'ghost', HEX_B)).toThrow(/not found/)
+		expect(() => refreshDigestScalar(yamlText, 'ghost', HEX_B, SITE)).toThrow(/not found/)
 	})
 
 	it('throws on a duplicated key', () => {
 		const yamlText = contractYaml([makeEntry('dup', HEX_A), makeEntry('dup', HEX_A)])
-		expect(() => refreshDigestScalar(yamlText, 'dup', HEX_B)).toThrow(/duplicated/)
+		expect(() => refreshDigestScalar(yamlText, 'dup', HEX_B, SITE)).toThrow(/duplicated/)
 	})
 })

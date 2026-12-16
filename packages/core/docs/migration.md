@@ -41,6 +41,57 @@ Both are paths relative to the site root and default to the values above
 every command that reads migration data fails and names `migration:`. After adding the section, run
 `astrum-scena config resolve`.
 
+## The migration source config
+
+What the package knows of the WordPress source of one site lives in `<dataDir>/source.yaml`, not in
+its code. Every command that reads the source checks it against the site's config first, so a wrong
+config fails before the export is read. The schema, a strict one whose unknown key fails with its
+path:
+
+| Key                          | What it holds                                                                  | Left out                              |
+| ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------- |
+| `version`                    | `1`                                                                            | required                              |
+| `tablePrefix`                | the table prefix of the dump; `normalize --table-prefix` overrides it          | `wp_`                                 |
+| `language.adapter`           | `qtranslate` (markup, two or more site locales) or `monolingual` (one locale)  | required                              |
+| `roots.albums[]`             | `{ page, category? }`: a page whose child pages are albums, and their category | no albums                             |
+| `roots.articles[]`           | `{ page }`: a page whose child pages are articles, besides the posts           | the posts only                        |
+| `skipPages`                  | slugs of pages left out of the corpus, listed in the quality report            | none                                  |
+| `taxonomies.tags`, `.places` | the WordPress taxonomies whose terms are tags and places                       | none read                             |
+| `taxonomies.dimensions`      | a WordPress taxonomy per dimension of the site; its term slug is the value     | no dimensions                         |
+| `media`                      | `{ adapter, taxonomy?, privatePattern?, inheritPrivacy? }`: the media library  | no folder membership, nothing private |
+| `postFormats`                | `article` or `skip` for each post format but `standard`                        | any other format fails the import     |
+| `anchors`                    | `watermark`, `dynamicAlbum`, `about`: legacy ids the decisions are checked by  | not checked                           |
+| `placeholderMarkers`         | texts of unfinished copy, searched before publishing besides the generic ones  | the generic ones only                 |
+
+```yaml
+version: 1
+language: { adapter: qtranslate }
+roots: { albums: [{ page: portfolio, category: journeys }], articles: [{ page: articles }] }
+taxonomies: { tags: [post_tag], places: [location], dimensions: { events: competition } }
+media: { adapter: zu-media, taxonomy: wpmf-category, privatePattern: _private }
+postFormats: { video: article }
+anchors: { watermark: 'wp:attachment:1', dynamicAlbum: 'wp:album:2', about: 'wp:page:3' }
+```
+
+The corpus holds one value per site locale in every text field, and the reference locale
+(`content.referenceLocale`) is the source of the translations: an empty qTranslate block takes the
+reference text and is listed as a missing translation. A site of one locale has no translations at
+all. A root category must be a category of the site, a dimension one of
+`content.taxonomy.dimensions`, and a term slug of a dimension taxonomy a value of its dictionary; the
+import fails on another and names the photo and the slug.
+
+`media.adapter` is the media library plugin, `zu-media` or `wp-media-folder`; it knows the folder
+taxonomy of the plugin (`zumedia-folders`, `wpmf-category`), which `media.taxonomy` overrides. A
+gallery links its folders by `albums`, `ids="folder:N"`, `randset` or `wpmf_folder_id`, and a gallery
+without attachment IDs shows the photos of its folders; `randset="true"` is listed as a dynamic gallery
+and not expanded. A folder is private by `privatePattern` on its name or, for `zu-media`, by its
+termmeta `lock`; `inheritPrivacy: true` makes the folders under it private too, and the photos of a
+private folder are imported unlisted. The corpus keeps each article's post format: a format
+`postFormats` skips is left out and listed in the import report, one it does not name fails the
+import, and a `video` post becomes an article whose embeds stay links, listed for review. The quality
+and import reports list missing gallery attachments and folders, and the import report every embed it
+strips.
+
 ## The steps
 
 Each command takes `--root <dir>`, the site root, the current directory by default.
@@ -48,15 +99,24 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
 1. **Normalize.** `astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>` parses the SQL
    dump and the WXR export into the corpus in `<dataDir>/legacy/normalized/` and writes the
    inventory and quality reports into `<reportsDir>`. The corpus is edited by hand from then on, so
-   a second run refuses to overwrite it without `--bootstrap`. With `--reconciliation <dir>` and
-   `--uploads <dir>` it also prepares the catalog and previews for matching the masters.
+   a second run refuses to overwrite it without `--bootstrap`. A dump whose tables have a prefix
+   other than `wp_` needs `tablePrefix` in the source config or `--table-prefix <prefix>`; a dump
+   without rows of `<prefix>posts` or cut inside an `INSERT` fails without writing. With `--reconciliation <dir>` and `--uploads <dir>` it
+   also prepares the catalog and previews for matching the masters.
 2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
-   becomes, its publication intent and translation. `decisions:review` renders the review packet and
-   `decisions:check` fails on a structural error, an open blocking item or a stale packet.
-3. **Translate and correct.** The English translations the import applies live in
-   `import-translations.yaml`, each with the digest of its Russian source; `translations:review`
-   and `translations:check` keep them and their packet current. A correction to the corpus is logged
-   in `errata.yaml` (`errata:check`), and its translation redone, then
+   becomes, its publication intent and translation
+   ([keys and example](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#content-decisionsyaml)). `decisions:review` renders the review packet and
+   `decisions:check` fails on a structural error, an open blocking item or a stale packet. The editorial
+   the import also needs is written the same way: the albums' categories in
+   [`album-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#album-editorialyaml), the photos' capture dates and places in
+   [`photo-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#photo-editorialyaml), the legacy terms' mapping in
+   [`taxonomy-aliases.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#taxonomy-aliasesyaml) and the published album's text in
+   [`publication-input.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#publication-inputyaml).
+3. **Translate and correct.** The translations the import applies from the reference locale live in
+   [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#import-translationsyaml), each with the digest of its reference
+   source; `translations:review` and `translations:check` keep them and their packet current. A
+   correction to the corpus is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`), and its
+   translation redone, then
    `translations:refresh-digest --key <key>` and `translations:check` run before the import, which
    rejects an approved translation with a stale digest and names its key.
 4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,

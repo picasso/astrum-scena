@@ -2,17 +2,16 @@ import { spawn } from 'node:child_process'
 
 import { isMain } from './lib/cli.ts'
 
-// the site gates run the core's bin, which typecheck builds into dist/ first
+// the site gates run the core's bin, and the API checks load migrate-wp, which imports the core's
+// migration entry: typecheck builds both into dist/ first
 export const CHECK_GROUPS = [
-	['typecheck', 'check:site', 'test'],
+	['typecheck', 'check:site', 'check:api-snapshot', 'check:api-docs', 'test'],
 	['format:check', 'lint:md'],
 	['check:identity', 'check:local-paths', 'check:masters-budget'],
 	[
 		'lint',
 		'check:code-comments',
 		'check:taxonomy-readers',
-		'check:api-snapshot',
-		'check:api-docs',
 		'check:upgrading',
 		'check:notices',
 		'check:badges',

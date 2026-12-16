@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { loadSiteSection } from '@picasso-ai/astrum-scena/migration'
 import { parse as parseYaml } from 'yaml'
 
 import { errataIssues, parseErrata } from '../../errata.ts'
@@ -28,7 +29,8 @@ export async function errataCheck({ cwd, options, out, err }: CliContext): Promi
 		err(`errata:check FAIL: ${name} is not valid YAML: ${(error as Error).message}`)
 		return 1
 	}
-	const issues = errataIssues(value)
+	const { referenceLocale } = loadSiteSection(root, 'content')
+	const issues = errataIssues(value, referenceLocale)
 	if (issues.length > 0) {
 		err(
 			`errata:check FAIL: ${name} has ${issues.length} problem(s):\n${issues.map((issue) => `  - ${issue}`).join('\n')}`,
@@ -36,6 +38,6 @@ export async function errataCheck({ cwd, options, out, err }: CliContext): Promi
 		return 1
 	}
 	out('errata:check OK')
-	out(`  corrections: ${parseErrata(value).corrections.length}`)
+	out(`  corrections: ${parseErrata(value, referenceLocale).corrections.length}`)
 	return 0
 }

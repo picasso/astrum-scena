@@ -23,6 +23,7 @@ describe('applyPublicationIntent', () => {
 			synthetic.inputs,
 			synthetic.siteTaxonomy,
 			synthetic.site,
+			synthetic.source,
 		)
 		// one photo arrives dated, the other without a date
 		const dated = draft.snapshot.photos.map((photo) => {
@@ -61,7 +62,7 @@ describe('checkFullCandidate', () => {
 			'referenceLocale',
 			'translationCounts',
 		])
-		expect(check.referenceLocale).toBe('en')
+		expect(check.referenceLocale).toBe('ru')
 		expect(check.translationCounts.approved).toBe(1)
 	})
 
@@ -117,7 +118,7 @@ describe('checkFullCandidate', () => {
 	it('gates a published standalone photo whose English text has Cyrillic', async () => {
 		await publishStandalonePier('Причал')
 		await expect(checkFullCandidate(synthetic.root, synthetic.paths)).rejects.toThrow(
-			/harbor-pier.*contains Cyrillic characters/,
+			/harbor-pier.*title\.en still holds ru text/,
 		)
 	})
 
@@ -130,5 +131,29 @@ describe('checkFullCandidate', () => {
 		await expect(checkFullCandidate(synthetic.root, synthetic.paths)).rejects.toThrow(
 			'translations: key "field-notes-old" is not in the decision translate-set',
 		)
+	})
+})
+
+describe.each(['ru', 'en'] as const)('checkFullCandidate on a monolingual %s site', (locale) => {
+	let monolingual: SyntheticInputs
+
+	beforeEach(async () => {
+		monolingual = await loadSyntheticInputs(locale)
+	})
+
+	afterEach(() => removeDir(monolingual.workspace))
+
+	it('builds the candidate of the one locale with albums, photos and articles', async () => {
+		const check = await checkFullCandidate(monolingual.root, monolingual.paths)
+		const { snapshot, documents } = check.candidate
+		expect(check.referenceLocale).toBe(locale)
+		expect(snapshot.albums.length).toBeGreaterThan(0)
+		expect(snapshot.photos.length).toBeGreaterThan(0)
+		expect(snapshot.articles.length).toBeGreaterThan(0)
+		expect(Object.keys(snapshot.albums[0]!.data.title)).toEqual([locale])
+		expect(new Set(documents.map((document) => document.entry.data.locale))).toEqual(
+			new Set([locale]),
+		)
+		expect(check.translationCounts).toMatchObject({ translated: 0, notNeeded: 2 })
 	})
 })

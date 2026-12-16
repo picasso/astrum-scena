@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import sharp from 'sharp'
@@ -9,8 +9,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
 	DEFAULT_MIGRATION,
 	makeTempDir,
+	monolingualDump,
+	prefixedDump,
 	removeDir,
 	SITE_LOCK,
+	SOURCE_FILE,
+	sourceText,
+	SQL_PATH,
 	writeSite,
 	WXR_PATH,
 	zipDump,
@@ -33,10 +38,14 @@ beforeEach(async () => {
 afterEach(() => removeDir(workspace))
 
 async function run(...args: string[]) {
+	return runWith(zip, ...args)
+}
+
+async function runWith(sqlZip: string, ...args: string[]) {
 	const out: string[] = []
 	const err: string[] = []
 	const code = await runCli(
-		['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH, ...args],
+		['normalize', '--root', root, '--sql-zip', sqlZip, '--wxr', WXR_PATH, ...args],
 		{ cwd: workspace, out: (line) => out.push(line), err: (line) => err.push(line) },
 	)
 	return { code, out: out.join('\n'), err: err.join('\n') }
@@ -45,6 +54,15 @@ async function run(...args: string[]) {
 const nonEmptyLines = (content: string): string[] => content.split('\n').filter(Boolean)
 
 const read = (...segments: string[]) => readFile(path.join(root, ...segments), 'utf8')
+
+// every file of the site, relative to its root
+const siteFiles = async (): Promise<string[]> =>
+	(await readdir(root, { recursive: true, withFileTypes: true }))
+		.filter((entry) => entry.isFile())
+		.map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)))
+		.sort()
+
+const SITE_FILES = [path.join(DEFAULT_MIGRATION.dataDir, SOURCE_FILE), SITE_LOCK]
 
 describe('normalize', () => {
 	it('writes the corpus, the manifest and both reports at the default paths of `migration`', async () => {
@@ -159,4 +177,170 @@ describe('normalize', () => {
 		)
 		expect(await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)).toMatch(/\*\*1\/\d+\*\*/)
 	})
+})
+
+describe('normalize source dumps', () => {
+	const corpusDirectory = () =>
+		path.join(root, DEFAULT_MIGRATION.dataDir, LEGACY_DIR, NORMALIZED_DIR)
+
+	async function corpus(): Promise<Record<string, string>> {
+		return Object.fromEntries(
+			await Promise.all(
+				Object.values(CORPUS_FILE).map(async (file) => [
+					file,
+					await readFile(path.join(corpusDirectory(), file), 'utf8'),
+				]),
+			),
+		)
+	}
+
+	it('normalizes a dump of another table prefix into the same corpus', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		expect((await run()).code).toBe(0)
+		const expected = await corpus()
+
+		const prefixed = await zipDump(path.join(workspace, 'prefixed'), await prefixedDump('xy_'))
+		const result = await runWith(prefixed, '--table-prefix', 'xy_', '--bootstrap')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(await corpus()).toEqual(expected)
+	})
+
+	it.each([
+		['a table prefix that does not match', async () => prefixedDump('xy_'), /`xy_posts`/],
+		[
+			'a truncated dump',
+			async () =>
+				`${await readFile(SQL_PATH, 'utf8')}INSERT INTO \`wp_terms\` VALUES (9,'Cut`,
+			/truncated inside INSERT INTO `wp_terms`/,
+		],
+	])('fails on %s and writes nothing', async (_, dump, message) => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		const broken = await zipDump(path.join(workspace, 'broken'), await dump())
+		const result = await runWith(broken)
+		expect(result.code).not.toBe(0)
+		expect(result.err).toMatch(message)
+		expect(await siteFiles()).toEqual(SITE_FILES)
+	})
+
+	it('reads the table prefix of the source config, which --table-prefix overrides', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, {
+			source: `tablePrefix: xy_\n${await sourceText()}`,
+		})
+		const prefixed = await zipDump(path.join(workspace, 'prefixed'), await prefixedDump('xy_'))
+		expect((await runWith(prefixed)).code).toBe(0)
+		const result = await runWith(prefixed, '--table-prefix', 'wp_', '--bootstrap')
+		expect(result.code).not.toBe(0)
+		expect(result.err).toMatch(/`xy_posts`/)
+	})
+
+	it('lists the entities with other-language blocks and missing translations in the quality report', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		const rows = [
+			"(1013,1,'2020-05-01 10:00:00','2020-05-01 10:00:00','','[:ru]Причал[:en]Pier[:de]Kai[:]','','publish','closed','closed','','pier','','','2020-05-01 10:00:00','2020-05-01 10:00:00','',1001,'https://example.test/?p=1013',0,'page','',0)",
+			"(1014,1,'2020-05-01 10:00:00','2020-05-01 10:00:00','','[:ru]Маяк[:en][:]','','publish','closed','closed','','lighthouse','','','2020-05-01 10:00:00','2020-05-01 10:00:00','',1001,'https://example.test/?p=1014',0,'page','',0)",
+		]
+		const dump = `${await readFile(SQL_PATH, 'utf8')}INSERT INTO \`wp_posts\` VALUES ${rows.join(',')};\n`
+		const result = await runWith(await zipDump(path.join(workspace, 'languages'), dump))
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+
+		const albums = nonEmptyLines(
+			await read(DEFAULT_MIGRATION.dataDir, LEGACY_DIR, NORMALIZED_DIR, CORPUS_FILE.albums),
+		).map((line) => JSON.parse(line) as { wordpressId: number; title: unknown })
+		expect(albums.find((album) => album.wordpressId === 1013)?.title).toEqual({
+			value: { ru: 'Причал', en: 'Pier' },
+			missing: [],
+			otherLanguages: ['de'],
+		})
+
+		const quality = await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)
+		const section = (heading: string) =>
+			quality.split(`### ${heading}`)[1]?.split('### ')[0] ?? ''
+		expect(section('Блоки других языков')).toContain('`wp:album:1013`')
+		expect(section('Блоки других языков')).not.toContain('`wp:album:1014`')
+		expect(section('Отсутствующие переводы')).toContain('`wp:album:1014`')
+		expect(section('Отсутствующие переводы')).not.toContain('`wp:album:1013`')
+	})
+})
+
+describe('normalize by the migration source config', () => {
+	it('fails without the source config, naming the file and what to set, and writes nothing', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		await rm(path.join(root, DEFAULT_MIGRATION.dataDir, SOURCE_FILE))
+		const result = await run()
+		expect(result.code).not.toBe(0)
+		expect(result.err).toContain(`${DEFAULT_MIGRATION.dataDir}/${SOURCE_FILE}: missing`)
+		expect(result.err).toContain('language.adapter')
+		expect(await siteFiles()).toEqual([SITE_LOCK])
+	})
+
+	it('names the path of an unknown key', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, {
+			source: (await sourceText()).replace(
+				'language: { adapter: qtranslate }',
+				'language: { adapter: qtranslate, extra: 1 }',
+			),
+		})
+		const result = await run()
+		expect(result.code).not.toBe(0)
+		expect(result.err).toContain('language.extra: unknown key')
+	})
+
+	it('fails on an adapter that does not fit the locales before reading the dump', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, { languages: 'en', source: await sourceText() })
+		const result = await runWith(path.join(workspace, 'absent.zip'))
+		expect(result.code).not.toBe(0)
+		expect(result.err).toContain(
+			'language.adapter: qtranslate needs a site of two or more locales',
+		)
+		expect(await siteFiles()).toEqual(SITE_FILES)
+	})
+
+	it('lists the skipped pages and the roots it does not find in the quality report', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, {
+			source: (await sourceText())
+				.replace(
+					'albums: [{ page: portfolio }]',
+					'albums: [{ page: portfolio }, { page: juniors }]',
+				)
+				.replace('version: 1', 'version: 1\nskipPages: [about]'),
+		})
+		const result = await run()
+		expect(result.err).toBe('')
+		const pages = await read(
+			DEFAULT_MIGRATION.dataDir,
+			LEGACY_DIR,
+			NORMALIZED_DIR,
+			CORPUS_FILE.pages,
+		)
+		expect(pages).not.toContain('"slug":"about"')
+		const quality = await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)
+		expect(quality).toContain('`about` (`wp:page:1003`)')
+		expect(quality).toContain('juniors')
+	})
+
+	it.each(['ru', 'en'] as const)(
+		'normalizes the dump of a monolingual %s site',
+		async (locale) => {
+			await writeSite(root, DEFAULT_MIGRATION, { languages: locale })
+			const dump = await zipDump(path.join(workspace, locale), await monolingualDump(locale))
+			const result = await runWith(dump)
+			expect(result.err).toBe('')
+			expect(result.code).toBe(0)
+			const albums = nonEmptyLines(
+				await read(
+					DEFAULT_MIGRATION.dataDir,
+					LEGACY_DIR,
+					NORMALIZED_DIR,
+					CORPUS_FILE.albums,
+				),
+			).map((line) => JSON.parse(line) as { title: { value: object; missing: string[] } })
+			expect(albums.length).toBeGreaterThan(0)
+			for (const album of albums) {
+				expect(Object.keys(album.title.value)).toEqual([locale])
+				expect(album.title.missing).toEqual([])
+			}
+		},
+	)
 })

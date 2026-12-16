@@ -5,6 +5,7 @@ import { loadDecisionsContract, renderDecisionsReview } from '../../content-deci
 import { loadContentInventory } from '../../content-inventory.ts'
 import {
 	type ContentDecisions,
+	type DecisionAnchors,
 	type DecisionInventory,
 	reconcileDecisions,
 } from '../../decisions.ts'
@@ -15,6 +16,8 @@ import {
 	reportFile,
 	sitePath,
 } from '../../paths.ts'
+import { loadSiteLanguages } from '../../site.ts'
+import { loadSourceConfig } from '../../source-config.ts'
 import { BIN } from '../registry.ts'
 import type { CliContext } from '../run.ts'
 
@@ -28,40 +31,48 @@ type Loaded = {
 	paths: MigrationPaths
 	contract: ContentDecisions
 	inventory: DecisionInventory
+	anchors: DecisionAnchors
 }
 
 const siteRoot = ({ cwd, options }: CliContext): string =>
 	path.resolve(cwd, typeof options['--root'] === 'string' ? options['--root'] : '.')
 
-// the inventory takes the About page from the contract, which names it in `aboutMedia`
+// the inventory takes the About page from the contract, which names it in `aboutMedia`; the About
+// anchor of the migration source config, when set, must name the same page
 async function load(context: CliContext): Promise<Loaded> {
 	const root = siteRoot(context)
 	const paths = migrationPaths(root)
+	const source = await loadSourceConfig(root, paths)
 	let contract: ContentDecisions
 	try {
-		contract = await loadDecisionsContract(paths)
+		contract = await loadDecisionsContract(paths, loadSiteLanguages(root).locales)
 	} catch (error) {
 		throw new Error(
 			`the decision contract (${DATA_FILE.decisions}) does not parse: ${(error as Error).message}`,
 		)
 	}
+	const about = source.anchors.about
+	if (about !== undefined && contract.aboutMedia.legacyId !== about)
+		throw new Error(
+			`the decision contract names the About page ${contract.aboutMedia.legacyId} in aboutMedia, the anchor of ${DATA_FILE.source} is ${about}`,
+		)
 	const inventory = await loadContentInventory(root, paths, {
 		aboutLegacyId: contract.aboutMedia.legacyId,
 	})
-	return { root, paths, contract, inventory }
+	return { root, paths, contract, inventory, anchors: source.anchors }
 }
 
 const bulleted = (items: string[]): string => items.map((item) => `  - ${item}`).join('\n')
 
 export async function decisionsReview(context: CliContext): Promise<number> {
-	const { root, paths, contract, inventory } = await load(context)
-	const report = reconcileDecisions(contract, inventory)
+	const { root, paths, contract, inventory, anchors } = await load(context)
+	const report = reconcileDecisions(contract, inventory, anchors)
 	if (report.errors.length > 0)
 		throw new Error(
 			`the decision contract has structural errors, so its review would mislead:\n${bulleted(report.errors)}`,
 		)
 	const output = reportFile(paths, 'contentReview')
-	const markdown = await renderDecisionsReview(paths, contract, inventory)
+	const markdown = await renderDecisionsReview(paths, contract, inventory, anchors)
 	await mkdir(path.dirname(output), { recursive: true })
 	await writeFile(`${output}.tmp`, markdown, 'utf8')
 	await rename(`${output}.tmp`, output)
@@ -72,8 +83,8 @@ export async function decisionsReview(context: CliContext): Promise<number> {
 }
 
 export async function decisionsCheck(context: CliContext): Promise<number> {
-	const { root, paths, contract, inventory } = await load(context)
-	const report = reconcileDecisions(contract, inventory)
+	const { root, paths, contract, inventory, anchors } = await load(context)
+	const report = reconcileDecisions(contract, inventory, anchors)
 	if (report.errors.length > 0) {
 		context.err(`decisions:check FAIL: reconciliation errors:\n${bulleted(report.errors)}`)
 		return 1
@@ -96,7 +107,7 @@ export async function decisionsCheck(context: CliContext): Promise<number> {
 		)
 		return 1
 	}
-	if (committed !== (await renderDecisionsReview(paths, contract, inventory))) {
+	if (committed !== (await renderDecisionsReview(paths, contract, inventory, anchors))) {
 		context.err(
 			`decisions:check FAIL: the review ${sitePath(root, reviewPath)} differs from the contract; ${regenerate}`,
 		)

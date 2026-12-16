@@ -229,7 +229,8 @@ describe('extraction from the core sources', () => {
 		)
 	})
 
-	// migrate-wp snapshots only its bin: the paths it reads and writes are the core's `migration:`
+	// the paths migrate-wp reads and writes are the core's `migration:`; migrate-wp's own snapshot holds
+	// its bin and its source config
 	it('holds the migration section migrate-wp reads its paths from', () => {
 		type Section = { properties: Record<string, unknown> }
 		const tree = (

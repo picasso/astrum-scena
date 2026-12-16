@@ -1,3 +1,4 @@
+import type { Locale } from '@picasso-ai/astrum-scena/migration'
 import { describe, expect, it } from 'vitest'
 
 import { readDataFixture } from './__fixtures__/migration/site.ts'
@@ -7,6 +8,8 @@ import {
 	parseContentDecisions,
 	reconcileDecisions,
 } from './decisions.ts'
+
+const LOCALES: readonly Locale[] = ['en', 'ru']
 
 const ALL_ROLES = new Set(['grid', 'hero', 'thumbnail', 'viewer'])
 
@@ -29,7 +32,8 @@ function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventor
 			['salt-dawn', ALL_ROLES],
 			['salt-crust', ALL_ROLES],
 		]),
-		documentsWithGalleries: [],
+		documentsWithMedia: [],
+		documentInProseIds: new Map(),
 		documentGalleryIds: new Map(),
 		aboutGalleries: [],
 		aboutInProseIds: [],
@@ -38,7 +42,7 @@ function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventor
 }
 
 const contract = async (): Promise<ContentDecisions> =>
-	parseContentDecisions(await readDataFixture('decisions'))
+	parseContentDecisions(await readDataFixture('decisions'), LOCALES)
 
 // the raw fixture with one attachment decision replaced, for the schema rules
 async function rawWithAttachment(legacyId: string, decision: Record<string, unknown>) {
@@ -59,7 +63,7 @@ describe('parseContentDecisions', () => {
 			reason: 'published without an owner act',
 			publicationIntent: 'published',
 		})
-		expect(() => parseContentDecisions(raw)).toThrow(
+		expect(() => parseContentDecisions(raw, LOCALES)).toThrow(
 			'published intent requires explicit owner provenance',
 		)
 	})
@@ -73,7 +77,7 @@ describe('parseContentDecisions', () => {
 			publicationStage: 'awaiting-images',
 			provenance: { source: 'image-activation' },
 		})
-		expect(() => parseContentDecisions(raw)).toThrow(
+		expect(() => parseContentDecisions(raw, LOCALES)).toThrow(
 			'cannot be published before its images are active',
 		)
 	})
@@ -84,7 +88,7 @@ describe('parseContentDecisions', () => {
 			// joined, so the repository's local-path gate does not take the probe for a real path
 			reason: `see ${['', 'masters', 'list'].join('/')}`,
 		})
-		expect(() => parseContentDecisions(raw)).toThrow(
+		expect(() => parseContentDecisions(raw, LOCALES)).toThrow(
 			'must not contain an absolute filesystem path',
 		)
 	})
@@ -93,7 +97,7 @@ describe('parseContentDecisions', () => {
 describe('reconcileDecisions', () => {
 	it('accepts the synthetic contract over its inventory', async () => {
 		const report = reconcileDecisions(await contract(), inventory(), {
-			watermarkLegacyId: 'wp:attachment:1105',
+			watermark: 'wp:attachment:1105',
 		})
 		expect(report.errors).toEqual([])
 		expect(report.blocking).toEqual([])
@@ -125,11 +129,12 @@ describe('reconcileDecisions', () => {
 		expect(report.errors.join('\n')).toContain('legacy-publish')
 	})
 
-	it('takes the watermark and dynamic album anchors as parameters', async () => {
+	it('checks the watermark and dynamic album anchors of the source config only when set', async () => {
 		const decisions = await contract()
+		expect(reconcileDecisions(decisions, inventory()).errors).toEqual([])
 		const anchored = reconcileDecisions(decisions, inventory(), {
-			watermarkLegacyId: 'wp:attachment:1106',
-			dynamicAlbumLegacyId: 'wp:album:1012',
+			watermark: 'wp:attachment:1106',
+			dynamicAlbum: 'wp:album:1012',
 		})
 		expect(anchored.errors).toContain(
 			'watermark wp:attachment:1106 must be action=exclude, got "import"',
@@ -139,11 +144,86 @@ describe('reconcileDecisions', () => {
 		)
 	})
 
+	it('fails on a configured anchor that no decision of the contract has', async () => {
+		const report = reconcileDecisions(await contract(), inventory(), {
+			watermark: 'wp:attachment:1199',
+			dynamicAlbum: 'wp:album:1099',
+		})
+		expect(report.errors).toContain(
+			'watermark wp:attachment:1199 (anchors.watermark) has no attachment decision in the contract',
+		)
+		expect(report.errors).toContain(
+			'dynamic album wp:album:1099 (anchors.dynamicAlbum) has no album decision in the contract',
+		)
+	})
+
 	it('fails a published photo absent from the active images', async () => {
 		const report = reconcileDecisions(
 			await contract(),
 			inventory({ activePhotoRoles: new Map([['salt-dawn', ALL_ROLES]]) }),
 		)
 		expect(report.errors.join('\n')).toContain('salt-crust')
+	})
+
+	it('accepts an About restore of an active photo placed in one locale', async () => {
+		const decisions = await contract()
+		const restored: ContentDecisions = {
+			...decisions,
+			aboutMedia: {
+				...decisions.aboutMedia,
+				inProse: [
+					{
+						ref: 'the portrait of the author',
+						legacyAttachmentId: 1106,
+						disposition: 'restore',
+						canonicalPhotoId: 'salt-dawn',
+						stage: 'current-active',
+						placement: { ru: 'Синтетическая' },
+						reason: 'the portrait returns to the page',
+						provenance: { source: 'owner-review' },
+						reviewItems: [],
+					},
+				],
+			},
+		}
+		expect(reconcileDecisions(restored, inventory({ aboutInProseIds: [1106] })).errors).toEqual(
+			[],
+		)
+	})
+
+	it('covers the inline images of a document with documentMedia as an exact set', async () => {
+		const decisions = await contract()
+		const withImage = inventory({
+			documentsWithMedia: ['wp:article:1020'],
+			documentInProseIds: new Map([['wp:article:1020', [7]]]),
+		})
+		expect(reconcileDecisions(decisions, withImage).errors).toEqual([
+			'documentMedia: missing disposition for legacy ID "wp:article:1020" (inline images 7)',
+		])
+		const covered = (ids: number[]): ContentDecisions => ({
+			...decisions,
+			documentMedia: [
+				{
+					legacyId: 'wp:article:1020',
+					inProseAttachmentIds: ids,
+					disposition: 'exclude',
+					reason: 'an inline image the article no longer needs',
+				},
+			],
+		})
+		expect(reconcileDecisions(covered([7]), withImage).errors).toEqual([])
+		expect(reconcileDecisions(covered([7, 8]), withImage).errors).toEqual([
+			'documentMedia "wp:article:1020" inProseAttachmentIds [7, 8] disagree with the inline images of its body [7]',
+		])
+	})
+})
+
+describe('documentMedia', () => {
+	it('names the gallery or the inline attachments of its document', async () => {
+		const raw = (await readDataFixture('decisions')) as Record<string, unknown>
+		raw.documentMedia = [{ legacyId: 'wp:article:1020', disposition: 'defer', reason: 'later' }]
+		expect(() => parseContentDecisions(raw, LOCALES)).toThrow(
+			'documentMedia requires galleryAttachmentIds and/or inProseAttachmentIds',
+		)
 	})
 })

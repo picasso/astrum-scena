@@ -11,7 +11,8 @@ import {
 	removeDir,
 	writeSite,
 } from '../../__fixtures__/wordpress/dump.ts'
-import { DATA_FILE, REPORT_FILE } from '../../paths.ts'
+import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { DATA_FILE, LEGACY_DIR, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
 import { runCli } from '../run.ts'
 
 let workspace: string
@@ -128,5 +129,47 @@ describe('decisions:review and decisions:check', () => {
 			expect(result.err).toContain('`migration:`')
 		}
 		expect(await readdir(root)).toEqual(['site.lock.yaml'])
+	})
+})
+
+describe('inline images of a document', () => {
+	it('fails the check until documentMedia covers them', async () => {
+		await importedSite()
+		const corpus = path.join(
+			root,
+			DEFAULT_MIGRATION.dataDir,
+			LEGACY_DIR,
+			NORMALIZED_DIR,
+			CORPUS_FILE.articles,
+		)
+		await writeFile(
+			corpus,
+			(await readFile(corpus, 'utf8')).replace(
+				'Запись блога.',
+				'Запись блога. <img class=\\"wp-image-1107\\" src=\\"salt-02.jpg\\" />',
+			),
+		)
+		expect((await run('decisions:review')).code).toBe(1)
+		const uncovered = await run('decisions:check')
+		expect(uncovered.code).toBe(1)
+		expect(uncovered.err).toContain(
+			'documentMedia: missing disposition for legacy ID "wp:article:1030" (inline images 1107)',
+		)
+
+		const decisionsFile = path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		await writeFile(
+			decisionsFile,
+			(await readFile(decisionsFile, 'utf8')).replace(
+				'documentMedia: []',
+				'documentMedia:\n    - legacyId: wp:article:1030\n      inProseAttachmentIds: [1107]\n      disposition: defer\n      reason: the inline photo returns with the course',
+			),
+		)
+		expect((await run('decisions:review')).code).toBe(0)
+		expect(await readFile(reviewPath(), 'utf8')).toMatch(
+			/\| wp:article:1030 +\| defer +\| — +\| 1107 +\| the inline photo returns with the course \|/,
+		)
+		const covered = await run('decisions:check')
+		expect(covered.err).toBe('')
+		expect(covered.code).toBe(0)
 	})
 })

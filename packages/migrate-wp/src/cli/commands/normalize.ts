@@ -3,11 +3,15 @@ import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { loadSiteSection } from '@picasso-ai/astrum-scena/migration'
 import { format as formatPrettier } from 'prettier'
 import sharp from 'sharp'
 
+import { firstText, type SiteLanguages } from '../../language.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { folderTaxonomy } from '../../media.ts'
 import { migrationPaths, NORMALIZED_DIR } from '../../paths.ts'
+import { languageAdapter, loadSourceConfig, type SourceConfig } from '../../source-config.ts'
 import { parseSqlZip } from '../../wordpress/mysql-dump.ts'
 import {
 	type LegacyContent,
@@ -29,6 +33,7 @@ type Options = {
 	bootstrap: boolean
 	reconciliation?: string
 	sqlZip: string
+	tablePrefix?: string
 	uploads?: string
 	wxr: string
 }
@@ -53,7 +58,7 @@ async function assertBootstrapSafe(output: string, bootstrap: boolean, cwd: stri
 	if (existing.length > 0) {
 		throw new Error(
 			`Refusing to overwrite existing normalized corpus (${existing.join(', ')}) in ${label(cwd, normalizedDirectory)}. ` +
-				'This corpus is the canonical RU source and is edited by hand via the errata loop (ADR-0011); ' +
+				'This corpus is the canonical source text and is edited by hand via the errata loop (ADR-0011); ' +
 				're-normalizing would clobber those edits. Correct the source through the errata procedure instead. ' +
 				'If you intentionally want to re-bootstrap from the raw WordPress export, pass --bootstrap.',
 		)
@@ -125,8 +130,8 @@ function extractWxrLinks(raw: string): Map<number, string> {
 }
 
 function contentTranslationGaps(values: LegacyContent[]): number {
-	return values.filter(
-		(value) => value.title.enMissing || value.excerpt.enMissing || value.content.enMissing,
+	return values.filter((value) =>
+		[value.title, value.excerpt, value.content].some((field) => field.missing.length > 0),
 	).length
 }
 
@@ -134,10 +139,14 @@ function taxonomyRows(taxonomies: LegacyTaxonomy[], names: string[]): LegacyTaxo
 	return taxonomies.filter((taxonomy) => names.includes(taxonomy.taxonomy))
 }
 
+const slugList = (slugs: string[]): string =>
+	slugs.length > 0 ? slugs.map((slug) => `\`${slug}\``).join(', ') : '—'
+
 function inventoryMarkdown(
 	normalized: NormalizedWordPress,
 	wxr: ReturnType<typeof analyzeWxr>,
 	tableCounts: Record<string, number>,
+	source: SourceConfig,
 ): string {
 	const taxonomies = Object.entries(
 		Object.groupBy(normalized.taxonomies, (taxonomy) => taxonomy.taxonomy),
@@ -165,9 +174,10 @@ function inventoryMarkdown(
 | Изображения-вложения | ${normalized.photos.length} |
 | Термины всех таксономий | ${normalized.taxonomies.length} |
 
-Альбомом считается страница — прямой потомок страницы \`portfolio\`. Статьями считаются страницы —
-потомки \`articles\`, а также WordPress-записи \`post\`. Это промежуточная классификация, а не
-итоговая таксономия сайта: её задаёт импорт.
+Альбомом считается страница — прямой потомок корня альбомов (${slugList(source.roots.albums.map((root) => root.page))}).
+Статьями считаются страницы — потомки корня статей (${slugList(source.roots.articles.map((root) => root.page))}), а
+также WordPress-записи \`post\`. Корни задаёт конфиг источника миграции. Это промежуточная
+классификация, а не итоговая таксономия сайта: её задаёт импорт.
 
 ## Таксономии
 
@@ -186,20 +196,29 @@ ${JSON.stringify({ postTypes: wxr.postTypes, statuses: wxr.statuses }, null, 2)}
 function qualityMarkdown(
 	normalized: NormalizedWordPress,
 	localPreviewCount: number | null,
+	source: SourceConfig,
+	site: SiteLanguages,
 ): string {
 	const q = normalized.quality
+	const folders = folderTaxonomy(source)
+	const codes = site.locales.map((locale) => locale.toUpperCase()).join('/')
+	const reference = site.referenceLocale.toUpperCase()
 	return `# Отчёт о качестве WordPress-источника
 
 ## Резюме
 
 - Изображений-вложений: **${normalized.photos.length}**.
 - Альбомов: **${normalized.albums.length}**.
-- Сущностей с отсутствующим EN-блоком и RU fallback: **${q.missingEnglish.length}**.
-- Сущностей с кириллицей без явной RU/EN-разметки: **${q.ambiguousNeutralLanguage.length}**.
+- Сущностей с отсутствующим переводом и ${reference} fallback: **${q.missingTranslations.length}**.
+- Сущностей с блоками других языков, отброшенными из ${codes}: **${q.foreignLanguageBlocks.length}**.
+- Сущностей с текстом опорного языка (${reference}) без явной ${codes}-разметки: **${q.ambiguousNeutralLanguage.length}**.
 - Битых ссылок на attachment ID из gallery shortcode: **${q.brokenGalleryAttachmentIds.length}**.
+- Битых ссылок на папку медиатеки из gallery shortcode: **${q.brokenGalleryFolderIds.length}**.
+- Динамических галерей (все папки), не раскрытых нормализацией: **${q.dynamicGalleries.length}**.
 - Битых \`post_parent\`: **${q.brokenParents.length}**.
 - Битых term relationships: **${q.brokenTermRelationships.length}**.
 - Отсутствующих корней классификации: **${q.missingClassificationRoots.length}**.
+- Пропущенных страниц: **${q.skippedPages.length}**.
 - Неразобранных \`_wp_attachment_metadata\`: **${q.unparsedAttachmentMetadata.length}**.
 - Дублирующихся legacy URL: **${q.duplicateUrls.length}**.
 - Дублирующихся attachment file paths: **${q.duplicateAttachmentFiles.length}**.
@@ -211,11 +230,20 @@ ${localPreviewCount === null ? '' : `- Локально найдено исто�
 
 ### Отсутствующие переводы
 
-${q.missingEnglish.length ? q.missingEnglish.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+Недостающая локаль получила текст ${reference}; запись перечисляет такие локали.
 
-### Кириллица без явной языковой разметки
+${q.missingTranslations.length ? q.missingTranslations.map(({ id, locales }) => `- \`${id}\`: ${locales.join(', ')}`).join('\n') : 'Не обнаружены.'}
 
-Такие поля qTranslate трактует как общие для обоих языков. Они не объявлены автоматически
+### Блоки других языков
+
+Блоки языков кроме ${codes} не попадают ни в один из них: их текст нужно перенести вручную или
+отказаться от него.
+
+${q.foreignLanguageBlocks.length ? q.foreignLanguageBlocks.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+
+### Текст опорного языка без явной языковой разметки
+
+Такие поля qTranslate трактует как общие для всех языков. Они не объявлены автоматически
 ошибочными, но требуют ручной проверки.
 
 ${q.ambiguousNeutralLanguage.length ? q.ambiguousNeutralLanguage.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
@@ -223,6 +251,16 @@ ${q.ambiguousNeutralLanguage.length ? q.ambiguousNeutralLanguage.map((id) => `- 
 ### Битые gallery attachment ID
 
 ${q.brokenGalleryAttachmentIds.length ? q.brokenGalleryAttachmentIds.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+
+### Битые ссылки галерей на папки медиатеки
+
+${folders === undefined ? 'Медиатека не задана в конфиге источника: папки не проверяются.' : q.brokenGalleryFolderIds.length ? q.brokenGalleryFolderIds.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+
+### Динамические галереи
+
+Галерея случайных фото всех папок (\`randset="true"\`) не раскрывается в фото альбома.
+
+${q.dynamicGalleries.length ? q.dynamicGalleries.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
 
 ### Битые родительские связи
 
@@ -235,9 +273,15 @@ ${q.brokenParents.length ? q.brokenParents.map(({ id, parentId }) => `- \`${id}\
 
 ${q.missingClassificationRoots.length ? q.missingClassificationRoots.map((slug) => `- \`${slug}\``).join('\n') : 'Не обнаружены.'}
 
+### Пропущенные страницы
+
+Страницы из \`skipPages\` конфига источника не попадают в корпус.
+
+${q.skippedPages.length ? q.skippedPages.map(({ id, slug }) => `- \`${slug}\` (\`${id}\`)`).join('\n') : 'Нет.'}
+
 ### Неоднозначности
 
-- Имена и slug терминов \`wpmf-category\` сохранены дословно, даже когда не совпадают.
+${folders === undefined ? '' : `- Имена и slug терминов \`${folders}\` сохранены дословно, даже когда не совпадают.\n`}
 - Организацию «категория → альбом» задаёт импорт, а не нормализация.
 - Сопоставление чистых мастеров ведётся отдельной SHA-картой и не выводится из WordPress-данных
   автоматически.
@@ -287,7 +331,7 @@ async function generateReconciliation(
 		await mkdir(dropDirectory, { recursive: true })
 		await writeFile(
 			path.join(dropDirectory, 'DROP-MASTER-HERE.txt'),
-			`WordPress ID: ${photo.wordpressId}\nНазвание: ${photo.title.value.ru || photo.title.value.en || photo.slug}\n\nПоложите в эту папку найденный мастер с любым исходным именем.\n`,
+			`WordPress ID: ${photo.wordpressId}\nНазвание: ${firstText(photo.title.value) || photo.slug}\n\nПоложите в эту папку найденный мастер с любым исходным именем.\n`,
 			'utf8',
 		)
 		const source = uploadsRoot ? await localPreviewSource(photo, uploadsRoot) : null
@@ -345,7 +389,7 @@ async function generateReconciliation(
 			const hasPreview = generated.some(
 				(item) => item.photo.wordpressId === photo.wordpressId,
 			)
-			const title = photo.title.value.ru || photo.title.value.en || photo.slug
+			const title = firstText(photo.title.value) || photo.slug
 			const terms = photo.terms.map((term) => term.name).join(', ')
 			return `<article data-search="${escapeHtml(`${photo.wordpressId} ${title} ${photo.file ?? ''} ${terms}`.toLowerCase())}">
 ${hasPreview ? `<img src="previews/${filename}" alt="">` : '<div class="missing">Нет превью</div>'}
@@ -397,21 +441,28 @@ export async function normalize(context: CliContext): Promise<number> {
 		bootstrap: given['--bootstrap'] === true,
 		reconciliation: resolve('--reconciliation'),
 		sqlZip: resolve('--sql-zip')!,
+		tablePrefix:
+			typeof given['--table-prefix'] === 'string' ? given['--table-prefix'] : undefined,
 		uploads: resolve('--uploads'),
 		wxr: resolve('--wxr')!,
 	}
 	const root = resolve('--root') ?? cwd
 	const paths = migrationPaths(root)
+	// the config and its adapter are checked against the site before the dump is read
+	const source = await loadSourceConfig(root, paths)
+	const { locales, referenceLocale } = loadSiteSection(root, 'content')
+	const site: SiteLanguages = { locales, referenceLocale }
+	const adapter = languageAdapter(source, site)
 	await assertBootstrapSafe(paths.legacy, options.bootstrap, cwd)
 	const [tables, wxrRaw, sqlStat, wxrStat, sqlHash, wxrHash] = await Promise.all([
-		parseSqlZip(options.sqlZip),
+		parseSqlZip(options.sqlZip, { tablePrefix: options.tablePrefix ?? source.tablePrefix }),
 		readFile(options.wxr, 'utf8'),
 		stat(options.sqlZip),
 		stat(options.wxr),
 		sha256(options.sqlZip),
 		sha256(options.wxr),
 	])
-	const normalized = normalizeWordPress(tables, extractWxrLinks(wxrRaw))
+	const normalized = normalizeWordPress(tables, { ...source, adapter }, extractWxrLinks(wxrRaw))
 	const wxr = analyzeWxr(wxrRaw)
 	const normalizedDirectory = path.join(paths.legacy, NORMALIZED_DIR)
 	await Promise.all([
@@ -429,15 +480,18 @@ export async function normalize(context: CliContext): Promise<number> {
 		),
 		writeJsonLines(
 			path.join(normalizedDirectory, 'categories.jsonl'),
-			taxonomyRows(normalized.taxonomies, ['category', 'wpmf-category']),
+			taxonomyRows(normalized.taxonomies, [
+				'category',
+				...[folderTaxonomy(source)].filter((taxonomy) => taxonomy !== undefined),
+			]),
 		),
 		writeJsonLines(
 			path.join(normalizedDirectory, 'tags.jsonl'),
-			taxonomyRows(normalized.taxonomies, ['post_tag']),
+			taxonomyRows(normalized.taxonomies, source.taxonomies.tags),
 		),
 		writeJsonLines(
 			path.join(normalizedDirectory, 'places.jsonl'),
-			taxonomyRows(normalized.taxonomies, ['location']),
+			taxonomyRows(normalized.taxonomies, source.taxonomies.places),
 		),
 	])
 	const localPreviewCount =
@@ -479,12 +533,13 @@ export async function normalize(context: CliContext): Promise<number> {
 		).then((content) =>
 			writeFile(path.join(paths.legacy, 'source-manifest.json'), content, 'utf8'),
 		),
-		formatArtifact(inventoryMarkdown(normalized, wxr, tableCounts), 'markdown').then(
+		formatArtifact(inventoryMarkdown(normalized, wxr, tableCounts, source), 'markdown').then(
 			(content) => writeFile(path.join(paths.reports, INVENTORY_REPORT), content, 'utf8'),
 		),
-		formatArtifact(qualityMarkdown(normalized, localPreviewCount), 'markdown').then((content) =>
-			writeFile(path.join(paths.reports, QUALITY_REPORT), content, 'utf8'),
-		),
+		formatArtifact(
+			qualityMarkdown(normalized, localPreviewCount, source, site),
+			'markdown',
+		).then((content) => writeFile(path.join(paths.reports, QUALITY_REPORT), content, 'utf8')),
 	])
 	context.out(
 		JSON.stringify(

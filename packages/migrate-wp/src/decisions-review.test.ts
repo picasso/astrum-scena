@@ -18,7 +18,8 @@ const inventory: DecisionInventory = {
 		['salt-dawn', ALL_ROLES],
 		['salt-crust', ALL_ROLES],
 	]),
-	documentsWithGalleries: [],
+	documentsWithMedia: [],
+	documentInProseIds: new Map(),
 	documentGalleryIds: new Map(),
 	aboutGalleries: [],
 	aboutInProseIds: [],
@@ -26,7 +27,7 @@ const inventory: DecisionInventory = {
 
 describe('serializeDecisionsReview', () => {
 	it('renders the contract for the owner under the command that regenerates it', async () => {
-		const contract = parseContentDecisions(await readDataFixture('decisions'))
+		const contract = parseContentDecisions(await readDataFixture('decisions'), ['en', 'ru'])
 		const markdown = serializeDecisionsReview(contract, inventory)
 		expect(markdown).toContain(
 			'<!-- GENERATED FILE — do not edit. Регенерация: astrum-scena-migrate-wp decisions:review. -->',

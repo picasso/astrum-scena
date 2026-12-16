@@ -20,13 +20,16 @@ let translations: Translations
 
 beforeAll(async () => {
 	synthetic = await loadSyntheticInputs()
-	translations = parseTranslations(await readDataFixture('translations'))
+	translations = parseTranslations(await readDataFixture('translations'), synthetic.site)
 })
 
 afterAll(() => removeDir(synthetic.workspace))
 
-const draftCandidate = (inputs = synthetic.inputs, anchors = {}) =>
-	buildFullDraftCandidate(inputs, synthetic.siteTaxonomy, synthetic.site, anchors)
+const draftCandidate = (inputs = synthetic.inputs, source = synthetic.source) =>
+	buildFullDraftCandidate(inputs, synthetic.siteTaxonomy, synthetic.site, source)
+
+const mapping = (inputs = synthetic.inputs, source = synthetic.source) =>
+	buildFullMapping(inputs, synthetic.site, source)
 
 function withAlbum(
 	decisions: ContentDecisions,
@@ -43,9 +46,9 @@ function withAlbum(
 
 describe('buildFullMapping', () => {
 	it('skips an excluded album and records its photos as omitted members', () => {
-		const mapping = buildFullMapping(synthetic.inputs)
-		expect(mapping.albums.map((album) => album.id)).toEqual(['salt-flats'])
-		const pier = mapping.photos.find((photo) => photo.id === 'harbor-pier')
+		const value = mapping()
+		expect(value.albums.map((album) => album.id)).toEqual(['salt-flats'])
+		const pier = value.photos.find((photo) => photo.id === 'harbor-pier')
 		expect(pier?.omittedAlbumIds).toEqual([1010])
 	})
 
@@ -56,19 +59,90 @@ describe('buildFullMapping', () => {
 			'first-snow',
 			'first-snow',
 		])
-		const reference = course.find((document) => document.entry.data.locale === 'en')
+		const reference = course.find((document) => document.entry.data.locale === 'ru')
 		expect(reference?.entry.data).toMatchObject({ courseStatus: 'archive', status: 'draft' })
 	})
 
-	it('takes the dynamic album anchor as a parameter', () => {
+	it('takes the dynamic album anchor from the source config', () => {
 		const transformed = withAlbum(synthetic.decisions, 'wp:album:1011', {
 			action: 'transform',
 			reason: 'the dynamic album of the synthetic site',
 		})
 		const inputs = { ...synthetic.inputs, decisions: transformed }
-		expect(() => buildFullMapping(inputs)).toThrow('wp:album:1011')
-		const mapping = buildFullMapping(inputs, { dynamicAlbumLegacyId: 'wp:album:1011' })
-		expect(mapping.albums.map((album) => album.id)).toEqual(['salt-flats'])
+		expect(() => mapping(inputs)).toThrow('wp:album:1011')
+		const anchored = mapping(inputs, {
+			...synthetic.source,
+			anchors: { dynamicAlbum: 'wp:album:1011' },
+		})
+		expect(anchored.albums.map((album) => album.id)).toEqual(['salt-flats'])
+	})
+
+	it('gives an album without editorial the default category of its root', () => {
+		const inputs = {
+			...synthetic.inputs,
+			albumEditorial: { version: 1 as const, albums: [] },
+		}
+		expect(() => mapping(inputs)).toThrow(
+			'Album editorial is missing category for "salt-flats", and its root sets no default category',
+		)
+		const rooted = {
+			...synthetic.source,
+			roots: {
+				...synthetic.source.roots,
+				albums: [{ page: 'portfolio', category: 'studies' }],
+			},
+		}
+		expect(mapping(inputs, rooted).albums[0]?.category).toBe('studies')
+		// the editorial category overrides the default of the root
+		expect(mapping(synthetic.inputs, rooted).albums[0]?.category).toBe('journeys')
+	})
+
+	it('takes the default category of an album root even when the root page is skipped', () => {
+		const corpus = {
+			...synthetic.corpus,
+			pages: synthetic.corpus.pages.filter((page) => page.slug !== 'portfolio'),
+		}
+		const inputs = {
+			...synthetic.inputs,
+			corpus,
+			albumEditorial: { version: 1 as const, albums: [] },
+		}
+		const rooted = {
+			...synthetic.source,
+			roots: {
+				...synthetic.source.roots,
+				albums: [{ page: 'portfolio', category: 'studies' }],
+			},
+		}
+		expect(mapping(inputs, rooted).albums[0]?.category).toBe('studies')
+	})
+
+	it('marks a photo of a private media folder unlisted only by the source config', () => {
+		const folder = synthetic.corpus.photos.find((photo) => photo.wordpressId === 1101)!
+		const corpus = {
+			...synthetic.corpus,
+			photos: synthetic.corpus.photos.map((photo) =>
+				photo === folder
+					? {
+							...photo,
+							terms: [
+								...photo.terms,
+								{
+									id: 9,
+									name: 'Notes_private',
+									slug: 'notes',
+									taxonomy: 'wpmf-category',
+								},
+							],
+						}
+					: photo,
+			),
+		}
+		const inputs = { ...synthetic.inputs, corpus }
+		const pier = (source = synthetic.source) =>
+			mapping(inputs, source).photos.find((photo) => photo.id === 'harbor-pier')
+		expect(pier()?.unlisted).toBe(true)
+		expect(pier({ ...synthetic.source, media: undefined })?.unlisted).toBeUndefined()
 	})
 
 	it('keeps the album categories of the site, whatever their names', () => {
@@ -83,6 +157,104 @@ describe('buildFullMapping', () => {
 	})
 })
 
+describe('album membership', () => {
+	type Gallery = SyntheticInputs['corpus']['albums'][number]['galleries'][number]
+	const gallery = (attachmentIds: number[], folderIds: number[] = []): Gallery => ({
+		attachmentIds,
+		folderIds,
+		tag: null,
+	})
+	const withGalleries = (galleries: Gallery[]) => ({
+		...synthetic.inputs,
+		corpus: {
+			...synthetic.corpus,
+			albums: synthetic.corpus.albums.map((album) =>
+				album.legacyId === 'wp:album:1012' ? { ...album, galleries } : album,
+			),
+		},
+	})
+	const saltFlats = (inputs: ReturnType<typeof withGalleries>) =>
+		mapping(inputs).albums.find((album) => album.id === 'salt-flats')
+
+	it('takes the photos of every gallery in order, each once, the cover from the first', () => {
+		const inputs = withGalleries([gallery([1106, 1107]), gallery([1101, 1107])])
+		expect(saltFlats(inputs)).toMatchObject({
+			photoIds: [1106, 1107, 1101],
+			legacyCoverPhotoId: 1106,
+		})
+		const album = draftCandidate(inputs).snapshot.albums.find(
+			(entry) => entry.id === 'salt-flats',
+		)
+		expect(album?.data).toMatchObject({
+			coverId: 'salt-dawn',
+			photoIds: ['salt-dawn', 'salt-crust', 'harbor-pier'],
+		})
+	})
+
+	it('takes the cover from the first gallery with a photo', () => {
+		const inputs = withGalleries([gallery([], [99]), gallery([1107])])
+		expect(saltFlats(inputs)).toMatchObject({ photoIds: [1107], legacyCoverPhotoId: 1107 })
+	})
+
+	it('fails on an album without a gallery of photos', () => {
+		expect(() => mapping(withGalleries([gallery([], [99])]))).toThrow(
+			'Album "wp:album:1012" has no gallery to derive membership',
+		)
+	})
+})
+
+describe('translated bodies of a published article', () => {
+	const fieldNotes = (inputs = synthetic.inputs) =>
+		mapping(inputs).documents.articles.find((entry) => entry.translationKey === 'field-notes')
+	const english = (candidate: ReturnType<typeof draftCandidate>) =>
+		candidate.documents.find(
+			(document) =>
+				document.entry.data.translationKey === 'field-notes' &&
+				document.entry.data.locale === 'en',
+		)
+
+	it('omits a Latin English body sent to translation until the translation is approved', () => {
+		expect(fieldNotes()?.omittedBodies).toEqual(['en'])
+		const drafts: Translations = {
+			version: 1,
+			translations: translations.translations.map((entry) => ({
+				...entry,
+				review: { status: 'draft' as const, reviewedByOwner: false },
+			})),
+		}
+		const candidate = draftCandidate()
+		expect(english(candidate)?.body).toBe('')
+		expect(
+			english(applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site))
+				?.body,
+		).toBe('')
+		expect(
+			english(
+				applyApprovedTranslations(
+					candidate,
+					translations,
+					synthetic.corpus,
+					synthetic.site,
+				),
+			)?.body,
+		).toBe('The first paragraph, then the second one.')
+	})
+
+	it('keeps the English body of an article that needs no translation', () => {
+		const decisions: ContentDecisions = {
+			...synthetic.decisions,
+			articles: synthetic.decisions.articles.map((article) =>
+				article.legacyId === 'wp:article:1020'
+					? { ...article, translationAction: 'not-needed' as const }
+					: article,
+			),
+		}
+		const inputs = { ...synthetic.inputs, decisions }
+		expect(fieldNotes(inputs)?.omittedBodies).toBeUndefined()
+		expect(english(draftCandidate(inputs))?.body).not.toBe('')
+	})
+})
+
 describe('applyApprovedTranslations', () => {
 	it('returns the candidate unchanged without an approved entry', () => {
 		const candidate = draftCandidate()
@@ -92,12 +264,19 @@ describe('applyApprovedTranslations', () => {
 				(entry) => entry.review.status !== 'approved',
 			),
 		}
-		expect(applyApprovedTranslations(candidate, drafts, synthetic.corpus)).toBe(candidate)
+		expect(applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site)).toBe(
+			candidate,
+		)
 	})
 
 	it('replaces the legacy English of the approved target only', () => {
 		const candidate = draftCandidate()
-		const applied = applyApprovedTranslations(candidate, translations, synthetic.corpus)
+		const applied = applyApprovedTranslations(
+			candidate,
+			translations,
+			synthetic.corpus,
+			synthetic.site,
+		)
 		const english = (key: string) =>
 			applied.documents.find(
 				(document) =>
@@ -106,6 +285,26 @@ describe('applyApprovedTranslations', () => {
 			)
 		expect(english('field-notes')?.body).toBe('The first paragraph, then the second one.')
 		expect(english('field-notes')?.entry.data.excerpt).toBe('Two paragraphs from the field.')
+		const omittedRow = (value: typeof candidate) =>
+			value.report.some(
+				(item) =>
+					item.entity === 'wp:article:1020' &&
+					item.field === 'content.en' &&
+					item.action === 'drop',
+			)
+		// the approved body fills the omitted one, so its drop row goes; a draft keeps it
+		expect(omittedRow(applied)).toBe(false)
+		const drafts: Translations = {
+			version: 1,
+			translations: translations.translations.filter(
+				(entry) => entry.review.status !== 'approved',
+			),
+		}
+		expect(
+			omittedRow(
+				applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site),
+			),
+		).toBe(true)
 		expect(english('first-snow')?.body).toBe(
 			candidate.documents.find(
 				(document) =>
@@ -122,9 +321,9 @@ describe('applyApprovedTranslations', () => {
 			version: 1,
 			translations: [{ ...approved!, targetCollection: 'courses' }],
 		}
-		expect(() => applyApprovedTranslations(candidate, stray, synthetic.corpus)).toThrow(
-			'Approved translations have no target EN document: field-notes',
-		)
+		expect(() =>
+			applyApprovedTranslations(candidate, stray, synthetic.corpus, synthetic.site),
+		).toThrow('Approved translations have no target document of their locale: field-notes')
 	})
 })
 

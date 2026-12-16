@@ -1,5 +1,6 @@
 import type { ContentDecisions } from './decisions.ts'
 import { serializeLegacyMarkdown } from './importer.ts'
+import type { SiteLanguages } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
 import { DATA_FILE } from './paths.ts'
 import {
@@ -10,9 +11,9 @@ import {
 	verifyTranslation,
 } from './translations.ts'
 
-// side-by-side review packet for the import-only translation overlay: the owner reads the RU source,
-// the EN draft and its verification, then approves by editing the translation contract. Kept
-// deterministic so the checker can compare it byte for byte
+// side-by-side review packet for the import-only translation overlay: the owner reads the reference
+// source, the translated draft and its verification, then approves by editing the translation
+// contract. Kept deterministic so the checker can compare it byte for byte
 
 // a text fence shows bodies verbatim so their Markdown cannot break the packet's structure or lint;
 // per CommonMark it is longer than any backtick run inside, so a ``` line cannot close it early
@@ -42,13 +43,18 @@ function renderEntrySection(entry: TranslationEntry, corpus: NormalizedCorpus): 
 		return lines.join('\n')
 	}
 
-	const fresh = sanitizedSourceDigest(source) === entry.sourceDigest
-	lines.push(`- Source digest: ${fresh ? 'свеж' : '⚠️ **stale** (RU-источник изменился)'}`)
+	const sourceCode = entry.sourceLocale.toUpperCase()
+	const targetCode = entry.targetLocale.toUpperCase()
+	const fresh = sanitizedSourceDigest(source, entry.sourceLocale) === entry.sourceDigest
+	lines.push(
+		`- Source digest: ${fresh ? 'свеж' : `⚠️ **stale** (${sourceCode}-источник изменился)`}`,
+	)
 
-	const ruBody = serializeLegacyMarkdown(source.content.value.ru, {
-		title: source.title.value.ru,
+	const referenceTitle = source.title.value[entry.sourceLocale] ?? ''
+	const referenceBody = serializeLegacyMarkdown(source.content.value[entry.sourceLocale] ?? '', {
+		title: referenceTitle,
 	})
-	const issues = verifyTranslation(entry, ruBody)
+	const issues = verifyTranslation(entry, referenceBody)
 	const blocking = issues.filter((issue) => issue.severity === 'blocking')
 	const advisory = issues.filter((issue) => issue.severity === 'advisory')
 	lines.push(
@@ -63,22 +69,23 @@ function renderEntrySection(entry: TranslationEntry, corpus: NormalizedCorpus): 
 	}
 	lines.push('')
 
-	lines.push('**RU источник**')
+	const { text } = entry
+	lines.push(`**${sourceCode} источник**`)
 	lines.push('')
-	lines.push(`_${source.title.value.ru.trim() || '(без заголовка)'}_`)
+	lines.push(`_${referenceTitle.trim() || '(без заголовка)'}_`)
 	lines.push('')
-	lines.push(fencedText(ruBody))
+	lines.push(fencedText(referenceBody))
 	lines.push('')
 
-	lines.push('**EN перевод**')
+	lines.push(`**${targetCode} перевод**`)
 	lines.push('')
-	lines.push(`_${entry.en.title.trim() || '(без заголовка)'}_`)
-	if (entry.en.excerpt?.trim()) {
+	lines.push(`_${text.title.trim() || '(без заголовка)'}_`)
+	if (text.excerpt?.trim()) {
 		lines.push('')
-		lines.push(`Excerpt: ${entry.en.excerpt.trim()}`)
+		lines.push(`Excerpt: ${text.excerpt.trim()}`)
 	}
 	lines.push('')
-	lines.push(fencedText(entry.en.body))
+	lines.push(fencedText(text.body))
 	lines.push('')
 
 	return lines.join('\n')
@@ -89,6 +96,7 @@ export function serializeTranslationReview(
 	translations: Translations,
 	decisions: ContentDecisions,
 	corpus: NormalizedCorpus,
+	site: SiteLanguages,
 ): string {
 	const entries = [...translations.translations].sort((left, right) =>
 		left.key.localeCompare(right.key),
@@ -100,7 +108,7 @@ export function serializeTranslationReview(
 	const notNeeded = decisions.articles.filter((a) => a.translationAction === 'not-needed').length
 	const translated = expectedTranslationTargets(decisions).size
 
-	// sources sharing a RU body are legacy duplicates; listing them keeps their translations from
+	// sources sharing a reference body are legacy duplicates; listing them keeps their translations from
 	// being copied mechanically
 	const byDigest = new Map<string, string[]>()
 	for (const entry of entries) {
@@ -115,10 +123,15 @@ export function serializeTranslationReview(
 		'<!-- GENERATED FILE — do not edit. Регенерация: astrum-scena-migrate-wp translations:review. -->',
 	)
 	lines.push('')
-	lines.push('# Review-пакет перевода EN')
+	lines.push(
+		`# Review-пакет перевода ${site.locales
+			.filter((locale) => locale !== site.referenceLocale)
+			.map((locale) => locale.toUpperCase())
+			.join(', ')}`,
+	)
 	lines.push('')
 	lines.push(
-		`Проекция \`${DATA_FILE.translations}\` из каталога данных миграции и нормализованного корпуса. Не редактируется вручную: правьте переводы в контракте, затем регенерируйте командой \`astrum-scena-migrate-wp translations:review\`. Владелец approve-ит перевод правкой записи в \`${DATA_FILE.translations}\` (\`review.status: approved\`, \`reviewedByOwner: true\`, \`provenance.source: owner-review\`, непустой \`en\`); генератор approval не проставляет.`,
+		`Проекция \`${DATA_FILE.translations}\` из каталога данных миграции и нормализованного корпуса. Не редактируется вручную: правьте переводы в контракте, затем регенерируйте командой \`astrum-scena-migrate-wp translations:review\`. Владелец approve-ит перевод правкой записи в \`${DATA_FILE.translations}\` (\`review.status: approved\`, \`reviewedByOwner: true\`, \`provenance.source: owner-review\`, непустой текст целевой локали); генератор approval не проставляет.`,
 	)
 	lines.push('')
 	lines.push('## Сводка')
@@ -131,7 +144,7 @@ export function serializeTranslationReview(
 	)
 	if (collisions.length > 0) {
 		lines.push(
-			`- ⚠️ Совпадающий RU-источник (legacy-дубликаты) — переводы должны быть осознанно разными: ${collisions
+			`- ⚠️ Совпадающий ${site.referenceLocale.toUpperCase()}-источник (legacy-дубликаты) — переводы должны быть осознанно разными: ${collisions
 				.map((keys) => keys.map((key) => `\`${key}\``).join(' = '))
 				.join('; ')}.`,
 		)

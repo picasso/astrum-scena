@@ -24,6 +24,7 @@
 	"astrum-scena-migrate-wp normalize --reconciliation <dir>",
 	"astrum-scena-migrate-wp normalize --root <dir>",
 	"astrum-scena-migrate-wp normalize --sql-zip <zip> (required)",
+	"astrum-scena-migrate-wp normalize --table-prefix <prefix>",
 	"astrum-scena-migrate-wp normalize --uploads <dir>",
 	"astrum-scena-migrate-wp normalize --wxr <xml> (required)",
 	"astrum-scena-migrate-wp translations:check",

@@ -26,7 +26,7 @@ import { format, resolveConfig } from 'prettier'
 import type { ContentDecisions } from '../../decisions.ts'
 import type { FullReconciliation } from '../../full-mapping.ts'
 import { checkFullCandidate, type FullCandidateCheck } from '../../import-modes.ts'
-import type { ImportCandidate } from '../../importer.ts'
+import type { ImportCandidate, ImportedDocument } from '../../importer.ts'
 import { dataFile, type MigrationPaths, migrationPaths, reportFile, sitePath } from '../../paths.ts'
 import type { TranslationCounts } from '../../translations.ts'
 import { BIN } from '../registry.ts'
@@ -282,6 +282,7 @@ type ReportInputs = {
 	reconciliation: FullReconciliation
 	decisions: ContentDecisions
 	translationCounts: TranslationCounts
+	referenceLocale: Locale
 }
 
 // the import report stays in Russian: it is a document of the site
@@ -290,6 +291,7 @@ function reportMarkdown({
 	reconciliation,
 	decisions,
 	translationCounts,
+	referenceLocale,
 }: ReportInputs): string {
 	const rows = candidate.report
 		.map(
@@ -305,7 +307,8 @@ function reportMarkdown({
 		else if (item.action === 'drop') lossCounts.drop += 1
 	}
 
-	// until its translation is approved, a published article omits the EN body rather than copy RU
+	// until its translation is approved, a published article omits the translated body rather than
+	// copy the reference text
 	const translationBatch = decisions.articles
 		.filter(
 			(article) => article.action !== 'exclude' && article.translationAction === 'translate',
@@ -315,13 +318,17 @@ function reportMarkdown({
 		.sort()
 	const deferredTranslations = translationCounts.translated - translationCounts.approved
 
-	// pins "exactly the decision-derived documents are published"; both locales of a pair share one
-	// status, so the EN file is enough
+	// pins "exactly the decision-derived documents are published"; every locale of a document shares
+	// one status, so the reference-locale file is enough
 	const documentStatus = (collection: string) => {
 		const published: string[] = []
 		const draft: string[] = []
 		for (const document of candidate.documents) {
-			if (document.collection !== collection || document.entry.data.locale !== 'en') continue
+			if (
+				document.collection !== collection ||
+				document.entry.data.locale !== referenceLocale
+			)
+				continue
 			;(document.entry.data.status === 'published' ? published : draft).push(
 				document.entry.data.translationKey,
 			)
@@ -341,6 +348,9 @@ function reportMarkdown({
 		.map((ref) => `\`${ref.canonicalPhotoId}\` @${ref.stage ?? 'current-active'} (${ref.ref})`)
 	const docMediaBy = (disposition: string): number =>
 		decisions.documentMedia.filter((media) => media.disposition === disposition).length
+	const inlineDrops = candidate.report.filter(
+		(item) => item.field === 'content.images' && item.action === 'drop',
+	).length
 
 	return `# Отчёт импорта
 
@@ -366,6 +376,7 @@ function reportMarkdown({
 
 - Transform (статья → курс): **${reconciliation.transformed}**.
 - Excluded (намеренно вне сайта): **${reconciliation.excluded}**.
+- Skipped (формат записи, \`postFormats: skip\`): **${reconciliation.skipped}**.
 - Review-заметки (non-blocking): **${reconciliation.review}**.
 - Sanitization: presentation-разметка срезана в **${lossCounts.sanitize}** телах; безопасные authored
   links сохранены как Markdown; отброшено полей/тегов (drop): **${lossCounts.drop}**. Пер-сущностные
@@ -379,7 +390,7 @@ function reportMarkdown({
 
 ## Переводы
 
-Translate-set (\`translationAction: translate\`) — **${translationCounts.translated}** источников (статьи + курсы). Owner-approved: **${translationCounts.approved}**; ожидают перевода/approval: **${deferredTranslations}**. Reconciliation: translated ${translationCounts.translated} + excluded ${translationCounts.excluded} + not-needed ${translationCounts.notNeeded} = ${translationCounts.total} article sources. До approval published-документы несут omit EN body, а не скопированный RU/кириллицу: ${codeList(translationBatch)}.
+Translate-set (\`translationAction: translate\`) — **${translationCounts.translated}** источников (статьи + курсы). Owner-approved: **${translationCounts.approved}**; ожидают перевода/approval: **${deferredTranslations}**. Reconciliation: translated ${translationCounts.translated} + excluded ${translationCounts.excluded} + not-needed ${translationCounts.notNeeded} = ${translationCounts.total} article sources. До approval published-документы опускают body перевода, а не копируют текст опорной локали: ${codeList(translationBatch)}.
 
 ## Published / draft документы
 
@@ -395,12 +406,16 @@ Translate-set (\`translationAction: translate\`) — **${translationCounts.trans
 ## Embedded-media reconciliation
 
 About-страница (\`${decisions.aboutMedia.legacyId}\`): **${aboutBy('restore')}** restore, **${aboutBy('defer')}** defer,
-**${aboutBy('exclude')}** exclude. Restore-ссылки остаются typed refs (canonical photo @ stage) и
-восстанавливаются по мере active image coverage — это не безымянная sanitization-потеря:
+**${aboutBy('exclude')}** exclude. Каждый restore стоит в странице блоком \`WrapAround\` перед
+блоком с якорем своей локали, и страница пишется как \`.mdx\`; локаль без якоря остаётся без
+фото (строка review в таблице):
 ${aboutRestores.map((entry) => `- ${entry}`).join('\n')}
 
 Прочие документы (\`documentMedia\`): **${docMediaBy('defer')}** defer, **${docMediaBy('exclude')}**
 exclude (restore для не-About запрещён контрактом).
+
+Инлайн-изображения (\`wp-image\`), снятые из тел документов: **${inlineDrops}**; каждое — строка
+\`content.images\` в таблице «Решения и потери»; фото, которое вернул restore, там не значится.
 
 ## Решения и потери
 
@@ -418,8 +433,9 @@ function requireLegacyId(source: { legacyId?: string } | undefined, artifactPath
 	return legacyId
 }
 
-const documentPath = (collection: string, translationKey: string, locale: string): string =>
-	`src/content/${collection}/${translationKey}.${locale}.md`
+// a document with a block of the core is written as MDX; ownership and `--check` take the same path
+const documentPath = ({ collection, entry, format }: ImportedDocument): string =>
+	`src/content/${collection}/${entry.data.translationKey}.${entry.data.locale}.${format}`
 
 type ReportPaths = { json: string; markdown: string }
 
@@ -447,18 +463,17 @@ function artifactSourceKeys(
 	// `legacyId` is a reference-locale field (ADR-0013) that other locale files lack, so every locale
 	// file takes its ownership key from the reference sibling
 	const referenceLegacyIdByKey = new Map<string, string>()
-	for (const { collection, entry } of candidate.documents) {
+	for (const document of candidate.documents) {
+		const { collection, entry } = document
 		if (entry.data.locale !== referenceLocale) continue
 		referenceLegacyIdByKey.set(
 			`${collection}:${entry.data.translationKey}`,
-			requireLegacyId(
-				entry.data,
-				documentPath(collection, entry.data.translationKey, entry.data.locale),
-			),
+			requireLegacyId(entry.data, documentPath(document)),
 		)
 	}
-	for (const { collection, entry } of candidate.documents) {
-		const file = documentPath(collection, entry.data.translationKey, entry.data.locale)
+	for (const document of candidate.documents) {
+		const { collection, entry } = document
+		const file = documentPath(document)
 		const legacyId = referenceLegacyIdByKey.get(`${collection}:${entry.data.translationKey}`)
 		if (!legacyId) {
 			throw new Error(`import artifact "${file}" has no reference-locale legacy source`)
@@ -483,13 +498,11 @@ async function buildArtifacts(
 		await add(`src/content/albums/${entry.id}.yaml`, serializeYamlDocument(entry.data))
 	for (const entry of candidate.snapshot.photos)
 		await add(`src/content/photos/${entry.id}.yaml`, serializeYamlDocument(entry.data))
-	for (const document of candidate.documents) {
-		const { data } = document.entry
+	for (const document of candidate.documents)
 		await add(
-			documentPath(document.collection, data.translationKey, data.locale),
-			serializeMarkdownDocument(data, document.body),
+			documentPath(document),
+			serializeMarkdownDocument(document.entry.data, document.body),
 		)
-	}
 	const reports = reportPaths(workspace)
 	await add(reports.json, `${JSON.stringify({ version: 1, items: candidate.report }, null, 2)}\n`)
 	await add(reports.markdown, reportMarkdown(inputs))
@@ -779,7 +792,7 @@ async function runCheck(workspace: Workspace): Promise<number> {
 	if (!before) throw new Error(`The import ownership sidecar is missing; run ${BIN} import`)
 	const edited = await editedOwnedFiles(workspace, before.value)
 	const { imported } = check.reconciliation
-	const summary = `imported albums=${imported.albums} photos=${imported.photos} articles=${imported.articles} pages=${imported.pages} courses=${imported.courses}; transformed=${check.reconciliation.transformed} excluded=${check.reconciliation.excluded} review=${check.reconciliation.review}`
+	const summary = `imported albums=${imported.albums} photos=${imported.photos} articles=${imported.articles} pages=${imported.pages} courses=${imported.courses}; transformed=${check.reconciliation.transformed} excluded=${check.reconciliation.excluded} skipped=${check.reconciliation.skipped} review=${check.reconciliation.review}`
 	if (edited.length > 0) {
 		workspace.out(
 			`import check: PASS (inputs and candidate; ${summary}). src/content is in working mode (ADR-0012): ${edited.length} owned file(s) edited since the import, such as ${edited[0]}, so the projection is not compared`,

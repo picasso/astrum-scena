@@ -8,7 +8,7 @@ import {
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
-import { containsRussian } from './language.ts'
+import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
 import {
 	type AlbumData,
 	albumSchema,
@@ -163,14 +163,29 @@ export function applyPublicationInput(
 	return { ...snapshot, albums, photos }
 }
 
-// keeps TODO(owner), a forgotten legacy placeholder or lorem ipsum out of published content
-const PLACEHOLDER_MARKERS: RegExp[] = [
-	/\btodo\b/i,
-	/\bTBD\b/i,
-	/lorem ipsum/i,
-	/\bplaceholder\b/i,
-	/пока ничего не придумал/i,
-]
+// keeps TODO(owner), a forgotten legacy placeholder or lorem ipsum out of published content; the
+// markers of the site's own unfinished copy come from its migration source config
+const PLACEHOLDER_MARKERS: RegExp[] = [/\btodo\b/i, /\bTBD\b/i, /lorem ipsum/i, /\bplaceholder\b/i]
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// what the publish gate checks texts against: the site's locales and the placeholder markers of its
+// source
+export type PublishGate = {
+	site: SiteLanguages
+	markers: RegExp[]
+}
+
+export const publishGate = (
+	site: SiteLanguages,
+	placeholderMarkers: readonly string[],
+): PublishGate => ({
+	site,
+	markers: [
+		...PLACEHOLDER_MARKERS,
+		...placeholderMarkers.map((marker) => new RegExp(escapeRegExp(marker), 'i')),
+	],
+})
 
 export class PublicationGateError extends Error {
 	readonly issues: string[]
@@ -184,59 +199,90 @@ export class PublicationGateError extends Error {
 
 type LocalizedValue = Partial<Record<Locale, string>>
 
-function checkLocalized(issues: string[], label: string, text: LocalizedValue): void {
-	for (const locale of ['en', 'ru'] as const) {
+function checkPlaceholders(
+	issues: string[],
+	label: string,
+	locale: Locale,
+	value: string,
+	gate: PublishGate,
+): void {
+	const marker = gate.markers.find((pattern) => pattern.test(value))
+	if (marker) issues.push(`${label}.${locale} contains a placeholder marker (${marker.source})`)
+}
+
+function checkTranslated(
+	issues: string[],
+	label: string,
+	text: LocalizedValue,
+	gate: PublishGate,
+): void {
+	const { referenceLocale } = gate.site
+	for (const locale of translatedLocales(gate.site)) {
+		const value = text[locale] ?? ''
+		if (
+			value.trim() &&
+			isUntranslated(value, text[referenceLocale] ?? '', referenceLocale, locale)
+		)
+			issues.push(
+				`${label}.${locale} still holds ${referenceLocale} text; a translation is required`,
+			)
+	}
+}
+
+function checkLocalized(
+	issues: string[],
+	label: string,
+	text: LocalizedValue,
+	gate: PublishGate,
+): void {
+	for (const locale of [...gate.site.locales].sort()) {
 		const value = text[locale] ?? ''
 		if (!value.trim()) {
 			issues.push(`${label}.${locale} is empty`)
 			continue
 		}
-		const marker = PLACEHOLDER_MARKERS.find((pattern) => pattern.test(value))
-		if (marker) {
-			issues.push(`${label}.${locale} contains a placeholder marker (${marker.source})`)
-		}
+		checkPlaceholders(issues, label, locale, value, gate)
 	}
-	if (text.en?.trim() && containsRussian(text.en)) {
-		issues.push(`${label}.en contains Cyrillic characters; English text required`)
-	}
+	checkTranslated(issues, label, text, gate)
 }
 
 function checkLocalizedIfPresent(
 	issues: string[],
 	label: string,
 	text: LocalizedValue | undefined,
+	gate: PublishGate,
 ): void {
 	if (!text) return
-	for (const locale of ['en', 'ru'] as const) {
+	for (const locale of [...gate.site.locales].sort()) {
 		const value = text[locale]
 		if (!value || !value.trim()) continue
-		const marker = PLACEHOLDER_MARKERS.find((pattern) => pattern.test(value))
-		if (marker) {
-			issues.push(`${label}.${locale} contains a placeholder marker (${marker.source})`)
-		}
+		checkPlaceholders(issues, label, locale, value, gate)
 	}
-	if (text.en?.trim() && containsRussian(text.en)) {
-		issues.push(`${label}.en contains Cyrillic characters; English text required`)
-	}
+	checkTranslated(issues, label, text, gate)
 }
 
 // working-mode gate (ADR-0010, ADR-0012): publishing needs no prose, only a localized album title,
 // since a series page without a name is meaningless; present text is still checked for placeholders
-// and Cyrillic in EN. alt and caption stay out of it (ADR-0009), `publishedAt` is enforced by the
+// and untranslated reference text. alt and caption stay out of it (ADR-0009), `publishedAt` is enforced by the
 // schema, `colorMode` is auto-detected, and image coverage is `assertPublishedMediaCovered`
 export function runPublishGate(
 	album: ContentEntry<AlbumData>,
 	memberPhotos: ContentEntry<PhotoData>[],
+	gate: PublishGate,
 ): void {
 	const issues: string[] = []
-	checkLocalized(issues, `album "${album.id}" title`, album.data.title)
-	checkLocalizedIfPresent(issues, `album "${album.id}" description`, album.data.description)
-	for (const photo of memberPhotos) collectPhotoPublishIssues(issues, photo)
+	checkLocalized(issues, `album "${album.id}" title`, album.data.title, gate)
+	checkLocalizedIfPresent(issues, `album "${album.id}" description`, album.data.description, gate)
+	for (const photo of memberPhotos) collectPhotoPublishIssues(issues, photo, gate)
 	if (issues.length > 0) throw new PublicationGateError(issues)
 }
 
 // shared with the check of standalone published photos that belong to no published album
-export function collectPhotoPublishIssues(issues: string[], photo: ContentEntry<PhotoData>): void {
-	checkLocalizedIfPresent(issues, `photo "${photo.id}" title`, photo.data.title)
-	checkLocalizedIfPresent(issues, `photo "${photo.id}" description`, photo.data.description)
+export function collectPhotoPublishIssues(
+	issues: string[],
+	photo: ContentEntry<PhotoData>,
+	gate: PublishGate,
+): void {
+	checkLocalizedIfPresent(issues, `photo "${photo.id}" title`, photo.data.title, gate)
+	checkLocalizedIfPresent(issues, `photo "${photo.id}" description`, photo.data.description, gate)
 }

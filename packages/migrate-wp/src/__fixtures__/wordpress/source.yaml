@@ -1,0 +1,16 @@
+# the migration source config of the synthetic dump, shaped like the first migrated site's: a
+# qTranslate source with an album root and an article root, tags, places and private media folders
+# of the zu theme kept in the WP Media Folder taxonomy.
+# Every name, slug and ID is made up
+version: 1
+language: { adapter: qtranslate }
+roots:
+    albums: [{ page: portfolio }]
+    articles: [{ page: articles }]
+taxonomies:
+    tags: [post_tag]
+    places: [location]
+    dimensions: {}
+media: { adapter: zu-media, taxonomy: wpmf-category, privatePattern: _private }
+anchors: { about: 'wp:page:1003' }
+placeholderMarkers: [ничего не придумано]

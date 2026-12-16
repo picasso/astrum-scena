@@ -14,6 +14,7 @@ import {
 	reportFile,
 	sitePath,
 } from '../../paths.ts'
+import { loadSiteLanguages } from '../../site.ts'
 import { reconcileTranslations, type TranslationReport } from '../../translations.ts'
 import { BIN } from '../registry.ts'
 import type { CliContext } from '../run.ts'
@@ -41,13 +42,18 @@ async function load(context: CliContext): Promise<Loaded> {
 	const paths = migrationPaths(root)
 	let inputs: TranslationReviewInputs
 	try {
-		inputs = await loadTranslationReviewInputs(paths)
+		inputs = await loadTranslationReviewInputs(paths, loadSiteLanguages(root))
 	} catch (error) {
 		throw new Error(
 			`the translation contract (${DATA_FILE.translations}) or its inputs do not parse: ${(error as Error).message}`,
 		)
 	}
-	const report = reconcileTranslations(inputs.translations, inputs.decisions, inputs.corpus)
+	const report = reconcileTranslations(
+		inputs.translations,
+		inputs.decisions,
+		inputs.corpus,
+		inputs.site,
+	)
 	return { root, paths, inputs, report }
 }
 
@@ -104,8 +110,12 @@ export async function translationsCheck(context: CliContext): Promise<number> {
 export async function translationsRefreshDigest(context: CliContext): Promise<number> {
 	const key = context.options['--key']
 	if (typeof key !== 'string') throw new Error('translations:refresh-digest needs --key <key>')
-	const paths = migrationPaths(siteRoot(context))
-	const { previous, next } = await refreshTranslationDigest(paths, key)
+	const root = siteRoot(context)
+	const { previous, next } = await refreshTranslationDigest(
+		migrationPaths(root),
+		key,
+		loadSiteLanguages(root),
+	)
 	if (previous === next) {
 		context.out(`translations:refresh-digest OK (${key}: already current)`)
 		return 0

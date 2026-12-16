@@ -12,6 +12,7 @@ import {
 	applyPublicationInput,
 	parsePublicationInput,
 	type PublicationInput,
+	publishGate,
 	runPublishGate,
 } from './publication-input.ts'
 
@@ -21,7 +22,12 @@ let input: PublicationInput
 
 beforeAll(async () => {
 	synthetic = await loadSyntheticInputs()
-	candidate = buildFullDraftCandidate(synthetic.inputs, synthetic.siteTaxonomy, synthetic.site)
+	candidate = buildFullDraftCandidate(
+		synthetic.inputs,
+		synthetic.siteTaxonomy,
+		synthetic.site,
+		synthetic.source,
+	)
 	input = parsePublicationInput(await readDataFixture('publicationInput'), synthetic.site.locales)
 })
 
@@ -68,7 +74,7 @@ describe('publication input', () => {
 		)
 	})
 
-	it('gates English text with Cyrillic or a placeholder', () => {
+	it('gates English text that still holds Russian', () => {
 		const snapshot = apply({
 			...input,
 			photos: input.photos.map((photo) =>
@@ -79,8 +85,32 @@ describe('publication input', () => {
 		})
 		const album = snapshot.albums.find((entry) => entry.id === 'salt-flats')!
 		const members = snapshot.photos.filter((photo) => album.data.photoIds.includes(photo.id))
-		expect(() => runPublishGate(album, members)).toThrow(
-			'contains Cyrillic characters; English text required',
+		expect(() => runPublishGate(album, members, publishGate(synthetic.site, []))).toThrow(
+			'photo "salt-crust" title.en still holds ru text; a translation is required',
 		)
+	})
+
+	it('gates the placeholder markers of the source config as well as the generic ones', () => {
+		const snapshot = apply({
+			...input,
+			photos: input.photos.map((photo) =>
+				photo.id === 'salt-crust'
+					? {
+							...photo,
+							description: { en: 'Crust.', ru: 'Пока Ничего Не Придумано.' },
+						}
+					: photo,
+			),
+		})
+		const album = snapshot.albums.find((entry) => entry.id === 'salt-flats')!
+		const members = snapshot.photos.filter((photo) => album.data.photoIds.includes(photo.id))
+		expect(() => runPublishGate(album, members, publishGate(synthetic.site, []))).not.toThrow()
+		expect(() =>
+			runPublishGate(
+				album,
+				members,
+				publishGate(synthetic.site, synthetic.source.placeholderMarkers),
+			),
+		).toThrow('photo "salt-crust" description.ru contains a placeholder marker')
 	})
 })

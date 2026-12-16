@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest'
 import type { ContentDecisions } from './decisions.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
 import { serializeTranslationReview } from './translation-review.ts'
-import { parseTranslations, sanitizedSourceDigest, type TranslationEntry } from './translations.ts'
+import { parseTranslations, sanitizedSourceDigest } from './translations.ts'
 import type { LegacyContent } from './wordpress/normalize.ts'
 
+const SITE = { locales: ['en', 'ru'], referenceLocale: 'ru' } as const
+
+type RawEntry = Record<string, unknown>
+
 function makeArticle(legacyId: string, ru: string, ruTitle = 'RU заголовок'): LegacyContent {
-	const field = (value: string) => ({ value: { ru: value, en: value }, enMissing: false })
+	const field = (value: string) => ({ value: { ru: value, en: value }, missing: [] })
 	return {
 		content: field(ru),
 		date: '2020-01-02T00:00:00.000Z',
@@ -72,8 +76,8 @@ const APPROVED = {
 
 function translations(
 	overrides: {
-		fieldNotes?: Partial<TranslationEntry>
-		firstSnow?: Partial<TranslationEntry>
+		fieldNotes?: RawEntry
+		firstSnow?: RawEntry
 	} = {},
 ) {
 	const base = (
@@ -87,28 +91,31 @@ function translations(
 		targetCollection,
 		sourceLocale: 'ru' as const,
 		targetLocale: 'en' as const,
-		sourceDigest: sanitizedSourceDigest(makeArticle(legacyId, ru)),
+		sourceDigest: sanitizedSourceDigest(makeArticle(legacyId, ru), 'ru'),
 		review: { status: 'draft' as const, reviewedByOwner: false },
 		en: { title: '', body: '' },
 	})
-	return parseTranslations({
-		version: 1,
-		translations: [
-			{
-				...base('field-notes', 'wp:article:1020', 'articles', FIELD_NOTES_RU),
-				...overrides.fieldNotes,
-			},
-			{
-				...base('first-snow', 'wp:article:1030', 'courses', FIRST_SNOW_RU),
-				...overrides.firstSnow,
-			},
-		],
-	})
+	return parseTranslations(
+		{
+			version: 1,
+			translations: [
+				{
+					...base('field-notes', 'wp:article:1020', 'articles', FIELD_NOTES_RU),
+					...overrides.fieldNotes,
+				},
+				{
+					...base('first-snow', 'wp:article:1030', 'courses', FIRST_SNOW_RU),
+					...overrides.firstSnow,
+				},
+			],
+		},
+		SITE,
+	)
 }
 
 describe('serializeTranslationReview', () => {
-	it('renders the summary, the groups, each entry with its verification and the RU source', () => {
-		const markdown = serializeTranslationReview(translations(), decisions, corpus)
+	it('renders the summary, the groups, each entry with its verification and the reference source', () => {
+		const markdown = serializeTranslationReview(translations(), decisions, corpus, SITE)
 		expect(markdown).toContain('translated 2 + excluded 1 + not-needed 1 = 4 article sources')
 		expect(markdown).toContain('astrum-scena-migrate-wp translations:review')
 		expect(markdown.indexOf('`field-notes`')).toBeGreaterThan(markdown.indexOf('## Статьи'))
@@ -116,7 +123,7 @@ describe('serializeTranslationReview', () => {
 			markdown.indexOf('## Courses (read-only archive)'),
 		)
 		expect(markdown).toContain('draft — не approved')
-		expect(markdown).toContain('English title is empty')
+		expect(markdown).toContain('en title is empty')
 		expect(markdown).toContain(FIELD_NOTES_RU)
 		expect(markdown).toContain('Source digest: свеж')
 	})
@@ -126,11 +133,11 @@ describe('serializeTranslationReview', () => {
 			makeArticle('wp:article:1020', `${FIELD_NOTES_RU} с правкой`),
 			makeArticle('wp:article:1030', FIRST_SNOW_RU),
 		])
-		const markdown = serializeTranslationReview(translations(), decisions, edited)
+		const markdown = serializeTranslationReview(translations(), decisions, edited, SITE)
 		expect(markdown).toContain('**stale**')
 	})
 
-	it('widens the fence so an EN body with a ``` line cannot break out', () => {
+	it('widens the fence so a translated body with a ``` line cannot break out', () => {
 		const markdown = serializeTranslationReview(
 			translations({
 				fieldNotes: {
@@ -143,13 +150,14 @@ describe('serializeTranslationReview', () => {
 			}),
 			decisions,
 			corpus,
+			SITE,
 		)
 		expect(markdown).toContain('````text')
 	})
 
 	it('is deterministic', () => {
-		expect(serializeTranslationReview(translations(), decisions, corpus)).toBe(
-			serializeTranslationReview(translations(), decisions, corpus),
+		expect(serializeTranslationReview(translations(), decisions, corpus, SITE)).toBe(
+			serializeTranslationReview(translations(), decisions, corpus, SITE),
 		)
 	})
 
@@ -163,6 +171,7 @@ describe('serializeTranslationReview', () => {
 			}),
 			decisions,
 			corpus,
+			SITE,
 		)
 		expect(markdown).toContain('approved (owner-review)')
 		expect(markdown).toContain('Approved: **1**')
@@ -172,12 +181,12 @@ describe('serializeTranslationReview', () => {
 		expect(markdown.slice(start, end)).toContain('_Field Notes_')
 	})
 
-	it('flags a shared RU digest as a legacy duplicate', () => {
+	it('flags a shared reference digest as a legacy duplicate', () => {
 		const shared = corpusOf([
 			makeArticle('wp:article:1020', 'SAME тело'),
 			makeArticle('wp:article:1030', 'SAME тело'),
 		])
-		const digest = sanitizedSourceDigest(makeArticle('wp:article:1020', 'SAME тело'))
+		const digest = sanitizedSourceDigest(makeArticle('wp:article:1020', 'SAME тело'), 'ru')
 		const markdown = serializeTranslationReview(
 			translations({
 				fieldNotes: { sourceDigest: digest },
@@ -185,13 +194,14 @@ describe('serializeTranslationReview', () => {
 			}),
 			decisions,
 			shared,
+			SITE,
 		)
 		expect(markdown).toContain('legacy-дубликаты')
 		expect(markdown).toContain('`field-notes` = `first-snow`')
 	})
 
 	it('names a source the corpus lacks', () => {
-		const markdown = serializeTranslationReview(translations(), decisions, corpusOf([]))
+		const markdown = serializeTranslationReview(translations(), decisions, corpusOf([]), SITE)
 		expect(markdown).toContain('Источник wp:article:1020 отсутствует в корпусе')
 	})
 })

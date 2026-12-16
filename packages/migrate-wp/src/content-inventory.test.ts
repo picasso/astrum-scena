@@ -75,4 +75,22 @@ describe('loadContentInventory', () => {
 		// with the default anchor the page is an ordinary document
 		expect((await loadContentInventory(root, paths)).aboutInProseIds).toEqual([])
 	})
+
+	it('lists the inline images of every other document', async () => {
+		await writeMigrationSite(workspace, root)
+		const paths = migrationPaths(root)
+		const corpus = path.join(paths.normalized, 'articles.jsonl')
+		await writeFile(
+			corpus,
+			(await readFile(corpus, 'utf8')).replace(
+				'A blog post.',
+				'A blog post. <img class=\\"wp-image-1107\\" /> <img class=\\"wp-image-1101\\" />',
+			),
+		)
+		const inventory = await loadContentInventory(root, paths, { aboutLegacyId: 'wp:page:1003' })
+		expect(inventory.documentsWithMedia).toEqual(['wp:article:1030'])
+		expect(inventory.documentInProseIds).toEqual(new Map([['wp:article:1030', [1101, 1107]]]))
+		expect(inventory.documentGalleryIds.size).toBe(0)
+		expect(inventory.aboutInProseIds).toEqual([])
+	})
 })

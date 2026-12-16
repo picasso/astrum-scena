@@ -5,22 +5,22 @@ import {
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
+import type { ContentDecisions } from './decisions.ts'
 import {
-	type ContentDecisions,
-	type DecisionAnchors,
-	DYNAMIC_ALBUM_LEGACY_ID,
-} from './decisions.ts'
-import {
+	albumPhotoIds,
 	buildImportCandidate,
 	type ContentImportMapping,
 	type ImportCandidate,
 	type ImportedDocument,
+	type ImportRules,
 	parseDocumentData,
 	serializeLegacyMarkdown,
 } from './importer.ts'
-import { containsRussian } from './language.ts'
+import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
+import { privateFolderMatcher } from './media.ts'
 import type { ImportSite, SiteTaxonomy } from './site.ts'
+import type { SourceConfig } from './source-config.ts'
 import type { TaxonomyAliases } from './taxonomy-aliases.ts'
 import { type Translations, verifyTranslation } from './translations.ts'
 import type { LegacyContent } from './wordpress/normalize.ts'
@@ -32,7 +32,8 @@ type PageMapping = ContentImportMapping['documents']['pages'][number]
 // taxonomy tables. Portfolio entities come out draft (`checkFullCandidate` in import-modes.ts publishes
 // them later); documents take their status from the contract. Only album `category` and the photo
 // editorial fields cannot be derived from legacy data, so they come from `album-editorial.yaml` and
-// `photo-editorial.yaml` of the migration data
+// `photo-editorial.yaml` of the migration data; an album without an editorial category takes the
+// default category of its root in the migration source config
 
 export const albumEditorialSchema = z
 	.object({
@@ -111,21 +112,85 @@ function legacyNumber(legacyId: string): number {
 	return value
 }
 
-// a legacy `_private` media folder (`wpmf-category`, e.g. `Articles_private`) maps to `unlisted`
-// (ADR-0010): the photo stays embeddable and reachable by direct link but is not listed in grids,
-// lists or the sitemap
-function isLegacyPrivate(source: NormalizedCorpus['photos'][number]): boolean {
-	return source.terms.some(
-		(term) => term.taxonomy === 'wpmf-category' && /_private/i.test(term.name),
+// what the mapping takes from the migration source config
+export type MappingRules = Pick<SourceConfig, 'anchors' | 'media' | 'postFormats' | 'roots'>
+
+const STANDARD_FORMAT = 'standard'
+
+// the articles whose post format `postFormats` skips, with their format; an article of a format the
+// config does not name fails before anything is imported, so no post is turned into an article unasked
+export function skippedArticleFormats(
+	corpus: Pick<NormalizedCorpus, 'articles'>,
+	rules: Pick<SourceConfig, 'postFormats'>,
+): Map<string, string> {
+	const skipped = new Map<string, string>()
+	const unknown: string[] = []
+	for (const article of corpus.articles) {
+		const format = article.format ?? STANDARD_FORMAT
+		if (format === STANDARD_FORMAT) continue
+		const rule = Object.hasOwn(rules.postFormats, format)
+			? rules.postFormats[format]
+			: undefined
+		if (rule === undefined) unknown.push(`${article.legacyId} (${format})`)
+		else if (rule === 'skip') skipped.set(article.legacyId, format)
+	}
+	if (unknown.length > 0)
+		throw new Error(
+			`Post formats missing from postFormats of the migration source config, which names each as article or skip: ${unknown.join(', ')}`,
+		)
+	return skipped
+}
+
+// a published document whose legacy translated body is still reference text must omit it, otherwise
+// the publish gate in `importDocuments` throws; drafts keep the untranslated body
+function untranslatedBodies(source: LegacyContent, site: SiteLanguages): string[] {
+	const body = (locale: string): string =>
+		serializeLegacyMarkdown(source.content.value[locale] ?? '', {
+			title: source.title.value[locale] ?? '',
+		})
+	const reference = body(site.referenceLocale)
+	return translatedLocales(site).filter((locale) =>
+		isUntranslated(body(locale), reference, site.referenceLocale, locale),
 	)
 }
 
-// a published document whose legacy English body is still Cyrillic must omit it, otherwise the
-// publish gate in `importDocuments` throws; drafts keep the untranslated body
-function englishBodyUntranslated(source: LegacyContent): boolean {
-	return containsRussian(
-		serializeLegacyMarkdown(source.content.value.en, { title: source.title.value.en }),
-	)
+const omittedBodies = (source: LegacyContent, site: SiteLanguages) => {
+	const locales = untranslatedBodies(source, site)
+	return locales.length > 0 ? { omittedBodies: locales } : {}
+}
+
+// a published article the owner sends to translation omits every translated body, whatever its
+// script, until `applyApprovedTranslations` puts the approved one in; another keeps a translated body
+// unless it is still reference text
+function omittedArticleBodies(
+	decision: ContentDecisions['articles'][number],
+	source: LegacyContent,
+	site: SiteLanguages,
+) {
+	if (decision.translationAction !== 'translate') return omittedBodies(source, site)
+	const locales = translatedLocales(site)
+	return locales.length > 0 ? { omittedBodies: locales } : {}
+}
+
+// the About photos restored by the owner, each with its anchor in every locale that places it
+function aboutRestores(decisions: ContentDecisions): NonNullable<PageMapping['restores']> {
+	return [...decisions.aboutMedia.galleries, ...decisions.aboutMedia.inProse].flatMap((ref) => {
+		if (ref.disposition !== 'restore' || ref.canonicalPhotoId === undefined) return []
+		const placement = Object.fromEntries(
+			Object.entries(ref.placement ?? {}).filter(
+				(entry): entry is [string, string] => entry[1] !== undefined,
+			),
+		)
+		return [
+			{
+				photoId: ref.canonicalPhotoId,
+				...(ref.legacyAttachmentId === undefined
+					? {}
+					: { attachmentId: ref.legacyAttachmentId }),
+				placement,
+			},
+		]
+	})
 }
 
 // fail-closed: every document decision is classified explicitly, so an unhandled shape throws
@@ -133,6 +198,8 @@ function englishBodyUntranslated(source: LegacyContent): boolean {
 function buildDocuments(
 	decisions: ContentDecisions,
 	corpus: NormalizedCorpus,
+	site: SiteLanguages,
+	skipped: ReadonlyMap<string, string>,
 ): ContentImportMapping['documents'] {
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 	const pageByLegacyId = new Map(corpus.pages.map((entry) => [entry.legacyId, entry]))
@@ -140,7 +207,7 @@ function buildDocuments(
 	const pages: PageMapping[] = []
 
 	for (const decision of decisions.articles) {
-		if (decision.action === 'exclude') continue
+		if (decision.action === 'exclude' || skipped.has(decision.legacyId)) continue
 		const source = articleByLegacyId.get(decision.legacyId)
 		if (!source) throw new Error(`Decision article "${decision.legacyId}" absent from corpus`)
 		const canonical = decision.canonical
@@ -150,7 +217,7 @@ function buildDocuments(
 			)
 		}
 		const published = decision.publicationIntent === 'published'
-		const omitEnglishBody = published && englishBodyUntranslated(source)
+		const omitted = published ? omittedArticleBodies(decision, source, site) : {}
 		if (decision.action === 'import' && canonical.collection === 'articles') {
 			articles.push({
 				legacyId: decision.legacyId,
@@ -159,7 +226,7 @@ function buildDocuments(
 				...(published
 					? { status: 'published' as const, publishedAt: source.date.slice(0, 10) }
 					: {}),
-				...(omitEnglishBody ? { englishBody: 'omit' as const } : {}),
+				...omitted,
 			})
 			continue
 		}
@@ -171,7 +238,7 @@ function buildDocuments(
 				translationKey: canonical.id,
 				slug: canonical.id,
 				...(published ? { status: 'published' as const } : {}),
-				...(omitEnglishBody ? { englishBody: 'omit' as const } : {}),
+				...omitted,
 			})
 			continue
 		}
@@ -180,8 +247,16 @@ function buildDocuments(
 		)
 	}
 
+	const restores = aboutRestores(decisions)
+	const aboutLegacyId = decisions.aboutMedia.legacyId
 	for (const decision of decisions.pages) {
-		if (decision.action === 'exclude') continue
+		if (decision.action === 'exclude') {
+			if (decision.legacyId === aboutLegacyId && restores.length > 0)
+				throw new Error(
+					`About page "${aboutLegacyId}" is excluded, so its restored photos have no page`,
+				)
+			continue
+		}
 		const canonical = decision.canonical
 		if (decision.action !== 'import' || canonical?.collection !== 'pages') {
 			throw new Error(
@@ -196,9 +271,8 @@ function buildDocuments(
 			translationKey: canonical.id,
 			slug: canonical.id,
 			...(published ? { status: 'published' as const } : {}),
-			...(published && englishBodyUntranslated(source)
-				? { englishBody: 'omit' as const }
-				: {}),
+			...(published ? omittedBodies(source, site) : {}),
+			...(decision.legacyId === aboutLegacyId && restores.length > 0 ? { restores } : {}),
 		})
 	}
 
@@ -220,10 +294,20 @@ export type FullMappingInputs = {
 // happens later in `buildImportCandidate`
 export function buildFullMapping(
 	inputs: FullMappingInputs,
-	{ dynamicAlbumLegacyId = DYNAMIC_ALBUM_LEGACY_ID }: DecisionAnchors = {},
+	site: SiteLanguages,
+	rules: MappingRules,
 ): ContentImportMapping {
 	const { decisions, corpus, albumEditorial, photoEditorial, taxonomy } = inputs
+	const dynamicAlbumLegacyId = rules.anchors.dynamicAlbum
+	const isLegacyPrivate = privateFolderMatcher(rules, corpus.taxonomies)
+	const skippedArticles = skippedArticleFormats(corpus, rules)
 	const categoryById = new Map(albumEditorial.albums.map((album) => [album.id, album.category]))
+	// the default category of an album root, by the slug of its page
+	const rootCategory = new Map(
+		rules.roots.albums.flatMap((root) =>
+			root.category === undefined ? [] : [[root.page, root.category] as const],
+		),
+	)
 	const capturedAtById = new Map(
 		photoEditorial.photos
 			.filter((photo) => photo.capturedAt)
@@ -254,7 +338,7 @@ export function buildFullMapping(
 		if (decision.action === 'transform') {
 			if (decision.legacyId !== dynamicAlbumLegacyId) {
 				throw new Error(
-					`Unhandled transform album decision "${decision.legacyId}"; only the dynamic Recent Works album is supported`,
+					`Unhandled transform album decision "${decision.legacyId}"; only the dynamic album (anchors.dynamicAlbum of the migration source config) is supported`,
 				)
 			}
 			// the dynamic Recent Works album is replaced by a computed list, not a tracked entity:
@@ -323,7 +407,7 @@ export function buildFullMapping(
 			...(omittedAlbumIds.length > 0 ? { omittedAlbumIds } : {}),
 			...(capturedAt ? { capturedAt } : {}),
 			...(placeId ? { placeId } : {}),
-			...(isLegacyPrivate(source) ? { unlisted: true } : {}),
+			...(isLegacyPrivate && source.terms.some(isLegacyPrivate) ? { unlisted: true } : {}),
 		})
 	}
 	photos.sort((left, right) => left.id.localeCompare(right.id))
@@ -344,21 +428,25 @@ export function buildFullMapping(
 		.map((decision) => {
 			const source = albumByLegacyId.get(decision.legacyId)
 			if (!source) throw new Error(`Decision album "${decision.legacyId}" absent from corpus`)
-			const category = categoryById.get(decision.id)
+			const category =
+				categoryById.get(decision.id) ??
+				(source.root === undefined ? undefined : rootCategory.get(source.root))
 			if (!category)
-				throw new Error(`Album editorial is missing category for "${decision.id}"`)
-			const gallery = source.galleries[0]
-			if (!gallery || gallery.attachmentIds.length === 0) {
+				throw new Error(
+					`Album editorial is missing category for "${decision.id}", and its root sets no default category`,
+				)
+			const photoIds = albumPhotoIds(source.galleries)
+			if (photoIds.length === 0) {
 				throw new Error(`Album "${decision.legacyId}" has no gallery to derive membership`)
 			}
 			return {
 				legacyId: decision.legacyId,
 				id: decision.id,
 				category,
-				galleryIndex: 0,
-				legacyCoverPhotoId: gallery.attachmentIds[0]!,
+				// the first photo of the first gallery that has any
+				legacyCoverPhotoId: photoIds[0]!,
 				coverProvenance: 'legacy-gallery-first' as const,
-				photoIds: gallery.attachmentIds,
+				photoIds,
 			}
 		})
 		.sort((left, right) => left.id.localeCompare(right.id))
@@ -368,7 +456,10 @@ export function buildFullMapping(
 		albums,
 		albumDrops,
 		photos,
-		documents: buildDocuments(decisions, corpus),
+		documents: buildDocuments(decisions, corpus, site, skippedArticles),
+		documentDrops: [...skippedArticles]
+			.map(([legacyId, format]) => ({ legacyId, reason: 'post-format' as const, format }))
+			.sort((left, right) => left.legacyId.localeCompare(right.legacyId)),
 		tagAliases: taxonomy.tagAliases,
 		tagDrops: taxonomy.tagDrops,
 		geographicTagDrops: taxonomy.geographicTagDrops,
@@ -383,10 +474,10 @@ export function buildFullDraftCandidate(
 	inputs: FullMappingInputs,
 	siteTaxonomy: SiteTaxonomy,
 	site: ImportSite,
-	anchors: DecisionAnchors = {},
+	source: MappingRules & ImportRules,
 ): ImportCandidate {
-	const mapping = buildFullMapping(inputs, anchors)
-	const candidate = buildImportCandidate(inputs.corpus, mapping, siteTaxonomy, site)
+	const mapping = buildFullMapping(inputs, site, source)
+	const candidate = buildImportCandidate(inputs.corpus, mapping, siteTaxonomy, site, source)
 	const validation = validateContentSnapshot(
 		candidate.snapshot,
 		site.referenceLocale,
@@ -402,13 +493,14 @@ export function buildFullDraftCandidate(
 	return candidate
 }
 
-// replaces the unreliable legacy English (or an omitted body) with the owner-approved translation.
+// replaces the unreliable legacy translation (or an omitted body) with the owner-approved one.
 // Draft entries are ignored, so with nothing approved the candidate is returned unchanged and the
 // materialized output stays byte-identical
 export function applyApprovedTranslations(
 	candidate: ImportCandidate,
 	translations: Translations,
 	corpus: NormalizedCorpus,
+	site: SiteLanguages,
 ): ImportCandidate {
 	const approved = new Map(
 		translations.translations
@@ -419,21 +511,28 @@ export function applyApprovedTranslations(
 
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 	const applied = new Set<string>()
+	// the omitted bodies the approved text fills, whose drop rows no longer describe the file
+	const filled = new Set<string>()
 
 	const documents = candidate.documents.map((document): ImportedDocument => {
-		if (document.entry.data.locale !== 'en') return document
 		const entry = approved.get(document.entry.data.translationKey)
-		if (!entry || entry.targetCollection !== document.collection) return document
+		if (
+			!entry ||
+			entry.targetLocale !== document.entry.data.locale ||
+			entry.targetCollection !== document.collection
+		)
+			return document
 		const source = articleByLegacyId.get(entry.sourceLegacyId)
 		if (!source) {
 			throw new Error(
 				`Approved translation "${entry.key}" source "${entry.sourceLegacyId}" is absent from the corpus`,
 			)
 		}
-		const sanitizedRu = serializeLegacyMarkdown(source.content.value.ru, {
-			title: source.title.value.ru,
-		})
-		const blocking = verifyTranslation(entry, sanitizedRu).filter(
+		const sanitizedReference = serializeLegacyMarkdown(
+			source.content.value[site.referenceLocale] ?? '',
+			{ title: source.title.value[site.referenceLocale] ?? '' },
+		)
+		const blocking = verifyTranslation(entry, sanitizedReference).filter(
 			(issue) => issue.severity === 'blocking',
 		)
 		if (blocking.length > 0) {
@@ -444,29 +543,43 @@ export function applyApprovedTranslations(
 			)
 		}
 		applied.add(entry.key)
-		// the approved English replaces the legacy fields wholesale, so an empty authored excerpt
-		// removes the legacy one instead of keeping it
+		filled.add(`${source.legacyId}\0content.${entry.targetLocale}`)
+		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
+		// the legacy one instead of keeping it
+		const { text } = entry
 		const data = parseDocumentData(document.collection, {
 			...document.entry.data,
-			title: entry.en.title,
-			excerpt: entry.en.excerpt?.trim() ? entry.en.excerpt : undefined,
+			title: text.title,
+			excerpt: text.excerpt?.trim() ? text.excerpt : undefined,
 		})
-		return { ...document, entry: { ...document.entry, data }, body: entry.en.body }
+		return { ...document, entry: { ...document.entry, data }, body: text.body }
 	})
 
-	// an approved entry without a target EN document would be a silently lost translation
+	// an approved entry without a target document would be a silently lost translation
 	const unapplied = [...approved.keys()].filter((key) => !applied.has(key)).sort()
 	if (unapplied.length > 0) {
-		throw new Error(`Approved translations have no target EN document: ${unapplied.join(', ')}`)
+		throw new Error(
+			`Approved translations have no target document of their locale: ${unapplied.join(', ')}`,
+		)
 	}
 
-	return { ...candidate, documents }
+	const report = candidate.report.filter(
+		(item) =>
+			!(
+				item.action === 'drop' &&
+				item.detail.includes('body omitted') &&
+				filled.has(`${item.entity}\0${item.field}`)
+			),
+	)
+	return { ...candidate, documents, report }
 }
 
 export type FullReconciliation = {
 	imported: { albums: number; photos: number; articles: number; pages: number; courses: number }
 	transformed: number
 	excluded: number
+	// articles of a post format `postFormats` skips, whatever their decision
+	skipped: number
 	review: number
 }
 
@@ -500,6 +613,11 @@ export function reconcileFullCandidate(
 	const expectedCourses = new Set<string>()
 	let transformed = 0
 	let excluded = 0
+	const skipped = new Set(
+		candidate.report
+			.filter((item) => item.field === 'format' && item.action === 'drop')
+			.map((item) => item.entity),
+	)
 
 	for (const decision of decisions.albums) {
 		if (decision.action === 'exclude') excluded += 1
@@ -516,6 +634,8 @@ export function reconcileFullCandidate(
 	for (const decision of decisions.articles) {
 		if (decision.action === 'exclude') {
 			excluded += 1
+		} else if (skipped.has(decision.legacyId)) {
+			continue
 		} else if (decision.action === 'import' && decision.canonical?.collection === 'articles') {
 			expectedArticles.add(decision.canonical.id)
 		} else if (
@@ -549,6 +669,7 @@ export function reconcileFullCandidate(
 		},
 		transformed,
 		excluded,
+		skipped: skipped.size,
 		review: candidate.report.filter((item) => item.action === 'review').length,
 	}
 }

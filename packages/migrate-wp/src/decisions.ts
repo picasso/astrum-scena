@@ -1,5 +1,7 @@
-import { kebabIdSchema } from '@picasso-ai/astrum-scena/migration'
+import { kebabIdSchema, type Locale } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
+
+import type { SourceAnchors } from './source-config.ts'
 
 // versioned decision contract: the single machine-validated source of editorial decisions over the
 // whole legacy inventory. It separates confirmed decisions (import/transform/exclude, canonical
@@ -17,16 +19,9 @@ import { z } from 'astro/zod'
 // publication
 
 // the service watermark and the dynamic album must stay an explicit exclude/transform instead of
-// vanishing from the report, so these anchor legacy IDs are checked separately. The values are those
-// of the first migrated site and serve as defaults until the site's migration config names them
-export const WATERMARK_LEGACY_ID = 'wp:attachment:372'
-export const DYNAMIC_ALBUM_LEGACY_ID = 'wp:album:54'
-export const ABOUT_PAGE_LEGACY_ID = 'wp:page:38'
-
-export type DecisionAnchors = {
-	watermarkLegacyId?: string
-	dynamicAlbumLegacyId?: string
-}
+// vanishing from the report, so these anchor legacy IDs, named by the migration source config, are
+// checked separately; an anchor the config leaves out is not checked
+export type DecisionAnchors = Pick<SourceAnchors, 'dynamicAlbum' | 'watermark'>
 
 // published intent is accepted only with one of these owner-authorized provenance sources, which
 // closes the loophole of inheriting legacy publish through an arbitrary string like `legacy-publish`.
@@ -147,7 +142,7 @@ const albumDecisionSchema = entityDecisionBase.superRefine(refineEntityDecision)
 const attachmentDecisionSchema = entityDecisionBase.superRefine(refineEntityDecision)
 const pageDecisionSchema = entityDecisionBase.superRefine(refineEntityDecision)
 
-// `not-needed` must be backed by provenance proving a valid standalone EN body (the proof goes in
+// `not-needed` must be backed by provenance proving that every locale has a valid body of its own (the proof goes in
 // provenance.note)
 const translationActionSchema = z.enum(['translate', 'not-needed', 'exclude'])
 const articleDecisionSchema = entityDecisionBase
@@ -173,7 +168,7 @@ const articleDecisionSchema = entityDecisionBase
 			context.addIssue({
 				code: 'custom',
 				message:
-					'translationAction not-needed requires provenance proving a valid standalone EN body',
+					'translationAction not-needed requires provenance proving a valid body in every locale',
 				path: ['provenance'],
 			})
 		}
@@ -186,83 +181,100 @@ const aboutMediaDispositionSchema = z.enum(['restore', 'defer', 'exclude'])
 // restore only: `current-active` means the target is already in the active image set,
 // `awaiting-images` means a matching photo import must exist in the contract
 const aboutRestoreStageSchema = z.enum(['current-active', 'awaiting-images'])
-const aboutMediaRefSchema = z
-	.object({
-		ref: safeTextSchema,
-		legacyAttachmentId: z.number().int().optional(),
-		disposition: aboutMediaDispositionSchema,
-		canonicalPhotoId: kebabIdSchema.optional(),
-		stage: aboutRestoreStageSchema.optional(),
-		placement: z
-			.object({ en: safeTextSchema.optional(), ru: safeTextSchema.optional() })
-			.strict()
-			.optional(),
-		reason: safeTextSchema,
-		provenance: provenanceSchema.optional(),
-		reviewItems: z.array(safeTextSchema).default([]),
-	})
-	.strict()
-	.superRefine((value, context) => {
-		if (value.disposition === 'restore') {
-			if (!value.canonicalPhotoId) {
-				context.addIssue({
-					code: 'custom',
-					message: 'restore requires canonicalPhotoId',
-					path: ['canonicalPhotoId'],
-				})
+const aboutMediaRefSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			ref: safeTextSchema,
+			legacyAttachmentId: z.number().int().optional(),
+			disposition: aboutMediaDispositionSchema,
+			canonicalPhotoId: kebabIdSchema.optional(),
+			stage: aboutRestoreStageSchema.optional(),
+			placement: z
+				.object(
+					Object.fromEntries(
+						locales.map((locale) => [locale, safeTextSchema.optional()]),
+					),
+				)
+				.strict()
+				.optional(),
+			reason: safeTextSchema,
+			provenance: provenanceSchema.optional(),
+			reviewItems: z.array(safeTextSchema).default([]),
+		})
+		.strict()
+		.superRefine((value, context) => {
+			if (value.disposition === 'restore') {
+				if (!value.canonicalPhotoId) {
+					context.addIssue({
+						code: 'custom',
+						message: 'restore requires canonicalPhotoId',
+						path: ['canonicalPhotoId'],
+					})
+				}
+				if (!value.provenance) {
+					context.addIssue({
+						code: 'custom',
+						message: 'restore requires owner provenance',
+						path: ['provenance'],
+					})
+				}
+				if (!value.placement || !Object.values(value.placement).some(Boolean)) {
+					context.addIssue({
+						code: 'custom',
+						message: 'restore requires at least one per-locale placement anchor',
+						path: ['placement'],
+					})
+				}
+			} else {
+				if (value.canonicalPhotoId) {
+					context.addIssue({
+						code: 'custom',
+						message: 'only restore may set canonicalPhotoId',
+						path: ['canonicalPhotoId'],
+					})
+				}
+				if (value.stage) {
+					context.addIssue({
+						code: 'custom',
+						message: 'only restore may set a stage',
+						path: ['stage'],
+					})
+				}
 			}
-			if (!value.provenance) {
-				context.addIssue({
-					code: 'custom',
-					message: 'restore requires owner provenance',
-					path: ['provenance'],
-				})
-			}
-			if (!value.placement || (!value.placement.en && !value.placement.ru)) {
-				context.addIssue({
-					code: 'custom',
-					message: 'restore requires at least one per-locale placement anchor',
-					path: ['placement'],
-				})
-			}
-		} else {
-			if (value.canonicalPhotoId) {
-				context.addIssue({
-					code: 'custom',
-					message: 'only restore may set canonicalPhotoId',
-					path: ['canonicalPhotoId'],
-				})
-			}
-			if (value.stage) {
-				context.addIssue({
-					code: 'custom',
-					message: 'only restore may set a stage',
-					path: ['stage'],
-				})
-			}
-		}
-	})
+		})
 
 // `legacyId` names the About page; reconcile checks its galleries against the corpus, so a page
 // without galleries has none here
-const aboutMediaSchema = z
-	.object({
-		legacyId: z.string().min(1),
-		galleries: z.array(aboutMediaRefSchema),
-		inProse: z.array(aboutMediaRefSchema),
-	})
-	.strict()
+const aboutMediaSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			legacyId: z.string().min(1),
+			galleries: z.array(aboutMediaRefSchemaFor(locales)),
+			inProse: z.array(aboutMediaRefSchemaFor(locales)),
+		})
+		.strict()
 
-// gallery shortcodes of every non-About document with media; restore is About-only, so these are
-// deferred or excluded. Attachment IDs are kept so no legacy reference disappears silently
+// the gallery shortcodes and inline `wp-image` images of every non-About document with media;
+// restore is About-only, so these are deferred or excluded. Attachment IDs are kept so no legacy
+// reference disappears silently
 const documentMediaSchema = z
 	.object({
 		legacyId: z.string().min(1),
-		galleryAttachmentIds: z.array(z.number().int()).min(1),
+		galleryAttachmentIds: z.array(z.number().int()).min(1).optional(),
+		inProseAttachmentIds: z.array(z.number().int()).min(1).optional(),
 		disposition: z.enum(['defer', 'exclude']),
 		reason: safeTextSchema,
 	})
 	.strict()
+	.superRefine((value, context) => {
+		if (!value.galleryAttachmentIds && !value.inProseAttachmentIds) {
+			context.addIssue({
+				code: 'custom',
+				message: 'documentMedia requires galleryAttachmentIds and/or inProseAttachmentIds',
+				path: ['galleryAttachmentIds'],
+			})
+		}
+	})
 
 // global owner decisions carry explicit provenance because legacy data is not a source for them
 const heroSlidesSchema = z
@@ -309,28 +321,33 @@ const extraMastersSchema = z
 	})
 	.strict()
 
-export const contentDecisionsSchema = z
-	.object({
-		version: z.literal(1),
-		albums: z.array(albumDecisionSchema),
-		attachments: z.array(attachmentDecisionSchema),
-		articles: z.array(articleDecisionSchema),
-		pages: z.array(pageDecisionSchema),
-		extraMasters: extraMastersSchema,
-		aboutMedia: aboutMediaSchema,
-		documentMedia: z.array(documentMediaSchema),
-		ownerDecisions: ownerDecisionsSchema,
-	})
-	.strict()
+// the placement anchors of an About restore are keyed by the site's locales
+export const contentDecisionsSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			version: z.literal(1),
+			albums: z.array(albumDecisionSchema),
+			attachments: z.array(attachmentDecisionSchema),
+			articles: z.array(articleDecisionSchema),
+			pages: z.array(pageDecisionSchema),
+			extraMasters: extraMastersSchema,
+			aboutMedia: aboutMediaSchemaFor(locales),
+			documentMedia: z.array(documentMediaSchema),
+			ownerDecisions: ownerDecisionsSchema,
+		})
+		.strict()
 
 export type CanonicalRef = z.infer<typeof canonicalRefSchema>
-export type ContentDecisions = z.infer<typeof contentDecisionsSchema>
+export type ContentDecisions = z.infer<ReturnType<typeof contentDecisionsSchemaFor>>
 export type EntityDecision = z.infer<typeof entityDecisionBase>
 export type ArticleDecision = z.infer<typeof articleDecisionSchema>
-export type AboutMediaRef = z.infer<typeof aboutMediaRefSchema>
+export type AboutMediaRef = ContentDecisions['aboutMedia']['galleries'][number]
 
-export function parseContentDecisions(value: unknown): ContentDecisions {
-	return contentDecisionsSchema.parse(value)
+export function parseContentDecisions(
+	value: unknown,
+	locales: readonly Locale[],
+): ContentDecisions {
+	return contentDecisionsSchemaFor(locales).parse(value)
 }
 
 // --- Reconciliation ---------------------------------------------------------
@@ -354,14 +371,16 @@ export type DecisionInventory = {
 	importedCanonical: Set<string>
 	// roles of each photo in the current active image descriptor
 	activePhotoRoles: Map<string, Set<string>>
-	// legacy ids of articles and pages (except About) with at least one gallery shortcode — the exact
-	// set for documentMedia
-	documentsWithGalleries: string[]
+	// legacy ids of articles and pages (except About) with at least one gallery shortcode or inline
+	// image — the exact set for documentMedia
+	documentsWithMedia: string[]
 	// sorted unique gallery attachment ids per document, to reconcile documentMedia
 	documentGalleryIds: Map<string, number[]>
+	// sorted unique inline `wp-image` attachment ids per document, to reconcile documentMedia
+	documentInProseIds: Map<string, number[]>
 	// ordered attachment ids per About gallery: position ↔ gallery ref, attachment ↔ source
 	aboutGalleries: number[][]
-	// unique in-prose attachment ids of About (ru+en) — the exact set for aboutMedia.inProse
+	// unique in-prose attachment ids of About in every locale — the exact set for aboutMedia.inProse
 	aboutInProseIds: number[]
 }
 
@@ -394,6 +413,8 @@ function reconcileCoverage(
 	decisions: { legacyId: string }[],
 	expected: string[],
 	errors: string[],
+	// what a missing legacy ID holds, so the error names it
+	holding: (legacyId: string) => string = () => '',
 ): void {
 	const expectedSet = new Set(expected)
 	const seen = new Set<string>()
@@ -410,17 +431,15 @@ function reconcileCoverage(
 		}
 	}
 	for (const id of expected) {
-		if (!seen.has(id)) errors.push(`${label}: missing disposition for legacy ID "${id}"`)
+		if (!seen.has(id))
+			errors.push(`${label}: missing disposition for legacy ID "${id}"${holding(id)}`)
 	}
 }
 
 export function reconcileDecisions(
 	contract: ContentDecisions,
 	inventory: DecisionInventory,
-	{
-		watermarkLegacyId = WATERMARK_LEGACY_ID,
-		dynamicAlbumLegacyId = DYNAMIC_ALBUM_LEGACY_ID,
-	}: DecisionAnchors = {},
+	{ watermark: watermarkLegacyId, dynamicAlbum: dynamicAlbumLegacyId }: DecisionAnchors = {},
 ): DecisionReport {
 	const errors: string[] = []
 	const blocking: string[] = []
@@ -440,13 +459,29 @@ export function reconcileDecisions(
 		...contract.pages.map((d) => ({ group: 'pages', decision: d as EntityDecision })),
 	]
 
-	const watermark = contract.attachments.find((d) => d.legacyId === watermarkLegacyId)
+	const watermark =
+		watermarkLegacyId === undefined
+			? undefined
+			: contract.attachments.find((d) => d.legacyId === watermarkLegacyId)
+	if (watermarkLegacyId !== undefined && !watermark) {
+		errors.push(
+			`watermark ${watermarkLegacyId} (anchors.watermark) has no attachment decision in the contract`,
+		)
+	}
 	if (watermark && watermark.action !== 'exclude') {
 		errors.push(
 			`watermark ${watermarkLegacyId} must be action=exclude, got "${watermark.action}"`,
 		)
 	}
-	const dynamicAlbum = contract.albums.find((d) => d.legacyId === dynamicAlbumLegacyId)
+	const dynamicAlbum =
+		dynamicAlbumLegacyId === undefined
+			? undefined
+			: contract.albums.find((d) => d.legacyId === dynamicAlbumLegacyId)
+	if (dynamicAlbumLegacyId !== undefined && !dynamicAlbum) {
+		errors.push(
+			`dynamic album ${dynamicAlbumLegacyId} (anchors.dynamicAlbum) has no album decision in the contract`,
+		)
+	}
 	if (dynamicAlbum && dynamicAlbum.action !== 'transform') {
 		errors.push(
 			`dynamic album ${dynamicAlbumLegacyId} must be action=transform, got "${dynamicAlbum.action}"`,
@@ -624,15 +659,38 @@ export function reconcileDecisions(
 		}
 	}
 
-	// documentMedia covers exactly the non-About documents with gallery shortcodes, with their real
-	// normalized gallery IDs, so no reference vanishes silently
+	// documentMedia covers exactly the non-About documents with gallery shortcodes or inline images,
+	// with their real normalized attachment IDs, so no reference vanishes silently
+	const mediaOf = (legacyId: string): string => {
+		const parts = [
+			['gallery attachments', inventory.documentGalleryIds.get(legacyId)],
+			['inline images', inventory.documentInProseIds.get(legacyId)],
+		] as const
+		return parts
+			.flatMap(([kind, ids]) => (ids === undefined ? [] : [` (${kind} ${ids.join(', ')})`]))
+			.join('')
+	}
 	reconcileCoverage(
 		'documentMedia',
 		contract.documentMedia,
-		inventory.documentsWithGalleries,
+		inventory.documentsWithMedia,
 		errors,
+		mediaOf,
 	)
 	const documentIds = new Set([...inventory.articles, ...inventory.pages])
+	const compareIds = (
+		media: ContentDecisions['documentMedia'][number],
+		field: 'galleryAttachmentIds' | 'inProseAttachmentIds',
+		expected: readonly number[],
+		source: string,
+	) => {
+		const got = [...(media[field] ?? [])].sort((a, b) => a - b)
+		if (got.length !== expected.length || got.some((id, index) => id !== expected[index])) {
+			errors.push(
+				`documentMedia "${media.legacyId}" ${field} [${got.join(', ')}] disagree with the ${source} [${expected.join(', ')}]`,
+			)
+		}
+	}
 	for (const media of contract.documentMedia) {
 		if (media.legacyId === contract.aboutMedia.legacyId) {
 			errors.push(
@@ -642,18 +700,19 @@ export function reconcileDecisions(
 		if (!documentIds.has(media.legacyId)) {
 			errors.push(`documentMedia "${media.legacyId}" is not a known article or page`)
 		}
-		const expectedIds = inventory.documentGalleryIds.get(media.legacyId)
-		if (expectedIds) {
-			const got = [...media.galleryAttachmentIds].sort((a, b) => a - b)
-			if (
-				got.length !== expectedIds.length ||
-				got.some((id, index) => id !== expectedIds[index])
-			) {
-				errors.push(
-					`documentMedia "${media.legacyId}" galleryAttachmentIds [${got.join(', ')}] disagree with the normalized galleries [${expectedIds.join(', ')}]`,
-				)
-			}
-		}
+		if (!inventory.documentsWithMedia.includes(media.legacyId)) continue
+		compareIds(
+			media,
+			'galleryAttachmentIds',
+			inventory.documentGalleryIds.get(media.legacyId) ?? [],
+			'normalized galleries',
+		)
+		compareIds(
+			media,
+			'inProseAttachmentIds',
+			inventory.documentInProseIds.get(media.legacyId) ?? [],
+			'inline images of its body',
+		)
 	}
 
 	const translationBatch = contract.articles.filter(

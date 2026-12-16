@@ -7,6 +7,8 @@ import {
 	photoSchemaFor,
 } from '@picasso-ai/astrum-scena/migration'
 
+import type { SiteLanguages } from './language.ts'
+
 // what the importer needs to know of the site it writes into: its locales, which of them carries the
 // reference fields, and the album categories its taxonomy declares. The content schemas are built
 // from them, as the core builds them for the site
@@ -29,6 +31,12 @@ export type CourseData = ContentSnapshot['courses'][number]['data']
 export const albumSchema = (site: ImportSite) => albumSchemaFor(site.locales, site.categories)
 
 export const photoSchema = (site: ImportSite) => photoSchemaFor(site.locales)
+
+// the locales of the site, from its lock alone
+export function loadSiteLanguages(root: string): SiteLanguages {
+	const { locales, referenceLocale } = loadSiteSection(root, 'content')
+	return { locales, referenceLocale }
+}
 
 export async function loadImportSite(
 	root: string,

@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import sharp from 'sharp'
 
+import { firstText, type LocalizedValue } from '../language.ts'
 import {
 	combinedMatchScore,
 	createImageSignature,
@@ -21,7 +22,7 @@ export type LegacyPhotoRow = {
 	file: string | null
 	legacyId: string
 	mimeType: string
-	title: { value: { en: string; ru: string } }
+	title: { value: LocalizedValue }
 	wordpressId: number
 }
 
@@ -421,9 +422,7 @@ function reviewHtml(matches: readonly Match[], previewNames: ReadonlyMap<string,
 		.map((match) => {
 			const preview = `../previews/${wordpressKey(match.legacy.wordpressId)}.jpg`
 			const title =
-				match.legacy.title.value.ru ||
-				match.legacy.title.value.en ||
-				path.basename(match.legacy.file ?? '')
+				firstText(match.legacy.title.value) || path.basename(match.legacy.file ?? '')
 			const candidates = match.candidates
 				.map(
 					(
