@@ -78,6 +78,7 @@ import {
 	type BinRunner,
 	type BuildResult,
 	BUILT_PROBE,
+	closedMigrationConfig,
 	CONTACT_BUNDLE_ARGS,
 	CONTACT_PROBE,
 	CONTACT_PROBE_TSCONFIG,
@@ -124,6 +125,8 @@ import {
 	MIGRATE_WP,
 	migrateWpHelpProblems,
 	migrationManifest,
+	migrationPhaseProblems,
+	type MigrationPhaseRuns,
 	missingDocs,
 	missingLegalFiles,
 	ONE_LOCALE,
@@ -3198,6 +3201,63 @@ describe('the packed migrate-wp', () => {
 		expect(migrateWpHelpProblems({ status: 0, output }, ['normalize', 'masters:map'])).toEqual([
 			'astrum-scena-migrate-wp --help does not list masters:map',
 		])
+	})
+
+	it('closes the migration phase in site.yaml, keeping the rest of the text', () => {
+		const text = '# the site\nschemaVersion: 4\nmigration:\n  dataDir: data/wp\n'
+		expect(closedMigrationConfig(text)).toBe(
+			'# the site\nschemaVersion: 4\nmigration:\n  dataDir: data/wp\n  closed: true\n',
+		)
+		expect(closedMigrationConfig('schemaVersion: 4\n')).toBe(
+			'schemaVersion: 4\nmigration:\n  closed: true\n',
+		)
+	})
+
+	const VERSION = '0.8.3'
+	const ok = (output: string) => ({ status: 0, output })
+	const failed = (output: string) => ({ status: 1, output })
+	const left = (root: string) =>
+		`${root}/import-wp: installed at ${VERSION}, and no installed package ships it any more`
+	const phase: MigrationPhaseRuns = {
+		openInstall: ok(
+			`install OK (core ${VERSION}: 9 skills, 4 agents; ${MIGRATE_WP} ${VERSION}: 1 skills; 2 written, 30 unchanged)`,
+		),
+		openCheck: ok(
+			`check skills OK (9 skills, 4 agents of core ${VERSION}; ${MIGRATE_WP} ${VERSION}: 1 skills)\ncheck core-version OK (x)`,
+		),
+		closedCheck: failed(
+			`check core-version FAIL:\n  ${MIGRATE_WP} ${VERSION} is installed, but the site closed its migration phase (…)`,
+		),
+		closedInstall: failed('install FAIL: the site closed its migration phase (…)'),
+		closedCommand: failed('errata:check FAIL: the site closed its migration phase (…)'),
+		skillLeftCheck: failed(
+			`check skills FAIL:\n  ${left('.agents/skills')}\n  ${left('.claude/skills')}`,
+		),
+		removedCheck: ok('check skills OK (…)\ncheck core-version OK (…)'),
+	}
+
+	it('passes a phase that installs, refuses when closed and clears once both are removed', () =>
+		expect(migrationPhaseProblems(phase, [VERSION, VERSION], VERSION)).toEqual([]))
+
+	it('names a run with the wrong exit or output, and a skill without the stamp', () => {
+		const problems = migrationPhaseProblems(
+			{
+				...phase,
+				closedCommand: ok('errata:check OK'),
+				skillLeftCheck: ok('check skills OK (…)'),
+			},
+			[VERSION, undefined],
+			VERSION,
+		)
+		expect(problems).toHaveLength(3)
+		expect(problems[0]).toContain(
+			`import-wp is not installed into .agents/skills and .claude/skills with the stamp ${VERSION}`,
+		)
+		expect(problems[1]).toContain(
+			'astrum-scena-migrate-wp in the closed phase: expected exit 1',
+		)
+		expect(problems[2]).toContain('astrum-scena check with import-wp left: expected exit 1')
+		expect(problems[2]).toContain(JSON.stringify(left('.claude/skills')))
 	})
 
 	it('fails a bin that does not run, with its output', () => {

@@ -13,9 +13,15 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { BIN, COMMANDS } from '../packages/core/src/cli/registry.ts'
+import {
+	BIN as MIGRATE_WP_BIN,
+	COMMANDS as MIGRATE_WP_COMMANDS,
+} from '../packages/migrate-wp/src/cli/registry.ts'
 
 const CORE = join(import.meta.dirname, '..', 'packages', 'core')
 const SKILLS = join(CORE, 'skills')
+// the migration package installs its skills beside the core's, and the core's guide describes them
+const MIGRATE_WP_SKILLS = join(import.meta.dirname, '..', 'packages', 'migrate-wp', 'skills')
 const GUIDE = readFileSync(join(CORE, 'docs', 'skills.md'), 'utf8')
 
 const PARTS = [
@@ -25,8 +31,21 @@ const PARTS = [
 	'**Commands.**',
 ]
 
-// longest first, so `check content` wins over `check`
-const COMMAND_NAMES = COMMANDS.map(({ name }) => name).sort((a, b) => b.length - a.length)
+// a bin and its commands, longest first, so `check content` wins over `check`; the guide and the
+// sets below name a command of the core bare and one of another bin after its bin
+type Bin = { bin: string; names: readonly string[]; qualified: boolean }
+
+const byLength = (names: readonly string[]): string[] =>
+	[...names].sort((a, b) => b.length - a.length)
+
+const BINS: readonly Bin[] = [
+	{ bin: BIN, names: byLength(COMMANDS.map(({ name }) => name)), qualified: false },
+	{
+		bin: MIGRATE_WP_BIN,
+		names: byLength(MIGRATE_WP_COMMANDS.map(({ name }) => name)),
+		qualified: true,
+	},
+]
 
 // a shipped skill is a directory with SKILL.md; its text is every file install copies from it
 function shippedSkills(dir: string): Map<string, string> {
@@ -42,18 +61,19 @@ function shippedSkills(dir: string): Map<string, string> {
 	return skills
 }
 
-// the registry commands a text calls: `astrum-scena <name>` not continued into a longer name
-function calledCommands(text: string, names: readonly string[] = COMMAND_NAMES): string[] {
+// the registry commands a text calls: `<bin> <name>` not continued into a longer name
+function calledCommands(text: string, bins: readonly Bin[] = BINS): string[] {
 	const folded = text.replace(/\s+/g, ' ')
 	const called = new Set<string>()
-	for (const match of folded.matchAll(new RegExp(`(?<![\\w-])${BIN} `, 'g'))) {
-		const rest = folded.slice(match.index + match[0].length)
-		const name = names.find(
-			(candidate) =>
-				rest.startsWith(candidate) && !/^[\w-]/.test(rest.slice(candidate.length)),
-		)
-		if (name) called.add(name)
-	}
+	for (const { bin, names, qualified } of bins)
+		for (const match of folded.matchAll(new RegExp(`(?<![\\w-])${bin} `, 'g'))) {
+			const rest = folded.slice(match.index + match[0].length)
+			const name = names.find(
+				(candidate) =>
+					rest.startsWith(candidate) && !/^[\w-]/.test(rest.slice(candidate.length)),
+			)
+			if (name) called.add(qualified ? `${bin} ${name}` : name)
+		}
 	return [...called].sort()
 }
 
@@ -74,8 +94,9 @@ function guideSections(markdown: string): { sections: Map<string, string>; dupli
 
 function listedCommands(section: string): string[] {
 	const list = section.slice(section.indexOf(`\n${PARTS.at(-1)}`))
-	return [...list.matchAll(new RegExp(`^- \`${BIN} (.+)\`$`, 'gm'))]
-		.map((line) => line[1]!)
+	const forms = BINS.map(({ bin, qualified }) => (qualified ? `(${bin} .+)` : `${bin} (.+)`))
+	return [...list.matchAll(new RegExp(`^- \`(?:${forms.join('|')})\`$`, 'gm'))]
+		.map((line) => line.slice(1).find((group) => group !== undefined)!)
 		.sort()
 }
 
@@ -89,7 +110,7 @@ function guideProblems(skills: Map<string, string>, guide: string): string[] {
 		if (!sections.has(name)) problems.push(`${name}: the guide has no section ## /${name}`)
 	for (const name of sections.keys())
 		if (!skills.has(name))
-			problems.push(`${name}: the guide describes a skill the core does not ship`)
+			problems.push(`${name}: the guide describes a skill no package ships`)
 	for (const [name, section] of sections) {
 		const text = skills.get(name)
 		if (text === undefined) continue
@@ -124,7 +145,10 @@ const skill = (...commands: string[]): string =>
 	commands.map((command) => `Run \`pnpm exec ${BIN} ${command}\`.`).join('\n')
 
 describe('the content skills guide of the core', () => {
-	const skills = shippedSkills(SKILLS)
+	const skills = new Map([...shippedSkills(SKILLS), ...shippedSkills(MIGRATE_WP_SKILLS)])
+
+	it('reads the skills of the migration package', () =>
+		expect([...shippedSkills(MIGRATE_WP_SKILLS).keys()]).toEqual(['import-wp']))
 
 	it('reads a non-empty set of shipped skills', () => expect(skills.size).toBeGreaterThan(0))
 
@@ -168,7 +192,7 @@ describe('guideProblems', () => {
 				complete,
 				`${section('validate', ['check content'])}\n${section('x', [])}`,
 			),
-		).toEqual(['x: the guide describes a skill the core does not ship']))
+		).toEqual(['x: the guide describes a skill no package ships']))
 
 	it('names the skill and a missing part', () =>
 		expect(
@@ -233,6 +257,13 @@ describe('calledCommands', () => {
 		expect(calledCommands('run `astrum-scena\ncontent factcheck review`')).toEqual([
 			'content factcheck review',
 		]))
+
+	it('names a command of another bin after its bin', () =>
+		expect(
+			calledCommands(
+				`\`${MIGRATE_WP_BIN} import --check\` then \`astrum-scena check content\``,
+			),
+		).toEqual([`${MIGRATE_WP_BIN} import`, 'check content']))
 
 	it('ignores names that are not commands of the registry', () =>
 		expect(
