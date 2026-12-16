@@ -7,6 +7,14 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-16
+
+### Added
+
+- `astrum-scena install` installs the skills of every package the site depends on whose `package.json` has the field `astrum-scena` (`{ "skills": "<dir>", "phase"?: "<phase>" }`) into `.agents/skills/` and `.claude/skills/` with that package's version stamp; a skill name the core or another package already takes fails. The gate `skills` holds those copies like the core's and fails on a stamped skill no installed package ships any more, and the gate `core-version` fails while such a package's version differs from the core's.
+- `@picasso-ai/astrum-scena-migrate-wp` ships the skill `/import-wp`, which walks the migration in its order (normalize, decide, import, translations and errata, closure) and stops for the owner before each write; the skills guide describes it.
+- The optional `migration.closed` of `site.yaml` closes the migration phase: once `config resolve` writes it into the lock, every `astrum-scena-migrate-wp` command but `--help` fails before writing, `install` refuses to run and the gate `core-version` fails while the migration package is installed, and the gate `skills` fails on the `import-wp` directories left behind; the package's version is no longer compared, and the migration data stays in the repository. The entry point `@picasso-ai/astrum-scena/migration` exports `isMigrationClosed`, the migration guide describes the closure, and the build from the packed core walks a site through the open phase, the closed one and the removal.
+
 ## [1.8.2] - 2026-12-16
 
 ### Added
