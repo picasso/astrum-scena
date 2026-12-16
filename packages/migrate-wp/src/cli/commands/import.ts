@@ -282,6 +282,7 @@ type ReportInputs = {
 	reconciliation: FullReconciliation
 	decisions: ContentDecisions
 	translationCounts: TranslationCounts
+	referenceLocale: Locale
 }
 
 // the import report stays in Russian: it is a document of the site
@@ -290,6 +291,7 @@ function reportMarkdown({
 	reconciliation,
 	decisions,
 	translationCounts,
+	referenceLocale,
 }: ReportInputs): string {
 	const rows = candidate.report
 		.map(
@@ -305,7 +307,8 @@ function reportMarkdown({
 		else if (item.action === 'drop') lossCounts.drop += 1
 	}
 
-	// until its translation is approved, a published article omits the EN body rather than copy RU
+	// until its translation is approved, a published article omits the translated body rather than
+	// copy the reference text
 	const translationBatch = decisions.articles
 		.filter(
 			(article) => article.action !== 'exclude' && article.translationAction === 'translate',
@@ -315,13 +318,17 @@ function reportMarkdown({
 		.sort()
 	const deferredTranslations = translationCounts.translated - translationCounts.approved
 
-	// pins "exactly the decision-derived documents are published"; both locales of a pair share one
-	// status, so the EN file is enough
+	// pins "exactly the decision-derived documents are published"; every locale of a document shares
+	// one status, so the reference-locale file is enough
 	const documentStatus = (collection: string) => {
 		const published: string[] = []
 		const draft: string[] = []
 		for (const document of candidate.documents) {
-			if (document.collection !== collection || document.entry.data.locale !== 'en') continue
+			if (
+				document.collection !== collection ||
+				document.entry.data.locale !== referenceLocale
+			)
+				continue
 			;(document.entry.data.status === 'published' ? published : draft).push(
 				document.entry.data.translationKey,
 			)
@@ -379,7 +386,7 @@ function reportMarkdown({
 
 ## Переводы
 
-Translate-set (\`translationAction: translate\`) — **${translationCounts.translated}** источников (статьи + курсы). Owner-approved: **${translationCounts.approved}**; ожидают перевода/approval: **${deferredTranslations}**. Reconciliation: translated ${translationCounts.translated} + excluded ${translationCounts.excluded} + not-needed ${translationCounts.notNeeded} = ${translationCounts.total} article sources. До approval published-документы несут omit EN body, а не скопированный RU/кириллицу: ${codeList(translationBatch)}.
+Translate-set (\`translationAction: translate\`) — **${translationCounts.translated}** источников (статьи + курсы). Owner-approved: **${translationCounts.approved}**; ожидают перевода/approval: **${deferredTranslations}**. Reconciliation: translated ${translationCounts.translated} + excluded ${translationCounts.excluded} + not-needed ${translationCounts.notNeeded} = ${translationCounts.total} article sources. До approval published-документы опускают body перевода, а не копируют текст опорной локали: ${codeList(translationBatch)}.
 
 ## Published / draft документы
 

@@ -5,22 +5,20 @@ import {
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
-import {
-	type ContentDecisions,
-	type DecisionAnchors,
-	DYNAMIC_ALBUM_LEGACY_ID,
-} from './decisions.ts'
+import type { ContentDecisions } from './decisions.ts'
 import {
 	buildImportCandidate,
 	type ContentImportMapping,
 	type ImportCandidate,
 	type ImportedDocument,
+	type ImportRules,
 	parseDocumentData,
 	serializeLegacyMarkdown,
 } from './importer.ts'
-import { containsRussian } from './language.ts'
+import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
 import type { ImportSite, SiteTaxonomy } from './site.ts'
+import { privateFolderMatcher, type SourceConfig } from './source-config.ts'
 import type { TaxonomyAliases } from './taxonomy-aliases.ts'
 import { type Translations, verifyTranslation } from './translations.ts'
 import type { LegacyContent } from './wordpress/normalize.ts'
@@ -32,7 +30,8 @@ type PageMapping = ContentImportMapping['documents']['pages'][number]
 // taxonomy tables. Portfolio entities come out draft (`checkFullCandidate` in import-modes.ts publishes
 // them later); documents take their status from the contract. Only album `category` and the photo
 // editorial fields cannot be derived from legacy data, so they come from `album-editorial.yaml` and
-// `photo-editorial.yaml` of the migration data
+// `photo-editorial.yaml` of the migration data; an album without an editorial category takes the
+// default category of its root in the migration source config
 
 export const albumEditorialSchema = z
 	.object({
@@ -111,21 +110,25 @@ function legacyNumber(legacyId: string): number {
 	return value
 }
 
-// a legacy `_private` media folder (`wpmf-category`, e.g. `Articles_private`) maps to `unlisted`
-// (ADR-0010): the photo stays embeddable and reachable by direct link but is not listed in grids,
-// lists or the sitemap
-function isLegacyPrivate(source: NormalizedCorpus['photos'][number]): boolean {
-	return source.terms.some(
-		(term) => term.taxonomy === 'wpmf-category' && /_private/i.test(term.name),
+// what the mapping takes from the migration source config
+export type MappingRules = Pick<SourceConfig, 'anchors' | 'mediaFolders' | 'roots'>
+
+// a published document whose legacy translated body is still reference text must omit it, otherwise
+// the publish gate in `importDocuments` throws; drafts keep the untranslated body
+function untranslatedBodies(source: LegacyContent, site: SiteLanguages): string[] {
+	const body = (locale: string): string =>
+		serializeLegacyMarkdown(source.content.value[locale] ?? '', {
+			title: source.title.value[locale] ?? '',
+		})
+	const reference = body(site.referenceLocale)
+	return translatedLocales(site).filter((locale) =>
+		isUntranslated(body(locale), reference, site.referenceLocale, locale),
 	)
 }
 
-// a published document whose legacy English body is still Cyrillic must omit it, otherwise the
-// publish gate in `importDocuments` throws; drafts keep the untranslated body
-function englishBodyUntranslated(source: LegacyContent): boolean {
-	return containsRussian(
-		serializeLegacyMarkdown(source.content.value.en, { title: source.title.value.en }),
-	)
+const omittedBodies = (source: LegacyContent, site: SiteLanguages) => {
+	const locales = untranslatedBodies(source, site)
+	return locales.length > 0 ? { omittedBodies: locales } : {}
 }
 
 // fail-closed: every document decision is classified explicitly, so an unhandled shape throws
@@ -133,6 +136,7 @@ function englishBodyUntranslated(source: LegacyContent): boolean {
 function buildDocuments(
 	decisions: ContentDecisions,
 	corpus: NormalizedCorpus,
+	site: SiteLanguages,
 ): ContentImportMapping['documents'] {
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 	const pageByLegacyId = new Map(corpus.pages.map((entry) => [entry.legacyId, entry]))
@@ -150,7 +154,7 @@ function buildDocuments(
 			)
 		}
 		const published = decision.publicationIntent === 'published'
-		const omitEnglishBody = published && englishBodyUntranslated(source)
+		const omitted = published ? omittedBodies(source, site) : {}
 		if (decision.action === 'import' && canonical.collection === 'articles') {
 			articles.push({
 				legacyId: decision.legacyId,
@@ -159,7 +163,7 @@ function buildDocuments(
 				...(published
 					? { status: 'published' as const, publishedAt: source.date.slice(0, 10) }
 					: {}),
-				...(omitEnglishBody ? { englishBody: 'omit' as const } : {}),
+				...omitted,
 			})
 			continue
 		}
@@ -171,7 +175,7 @@ function buildDocuments(
 				translationKey: canonical.id,
 				slug: canonical.id,
 				...(published ? { status: 'published' as const } : {}),
-				...(omitEnglishBody ? { englishBody: 'omit' as const } : {}),
+				...omitted,
 			})
 			continue
 		}
@@ -196,9 +200,7 @@ function buildDocuments(
 			translationKey: canonical.id,
 			slug: canonical.id,
 			...(published ? { status: 'published' as const } : {}),
-			...(published && englishBodyUntranslated(source)
-				? { englishBody: 'omit' as const }
-				: {}),
+			...(published ? omittedBodies(source, site) : {}),
 		})
 	}
 
@@ -220,10 +222,19 @@ export type FullMappingInputs = {
 // happens later in `buildImportCandidate`
 export function buildFullMapping(
 	inputs: FullMappingInputs,
-	{ dynamicAlbumLegacyId = DYNAMIC_ALBUM_LEGACY_ID }: DecisionAnchors = {},
+	site: SiteLanguages,
+	rules: MappingRules,
 ): ContentImportMapping {
 	const { decisions, corpus, albumEditorial, photoEditorial, taxonomy } = inputs
+	const dynamicAlbumLegacyId = rules.anchors.dynamicAlbum
+	const isLegacyPrivate = privateFolderMatcher(rules)
 	const categoryById = new Map(albumEditorial.albums.map((album) => [album.id, album.category]))
+	// the default category of an album root, by the slug of its page
+	const rootCategory = new Map(
+		rules.roots.albums.flatMap((root) =>
+			root.category === undefined ? [] : [[root.page, root.category] as const],
+		),
+	)
 	const capturedAtById = new Map(
 		photoEditorial.photos
 			.filter((photo) => photo.capturedAt)
@@ -254,7 +265,7 @@ export function buildFullMapping(
 		if (decision.action === 'transform') {
 			if (decision.legacyId !== dynamicAlbumLegacyId) {
 				throw new Error(
-					`Unhandled transform album decision "${decision.legacyId}"; only the dynamic Recent Works album is supported`,
+					`Unhandled transform album decision "${decision.legacyId}"; only the dynamic album (anchors.dynamicAlbum of the migration source config) is supported`,
 				)
 			}
 			// the dynamic Recent Works album is replaced by a computed list, not a tracked entity:
@@ -323,7 +334,7 @@ export function buildFullMapping(
 			...(omittedAlbumIds.length > 0 ? { omittedAlbumIds } : {}),
 			...(capturedAt ? { capturedAt } : {}),
 			...(placeId ? { placeId } : {}),
-			...(isLegacyPrivate(source) ? { unlisted: true } : {}),
+			...(isLegacyPrivate && source.terms.some(isLegacyPrivate) ? { unlisted: true } : {}),
 		})
 	}
 	photos.sort((left, right) => left.id.localeCompare(right.id))
@@ -344,9 +355,13 @@ export function buildFullMapping(
 		.map((decision) => {
 			const source = albumByLegacyId.get(decision.legacyId)
 			if (!source) throw new Error(`Decision album "${decision.legacyId}" absent from corpus`)
-			const category = categoryById.get(decision.id)
+			const category =
+				categoryById.get(decision.id) ??
+				(source.root === undefined ? undefined : rootCategory.get(source.root))
 			if (!category)
-				throw new Error(`Album editorial is missing category for "${decision.id}"`)
+				throw new Error(
+					`Album editorial is missing category for "${decision.id}", and its root sets no default category`,
+				)
 			const gallery = source.galleries[0]
 			if (!gallery || gallery.attachmentIds.length === 0) {
 				throw new Error(`Album "${decision.legacyId}" has no gallery to derive membership`)
@@ -368,7 +383,7 @@ export function buildFullMapping(
 		albums,
 		albumDrops,
 		photos,
-		documents: buildDocuments(decisions, corpus),
+		documents: buildDocuments(decisions, corpus, site),
 		tagAliases: taxonomy.tagAliases,
 		tagDrops: taxonomy.tagDrops,
 		geographicTagDrops: taxonomy.geographicTagDrops,
@@ -383,10 +398,10 @@ export function buildFullDraftCandidate(
 	inputs: FullMappingInputs,
 	siteTaxonomy: SiteTaxonomy,
 	site: ImportSite,
-	anchors: DecisionAnchors = {},
+	source: MappingRules & ImportRules,
 ): ImportCandidate {
-	const mapping = buildFullMapping(inputs, anchors)
-	const candidate = buildImportCandidate(inputs.corpus, mapping, siteTaxonomy, site)
+	const mapping = buildFullMapping(inputs, site, source)
+	const candidate = buildImportCandidate(inputs.corpus, mapping, siteTaxonomy, site, source)
 	const validation = validateContentSnapshot(
 		candidate.snapshot,
 		site.referenceLocale,
@@ -402,13 +417,14 @@ export function buildFullDraftCandidate(
 	return candidate
 }
 
-// replaces the unreliable legacy English (or an omitted body) with the owner-approved translation.
+// replaces the unreliable legacy translation (or an omitted body) with the owner-approved one.
 // Draft entries are ignored, so with nothing approved the candidate is returned unchanged and the
 // materialized output stays byte-identical
 export function applyApprovedTranslations(
 	candidate: ImportCandidate,
 	translations: Translations,
 	corpus: NormalizedCorpus,
+	site: SiteLanguages,
 ): ImportCandidate {
 	const approved = new Map(
 		translations.translations
@@ -421,19 +437,24 @@ export function applyApprovedTranslations(
 	const applied = new Set<string>()
 
 	const documents = candidate.documents.map((document): ImportedDocument => {
-		if (document.entry.data.locale !== 'en') return document
 		const entry = approved.get(document.entry.data.translationKey)
-		if (!entry || entry.targetCollection !== document.collection) return document
+		if (
+			!entry ||
+			entry.targetLocale !== document.entry.data.locale ||
+			entry.targetCollection !== document.collection
+		)
+			return document
 		const source = articleByLegacyId.get(entry.sourceLegacyId)
 		if (!source) {
 			throw new Error(
 				`Approved translation "${entry.key}" source "${entry.sourceLegacyId}" is absent from the corpus`,
 			)
 		}
-		const sanitizedRu = serializeLegacyMarkdown(source.content.value.ru, {
-			title: source.title.value.ru,
-		})
-		const blocking = verifyTranslation(entry, sanitizedRu).filter(
+		const sanitizedReference = serializeLegacyMarkdown(
+			source.content.value[site.referenceLocale] ?? '',
+			{ title: source.title.value[site.referenceLocale] ?? '' },
+		)
+		const blocking = verifyTranslation(entry, sanitizedReference).filter(
 			(issue) => issue.severity === 'blocking',
 		)
 		if (blocking.length > 0) {
@@ -444,20 +465,23 @@ export function applyApprovedTranslations(
 			)
 		}
 		applied.add(entry.key)
-		// the approved English replaces the legacy fields wholesale, so an empty authored excerpt
-		// removes the legacy one instead of keeping it
+		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
+		// the legacy one instead of keeping it
+		const { text } = entry
 		const data = parseDocumentData(document.collection, {
 			...document.entry.data,
-			title: entry.en.title,
-			excerpt: entry.en.excerpt?.trim() ? entry.en.excerpt : undefined,
+			title: text.title,
+			excerpt: text.excerpt?.trim() ? text.excerpt : undefined,
 		})
-		return { ...document, entry: { ...document.entry, data }, body: entry.en.body }
+		return { ...document, entry: { ...document.entry, data }, body: text.body }
 	})
 
-	// an approved entry without a target EN document would be a silently lost translation
+	// an approved entry without a target document would be a silently lost translation
 	const unapplied = [...approved.keys()].filter((key) => !applied.has(key)).sort()
 	if (unapplied.length > 0) {
-		throw new Error(`Approved translations have no target EN document: ${unapplied.join(', ')}`)
+		throw new Error(
+			`Approved translations have no target document of their locale: ${unapplied.join(', ')}`,
+		)
 	}
 
 	return { ...candidate, documents }

@@ -17,6 +17,7 @@ export const DATA_FILE = {
 	ownership: 'import-ownership.json',
 	photoEditorial: 'photo-editorial.yaml',
 	publicationInput: 'publication-input.yaml',
+	source: 'source.yaml',
 	taxonomyAliases: 'taxonomy-aliases.yaml',
 	translations: 'import-translations.yaml',
 } as const

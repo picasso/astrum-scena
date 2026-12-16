@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import sharp from 'sharp'
@@ -9,9 +9,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
 	DEFAULT_MIGRATION,
 	makeTempDir,
+	monolingualDump,
 	prefixedDump,
 	removeDir,
 	SITE_LOCK,
+	SOURCE_FILE,
+	sourceText,
 	SQL_PATH,
 	writeSite,
 	WXR_PATH,
@@ -51,6 +54,15 @@ async function runWith(sqlZip: string, ...args: string[]) {
 const nonEmptyLines = (content: string): string[] => content.split('\n').filter(Boolean)
 
 const read = (...segments: string[]) => readFile(path.join(root, ...segments), 'utf8')
+
+// every file of the site, relative to its root
+const siteFiles = async (): Promise<string[]> =>
+	(await readdir(root, { recursive: true, withFileTypes: true }))
+		.filter((entry) => entry.isFile())
+		.map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)))
+		.sort()
+
+const SITE_FILES = [path.join(DEFAULT_MIGRATION.dataDir, SOURCE_FILE), SITE_LOCK]
 
 describe('normalize', () => {
 	it('writes the corpus, the manifest and both reports at the default paths of `migration`', async () => {
@@ -208,10 +220,21 @@ describe('normalize source dumps', () => {
 		const result = await runWith(broken)
 		expect(result.code).not.toBe(0)
 		expect(result.err).toMatch(message)
-		expect(await readdir(root)).toEqual([SITE_LOCK])
+		expect(await siteFiles()).toEqual(SITE_FILES)
 	})
 
-	it('lists the entities with other-language blocks and empty English blocks in the quality report', async () => {
+	it('reads the table prefix of the source config, which --table-prefix overrides', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, {
+			source: `tablePrefix: xy_\n${await sourceText()}`,
+		})
+		const prefixed = await zipDump(path.join(workspace, 'prefixed'), await prefixedDump('xy_'))
+		expect((await runWith(prefixed)).code).toBe(0)
+		const result = await runWith(prefixed, '--table-prefix', 'wp_', '--bootstrap')
+		expect(result.code).not.toBe(0)
+		expect(result.err).toMatch(/`xy_posts`/)
+	})
+
+	it('lists the entities with other-language blocks and missing translations in the quality report', async () => {
 		await writeSite(root, DEFAULT_MIGRATION)
 		const rows = [
 			"(1013,1,'2020-05-01 10:00:00','2020-05-01 10:00:00','','[:ru]Причал[:en]Pier[:de]Kai[:]','','publish','closed','closed','','pier','','','2020-05-01 10:00:00','2020-05-01 10:00:00','',1001,'https://example.test/?p=1013',0,'page','',0)",
@@ -227,7 +250,7 @@ describe('normalize source dumps', () => {
 		).map((line) => JSON.parse(line) as { wordpressId: number; title: unknown })
 		expect(albums.find((album) => album.wordpressId === 1013)?.title).toEqual({
 			value: { ru: 'Причал', en: 'Pier' },
-			enMissing: false,
+			missing: [],
 			otherLanguages: ['de'],
 		})
 
@@ -239,4 +262,85 @@ describe('normalize source dumps', () => {
 		expect(section('Отсутствующие переводы')).toContain('`wp:album:1014`')
 		expect(section('Отсутствующие переводы')).not.toContain('`wp:album:1013`')
 	})
+})
+
+describe('normalize by the migration source config', () => {
+	it('fails without the source config, naming the file and what to set, and writes nothing', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		await rm(path.join(root, DEFAULT_MIGRATION.dataDir, SOURCE_FILE))
+		const result = await run()
+		expect(result.code).not.toBe(0)
+		expect(result.err).toContain(`${DEFAULT_MIGRATION.dataDir}/${SOURCE_FILE}: missing`)
+		expect(result.err).toContain('language.adapter')
+		expect(await siteFiles()).toEqual([SITE_LOCK])
+	})
+
+	it('names the path of an unknown key', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, {
+			source: (await sourceText()).replace(
+				'language: { adapter: qtranslate }',
+				'language: { adapter: qtranslate, extra: 1 }',
+			),
+		})
+		const result = await run()
+		expect(result.code).not.toBe(0)
+		expect(result.err).toContain('language.extra: unknown key')
+	})
+
+	it('fails on an adapter that does not fit the locales before reading the dump', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, { languages: 'en', source: await sourceText() })
+		const result = await runWith(path.join(workspace, 'absent.zip'))
+		expect(result.code).not.toBe(0)
+		expect(result.err).toContain(
+			'language.adapter: qtranslate needs a site of two or more locales',
+		)
+		expect(await siteFiles()).toEqual(SITE_FILES)
+	})
+
+	it('lists the skipped pages and the roots it does not find in the quality report', async () => {
+		await writeSite(root, DEFAULT_MIGRATION, {
+			source: (await sourceText())
+				.replace(
+					'albums: [{ page: portfolio }]',
+					'albums: [{ page: portfolio }, { page: juniors }]',
+				)
+				.replace('version: 1', 'version: 1\nskipPages: [about]'),
+		})
+		const result = await run()
+		expect(result.err).toBe('')
+		const pages = await read(
+			DEFAULT_MIGRATION.dataDir,
+			LEGACY_DIR,
+			NORMALIZED_DIR,
+			CORPUS_FILE.pages,
+		)
+		expect(pages).not.toContain('"slug":"about"')
+		const quality = await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)
+		expect(quality).toContain('`about` (`wp:page:1003`)')
+		expect(quality).toContain('juniors')
+	})
+
+	it.each(['ru', 'en'] as const)(
+		'normalizes the dump of a monolingual %s site',
+		async (locale) => {
+			await writeSite(root, DEFAULT_MIGRATION, { languages: locale })
+			const dump = await zipDump(path.join(workspace, locale), await monolingualDump(locale))
+			const result = await runWith(dump)
+			expect(result.err).toBe('')
+			expect(result.code).toBe(0)
+			const albums = nonEmptyLines(
+				await read(
+					DEFAULT_MIGRATION.dataDir,
+					LEGACY_DIR,
+					NORMALIZED_DIR,
+					CORPUS_FILE.albums,
+				),
+			).map((line) => JSON.parse(line) as { title: { value: object; missing: string[] } })
+			expect(albums.length).toBeGreaterThan(0)
+			for (const album of albums) {
+				expect(Object.keys(album.title.value)).toEqual([locale])
+				expect(album.title.missing).toEqual([])
+			}
+		},
+	)
 })

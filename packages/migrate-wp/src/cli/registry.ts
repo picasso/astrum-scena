@@ -68,7 +68,8 @@ export const COMMANDS = [
 	},
 	{
 		name: 'translations:refresh-digest',
-		summary: 'set the source digest of one translation to its current RU source (ADR-0011)',
+		summary:
+			'set the source digest of one translation to its current reference-locale source (ADR-0011)',
 		options: [ROOT_OPTION, '--key <key>'],
 		required: ['--key'],
 	},

@@ -47,8 +47,11 @@ and writes:
   counts of each kind, and the missing translations, broken gallery links, broken parents and the
   other gaps of the source.
 
-The dump's tables carry the prefix of the WordPress install, `wp_` unless `--table-prefix <prefix>`
-names another; the prefix is not guessed. A dump with no rows of `<prefix>posts` fails and names the
+What `normalize` knows of the WordPress source comes from the migration source config
+`<dataDir>/source.yaml` (below); it is read and checked against the site's locales before the export,
+so a wrong config fails before anything is parsed. The dump's tables carry the prefix of the
+WordPress install: `tablePrefix` of the config, `wp_` by default, which `--table-prefix <prefix>`
+overrides; the prefix is not guessed. A dump with no rows of `<prefix>posts` fails and names the
 `posts` tables it has, and a dump cut inside an `INSERT` fails too, so neither writes a partial
 corpus. `INSERT` statements with a column list are read by the column names.
 
@@ -57,22 +60,57 @@ corpus; `--bootstrap` re-creates it from the export on purpose. `--reconciliatio
 catalog, previews and contact sheets for matching the clean masters to the WordPress photos, cut
 from the files it finds under `--uploads <dir>`.
 
-Albums are the child pages of the page `portfolio`, articles the child pages of `articles` and the
-posts; the text is parsed as qTranslate markup in Russian and English. An empty English block counts
-as a missing translation; blocks of other languages are left out of both, and the quality report
-lists the entities that had them.
+Albums are the child pages of the album roots of the config, articles the child pages of its article
+roots and the posts; a root the source lacks is listed in the quality report, and so is every page of
+`skipPages`, which the corpus leaves out. Every text field holds one value per locale of the site
+(`content.locales`). The `qtranslate` adapter reads qTranslate markup for a site of two or more
+locales: a block of a site locale fills that locale, an empty or absent one takes the text of the
+reference locale (`content.referenceLocale`) and counts as a missing translation, and blocks of
+other languages are left out, listed in the quality report. The `monolingual` adapter reads a
+WordPress site of one language for a site of one locale; it fails on qTranslate markup.
+
+## The migration source config
+
+`<dataDir>/source.yaml` names the parts of the WordPress source that differ from site to site. A key
+left out turns its feature off rather than guessing it; an unknown key fails with its path.
+
+```yaml
+version: 1
+tablePrefix: wp_ # the default
+language: { adapter: qtranslate } # or monolingual
+roots:
+    albums: [{ page: portfolio, category: journeys }] # category: the default of the root's albums
+    articles: [{ page: articles }]
+skipPages: [faq] # pages left out of the corpus
+taxonomies:
+    tags: [post_tag] # the taxonomies whose terms are tags of the site
+    places: [location] # and places
+    dimensions: { events: competition } # a taxonomy per dimension of the site; values by term slug
+mediaFolders: { taxonomy: wpmf-category, privatePattern: _private } # private folders: unlisted photos
+anchors: { watermark: 'wp:attachment:1', dynamicAlbum: 'wp:album:2', about: 'wp:page:3' }
+placeholderMarkers: [lorem ipsum] # besides the generic ones, searched before publishing
+```
+
+The adapter must fit the site: `monolingual` needs one locale, `qtranslate` two or more. A root
+category must be a category of the site and a dimension one of its `content.taxonomy.dimensions`. An
+album takes the category of its editorial, else the default of its root. The term slug of a dimension
+taxonomy is the value of the dimension; a slug its dictionary lacks fails the import with the photo
+and the slug. Without `mediaFolders` no photo joins an album through a media folder and none is
+private; an anchor left out is not checked.
 
 ## The migration data
 
 The owner keeps these files in `<dataDir>`, next to the corpus in `legacy/normalized/`:
 
+- `source.yaml` — the migration source config above;
 - `content-decisions.yaml` — the decision contract: whether each WordPress entity is imported,
   transformed or excluded, into which collection, its publication intent and translation, the About
   page and its media;
 - `album-editorial.yaml` and `photo-editorial.yaml` — the owner's editorial of albums and photos;
 - `taxonomy-aliases.yaml` — the map of WordPress terms to the site's categories, tags and places;
-- `import-translations.yaml` — the English translations the import applies, each with the digest of
-  its Russian source;
+- `import-translations.yaml` — the translations the import applies from the reference locale into
+  the other locales of the site, each with the digest of its reference source; a site of one locale
+  has none;
 - `publication-input.yaml` — the owner-approved editorial of the albums the import publishes;
 - `errata.yaml` — the log of corrections to the corpus (ADR-0011);
 - `import-ownership.json` and `import-report.json` — written by the import.
@@ -146,7 +184,7 @@ entities the decisions mark for translation exactly, carries a stale source dige
 without the owner's provenance, or its review no longer matches it.
 
 `translations:refresh-digest --key <key>` sets the source digest of one translation to its current
-Russian source: the manual step of the errata loop of ADR-0011 after the translation was redone.
+reference-locale source: the manual step of the errata loop of ADR-0011 after the translation was redone.
 
 ## `errata:check`
 

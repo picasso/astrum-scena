@@ -1,7 +1,7 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 
 import { runCli } from '../../cli/run.ts'
 import { type ContentDecisions, parseContentDecisions } from '../../decisions.ts'
@@ -13,8 +13,18 @@ import {
 import { loadNormalizedCorpus, type NormalizedCorpus } from '../../legacy-corpus.ts'
 import { DATA_FILE, type MigrationPaths, migrationPaths } from '../../paths.ts'
 import { type ImportSite, loadImportSite, type SiteTaxonomy } from '../../site.ts'
+import { loadSourceConfig, type SourceConfig } from '../../source-config.ts'
 import { parseTaxonomyAliases } from '../../taxonomy-aliases.ts'
-import { DEFAULT_MIGRATION, makeTempDir, writeSite, WXR_PATH, zipDump } from '../wordpress/dump.ts'
+import {
+	DEFAULT_MIGRATION,
+	makeTempDir,
+	monolingualDump,
+	singleLocale,
+	type SiteLanguagesVariant,
+	writeSite,
+	WXR_PATH,
+	zipDump,
+} from '../wordpress/dump.ts'
 
 // a whole synthetic site for the importer: the demo's lock, taxonomy config and legal pages, the
 // corpus `normalize` writes from the synthetic dump, the synthetic migration data of this directory,
@@ -68,16 +78,75 @@ async function writeRelease(root: string): Promise<void> {
 	await writeFile(file, `${JSON.stringify(release, null, '\t')}\n`, 'utf8')
 }
 
-// normalizes the dump into the site, then writes the data the importer reads next to it
+type Fixture = (typeof DATA_FIXTURES)[number]
+
+// the migration data of a site of one locale: no translation contract, articles that need none, and
+// the editorial and the errata of that locale
+function monolingualData(key: Fixture, value: unknown, locale: 'en' | 'ru'): unknown {
+	if (key === 'translations') return { version: 1, translations: [] }
+	if (key === 'errata') {
+		const errata = value as { corrections: Record<string, unknown>[] }
+		return {
+			...errata,
+			corrections: errata.corrections.map((entry) => ({ ...entry, locale })),
+		}
+	}
+	if (key === 'decisions') {
+		const decisions = value as { articles: Record<string, unknown>[] }
+		return {
+			...decisions,
+			articles: decisions.articles.map((article) => ({
+				...article,
+				translationAction: article.action === 'exclude' ? 'exclude' : 'not-needed',
+				provenance: article.provenance ?? {
+					source: 'owner-review',
+					note: 'a site of one language',
+				},
+			})),
+		}
+	}
+	return singleLocale(value, locale)
+}
+
+// the taxonomy config and the legal pages of the demo, cut down to the site's locale
+async function writeSiteContent(root: string, languages: SiteLanguagesVariant): Promise<void> {
+	if (languages === 'bilingual') {
+		for (const directory of ['src/content/config', 'src/content/legal'])
+			await cp(path.join(DEMO_ROOT, directory), path.join(root, directory), {
+				recursive: true,
+			})
+		return
+	}
+	const config = path.join(root, 'src/content/config')
+	await mkdir(config, { recursive: true })
+	for (const file of await readdir(path.join(DEMO_ROOT, 'src/content/config'))) {
+		const value = parse(
+			await readFile(path.join(DEMO_ROOT, 'src/content/config', file), 'utf8'),
+		) as unknown
+		await writeFile(path.join(config, file), stringify(singleLocale(value, languages)), 'utf8')
+	}
+	const legal = path.join(root, 'src/content/legal')
+	await mkdir(legal, { recursive: true })
+	for (const file of await readdir(path.join(DEMO_ROOT, 'src/content/legal'))) {
+		if (file.endsWith(`.${languages}.md`))
+			await cp(path.join(DEMO_ROOT, 'src/content/legal', file), path.join(legal, file))
+	}
+}
+
+// normalizes the dump into the site, then writes the data the importer reads next to it; a site of
+// one locale gets the dump and the data of that language
 export async function writeMigrationSite(
 	workspace: string,
 	root: string,
 	migration: Migration = DEFAULT_MIGRATION,
+	languages: SiteLanguagesVariant = 'bilingual',
 ): Promise<void> {
-	await writeSite(root, migration)
-	for (const directory of ['src/content/config', 'src/content/legal'])
-		await cp(path.join(DEMO_ROOT, directory), path.join(root, directory), { recursive: true })
-	const zip = await zipDump(workspace)
+	await writeSite(root, migration, { languages })
+	await writeSiteContent(root, languages)
+	const zip =
+		languages === 'bilingual'
+			? await zipDump(workspace)
+			: await zipDump(workspace, await monolingualDump(languages))
 	const err: string[] = []
 	const code = await runCli(['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH], {
 		cwd: workspace,
@@ -86,8 +155,17 @@ export async function writeMigrationSite(
 	})
 	if (code !== 0) throw new Error(`normalize failed: ${err.join('\n')}`)
 	const dataDir = path.join(root, migration.dataDir)
-	for (const key of DATA_FIXTURES)
-		await cp(path.join(MIGRATION_FIXTURES, DATA_FILE[key]), path.join(dataDir, DATA_FILE[key]))
+	for (const key of DATA_FIXTURES) {
+		const target = path.join(dataDir, DATA_FILE[key])
+		if (languages === 'bilingual')
+			await cp(path.join(MIGRATION_FIXTURES, DATA_FILE[key]), target)
+		else
+			await writeFile(
+				target,
+				stringify(monolingualData(key, await readDataFixture(key), languages)),
+				'utf8',
+			)
+	}
 	await mkdir(path.join(root, 'data/images'), { recursive: true })
 	await cp(
 		path.join(MIGRATION_FIXTURES, 'masters.jsonl'),
@@ -97,7 +175,7 @@ export async function writeMigrationSite(
 }
 
 // a fixture of this directory, parsed
-export async function readDataFixture(key: (typeof DATA_FIXTURES)[number]): Promise<unknown> {
+export async function readDataFixture(key: Fixture): Promise<unknown> {
 	return parse(await readFile(path.join(MIGRATION_FIXTURES, DATA_FILE[key]), 'utf8'))
 }
 
@@ -110,26 +188,33 @@ export type SyntheticInputs = {
 	inputs: FullMappingInputs
 	site: ImportSite
 	siteTaxonomy: SiteTaxonomy
+	source: SourceConfig
 }
+
+const readYaml = async (file: string): Promise<unknown> => parse(await readFile(file, 'utf8'))
 
 // the parsed inputs of a fresh synthetic site, for the tests of the pure modules; the caller removes
 // `workspace`
-export async function loadSyntheticInputs(): Promise<SyntheticInputs> {
+export async function loadSyntheticInputs(
+	languages: SiteLanguagesVariant = 'bilingual',
+): Promise<SyntheticInputs> {
 	const workspace = await makeTempDir()
 	const root = path.join(workspace, 'site')
-	await writeMigrationSite(workspace, root)
+	await writeMigrationSite(workspace, root, DEFAULT_MIGRATION, languages)
 	const paths = migrationPaths(root)
-	const [corpus, { site, taxonomy: siteTaxonomy }] = await Promise.all([
-		loadNormalizedCorpus(paths.normalized),
-		loadImportSite(root),
+	const { site, taxonomy: siteTaxonomy } = await loadImportSite(root)
+	const [corpus, source] = await Promise.all([
+		loadNormalizedCorpus(paths.normalized, site),
+		loadSourceConfig(root, paths),
 	])
-	const decisions = parseContentDecisions(await readDataFixture('decisions'))
+	const data = (key: Fixture) => readYaml(path.join(paths.data, DATA_FILE[key]))
+	const decisions = parseContentDecisions(await data('decisions'), site.locales)
 	const inputs: FullMappingInputs = {
 		corpus,
 		decisions,
-		albumEditorial: parseAlbumEditorial(await readDataFixture('albumEditorial')),
-		photoEditorial: parsePhotoEditorial(await readDataFixture('photoEditorial')),
-		taxonomy: parseTaxonomyAliases(await readDataFixture('taxonomyAliases')),
+		albumEditorial: parseAlbumEditorial(await data('albumEditorial')),
+		photoEditorial: parsePhotoEditorial(await data('photoEditorial')),
+		taxonomy: parseTaxonomyAliases(await data('taxonomyAliases')),
 	}
-	return { workspace, root, paths, corpus, decisions, inputs, site, siteTaxonomy }
+	return { workspace, root, paths, corpus, decisions, inputs, site, siteTaxonomy, source }
 }

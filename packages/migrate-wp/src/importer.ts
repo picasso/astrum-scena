@@ -8,14 +8,21 @@ import {
 	type LegacyLinkDiagnostic,
 	type LegacyLinkOccurrence,
 	type LegacyLinkSyntax,
-	type Locale,
 	pageSchema,
 	partialCapturedAtSchema,
 	protectLegacyLinks,
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
-import { containsRussian, countRussianLetters } from './language.ts'
+import {
+	countLetters,
+	isUntranslated,
+	type LocalizedValue,
+	type ParseResult,
+	type SiteLanguages,
+	translatedLocales,
+	untranslatedLetters,
+} from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
 import {
 	type AlbumData,
@@ -28,6 +35,7 @@ import {
 	photoSchema,
 	type SiteTaxonomy,
 } from './site.ts'
+import type { SourceConfig } from './source-config.ts'
 import type { LegacyPhoto } from './wordpress/normalize.ts'
 
 // the import mapping turns the legacy corpus into a candidate snapshot of the site's content. The
@@ -35,9 +43,9 @@ import type { LegacyPhoto } from './wordpress/normalize.ts'
 // self-contradictory mapping fails before anything is built
 
 const publicationStatusSchema = z.literal('published').optional()
-// an explicit editorial decision to drop the English body until a real translation exists; title
-// and excerpt stay legacy English and still go through the publish gate
-const englishBodySchema = z.literal('omit').optional()
+// an explicit editorial decision to drop the body of these translated locales until a real
+// translation exists; title and excerpt stay legacy text and still go through the publish gate
+const omittedBodiesSchema = z.array(z.string().min(1)).min(1).optional()
 
 const ARTICLE_LEGACY_PREFIX = 'wp:article:'
 const PAGE_LEGACY_PREFIX = 'wp:page:'
@@ -124,7 +132,7 @@ const mappingSchema = z
 							slug: kebabIdSchema,
 							status: publicationStatusSchema,
 							publishedAt: isoDateSchema.optional(),
-							englishBody: englishBodySchema,
+							omittedBodies: omittedBodiesSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -158,7 +166,7 @@ const mappingSchema = z
 							translationKey: kebabIdSchema,
 							slug: kebabIdSchema,
 							status: publicationStatusSchema,
-							englishBody: englishBodySchema,
+							omittedBodies: omittedBodiesSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -465,74 +473,125 @@ export function serializeLegacyMarkdown(
 	return serializeLegacyMarkdownDetailed(value, options).markdown
 }
 
-type LegacyLocalizedValue = {
-	value: { en: string; ru: string }
-	enMissing: boolean
+// what the importer takes from the migration source config: the WordPress taxonomies of tags, places
+// and dimensions
+export type ImportRules = Pick<SourceConfig, 'taxonomies'>
+
+// the site's locales in a fixed order, so the imported files come out the same whatever their order
+// in the site config
+const sortedLocales = (site: SiteLanguages): string[] => [...site.locales].sort()
+
+// a localized value of the site's locales, each serialized as legacy plain text
+function plainText(value: LocalizedValue, site: SiteLanguages): LocalizedValue {
+	return Object.fromEntries(
+		sortedLocales(site).map((locale) => [
+			locale,
+			serializeLegacyPlainText(value[locale] ?? ''),
+		]),
+	)
 }
 
-function appearsCyrillic(value: string): boolean {
+// a translated text that is mostly letters of the reference language (or repeats the reference text
+// where its script tells nothing) is legacy reference text left in the slot
+function appearsUntranslated(
+	value: string,
+	referenceValue: string,
+	site: SiteLanguages,
+	locale: string,
+): boolean {
+	const letters = untranslatedLetters(site.referenceLocale, locale)
+	if (letters === undefined)
+		return isUntranslated(value, referenceValue, site.referenceLocale, locale)
 	const plain = stripPresentation(value)
-	const cyrillic = countRussianLetters(plain)
-	const latin = plain.match(/[a-z]/gi)?.length ?? 0
-	return cyrillic >= 12 && cyrillic > latin
+	const reference = countLetters(plain, letters)
+	const other = countLetters(plain, /\p{L}/u) - reference
+	return reference >= 12 && reference > other
 }
 
-function reportEnglishQuality(
+function reportTranslationQuality(
 	entity: string,
-	fields: Record<string, LegacyLocalizedValue>,
+	fields: Record<string, ParseResult>,
 	report: ImportReportItem[],
+	site: SiteLanguages,
+	omitted: readonly string[] = [],
 ): boolean {
 	let hasTranslationGap = false
 	for (const [field, value] of Object.entries(fields)) {
-		if (value.enMissing) {
-			hasTranslationGap = true
-			report.push({
-				entity,
-				field: `${field}.en`,
-				action: 'review',
-				detail: 'translation gap retained as draft; English text requires confirmation',
-			})
-		} else if (appearsCyrillic(value.value.en)) {
-			report.push({
-				entity,
-				field: `${field}.en`,
-				action: 'review',
-				detail: 'English text appears predominantly Cyrillic; language review required',
-			})
+		for (const locale of translatedLocales(site)) {
+			if (field === 'content' && omitted.includes(locale)) continue
+			if (value.missing.includes(locale)) {
+				hasTranslationGap = true
+				report.push({
+					entity,
+					field: `${field}.${locale}`,
+					action: 'review',
+					detail: 'translation gap retained as draft; translated text requires confirmation',
+				})
+			} else if (
+				appearsUntranslated(
+					value.value[locale] ?? '',
+					value.value[site.referenceLocale] ?? '',
+					site,
+					locale,
+				)
+			) {
+				report.push({
+					entity,
+					field: `${field}.${locale}`,
+					action: 'review',
+					detail: `translated text appears to be ${site.referenceLocale} text; language review required`,
+				})
+			}
 		}
 	}
 	return hasTranslationGap
 }
 
-// the document counterpart of the album/photo publish gate (ADR-0009): a single Russian letter is
-// enough to treat the English text as untranslated
-function assertEnglishWithoutCyrillic(entity: string, fields: Record<string, string>): void {
-	const offenders = Object.entries(fields)
-		.filter(([, value]) => containsRussian(value))
-		.map(([field]) => field)
-		.sort()
-	if (offenders.length > 0) {
-		throw new Error(
-			`Cannot publish ${entity}: English ${offenders.join(', ')} contains Cyrillic characters`,
-		)
+// the document counterpart of the album/photo publish gate (ADR-0009): a single letter of the
+// reference language is enough to treat a translated text as untranslated
+function assertTranslated(
+	entity: string,
+	fields: Record<string, LocalizedValue>,
+	site: SiteLanguages,
+): void {
+	for (const locale of translatedLocales(site)) {
+		const offenders = Object.entries(fields)
+			.filter(([, value]) =>
+				isUntranslated(
+					value[locale] ?? '',
+					value[site.referenceLocale] ?? '',
+					site.referenceLocale,
+					locale,
+				),
+			)
+			.map(([field]) => field)
+			.sort()
+		if (offenders.length > 0) {
+			throw new Error(
+				`Cannot publish ${entity}: ${locale} ${offenders.join(', ')} still holds ${site.referenceLocale} text`,
+			)
+		}
 	}
 }
 
 function localizedOptional(
 	value: LegacyPhoto['description'],
-): { en: string; ru: string } | undefined {
-	const en = serializeLegacyPlainText(value.value.en)
-	const ru = serializeLegacyPlainText(value.value.ru)
-	return en || ru ? { en, ru } : undefined
+	site: SiteLanguages,
+): LocalizedValue | undefined {
+	const text = plainText(value.value, site)
+	return Object.values(text).some(Boolean) ? text : undefined
 }
 
 function canonicalTags(
 	photo: LegacyPhoto,
 	mapping: ContentImportMapping,
+	rules: ImportRules,
 	report: ImportReportItem[],
 ): string[] {
 	const tags = new Set<string>()
-	for (const term of photo.terms.filter((value) => value.taxonomy === 'post_tag')) {
+	for (const term of photo.terms.filter((value) =>
+		rules.taxonomies.tags.includes(value.taxonomy),
+	)) {
 		const canonical = mapping.tagAliases[term.slug]
 		if (canonical) {
 			tags.add(canonical)
@@ -558,7 +617,7 @@ function canonicalTags(
 			})
 			continue
 		}
-		throw new Error(`Unmapped post_tag "${term.slug}" on ${photo.legacyId}`)
+		throw new Error(`Unmapped ${term.taxonomy} "${term.slug}" on ${photo.legacyId}`)
 	}
 	return [...tags].sort()
 }
@@ -567,13 +626,15 @@ function canonicalPlace(
 	photo: LegacyPhoto,
 	photoMap: ContentImportMapping['photos'][number],
 	mapping: ContentImportMapping,
+	rules: ImportRules,
 	places: ContentSnapshot['places'],
 	report: ImportReportItem[],
 ): string | undefined {
 	const evidence = photo.terms.filter(
 		(term) =>
-			term.taxonomy === 'location' ||
-			(term.taxonomy === 'post_tag' && mapping.geographicTagDrops.includes(term.slug)),
+			rules.taxonomies.places.includes(term.taxonomy) ||
+			(rules.taxonomies.tags.includes(term.taxonomy) &&
+				mapping.geographicTagDrops.includes(term.slug)),
 	)
 	const mapped = new Set<string>()
 	for (const term of evidence) {
@@ -632,6 +693,37 @@ function canonicalPlace(
 	return placeId
 }
 
+// the value of a dimension is the slug of a term of its WordPress taxonomy, which the dimension's
+// dictionary of the site must hold
+function photoDimensions(
+	photo: LegacyPhoto,
+	rules: ImportRules,
+	dimensions: SiteTaxonomy['dimensions'],
+	report: ImportReportItem[],
+): Record<string, string[]> | undefined {
+	const result: Record<string, string[]> = {}
+	for (const [dimension, taxonomy] of Object.entries(rules.taxonomies.dimensions)) {
+		const known = new Set((dimensions[dimension] ?? []).map((value) => value.id))
+		const values = new Set<string>()
+		for (const term of photo.terms.filter((value) => value.taxonomy === taxonomy)) {
+			if (!known.has(term.slug))
+				throw new Error(
+					`Unmapped ${taxonomy} "${term.slug}" on ${photo.legacyId}: no value of the dimension ${dimension}`,
+				)
+			values.add(term.slug)
+		}
+		if (values.size === 0) continue
+		result[dimension] = [...values].sort()
+		report.push({
+			entity: photo.legacyId,
+			field: `dimensions.${dimension}`,
+			action: 'map',
+			detail: `${taxonomy} → ${result[dimension].join(', ')}`,
+		})
+	}
+	return Object.keys(result).length > 0 ? result : undefined
+}
+
 // a page mapping of kind `course` becomes a document of the courses collection
 function documentCollection(
 	collection: 'articles' | 'pages',
@@ -646,9 +738,10 @@ function importDocuments(
 	corpus: NormalizedCorpus,
 	mappings: DocumentMapping[],
 	report: ImportReportItem[],
-	referenceLocale: Locale,
+	site: SiteLanguages,
 ): ImportedDocument[] {
 	const result: ImportedDocument[] = []
+	const locales = sortedLocales(site)
 	for (const documentMap of mappings) {
 		const fromArticles =
 			collection === 'articles' ||
@@ -659,66 +752,54 @@ function importDocuments(
 			fromArticles ? 'articles' : 'pages',
 		)
 		const target = documentCollection(collection, documentMap)
-		const omitsEnglishBody = documentMap.englishBody === 'omit'
-		const hasTranslationGap = reportEnglishQuality(
+		const omitted: readonly string[] = documentMap.omittedBodies ?? []
+		const hasTranslationGap = reportTranslationQuality(
 			source.legacyId,
-			{
-				title: source.title,
-				excerpt: source.excerpt,
-				...(omitsEnglishBody ? {} : { content: source.content }),
-			},
+			{ title: source.title, excerpt: source.excerpt, content: source.content },
 			report,
+			site,
+			omitted,
 		)
 		if (documentMap.status === 'published' && hasTranslationGap) {
-			throw new Error(
-				`Cannot publish ${source.legacyId} with unconfirmed English translation`,
-			)
+			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
 		}
-		const serializedBodies = {
-			en: omitsEnglishBody
-				? undefined
-				: serializeLegacyMarkdownDetailed(source.content.value.en, {
-						title: source.title.value.en,
+		const serializedBodies = Object.fromEntries(
+			locales
+				.filter((locale) => !omitted.includes(locale))
+				.map((locale) => [
+					locale,
+					serializeLegacyMarkdownDetailed(source.content.value[locale] ?? '', {
+						title: source.title.value[locale] ?? '',
 						documentKey: documentMap.translationKey,
 					}),
-			ru: serializeLegacyMarkdownDetailed(source.content.value.ru, {
-				title: source.title.value.ru,
-				documentKey: documentMap.translationKey,
-			}),
-		}
-		const bodies = {
-			en: serializedBodies.en?.markdown ?? '',
-			ru: serializedBodies.ru.markdown,
-		}
-		const titles = {
-			en: serializeLegacyPlainText(source.title.value.en),
-			ru: serializeLegacyPlainText(source.title.value.ru),
-		}
-		const excerpts = {
-			en: serializeLegacyPlainText(source.excerpt.value.en),
-			ru: serializeLegacyPlainText(source.excerpt.value.ru),
-		}
+				]),
+		)
+		const bodies = Object.fromEntries(
+			locales.map((locale) => [locale, serializedBodies[locale]?.markdown ?? '']),
+		)
+		const titles = plainText(source.title.value, site)
+		const excerpts = plainText(source.excerpt.value, site)
 		if (documentMap.status === 'published') {
-			assertEnglishWithoutCyrillic(source.legacyId, {
-				title: titles.en,
-				excerpt: excerpts.en,
-				content: bodies.en,
-			})
+			assertTranslated(
+				source.legacyId,
+				{ title: titles, excerpt: excerpts, content: bodies },
+				site,
+			)
 		}
-		if (omitsEnglishBody) {
+		for (const locale of omitted) {
 			report.push({
 				entity: source.legacyId,
-				field: 'content.en',
+				field: `content.${locale}`,
 				action: 'drop',
-				detail: 'English body omitted by explicit mapping decision; translation deferred',
+				detail: `${locale} body omitted by explicit mapping decision; translation deferred`,
 			})
 		}
-		for (const locale of ['en', 'ru'] as const) {
+		for (const locale of locales) {
 			const excerpt = excerpts[locale]
 			const serializedBody = serializedBodies[locale]
 			// reference fields go to the reference-locale file only (ADR-0013). Documents get no
 			// `coverId`: the mapping has no source for it, the cover is authored after import
-			const isReference = locale === referenceLocale
+			const isReference = locale === site.referenceLocale
 			const data = {
 				translationKey: documentMap.translationKey,
 				locale,
@@ -742,10 +823,10 @@ function importDocuments(
 					id: `${documentMap.translationKey}-${locale}`,
 					data: parseDocumentData(target, data),
 				},
-				body: bodies[locale],
+				body: bodies[locale] ?? '',
 			})
-			if (locale === 'en' && omitsEnglishBody) continue
-			if (serializedBody && serializedBody.occurrences.length > 0) {
+			if (serializedBody === undefined) continue
+			if (serializedBody.occurrences.length > 0) {
 				report.push({
 					entity: source.legacyId,
 					field: `content.${locale}.links`,
@@ -763,7 +844,8 @@ function importDocuments(
 					})
 				}
 			}
-			if (stripPresentation(source.content.value[locale]) !== source.content.value[locale]) {
+			const content = source.content.value[locale] ?? ''
+			if (stripPresentation(content) !== content) {
 				report.push({
 					entity: source.legacyId,
 					field: `content.${locale}`,
@@ -801,6 +883,7 @@ export function buildImportCandidate(
 	mappingInput: unknown,
 	taxonomy: SiteTaxonomy,
 	site: ImportSite,
+	rules: ImportRules,
 ): ImportCandidate {
 	const mapping = parseContentImportMapping(mappingInput)
 	assertUnique(
@@ -826,7 +909,7 @@ export function buildImportCandidate(
 	const photoIdByLegacyNumber = new Map<number, string>()
 	const photos: ContentEntry<PhotoData>[] = mapping.photos.map((photoMap) => {
 		const source = requireByLegacyId(corpus.photos, photoMap.legacyId, 'photo')
-		const hasTranslationGap = reportEnglishQuality(
+		const hasTranslationGap = reportTranslationQuality(
 			source.legacyId,
 			{
 				title: source.title,
@@ -835,26 +918,22 @@ export function buildImportCandidate(
 				alt: source.alt,
 			},
 			report,
+			site,
 		)
 		if (photoMap.status === 'published' && hasTranslationGap) {
-			throw new Error(
-				`Cannot publish ${source.legacyId} with unconfirmed English translation`,
-			)
+			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
 		}
 		photoIdByLegacyNumber.set(source.wordpressId, photoMap.id)
-		const placeId = canonicalPlace(source, photoMap, mapping, taxonomy.places, report)
+		const placeId = canonicalPlace(source, photoMap, mapping, rules, taxonomy.places, report)
+		const description = localizedOptional(source.description, site)
+		const caption = localizedOptional(source.caption, site)
+		const alt = localizedOptional(source.alt, site)
+		const dimensions = photoDimensions(source, rules, taxonomy.dimensions, report)
 		const data = photoSchemaOfSite.parse({
-			title: {
-				en: serializeLegacyPlainText(source.title.value.en),
-				ru: serializeLegacyPlainText(source.title.value.ru),
-			},
-			...(localizedOptional(source.description)
-				? { description: localizedOptional(source.description) }
-				: {}),
-			...(localizedOptional(source.caption)
-				? { caption: localizedOptional(source.caption) }
-				: {}),
-			...(localizedOptional(source.alt) ? { alt: localizedOptional(source.alt) } : {}),
+			title: plainText(source.title.value, site),
+			...(description ? { description } : {}),
+			...(caption ? { caption } : {}),
+			...(alt ? { alt } : {}),
 			status: photoMap.status ?? 'draft',
 			...(placeId ? { placeId } : {}),
 			...(photoMap.capturedAt ? { capturedAt: photoMap.capturedAt } : {}),
@@ -862,7 +941,8 @@ export function buildImportCandidate(
 			...(photoMap.colorMode ? { colorMode: photoMap.colorMode } : {}),
 			favorite: photoMap.favorite ?? false,
 			...(photoMap.unlisted ? { unlisted: true } : {}),
-			tags: canonicalTags(source, mapping, report),
+			tags: canonicalTags(source, mapping, rules, report),
+			...(dimensions ? { dimensions } : {}),
 			legacyId: source.legacyId,
 		})
 		if (photoMap.unlisted) {
@@ -870,7 +950,7 @@ export function buildImportCandidate(
 				entity: source.legacyId,
 				field: 'unlisted',
 				action: 'map',
-				detail: 'legacy _private media folder → unlisted (embeddable, not enumerated)',
+				detail: 'legacy private media folder → unlisted (embeddable, not enumerated)',
 			})
 		}
 		report.push({
@@ -886,15 +966,14 @@ export function buildImportCandidate(
 
 	const albums: ContentEntry<AlbumData>[] = mapping.albums.map((albumMap) => {
 		const source = requireByLegacyId(corpus.albums, albumMap.legacyId, 'album')
-		const hasTranslationGap = reportEnglishQuality(
+		const hasTranslationGap = reportTranslationQuality(
 			source.legacyId,
 			{ title: source.title, excerpt: source.excerpt, content: source.content },
 			report,
+			site,
 		)
 		if (albumMap.status === 'published' && hasTranslationGap) {
-			throw new Error(
-				`Cannot publish ${source.legacyId} with unconfirmed English translation`,
-			)
+			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
 		}
 		const gallery = source.galleries[albumMap.galleryIndex]
 		if (!gallery) throw new Error(`Missing gallery index for ${source.legacyId}`)
@@ -908,14 +987,11 @@ export function buildImportCandidate(
 		})
 		const coverId = photoIdByLegacyNumber.get(albumMap.legacyCoverPhotoId)
 		if (!coverId) throw new Error(`Unmapped cover photo on ${source.legacyId}`)
-		const description = {
-			en:
-				serializeLegacyPlainText(source.excerpt.value.en) ||
-				serializeLegacyPlainText(source.content.value.en),
-			ru:
-				serializeLegacyPlainText(source.excerpt.value.ru) ||
-				serializeLegacyPlainText(source.content.value.ru),
-		}
+		const excerpt = plainText(source.excerpt.value, site)
+		const content = plainText(source.content.value, site)
+		const description = Object.fromEntries(
+			sortedLocales(site).map((locale) => [locale, excerpt[locale] || content[locale]]),
+		)
 		report.push({
 			entity: source.legacyId,
 			field: 'coverId',
@@ -934,10 +1010,7 @@ export function buildImportCandidate(
 			id: albumMap.id,
 			data: albumSchemaOfSite.parse({
 				category: albumMap.category,
-				title: {
-					en: serializeLegacyPlainText(source.title.value.en),
-					ru: serializeLegacyPlainText(source.title.value.ru),
-				},
+				title: plainText(source.title.value, site),
 				description,
 				status: albumMap.status ?? 'draft',
 				coverId,
@@ -986,14 +1059,8 @@ export function buildImportCandidate(
 	}
 
 	const documents = [
-		...importDocuments(
-			'articles',
-			corpus,
-			mapping.documents.articles,
-			report,
-			site.referenceLocale,
-		),
-		...importDocuments('pages', corpus, mapping.documents.pages, report, site.referenceLocale),
+		...importDocuments('articles', corpus, mapping.documents.articles, report, site),
+		...importDocuments('pages', corpus, mapping.documents.pages, report, site),
 	]
 	return {
 		snapshot: {

@@ -1,4 +1,7 @@
-import { parseQTranslate, parseQTranslateField } from '../qtranslate.ts'
+import type { Locale } from '@picasso-ai/astrum-scena/migration'
+
+import type { LanguageAdapter, ParseFieldResult, ParseResult } from '../language.ts'
+import type { SourceConfig } from '../source-config.ts'
 import type { ParsedTables, SqlRecord, SqlValue } from './mysql-dump.ts'
 import { type PhpValue, tryUnserializePhp } from './php-serialize.ts'
 
@@ -16,15 +19,18 @@ export type GalleryRef = {
 }
 
 export type LegacyContent = {
-	content: ReturnType<typeof parseQTranslateField>
+	content: ParseFieldResult
 	date: string
-	excerpt: ReturnType<typeof parseQTranslateField>
+	excerpt: ParseFieldResult
 	galleries: GalleryRef[]
 	legacyId: string
 	parentId: number
+	// the slug of the album root an album is a child of; kept on the album, since a root page may be
+	// skipped and so absent from the corpus
+	root?: string
 	slug: string
 	status: string
-	title: ReturnType<typeof parseQTranslateField>
+	title: ParseFieldResult
 	type: 'album' | 'article' | 'page'
 	url: string
 	wordpressId: number
@@ -32,9 +38,9 @@ export type LegacyContent = {
 
 export type LegacyPhoto = {
 	albumIds: number[]
-	alt: ReturnType<typeof parseQTranslateField>
-	caption: ReturnType<typeof parseQTranslateField>
-	description: ReturnType<typeof parseQTranslateField>
+	alt: ParseFieldResult
+	caption: ParseFieldResult
+	description: ParseFieldResult
 	dominantColor: string | null
 	file: string | null
 	height: number | null
@@ -44,7 +50,7 @@ export type LegacyPhoto = {
 	slug: string
 	status: string
 	terms: LegacyTermRef[]
-	title: ReturnType<typeof parseQTranslateField>
+	title: ParseFieldResult
 	url: string
 	width: number | null
 	wordpressId: number
@@ -52,10 +58,10 @@ export type LegacyPhoto = {
 
 export type LegacyTaxonomy = {
 	count: number
-	description: ReturnType<typeof parseQTranslate>
+	description: ParseResult
 	id: number
 	meta: Record<string, string[]>
-	name: ReturnType<typeof parseQTranslate>
+	name: ParseResult
 	parentId: number
 	slug: string
 	taxonomy: string
@@ -75,10 +81,11 @@ export type NormalizedWordPress = {
 		duplicateAttachmentFiles: string[]
 		duplicateUrls: string[]
 		foreignLanguageBlocks: string[]
-		missingEnglish: string[]
+		missingTranslations: { id: string; locales: Locale[] }[]
 		missingAttachmentFiles: number[]
 		missingClassificationRoots: string[]
 		orphanPhotoIds: number[]
+		skippedPages: { id: string; slug: string }[]
 		unparsedAttachmentMetadata: number[]
 	}
 }
@@ -141,11 +148,12 @@ function metaByTerm(tables: ParsedTables): Map<number, Record<string, string[]>>
 	return result
 }
 
-function localizedMissing(id: string, fields: ReturnType<typeof parseQTranslate>[]): string[] {
-	return fields.some((field) => field.enMissing) ? [id] : []
+function localizedMissing(id: string, fields: ParseResult[]): { id: string; locales: Locale[] }[] {
+	const locales = [...new Set(fields.flatMap((field) => field.missing))]
+	return locales.length > 0 ? [{ id, locales }] : []
 }
 
-function foreignLanguages(id: string, fields: ReturnType<typeof parseQTranslate>[]): string[] {
+function foreignLanguages(id: string, fields: ParseResult[]): string[] {
 	return fields.some((field) => field.otherLanguages !== undefined) ? [id] : []
 }
 
@@ -158,18 +166,21 @@ function nestedObjectValue(value: PhpValue | null, path: string[]): PhpValue | n
 	return path.reduce<PhpValue | null>((current, key) => objectValue(current, key), value)
 }
 
-function hasExplicitTranslation(raw: string): boolean {
-	return /<!--:[a-z]{2,3}-->|\[:[a-z]{2,3}\]|{:[a-z]{2,3}}/.test(raw)
-}
-
-function hasCyrillic(raw: string): boolean {
-	return /[\u0400-\u04ff]/.test(raw)
+// what normalize takes from the migration source config, with the language adapter it chose
+export type NormalizeSource = Pick<
+	SourceConfig,
+	'mediaFolders' | 'roots' | 'skipPages' | 'taxonomies'
+> & {
+	adapter: LanguageAdapter
 }
 
 export function normalizeWordPress(
 	tables: ParsedTables,
+	source: NormalizeSource,
 	legacyUrls: ReadonlyMap<number, string> = new Map(),
 ): NormalizedWordPress {
+	const { adapter } = source
+	const folderTaxonomy = source.mediaFolders?.taxonomy
 	const posts = new Map(tables.wp_posts.map((post) => [numberValue(post.ID), post]))
 	const terms = new Map(tables.wp_terms.map((term) => [numberValue(term.term_id), term]))
 	const termTaxonomies = new Map(
@@ -201,39 +212,55 @@ export function normalizeWordPress(
 		relations.set(objectId, [...(relations.get(objectId) ?? []), ref])
 	}
 
-	const pageRows = tables.wp_posts.filter(
+	const allPageRows = tables.wp_posts.filter(
 		(post) =>
 			stringValue(post.post_type) === 'page' && stringValue(post.post_status) !== 'trash',
 	)
-	const portfolio = pageRows.find((post) => stringValue(post.post_name) === 'portfolio')
-	const articlesRoot = pageRows.find((post) => stringValue(post.post_name) === 'articles')
-	const portfolioId = portfolio ? numberValue(portfolio.ID) : null
-	const articlesRootId = articlesRoot ? numberValue(articlesRoot.ID) : null
+	// a root is found among every page, so a skipped root page still classifies its children
+	const rootIds = (slugs: string[]): { found: Map<number, string>; missing: string[] } => {
+		const found = new Map<number, string>()
+		const missing: string[] = []
+		for (const slug of slugs) {
+			const page = allPageRows.find((post) => stringValue(post.post_name) === slug)
+			if (page) found.set(numberValue(page.ID), slug)
+			else missing.push(slug)
+		}
+		return { found, missing }
+	}
+	const albumRoots = rootIds(source.roots.albums.map((root) => root.page))
+	const articleRoots = rootIds(source.roots.articles.map((root) => root.page))
+	const skipped = new Set(source.skipPages)
+	const skippedPages = allPageRows
+		.filter((post) => skipped.has(stringValue(post.post_name)))
+		.map((post) => ({
+			id: `wp:page:${numberValue(post.ID)}`,
+			slug: stringValue(post.post_name),
+		}))
+	const pageRows = allPageRows.filter((post) => !skipped.has(stringValue(post.post_name)))
 
 	const toContent = (post: SqlRecord, type: LegacyContent['type']): LegacyContent => {
 		const id = numberValue(post.ID)
 		return {
-			content: parseQTranslateField(stringValue(post.post_content)),
+			content: adapter.parseField(stringValue(post.post_content)),
 			date: stringValue(post.post_date),
-			excerpt: parseQTranslateField(stringValue(post.post_excerpt)),
+			excerpt: adapter.parseField(stringValue(post.post_excerpt)),
 			galleries: extractGalleryRefs(stringValue(post.post_content)),
 			legacyId: `wp:${type}:${id}`,
 			parentId: numberValue(post.post_parent),
 			slug: stringValue(post.post_name),
 			status: stringValue(post.post_status),
-			title: parseQTranslateField(stringValue(post.post_title)),
+			title: adapter.parseField(stringValue(post.post_title)),
 			type,
 			url: legacyUrls.get(id) ?? stringValue(post.guid),
 			wordpressId: id,
 		}
 	}
-	const albums = pageRows
-		.filter((post) => portfolioId !== null && numberValue(post.post_parent) === portfolioId)
-		.map((post) => toContent(post, 'album'))
+	const albums = pageRows.flatMap((post) => {
+		const root = albumRoots.found.get(numberValue(post.post_parent))
+		return root === undefined ? [] : [{ ...toContent(post, 'album'), root }]
+	})
 	const pageArticles = pageRows
-		.filter(
-			(post) => articlesRootId !== null && numberValue(post.post_parent) === articlesRootId,
-		)
+		.filter((post) => articleRoots.found.has(numberValue(post.post_parent)))
 		.map((post) => toContent(post, 'article'))
 	const postArticles = tables.wp_posts
 		.filter(
@@ -264,15 +291,14 @@ export function normalizeWordPress(
 						gallery.tag !== null &&
 						refs.some(
 							(term) =>
-								term.taxonomy === 'post_tag' &&
+								source.taxonomies.tags.includes(term.taxonomy) &&
 								[term.name, term.slug].some(
 									(value) => value.toLowerCase() === gallery.tag?.toLowerCase(),
 								),
 						)
 					const matchesFolder = refs.some(
 						(term) =>
-							term.taxonomy === 'wpmf-category' &&
-							gallery.folderIds.includes(term.id),
+							term.taxonomy === folderTaxonomy && gallery.folderIds.includes(term.id),
 					)
 					return matchesTag || matchesFolder
 				})
@@ -297,9 +323,9 @@ export function normalizeWordPress(
 		const directory = file?.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : ''
 		return {
 			albumIds: [...new Set(albumByPhoto.get(id) ?? [])],
-			alt: parseQTranslateField(meta.get('_wp_attachment_image_alt')?.[0] ?? ''),
-			caption: parseQTranslateField(stringValue(post.post_excerpt)),
-			description: parseQTranslateField(stringValue(post.post_content)),
+			alt: adapter.parseField(meta.get('_wp_attachment_image_alt')?.[0] ?? ''),
+			caption: adapter.parseField(stringValue(post.post_excerpt)),
+			description: adapter.parseField(stringValue(post.post_content)),
 			dominantColor: meta.get('mplus_dominant_color')?.[0] ?? null,
 			file,
 			height:
@@ -312,7 +338,7 @@ export function normalizeWordPress(
 			slug: stringValue(post.post_name),
 			status: stringValue(post.post_status),
 			terms: relations.get(id) ?? [],
-			title: parseQTranslateField(stringValue(post.post_title)),
+			title: adapter.parseField(stringValue(post.post_title)),
 			url: legacyUrls.get(id) ?? stringValue(post.guid),
 			width:
 				typeof objectValue(metadata, 'width') === 'number'
@@ -326,10 +352,10 @@ export function normalizeWordPress(
 		const term = terms.get(numberValue(taxonomy.term_id))
 		return {
 			count: numberValue(taxonomy.count),
-			description: parseQTranslate(stringValue(taxonomy.description)),
+			description: adapter.parse(stringValue(taxonomy.description)),
 			id: numberValue(taxonomy.term_id),
 			meta: termMeta.get(numberValue(taxonomy.term_id)) ?? {},
-			name: parseQTranslate(stringValue(term?.name ?? '')),
+			name: adapter.parse(stringValue(term?.name ?? '')),
 			parentId: numberValue(taxonomy.parent),
 			slug: stringValue(term?.slug ?? ''),
 			taxonomy: stringValue(taxonomy.taxonomy),
@@ -368,7 +394,7 @@ export function normalizeWordPress(
 		.filter(
 			(photo) =>
 				photo.albumIds.length === 0 &&
-				!photo.terms.some((term) => term.taxonomy === 'wpmf-category'),
+				!photo.terms.some((term) => term.taxonomy === folderTaxonomy),
 		)
 		.map((photo) => photo.wordpressId)
 	const ambiguousNeutralLanguage = [
@@ -378,22 +404,16 @@ export function normalizeWordPress(
 				const fields = [post.post_title, post.post_excerpt, post.post_content].map(
 					stringValue,
 				)
-				return fields.some((field) => hasCyrillic(field) && !hasExplicitTranslation(field))
+				return fields.some((field) => adapter.isAmbiguous(field))
 			})
 			.map((post) => `wp:${stringValue(post.post_type)}:${numberValue(post.ID)}`),
 		...tables.wp_postmeta
 			.filter((meta) => stringValue(meta.meta_key) === '_wp_attachment_image_alt')
-			.filter((meta) => {
-				const raw = stringValue(meta.meta_value)
-				return hasCyrillic(raw) && !hasExplicitTranslation(raw)
-			})
+			.filter((meta) => adapter.isAmbiguous(stringValue(meta.meta_value)))
 			.map((meta) => `wp:attachment:${numberValue(meta.post_id)}:alt`),
 	]
-	const missingClassificationRoots = [
-		...(portfolioId === null ? ['portfolio'] : []),
-		...(articlesRootId === null ? ['articles'] : []),
-	]
-	const missingEnglish = [
+	const missingClassificationRoots = [...albumRoots.missing, ...articleRoots.missing]
+	const missingTranslations = [
 		...albums.flatMap((item) =>
 			localizedMissing(item.legacyId, [item.title, item.excerpt, item.content]),
 		),
@@ -436,10 +456,11 @@ export function normalizeWordPress(
 			duplicateAttachmentFiles,
 			duplicateUrls,
 			foreignLanguageBlocks: [...new Set(foreignLanguageBlocks)],
-			missingEnglish: [...new Set(missingEnglish)],
+			missingTranslations,
 			missingAttachmentFiles,
 			missingClassificationRoots,
 			orphanPhotoIds,
+			skippedPages,
 			unparsedAttachmentMetadata,
 		},
 	}

@@ -65,7 +65,10 @@ async function editRuSource() {
 }
 
 async function digestOf(key: string): Promise<string> {
-	const contract = parseTranslations(parseYaml(await readFile(contractPath(), 'utf8')))
+	const contract = parseTranslations(parseYaml(await readFile(contractPath(), 'utf8')), {
+		locales: ['en', 'ru'],
+		referenceLocale: 'ru',
+	})
 	return contract.translations.find((entry) => entry.key === key)!.sourceDigest
 }
 

@@ -1,8 +1,26 @@
-import { describe, expect, it } from 'vitest'
+import { readFile } from 'node:fs/promises'
+import { Readable } from 'node:stream'
 
-import { parseDumpTables } from '../__fixtures__/wordpress/dump.ts'
-import type { ParsedTables, SqlRecord } from './mysql-dump.ts'
-import { extractGalleryRefs, normalizeWordPress } from './normalize.ts'
+import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+
+import { monolingualDump, parseDumpTables, SOURCE_PATH } from '../__fixtures__/wordpress/dump.ts'
+import { monolingualAdapter } from '../monolingual.ts'
+import { qtranslateAdapter } from '../qtranslate.ts'
+import { type SourceConfig, sourceConfigSchema } from '../source-config.ts'
+import { type ParsedTables, parseSqlStream, type SqlRecord } from './mysql-dump.ts'
+import { extractGalleryRefs, type NormalizeSource, normalizeWordPress } from './normalize.ts'
+
+const SITE = { locales: ['en', 'ru'], referenceLocale: 'ru' } as const
+
+const CONFIG: SourceConfig = sourceConfigSchema.parse(parse(await readFile(SOURCE_PATH, 'utf8')))
+
+// the dump's source config with the given changes, read by the qTranslate adapter
+const source = (changes: Partial<SourceConfig> = {}): NormalizeSource => ({
+	...CONFIG,
+	...changes,
+	adapter: qtranslateAdapter(SITE),
+})
 
 function post(ID: number, postType: string, overrides: Partial<SqlRecord> = {}): SqlRecord {
 	return {
@@ -113,7 +131,7 @@ describe('normalizeWordPress', () => {
 			{ meta_id: 1, term_id: 101, meta_key: 'folder_color', meta_value: '#fff' },
 		]
 
-		const normalized = normalizeWordPress(tables)
+		const normalized = normalizeWordPress(tables, source())
 		expect(normalized.articles[0]?.content.blocks).toHaveLength(2)
 		expect(normalized.photos.find((photo) => photo.wordpressId === 20)?.albumIds).toEqual([10])
 		expect(normalized.photos.find((photo) => photo.wordpressId === 21)?.albumIds).toEqual([10])
@@ -126,7 +144,7 @@ describe('normalizeWordPress', () => {
 		const tables = emptyTables()
 		tables.wp_posts = [post(12, 'page', { post_name: 'about' })]
 
-		const normalized = normalizeWordPress(tables)
+		const normalized = normalizeWordPress(tables, source())
 		expect(normalized.albums).toHaveLength(0)
 		expect(normalized.articles).toHaveLength(0)
 		expect(normalized.pages.map((page) => page.wordpressId)).toEqual([12])
@@ -134,7 +152,7 @@ describe('normalizeWordPress', () => {
 	})
 
 	it('classifies the synthetic dump and reports its quality issues', async () => {
-		const normalized = normalizeWordPress(await parseDumpTables())
+		const normalized = normalizeWordPress(await parseDumpTables(), source())
 		const ids = (items: { wordpressId: number }[]) => items.map((item) => item.wordpressId)
 		expect(ids(normalized.albums)).toEqual([1010, 1011, 1012])
 		expect(ids(normalized.articles)).toEqual([1020, 1030])
@@ -164,8 +182,11 @@ describe('normalizeWordPress', () => {
 			unparsedAttachmentMetadata: [],
 			orphanPhotoIds: [1104, 1105],
 		})
-		expect(normalized.quality.missingEnglish).toEqual(
-			expect.arrayContaining(['wp:album:1011', 'wp:attachment:1105']),
+		expect(normalized.quality.missingTranslations).toEqual(
+			expect.arrayContaining([
+				{ id: 'wp:album:1011', locales: ['en'] },
+				{ id: 'wp:attachment:1105', locales: ['en'] },
+			]),
 		)
 		expect(normalized.quality.ambiguousNeutralLanguage).toEqual(
 			expect.arrayContaining(['wp:attachment:1104', 'wp:attachment:1104:alt']),
@@ -207,10 +228,10 @@ describe('normalizeWordPress', () => {
 			},
 		]
 
-		const normalized = normalizeWordPress(tables)
+		const normalized = normalizeWordPress(tables, source())
 		expect(normalized.albums.find((album) => album.wordpressId === 10)?.title).toEqual({
 			value: { ru: 'Причал', en: 'Pier' },
-			enMissing: false,
+			missing: [],
 			otherLanguages: ['de'],
 		})
 		expect(normalized.quality.foreignLanguageBlocks).toEqual([
@@ -218,7 +239,90 @@ describe('normalizeWordPress', () => {
 			'wp:attachment:20',
 			'wp:post_tag:100',
 		])
-		expect(normalized.quality.missingEnglish).toContain('wp:post_tag:101')
-		expect(normalized.quality.missingEnglish).not.toContain('wp:post_tag:100')
+		const missing = normalized.quality.missingTranslations.map((item) => item.id)
+		expect(missing).toContain('wp:post_tag:101')
+		expect(missing).not.toContain('wp:post_tag:100')
 	})
+})
+
+describe('normalizeWordPress by the migration source config', () => {
+	it('classifies under every root it names and lists the roots it does not find', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [
+			post(1, 'page', { post_name: 'men' }),
+			post(2, 'page', { post_name: 'women' }),
+			post(3, 'page', { post_name: 'notes' }),
+			post(10, 'page', { post_parent: 1 }),
+			post(11, 'page', { post_parent: 2 }),
+			post(12, 'page', { post_parent: 3 }),
+		]
+		const normalized = normalizeWordPress(
+			tables,
+			source({
+				roots: {
+					albums: [{ page: 'men' }, { page: 'women' }, { page: 'juniors' }],
+					articles: [{ page: 'notes' }],
+				},
+			}),
+		)
+		expect(normalized.albums.map((album) => album.wordpressId)).toEqual([10, 11])
+		expect(normalized.articles.map((article) => article.wordpressId)).toEqual([12])
+		expect(normalized.quality.missingClassificationRoots).toEqual(['juniors'])
+	})
+
+	it('keeps the albums of a skipped root, each with the slug of its root', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [
+			post(1, 'page', { post_name: 'portfolio' }),
+			post(10, 'page', { post_parent: 1 }),
+		]
+		const normalized = normalizeWordPress(tables, source({ skipPages: ['portfolio'] }))
+		expect(normalized.pages).toEqual([])
+		expect(normalized.albums.map((album) => [album.wordpressId, album.root])).toEqual([
+			[10, 'portfolio'],
+		])
+	})
+
+	it('leaves the skipped pages out of the corpus and lists them', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [
+			post(1, 'page', { post_name: 'portfolio' }),
+			post(2, 'page', { post_name: 'faq' }),
+			post(3, 'page', { post_name: 'about' }),
+		]
+		const normalized = normalizeWordPress(tables, source({ skipPages: ['faq'] }))
+		expect(normalized.pages.map((page) => page.slug)).toEqual(['portfolio', 'about'])
+		expect(normalized.quality.skippedPages).toEqual([{ id: 'wp:page:2', slug: 'faq' }])
+	})
+
+	it('joins no photo to an album through a folder without media folders', async () => {
+		const normalized = normalizeWordPress(
+			await parseDumpTables(),
+			source({ mediaFolders: undefined }),
+		)
+		const photo = normalized.photos.find((item) => item.wordpressId === 1103)
+		expect(photo?.albumIds).toEqual([])
+		expect(normalized.quality.orphanPhotoIds).toContain(1103)
+	})
+
+	it.each(['en', 'ru'] as const)(
+		'reads the %s dump of a monolingual site with the monolingual adapter',
+		async (locale) => {
+			const tables = await parseSqlStream(Readable.from([await monolingualDump(locale)]))
+			const normalized = normalizeWordPress(tables, {
+				...CONFIG,
+				adapter: monolingualAdapter({ locales: [locale], referenceLocale: locale }),
+			})
+			expect(normalized.albums.length).toBeGreaterThan(0)
+			expect(normalized.articles.length).toBeGreaterThan(0)
+			expect(normalized.photos.length).toBeGreaterThan(0)
+			const album = normalized.albums.find((item) => item.wordpressId === 1012)
+			expect(album?.title).toEqual({
+				value: { [locale]: locale === 'en' ? 'Salt Flats' : 'Солончак' },
+				missing: [],
+			})
+			expect(normalized.quality.missingTranslations).toEqual([])
+			expect(normalized.quality.ambiguousNeutralLanguage).toEqual([])
+		},
+	)
 })

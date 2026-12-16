@@ -4,9 +4,11 @@ import {
 	isLegacyRegistryRow,
 	loadMastersRegistry,
 	loadReleaseDescriptor,
+	loadSiteSection,
+	type Locale,
 } from '@picasso-ai/astrum-scena/migration'
 
-import { ABOUT_PAGE_LEGACY_ID, type DecisionInventory } from './decisions.ts'
+import type { DecisionInventory } from './decisions.ts'
 import { buildActivePhotoRoles } from './image-coverage.ts'
 import { loadNormalizedCorpus } from './legacy-corpus.ts'
 import { dataFile, type MigrationPaths } from './paths.ts'
@@ -22,6 +24,7 @@ import type { LegacyContent } from './wordpress/normalize.ts'
 export const EXTRA_MASTERS_COUNT = 34
 
 export type InventoryOptions = {
+	// the About page, whose galleries and in-prose images are listed apart; without it there is none
 	aboutLegacyId?: string
 	extraMastersCount?: number
 }
@@ -43,7 +46,10 @@ type MediaIndex = {
 
 // exact-set reference for the `aboutMedia` and `documentMedia` decisions: About keeps its galleries
 // and in-prose `wp-image` IDs, other documents only their gallery attachment IDs
-function buildMediaIndex(documents: LegacyContent[], aboutLegacyId: string): MediaIndex {
+function buildMediaIndex(
+	documents: LegacyContent[],
+	aboutLegacyId: string | undefined,
+): MediaIndex {
 	const documentsWithGalleries: string[] = []
 	const documentGalleryIds = new Map<string, number[]>()
 	let aboutGalleries: number[][] = []
@@ -53,7 +59,7 @@ function buildMediaIndex(documents: LegacyContent[], aboutLegacyId: string): Med
 			aboutGalleries = row.galleries
 				.map((gallery) => uniqueSorted(gallery.attachmentIds))
 				.filter((ids) => ids.length > 0)
-			const body = `${row.content.value.ru}\n${row.content.value.en}`
+			const body = Object.values(row.content.value).join('\n')
 			for (const match of body.matchAll(/wp-image-(\d+)/g))
 				aboutInProseIds.add(Number(match[1]))
 			continue
@@ -77,7 +83,10 @@ type OwnershipFile = {
 }
 
 // the canonical ids the import owns; before the first import there is no sidecar and nothing is owned
-async function importedCanonicalIds(paths: MigrationPaths): Promise<Set<string>> {
+async function importedCanonicalIds(
+	paths: MigrationPaths,
+	locales: readonly Locale[],
+): Promise<Set<string>> {
 	let raw: string
 	try {
 		raw = await readFile(dataFile(paths, 'ownership'), 'utf8')
@@ -87,13 +96,14 @@ async function importedCanonicalIds(paths: MigrationPaths): Promise<Set<string>>
 	}
 	const ownership = JSON.parse(raw) as OwnershipFile
 	const imported = new Set<string>()
+	const localized = new RegExp(`\\.(?:${locales.join('|')})\\.md$`)
 	for (const file of ownership.files) {
 		const matched = /^src\/content\/(albums|photos|articles|pages|courses)\/([^/]+)$/.exec(
 			file.path,
 		)
 		if (!matched) continue
 		const id = matched[2]!
-			.replace(/\.(en|ru)\.md$/, '')
+			.replace(localized, '')
 			.replace(/\.md$/, '')
 			.replace(/\.ya?ml$/, '')
 		imported.add(`${matched[1]}/${id}`)
@@ -104,15 +114,13 @@ async function importedCanonicalIds(paths: MigrationPaths): Promise<Set<string>>
 export async function loadContentInventory(
 	root: string,
 	paths: MigrationPaths,
-	{
-		aboutLegacyId = ABOUT_PAGE_LEGACY_ID,
-		extraMastersCount = EXTRA_MASTERS_COUNT,
-	}: InventoryOptions = {},
+	{ aboutLegacyId, extraMastersCount = EXTRA_MASTERS_COUNT }: InventoryOptions = {},
 ): Promise<DecisionInventory> {
+	const { locales, referenceLocale } = loadSiteSection(root, 'content')
 	const [corpus, registry, importedCanonical] = await Promise.all([
-		loadNormalizedCorpus(paths.normalized),
+		loadNormalizedCorpus(paths.normalized, { locales, referenceLocale }),
 		loadMastersRegistry(root),
-		importedCanonicalIds(paths),
+		importedCanonicalIds(paths, locales),
 	])
 	const masterMatched = new Set(
 		registry

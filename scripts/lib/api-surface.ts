@@ -85,6 +85,7 @@ import {
 	BIN as MIGRATE_WP_BIN,
 	cliSurface as migrateWpCliSurface,
 } from '../../packages/migrate-wp/src/cli/registry.ts'
+import { sourceConfigSchema } from '../../packages/migrate-wp/src/source-config-schema.ts'
 import { flagValue } from './cli.ts'
 
 // the consumer API of the core as plain JSON, one file per surface, each derived from the source
@@ -112,8 +113,13 @@ export const SURFACES = [
 export type Surface = (typeof SURFACES)[number]
 export type Snapshot = Record<Surface, unknown>
 
-// migrate-wp has a single surface, its bin; the schema of its `migration:` section is the core's
-export const MIGRATE_WP_SURFACES = ['cli'] as const satisfies readonly Surface[]
+// migrate-wp has its bin and the one site file it defines, the migration source config; the schema of
+// the `migration:` section that places it is the core's
+export const MIGRATE_WP_SURFACES = ['cli', 'site-files'] as const satisfies readonly Surface[]
+
+export const MIGRATE_WP_SITE_FILES: Record<string, Schema> = {
+	'<migration.dataDir>/source.yaml': sourceConfigSchema,
+}
 
 export type SourceFile = { file: string; source: string }
 
@@ -653,8 +659,13 @@ function cliCommands(dir: string, expected: string, surface: () => string[]): st
 export const extractCliCommands = (coreDir = CORE_DIR): string[] =>
 	cliCommands(coreDir, BIN, cliSurface)
 
-export const extractMigrateWpSnapshot = (dir = MIGRATE_WP_DIR): Pick<Snapshot, 'cli'> => ({
+export const extractMigrateWpSnapshot = (
+	dir = MIGRATE_WP_DIR,
+): Pick<Snapshot, 'cli' | 'site-files'> => ({
 	cli: cliCommands(dir, MIGRATE_WP_BIN, migrateWpCliSurface),
+	'site-files': Object.fromEntries(
+		Object.entries(MIGRATE_WP_SITE_FILES).map(([file, schema]) => [file, jsonSchema(schema)]),
+	),
 })
 
 // the files the published package ships (package.json `files` leaves tests and fixtures out)

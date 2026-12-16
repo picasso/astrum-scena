@@ -1,0 +1,177 @@
+{
+	"<migration.dataDir>/source.yaml": {
+		"additionalProperties": false,
+		"properties": {
+			"anchors": {
+				"additionalProperties": false,
+				"default": {},
+				"properties": {
+					"about": {
+						"pattern": "^wp:[a-z_-]+:\\d+$",
+						"type": "string"
+					},
+					"dynamicAlbum": {
+						"pattern": "^wp:[a-z_-]+:\\d+$",
+						"type": "string"
+					},
+					"watermark": {
+						"pattern": "^wp:[a-z_-]+:\\d+$",
+						"type": "string"
+					}
+				},
+				"type": "object"
+			},
+			"language": {
+				"additionalProperties": false,
+				"properties": {
+					"adapter": {
+						"enum": [
+							"monolingual",
+							"qtranslate"
+						],
+						"type": "string"
+					}
+				},
+				"required": [
+					"adapter"
+				],
+				"type": "object"
+			},
+			"mediaFolders": {
+				"additionalProperties": false,
+				"properties": {
+					"privatePattern": {
+						"type": "string",
+						"x-refinements": [
+							"f81f30eb14f5"
+						]
+					},
+					"taxonomy": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": [
+					"taxonomy"
+				],
+				"type": "object"
+			},
+			"placeholderMarkers": {
+				"default": [],
+				"items": {
+					"minLength": 1,
+					"type": "string"
+				},
+				"type": "array"
+			},
+			"roots": {
+				"additionalProperties": false,
+				"default": {
+					"albums": [],
+					"articles": []
+				},
+				"properties": {
+					"albums": {
+						"default": [],
+						"items": {
+							"additionalProperties": false,
+							"properties": {
+								"category": {
+									"minLength": 1,
+									"type": "string"
+								},
+								"page": {
+									"minLength": 1,
+									"type": "string"
+								}
+							},
+							"required": [
+								"page"
+							],
+							"type": "object"
+						},
+						"type": "array"
+					},
+					"articles": {
+						"default": [],
+						"items": {
+							"additionalProperties": false,
+							"properties": {
+								"page": {
+									"minLength": 1,
+									"type": "string"
+								}
+							},
+							"required": [
+								"page"
+							],
+							"type": "object"
+						},
+						"type": "array"
+					}
+				},
+				"type": "object"
+			},
+			"skipPages": {
+				"default": [],
+				"items": {
+					"minLength": 1,
+					"type": "string"
+				},
+				"type": "array"
+			},
+			"tablePrefix": {
+				"default": "wp_",
+				"pattern": "^\\w+$",
+				"type": "string"
+			},
+			"taxonomies": {
+				"additionalProperties": false,
+				"default": {
+					"dimensions": {},
+					"places": [],
+					"tags": []
+				},
+				"properties": {
+					"dimensions": {
+						"additionalProperties": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"default": {},
+						"propertyNames": {
+							"type": "string"
+						},
+						"type": "object"
+					},
+					"places": {
+						"default": [],
+						"items": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"tags": {
+						"default": [],
+						"items": {
+							"minLength": 1,
+							"type": "string"
+						},
+						"type": "array"
+					}
+				},
+				"type": "object"
+			},
+			"version": {
+				"const": 1,
+				"type": "number"
+			}
+		},
+		"required": [
+			"language",
+			"version"
+		],
+		"type": "object"
+	}
+}

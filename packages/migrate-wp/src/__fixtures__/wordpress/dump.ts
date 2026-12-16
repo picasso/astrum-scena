@@ -17,6 +17,13 @@ const execFileAsync = promisify(execFile)
 export const DUMP_DIR = import.meta.dirname
 export const SQL_PATH = path.join(DUMP_DIR, 'mysql.sql')
 export const WXR_PATH = path.join(DUMP_DIR, 'export.xml')
+// the migration source config of the dump
+export const SOURCE_PATH = path.join(DUMP_DIR, 'source.yaml')
+export const SOURCE_FILE = 'source.yaml'
+
+// the locales of a synthetic site: the dump's two, shaped like the first migrated site with `ru` as the
+// reference locale, or one of them alone for a monolingual WordPress source
+export type SiteLanguagesVariant = 'bilingual' | 'en' | 'ru'
 
 // the lock of the demo, the synthetic site the tests run against
 const DEMO_LOCK = path.resolve(DUMP_DIR, '../../../../../demo/site.lock.yaml')
@@ -44,6 +51,22 @@ export const makeTempDir = (): Promise<string> =>
 export const removeDir = (directory: string): Promise<void> =>
 	rm(directory, { recursive: true, force: true })
 
+// the dump as a WordPress site of one language holds it: every qTranslate field becomes the text of
+// that language (or of its first block when the field has none), and Gutenberg blocks become paragraphs
+export function monolingualSql(sql: string, locale: 'en' | 'ru'): string {
+	return sql
+		.replace(/(?:\[:[a-z]{2}\][^[]*)+\[:\]/g, (field) => {
+			const blocks = [...field.matchAll(/\[:([a-z]{2})\]([^[]*)/g)]
+			const own = blocks.find((block) => block[1] === locale) ?? blocks[0]
+			return own?.[2] ?? ''
+		})
+		.replaceAll('[,]', '\\n\\n')
+}
+
+export async function monolingualDump(locale: 'en' | 'ru'): Promise<string> {
+	return monolingualSql(await readFile(SQL_PATH, 'utf8'), locale)
+}
+
 // the SQL zip of a WordPress host: the dump at `wp-content/mysql.sql`, the synthetic one unless
 // another text is given
 export async function zipDump(directory: string, sql?: string): Promise<string> {
@@ -58,14 +81,69 @@ export async function zipDump(directory: string, sql?: string): Promise<string> 
 	return zip
 }
 
-// a site root whose lock is the demo's, with the given `migration` section or none
+// a localized value of the demo (a map of exactly `en` and `ru`) cut down to one locale, anywhere in a
+// parsed YAML document; the lock's locale catalog keeps `en`, the language of the service copy
+export function singleLocale(value: unknown, locale: 'en' | 'ru'): unknown {
+	if (Array.isArray(value)) return value.map((item) => singleLocale(item, locale))
+	if (value === null || typeof value !== 'object') return value
+	const entries = Object.entries(value)
+	const keys = entries.map(([key]) => key).sort()
+	if (keys.join() === 'en,ru')
+		return { [locale]: singleLocale((value as Record<string, unknown>)[locale], locale) }
+	return Object.fromEntries(
+		entries.map(([key, item]) => [
+			key,
+			key === 'catalog'
+				? Object.fromEntries(
+						Object.entries(item as object).filter(
+							([code]) => code === locale || code === 'en',
+						),
+					)
+				: singleLocale(item, locale),
+		]),
+	)
+}
+
+export type SiteOptions = {
+	languages?: SiteLanguagesVariant
+	// the text of the migration source config; the dump's by default, adapted to the languages
+	source?: string
+}
+
+export async function sourceText(languages: SiteLanguagesVariant = 'bilingual'): Promise<string> {
+	const text = await readFile(SOURCE_PATH, 'utf8')
+	return languages === 'bilingual'
+		? text
+		: text.replace('adapter: qtranslate', 'adapter: monolingual')
+}
+
+// a site root whose lock is the demo's, with the given `migration` section or none; a site with the
+// section gets the migration source config in its data directory
 export async function writeSite(
 	root: string,
 	migration?: { dataDir: string; reportsDir: string },
+	{ languages = 'bilingual', source }: SiteOptions = {},
 ): Promise<void> {
-	const lock = parse(await readFile(DEMO_LOCK, 'utf8')) as { site: Record<string, unknown> }
+	const demo = parse(await readFile(DEMO_LOCK, 'utf8')) as unknown
+	const lock = (languages === 'bilingual' ? demo : singleLocale(demo, languages)) as {
+		site: { content: { locales: string[]; referenceLocale: string } } & Record<string, unknown>
+	}
+	if (languages === 'bilingual') lock.site.content.referenceLocale = 'ru'
+	else
+		lock.site.content = {
+			...lock.site.content,
+			locales: [languages],
+			referenceLocale: languages,
+		}
 	delete lock.site.migration
 	if (migration) lock.site.migration = migration
 	await mkdir(root, { recursive: true })
 	await writeFile(path.join(root, SITE_LOCK), stringify(lock), 'utf8')
+	if (!migration) return
+	await mkdir(path.join(root, migration.dataDir), { recursive: true })
+	await writeFile(
+		path.join(root, migration.dataDir, SOURCE_FILE),
+		source ?? (await sourceText(languages)),
+		'utf8',
+	)
 }

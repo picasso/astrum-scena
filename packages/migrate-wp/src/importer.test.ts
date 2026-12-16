@@ -18,8 +18,16 @@ beforeAll(async () => {
 
 afterAll(() => removeDir(synthetic.workspace))
 
-const build = (mapping = buildFullMapping(synthetic.inputs)) =>
-	buildImportCandidate(synthetic.corpus, mapping, synthetic.siteTaxonomy, synthetic.site)
+const mapping = () => buildFullMapping(synthetic.inputs, synthetic.site, synthetic.source)
+
+const build = (value = mapping()) =>
+	buildImportCandidate(
+		synthetic.corpus,
+		value,
+		synthetic.siteTaxonomy,
+		synthetic.site,
+		synthetic.source,
+	)
 
 describe('legacy text', () => {
 	it('decodes `&amp;` last, so an escaped entity stays text', () => {
@@ -88,20 +96,54 @@ describe('buildImportCandidate', () => {
 	it('writes the course status on the reference locale only', () => {
 		const course = build().documents.filter((document) => document.collection === 'courses')
 		const byLocale = new Map(course.map((document) => [document.entry.data.locale, document]))
-		expect(byLocale.get('en')?.entry.data).toMatchObject({ courseStatus: 'archive' })
-		expect(byLocale.get('ru')?.entry.data).not.toHaveProperty('courseStatus')
+		expect(byLocale.get('ru')?.entry.data).toMatchObject({ courseStatus: 'archive' })
+		expect(byLocale.get('en')?.entry.data).not.toHaveProperty('courseStatus')
 	})
 
 	it('fails on a mapping that names a legacy record the corpus lacks', () => {
-		const mapping = buildFullMapping(synthetic.inputs)
-		const [album] = mapping.albums
+		const value = mapping()
+		const [album] = value.albums
 		expect(() =>
-			build({ ...mapping, albums: [{ ...album!, legacyId: 'wp:album:1099' }] }),
+			build({ ...value, albums: [{ ...album!, legacyId: 'wp:album:1099' }] }),
 		).toThrow('matched 0 corpus records')
 	})
 
 	it('fails on a legacy tag without an alias or a drop', () => {
-		const mapping = buildFullMapping(synthetic.inputs)
-		expect(() => build({ ...mapping, tagAliases: {} })).toThrow('Unmapped post_tag "dusk"')
+		expect(() => build({ ...mapping(), tagAliases: {} })).toThrow('Unmapped post_tag "dusk"')
+	})
+
+	it('maps the terms of a dimension taxonomy to the values of the site dimension by slug', () => {
+		const term = { id: 77, name: 'Worlds 2018', slug: 'worlds-2018', taxonomy: 'competition' }
+		const corpus = {
+			...synthetic.corpus,
+			photos: synthetic.corpus.photos.map((photo) =>
+				photo.wordpressId === 1101 ? { ...photo, terms: [...photo.terms, term] } : photo,
+			),
+		}
+		const rules = {
+			...synthetic.source,
+			taxonomies: { ...synthetic.source.taxonomies, dimensions: { events: 'competition' } },
+		}
+		const events = synthetic.siteTaxonomy.dimensions.events!
+		const taxonomy = {
+			...synthetic.siteTaxonomy,
+			dimensions: {
+				...synthetic.siteTaxonomy.dimensions,
+				events: [...events, { ...events[0]!, id: 'worlds-2018' }],
+			},
+		}
+		const pier = (candidate: ReturnType<typeof build>) =>
+			candidate.snapshot.photos.find((entry) => entry.id === 'harbor-pier')?.data
+		const value = mapping()
+		const candidate = buildImportCandidate(corpus, value, taxonomy, synthetic.site, rules)
+		expect(pier(candidate)?.dimensions).toEqual({ events: ['worlds-2018'] })
+		// without the taxonomy in the source config the term is not read
+		expect(
+			pier(buildImportCandidate(corpus, value, taxonomy, synthetic.site, synthetic.source))
+				?.dimensions,
+		).toBeUndefined()
+		expect(() =>
+			buildImportCandidate(corpus, value, synthetic.siteTaxonomy, synthetic.site, rules),
+		).toThrow('Unmapped competition "worlds-2018" on wp:attachment:1101')
 	})
 })
