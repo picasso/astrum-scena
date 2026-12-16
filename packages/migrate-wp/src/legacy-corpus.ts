@@ -39,6 +39,8 @@ const corpusSchemasFor = ({ locales, referenceLocale }: SiteLanguages) => {
 			attachmentIds: z.array(z.number()),
 			folderIds: z.array(z.number()),
 			tag: z.string().nullable(),
+			dynamic: z.literal(true).optional(),
+			folderAttachmentIds: z.array(z.number()).optional(),
 		})
 		.strict()
 
@@ -57,6 +59,7 @@ const corpusSchemasFor = ({ locales, referenceLocale }: SiteLanguages) => {
 				content: parseFieldResultSchema,
 				date: z.string(),
 				excerpt: parseFieldResultSchema,
+				format: z.string().min(1).optional(),
 				galleries: z.array(galleryRefSchema),
 				legacyId: z.string(),
 				parentId: z.number(),

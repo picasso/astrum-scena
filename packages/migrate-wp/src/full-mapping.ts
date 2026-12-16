@@ -17,11 +17,12 @@ import {
 } from './importer.ts'
 import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
+import { privateFolderMatcher } from './media.ts'
 import type { ImportSite, SiteTaxonomy } from './site.ts'
-import { privateFolderMatcher, type SourceConfig } from './source-config.ts'
+import type { SourceConfig } from './source-config.ts'
 import type { TaxonomyAliases } from './taxonomy-aliases.ts'
 import { type Translations, verifyTranslation } from './translations.ts'
-import type { LegacyContent } from './wordpress/normalize.ts'
+import { galleryPhotoIds, type LegacyContent } from './wordpress/normalize.ts'
 
 type ArticleMapping = ContentImportMapping['documents']['articles'][number]
 type PageMapping = ContentImportMapping['documents']['pages'][number]
@@ -111,7 +112,33 @@ function legacyNumber(legacyId: string): number {
 }
 
 // what the mapping takes from the migration source config
-export type MappingRules = Pick<SourceConfig, 'anchors' | 'mediaFolders' | 'roots'>
+export type MappingRules = Pick<SourceConfig, 'anchors' | 'media' | 'postFormats' | 'roots'>
+
+const STANDARD_FORMAT = 'standard'
+
+// the articles whose post format `postFormats` skips, with their format; an article of a format the
+// config does not name fails before anything is imported, so no post is turned into an article unasked
+export function skippedArticleFormats(
+	corpus: Pick<NormalizedCorpus, 'articles'>,
+	rules: Pick<SourceConfig, 'postFormats'>,
+): Map<string, string> {
+	const skipped = new Map<string, string>()
+	const unknown: string[] = []
+	for (const article of corpus.articles) {
+		const format = article.format ?? STANDARD_FORMAT
+		if (format === STANDARD_FORMAT) continue
+		const rule = Object.hasOwn(rules.postFormats, format)
+			? rules.postFormats[format]
+			: undefined
+		if (rule === undefined) unknown.push(`${article.legacyId} (${format})`)
+		else if (rule === 'skip') skipped.set(article.legacyId, format)
+	}
+	if (unknown.length > 0)
+		throw new Error(
+			`Post formats missing from postFormats of the migration source config, which names each as article or skip: ${unknown.join(', ')}`,
+		)
+	return skipped
+}
 
 // a published document whose legacy translated body is still reference text must omit it, otherwise
 // the publish gate in `importDocuments` throws; drafts keep the untranslated body
@@ -137,6 +164,7 @@ function buildDocuments(
 	decisions: ContentDecisions,
 	corpus: NormalizedCorpus,
 	site: SiteLanguages,
+	skipped: ReadonlyMap<string, string>,
 ): ContentImportMapping['documents'] {
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 	const pageByLegacyId = new Map(corpus.pages.map((entry) => [entry.legacyId, entry]))
@@ -144,7 +172,7 @@ function buildDocuments(
 	const pages: PageMapping[] = []
 
 	for (const decision of decisions.articles) {
-		if (decision.action === 'exclude') continue
+		if (decision.action === 'exclude' || skipped.has(decision.legacyId)) continue
 		const source = articleByLegacyId.get(decision.legacyId)
 		if (!source) throw new Error(`Decision article "${decision.legacyId}" absent from corpus`)
 		const canonical = decision.canonical
@@ -227,7 +255,8 @@ export function buildFullMapping(
 ): ContentImportMapping {
 	const { decisions, corpus, albumEditorial, photoEditorial, taxonomy } = inputs
 	const dynamicAlbumLegacyId = rules.anchors.dynamicAlbum
-	const isLegacyPrivate = privateFolderMatcher(rules)
+	const isLegacyPrivate = privateFolderMatcher(rules, corpus.taxonomies)
+	const skippedArticles = skippedArticleFormats(corpus, rules)
 	const categoryById = new Map(albumEditorial.albums.map((album) => [album.id, album.category]))
 	// the default category of an album root, by the slug of its page
 	const rootCategory = new Map(
@@ -363,7 +392,8 @@ export function buildFullMapping(
 					`Album editorial is missing category for "${decision.id}", and its root sets no default category`,
 				)
 			const gallery = source.galleries[0]
-			if (!gallery || gallery.attachmentIds.length === 0) {
+			const photoIds = gallery ? galleryPhotoIds(gallery) : []
+			if (photoIds.length === 0) {
 				throw new Error(`Album "${decision.legacyId}" has no gallery to derive membership`)
 			}
 			return {
@@ -371,9 +401,9 @@ export function buildFullMapping(
 				id: decision.id,
 				category,
 				galleryIndex: 0,
-				legacyCoverPhotoId: gallery.attachmentIds[0]!,
+				legacyCoverPhotoId: photoIds[0]!,
 				coverProvenance: 'legacy-gallery-first' as const,
-				photoIds: gallery.attachmentIds,
+				photoIds,
 			}
 		})
 		.sort((left, right) => left.id.localeCompare(right.id))
@@ -383,7 +413,10 @@ export function buildFullMapping(
 		albums,
 		albumDrops,
 		photos,
-		documents: buildDocuments(decisions, corpus, site),
+		documents: buildDocuments(decisions, corpus, site, skippedArticles),
+		documentDrops: [...skippedArticles]
+			.map(([legacyId, format]) => ({ legacyId, reason: 'post-format' as const, format }))
+			.sort((left, right) => left.legacyId.localeCompare(right.legacyId)),
 		tagAliases: taxonomy.tagAliases,
 		tagDrops: taxonomy.tagDrops,
 		geographicTagDrops: taxonomy.geographicTagDrops,
@@ -491,6 +524,8 @@ export type FullReconciliation = {
 	imported: { albums: number; photos: number; articles: number; pages: number; courses: number }
 	transformed: number
 	excluded: number
+	// articles of a post format `postFormats` skips, whatever their decision
+	skipped: number
 	review: number
 }
 
@@ -524,6 +559,11 @@ export function reconcileFullCandidate(
 	const expectedCourses = new Set<string>()
 	let transformed = 0
 	let excluded = 0
+	const skipped = new Set(
+		candidate.report
+			.filter((item) => item.field === 'format' && item.action === 'drop')
+			.map((item) => item.entity),
+	)
 
 	for (const decision of decisions.albums) {
 		if (decision.action === 'exclude') excluded += 1
@@ -540,6 +580,8 @@ export function reconcileFullCandidate(
 	for (const decision of decisions.articles) {
 		if (decision.action === 'exclude') {
 			excluded += 1
+		} else if (skipped.has(decision.legacyId)) {
+			continue
 		} else if (decision.action === 'import' && decision.canonical?.collection === 'articles') {
 			expectedArticles.add(decision.canonical.id)
 		} else if (
@@ -573,6 +615,7 @@ export function reconcileFullCandidate(
 		},
 		transformed,
 		excluded,
+		skipped: skipped.size,
 		review: candidate.report.filter((item) => item.action === 'review').length,
 	}
 }

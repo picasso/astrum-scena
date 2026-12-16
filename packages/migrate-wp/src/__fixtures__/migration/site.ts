@@ -133,6 +133,9 @@ async function writeSiteContent(root: string, languages: SiteLanguagesVariant): 
 	}
 }
 
+// another WordPress source of a bilingual site: the text of its dump and of its source config
+export type SourceVariant = { sql: string; source: string }
+
 // normalizes the dump into the site, then writes the data the importer reads next to it; a site of
 // one locale gets the dump and the data of that language
 export async function writeMigrationSite(
@@ -140,12 +143,13 @@ export async function writeMigrationSite(
 	root: string,
 	migration: Migration = DEFAULT_MIGRATION,
 	languages: SiteLanguagesVariant = 'bilingual',
+	variant?: SourceVariant,
 ): Promise<void> {
-	await writeSite(root, migration, { languages })
+	await writeSite(root, migration, { languages, ...(variant ? { source: variant.source } : {}) })
 	await writeSiteContent(root, languages)
 	const zip =
 		languages === 'bilingual'
-			? await zipDump(workspace)
+			? await zipDump(workspace, variant?.sql)
 			: await zipDump(workspace, await monolingualDump(languages))
 	const err: string[] = []
 	const code = await runCli(['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH], {
@@ -197,10 +201,11 @@ const readYaml = async (file: string): Promise<unknown> => parse(await readFile(
 // `workspace`
 export async function loadSyntheticInputs(
 	languages: SiteLanguagesVariant = 'bilingual',
+	variant?: SourceVariant,
 ): Promise<SyntheticInputs> {
 	const workspace = await makeTempDir()
 	const root = path.join(workspace, 'site')
-	await writeMigrationSite(workspace, root, DEFAULT_MIGRATION, languages)
+	await writeMigrationSite(workspace, root, DEFAULT_MIGRATION, languages, variant)
 	const paths = migrationPaths(root)
 	const { site, taxonomy: siteTaxonomy } = await loadImportSite(root)
 	const [corpus, source] = await Promise.all([

@@ -142,7 +142,7 @@ describe('buildFullMapping', () => {
 		const pier = (source = synthetic.source) =>
 			mapping(inputs, source).photos.find((photo) => photo.id === 'harbor-pier')
 		expect(pier()?.unlisted).toBe(true)
-		expect(pier({ ...synthetic.source, mediaFolders: undefined })?.unlisted).toBeUndefined()
+		expect(pier({ ...synthetic.source, media: undefined })?.unlisted).toBeUndefined()
 	})
 
 	it('keeps the album categories of the site, whatever their names', () => {

@@ -147,3 +147,101 @@ export async function writeSite(
 		'utf8',
 	)
 }
+
+export type MediaVariant = 'zu-media' | 'wp-media-folder'
+
+// SQL rows appended to a statement of the dump, by the text that ends it
+function appendRows(sql: string, end: string, rows: string): string {
+	if (!sql.includes(end)) throw new Error(`the synthetic dump has no "${end}"`)
+	return sql.replace(end, `${end.slice(0, -1)},${rows};`)
+}
+
+function replaceOnce(sql: string, from: string, to: string): string {
+	if (!sql.includes(from)) throw new Error(`the synthetic dump has no "${from}"`)
+	return sql.replace(from, to)
+}
+
+const POST_TAIL = `'publish','closed','closed',''`
+const POST_DATES = `'2020-05-01 10:00:00','2020-05-01 10:00:00'`
+
+// a post of the dump: a video post with an `[embed]`, and a standard one with an iframe
+const FORMAT_POSTS = [
+	`(1032,1,${POST_DATES},'[:ru]Видео с причала.\\n[embed]https://video.example/1[/embed][:en]A video of the pier.\\n[embed]https://video.example/1[/embed][:]','[:ru]Причал на видео[:en]The Pier on Video[:]','',${POST_TAIL},'pier-video','','',${POST_DATES},'',0,'https://example.test/?p=1032',0,'post','',0)`,
+	`(1033,1,${POST_DATES},'[:ru]Запись со встраиванием.\\n<iframe src=\\"https://video.example/2\\"></iframe>[:en]A post with an embed.\\n<iframe src=\\"https://video.example/2\\"></iframe>[:]','[:ru]Гавань в плеере[:en]The Harbor in a Player[:]','',${POST_TAIL},'harbor-player','','',${POST_DATES},'',0,'https://example.test/?p=1033',0,'post','',0)`,
+].join(',')
+
+// the dump of a site whose media library is the plugin's: the salt flats album shows its folders, the
+// harbor album names a missing folder, the pier photo sits in a private folder, and two posts add a
+// video post and an embed. zu-media: `ids="folder:N"`, `randset`, the termmeta `lock` and a child
+// folder of the locked one; WP Media Folder: `wpmf_folder_id`, a folder private by its name and a
+// `lock` the plugin does not have
+export async function mediaDump(variant: MediaVariant): Promise<string> {
+	const isZu = variant === 'zu-media'
+	const taxonomy = isZu ? 'zumedia-folders' : 'wpmf-category'
+	let sql = await readFile(SQL_PATH, 'utf8')
+	sql = appendRows(sql, "'application/pdf',0);", FORMAT_POSTS)
+	sql = replaceOnce(
+		sql,
+		'[gallery ids=\\"1106,1107\\"]',
+		isZu ? '[gallery ids=\\"folder:302\\"]' : '[gallery wpmf_folder_id=\\"302,303\\"]',
+	)
+	sql = replaceOnce(
+		sql,
+		'[gallery albums=\\"301\\"]',
+		isZu
+			? '[gallery randset=\\"301\\"]\\n[gallery ids=\\"folder:399\\"]\\n[gallery randset=\\"true\\"]'
+			: '[gallery wpmf_folder_id=\\"301,399\\"]',
+	)
+	sql = replaceOnce(sql, "(1301,301,'wpmf-category','',0,1);", `(1301,301,'${taxonomy}','',0,1);`)
+	sql = appendRows(
+		sql,
+		"(301,'Harbor folder','harbor',0);",
+		[
+			isZu ? "(302,'Salt folder','salt-folder',0)" : "(302,'Salt dawn','salt-dawn-folder',0)",
+			isZu
+				? "(303,'Pier folder','pier-folder',0)"
+				: "(303,'Salt crust','salt-crust-folder',0)",
+			isZu
+				? "(304,'Lighthouse folder','lighthouse-folder',0)"
+				: "(304,'Pier_private','pier-private',0)",
+			"(401,'post-format-video','post-format-video',0)",
+		].join(','),
+	)
+	sql = appendRows(
+		sql,
+		`(1301,301,'${taxonomy}','',0,1);`,
+		[
+			`(1302,302,'${taxonomy}','',0,2)`,
+			`(1303,303,'${taxonomy}','',0,1)`,
+			`(1304,304,'${taxonomy}','',${isZu ? 303 : 0},1)`,
+			"(1401,401,'post_format','',0,1)",
+		].join(','),
+	)
+	sql = appendRows(
+		sql,
+		'(1103,1301,0);',
+		[
+			'(1106,1302,0)',
+			isZu ? '(1107,1302,0)' : '(1107,1303,0)',
+			isZu ? '(1101,1303,0),(1102,1304,0)' : '(1101,1304,0)',
+			'(1032,1401,0)',
+		].join(','),
+	)
+	return appendRows(
+		sql,
+		"(1,301,'wpmf_order','1');",
+		isZu ? "(2,303,'lock','1'),(3,302,'lock','0')" : "(2,303,'lock','1')",
+	)
+}
+
+// the source config of the media dump: its adapter, and the video post format as an article
+export async function mediaSource(variant: MediaVariant): Promise<string> {
+	const media =
+		variant === 'zu-media'
+			? 'media: { adapter: zu-media, inheritPrivacy: true }'
+			: 'media: { adapter: wp-media-folder, privatePattern: _private }'
+	const text = await readFile(SOURCE_PATH, 'utf8')
+	const line = text.split('\n').find((item) => item.startsWith('media:'))
+	if (!line) throw new Error('the source config of the synthetic dump has no media')
+	return `${text.replace(line, media)}postFormats: { video: article }\n`
+}

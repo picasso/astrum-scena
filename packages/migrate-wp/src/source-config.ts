@@ -9,7 +9,7 @@ import { dataFile, type MigrationPaths, sitePath } from './paths.ts'
 import { qtranslateAdapter } from './qtranslate.ts'
 import { type SourceConfig, sourceConfigSchema } from './source-config-schema.ts'
 
-export type { SourceAnchors, SourceConfig } from './source-config-schema.ts'
+export type { MediaConfig, SourceAnchors, SourceConfig } from './source-config-schema.ts'
 export { sourceConfigSchema } from './source-config-schema.ts'
 
 type SiteContent = ReturnType<typeof loadSiteSection<'content'>>
@@ -84,7 +84,7 @@ export async function loadSourceConfig(root: string, paths: MigrationPaths): Pro
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
 		throw new Error(
-			`${name}: missing; create the migration source config with \`version: 1\` and \`language.adapter\` (qtranslate or monolingual), and the roots, taxonomies and media folders of the WordPress source`,
+			`${name}: missing; create the migration source config with \`version: 1\` and \`language.adapter\` (qtranslate or monolingual), and the roots, taxonomies, media library and post formats of the WordPress source`,
 		)
 	}
 	let value: unknown
@@ -100,14 +100,4 @@ export function languageAdapter(config: SourceConfig, site: SiteLanguages): Lang
 	return config.language.adapter === 'monolingual'
 		? monolingualAdapter(site)
 		: qtranslateAdapter(site)
-}
-
-// the private media folder rule, or none without media folders or a pattern
-export function privateFolderMatcher(
-	config: Pick<SourceConfig, 'mediaFolders'>,
-): ((term: { name: string; taxonomy: string }) => boolean) | undefined {
-	const folders = config.mediaFolders
-	if (!folders?.privatePattern) return undefined
-	const pattern = new RegExp(folders.privatePattern, 'i')
-	return (term) => term.taxonomy === folders.taxonomy && pattern.test(term.name)
 }

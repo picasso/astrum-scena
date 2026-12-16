@@ -37,9 +37,19 @@
 				],
 				"type": "object"
 			},
-			"mediaFolders": {
+			"media": {
 				"additionalProperties": false,
 				"properties": {
+					"adapter": {
+						"enum": [
+							"wp-media-folder",
+							"zu-media"
+						],
+						"type": "string"
+					},
+					"inheritPrivacy": {
+						"type": "boolean"
+					},
 					"privatePattern": {
 						"type": "string",
 						"x-refinements": [
@@ -52,7 +62,7 @@
 					}
 				},
 				"required": [
-					"taxonomy"
+					"adapter"
 				],
 				"type": "object"
 			},
@@ -63,6 +73,24 @@
 					"type": "string"
 				},
 				"type": "array"
+			},
+			"postFormats": {
+				"additionalProperties": {
+					"enum": [
+						"article",
+						"skip"
+					],
+					"type": "string"
+				},
+				"default": {},
+				"propertyNames": {
+					"pattern": "^[a-z0-9_-]+$",
+					"type": "string"
+				},
+				"type": "object",
+				"x-refinements": [
+					"04fd56fafeb3"
+				]
 			},
 			"roots": {
 				"additionalProperties": false,

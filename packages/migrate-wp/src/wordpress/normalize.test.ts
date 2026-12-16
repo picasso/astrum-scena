@@ -59,6 +59,23 @@ describe('extractGalleryRefs', () => {
 		).toEqual([{ attachmentIds: [1101, 1102], folderIds: [5], tag: 'recent' }])
 	})
 
+	it('reads an unquoted attribute value', () => {
+		expect(extractGalleryRefs('[gallery wpmf_folder_id=4]')).toEqual([
+			{ attachmentIds: [], folderIds: [4], tag: null },
+		])
+	})
+
+	it('reads the folder links of both media plugins and flags a gallery of every folder', () => {
+		expect(
+			extractGalleryRefs(
+				'[gallery ids="folder:7,383" randset="true"][gallery wpmf_folder_id="4,5"]',
+			),
+		).toEqual([
+			{ attachmentIds: [383], folderIds: [7], tag: null, dynamic: true },
+			{ attachmentIds: [], folderIds: [4, 5], tag: null },
+		])
+	})
+
 	it('normalizes the case of shortcode attributes', () => {
 		expect(extractGalleryRefs('[gallery IDS="24,25" ALBUMS="5" TAG="Recent"]')).toEqual([
 			{ attachmentIds: [24, 25], folderIds: [5], tag: 'Recent' },
@@ -296,10 +313,7 @@ describe('normalizeWordPress by the migration source config', () => {
 	})
 
 	it('joins no photo to an album through a folder without media folders', async () => {
-		const normalized = normalizeWordPress(
-			await parseDumpTables(),
-			source({ mediaFolders: undefined }),
-		)
+		const normalized = normalizeWordPress(await parseDumpTables(), source({ media: undefined }))
 		const photo = normalized.photos.find((item) => item.wordpressId === 1103)
 		expect(photo?.albumIds).toEqual([])
 		expect(normalized.quality.orphanPhotoIds).toContain(1103)

@@ -1,6 +1,7 @@
 import type { Locale } from '@picasso-ai/astrum-scena/migration'
 
 import type { LanguageAdapter, ParseFieldResult, ParseResult } from '../language.ts'
+import { folderTaxonomy as folderTaxonomyOf, galleryFolders } from '../media.ts'
 import type { SourceConfig } from '../source-config.ts'
 import type { ParsedTables, SqlRecord, SqlValue } from './mysql-dump.ts'
 import { type PhpValue, tryUnserializePhp } from './php-serialize.ts'
@@ -16,12 +17,25 @@ export type GalleryRef = {
 	attachmentIds: number[]
 	folderIds: number[]
 	tag: string | null
+	// a gallery of random photos from every folder, left unexpanded
+	dynamic?: true
+	// the photos of its folders, by folder and then by ID; set by normalize when a folder has any
+	folderAttachmentIds?: number[]
+}
+
+// the photos a gallery shows: its attachments, else the photos of its folders
+export function galleryPhotoIds(gallery: GalleryRef): number[] {
+	return gallery.attachmentIds.length > 0
+		? gallery.attachmentIds
+		: (gallery.folderAttachmentIds ?? [])
 }
 
 export type LegacyContent = {
 	content: ParseFieldResult
 	date: string
 	excerpt: ParseFieldResult
+	// the post format of an article without its `post-format-` prefix, `standard` without one
+	format?: string
 	galleries: GalleryRef[]
 	legacyId: string
 	parentId: number
@@ -76,10 +90,12 @@ export type NormalizedWordPress = {
 	quality: {
 		ambiguousNeutralLanguage: string[]
 		brokenGalleryAttachmentIds: number[]
+		brokenGalleryFolderIds: number[]
 		brokenParents: { id: number; parentId: number }[]
 		brokenTermRelationships: { objectId: number; termTaxonomyId: number }[]
 		duplicateAttachmentFiles: string[]
 		duplicateUrls: string[]
+		dynamicGalleries: string[]
 		foreignLanguageBlocks: string[]
 		missingTranslations: { id: string; locales: Locale[] }[]
 		missingAttachmentFiles: number[]
@@ -99,10 +115,13 @@ function numberValue(value: SqlValue | undefined): number {
 	return Number.isFinite(number) ? number : 0
 }
 
-function parseShortcodeAttributes(raw: string): Record<string, string> {
+// the attributes of a shortcode or an HTML tag, their values quoted or bare as WordPress accepts them
+export function parseShortcodeAttributes(raw: string): Record<string, string> {
 	const attributes: Record<string, string> = {}
-	for (const match of raw.matchAll(/([a-z_]+)=["']([^"']*)["']/gi)) {
-		attributes[(match[1] ?? '').toLowerCase()] = match[2] ?? ''
+	for (const match of raw.matchAll(
+		/([a-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\]>]+))/gi,
+	)) {
+		attributes[(match[1] ?? '').toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? ''
 	}
 	return attributes
 }
@@ -110,18 +129,18 @@ function parseShortcodeAttributes(raw: string): Record<string, string> {
 export function extractGalleryRefs(content: string): GalleryRef[] {
 	return [...content.matchAll(/\[(?:gallery|slider)\b([^\]]*)\]/gi)].map((match) => {
 		const attributes = parseShortcodeAttributes(match[1] ?? '')
-		const parseIds = (value: string | undefined) =>
-			(value ?? '')
-				.split(',')
-				.map(Number)
-				.filter((id) => Number.isInteger(id) && id > 0)
+		const { attachmentIds, folderIds, dynamic } = galleryFolders(attributes)
 		return {
-			attachmentIds: parseIds(attributes.ids),
-			folderIds: parseIds(attributes.albums),
+			attachmentIds,
+			folderIds,
 			tag: attributes.tag || null,
+			...(dynamic ? { dynamic: true as const } : {}),
 		}
 	})
 }
+
+const POST_FORMAT_TAXONOMY = 'post_format'
+const POST_FORMAT_PREFIX = /^post-format-/
 
 function metaByPost(tables: ParsedTables): Map<number, Map<string, string[]>> {
 	const result = new Map<number, Map<string, string[]>>()
@@ -167,10 +186,7 @@ function nestedObjectValue(value: PhpValue | null, path: string[]): PhpValue | n
 }
 
 // what normalize takes from the migration source config, with the language adapter it chose
-export type NormalizeSource = Pick<
-	SourceConfig,
-	'mediaFolders' | 'roots' | 'skipPages' | 'taxonomies'
-> & {
+export type NormalizeSource = Pick<SourceConfig, 'media' | 'roots' | 'skipPages' | 'taxonomies'> & {
 	adapter: LanguageAdapter
 }
 
@@ -180,7 +196,7 @@ export function normalizeWordPress(
 	legacyUrls: ReadonlyMap<number, string> = new Map(),
 ): NormalizedWordPress {
 	const { adapter } = source
-	const folderTaxonomy = source.mediaFolders?.taxonomy
+	const folderTaxonomy = folderTaxonomyOf(source)
 	const posts = new Map(tables.wp_posts.map((post) => [numberValue(post.ID), post]))
 	const terms = new Map(tables.wp_terms.map((term) => [numberValue(term.term_id), term]))
 	const termTaxonomies = new Map(
@@ -238,13 +254,39 @@ export function normalizeWordPress(
 		}))
 	const pageRows = allPageRows.filter((post) => !skipped.has(stringValue(post.post_name)))
 
+	const attachmentRows = tables.wp_posts.filter(
+		(post) =>
+			stringValue(post.post_type) === 'attachment' &&
+			stringValue(post.post_mime_type).startsWith('image/'),
+	)
+	const attachmentIds = new Set(attachmentRows.map((post) => numberValue(post.ID)))
+	// the photos of each media folder, by ID
+	const folderMembers = new Map<number, number[]>()
+	for (const attachmentId of [...attachmentIds].sort((left, right) => left - right)) {
+		for (const term of relations.get(attachmentId) ?? []) {
+			if (term.taxonomy !== folderTaxonomy) continue
+			folderMembers.set(term.id, [...(folderMembers.get(term.id) ?? []), attachmentId])
+		}
+	}
+	const resolveFolders = (gallery: GalleryRef): GalleryRef => {
+		const members = [
+			...new Set(gallery.folderIds.flatMap((folderId) => folderMembers.get(folderId) ?? [])),
+		]
+		return members.length > 0 ? { ...gallery, folderAttachmentIds: members } : gallery
+	}
+	const postFormat = (id: number): string =>
+		(relations.get(id) ?? [])
+			.find((term) => term.taxonomy === POST_FORMAT_TAXONOMY)
+			?.slug.replace(POST_FORMAT_PREFIX, '') ?? 'standard'
+
 	const toContent = (post: SqlRecord, type: LegacyContent['type']): LegacyContent => {
 		const id = numberValue(post.ID)
 		return {
 			content: adapter.parseField(stringValue(post.post_content)),
 			date: stringValue(post.post_date),
 			excerpt: adapter.parseField(stringValue(post.post_excerpt)),
-			galleries: extractGalleryRefs(stringValue(post.post_content)),
+			...(type === 'article' ? { format: postFormat(id) } : {}),
+			galleries: extractGalleryRefs(stringValue(post.post_content)).map(resolveFolders),
 			legacyId: `wp:${type}:${id}`,
 			parentId: numberValue(post.post_parent),
 			slug: stringValue(post.post_name),
@@ -275,19 +317,13 @@ export function normalizeWordPress(
 		.filter((post) => !classifiedPageIds.has(numberValue(post.ID)))
 		.map((post) => toContent(post, 'page'))
 
-	const attachmentRows = tables.wp_posts.filter(
-		(post) =>
-			stringValue(post.post_type) === 'attachment' &&
-			stringValue(post.post_mime_type).startsWith('image/'),
-	)
-	const attachmentIds = new Set(attachmentRows.map((post) => numberValue(post.ID)))
 	const albumByPhoto = new Map<number, number[]>()
 	for (const album of albums) {
 		for (const gallery of album.galleries) {
 			const derivedAttachmentIds = attachmentRows
 				.filter((attachment) => {
 					const refs = relations.get(numberValue(attachment.ID)) ?? []
-					const matchesTag =
+					return (
 						gallery.tag !== null &&
 						refs.some(
 							(term) =>
@@ -296,14 +332,14 @@ export function normalizeWordPress(
 									(value) => value.toLowerCase() === gallery.tag?.toLowerCase(),
 								),
 						)
-					const matchesFolder = refs.some(
-						(term) =>
-							term.taxonomy === folderTaxonomy && gallery.folderIds.includes(term.id),
 					)
-					return matchesTag || matchesFolder
 				})
 				.map((attachment) => numberValue(attachment.ID))
-			for (const attachmentId of [...gallery.attachmentIds, ...derivedAttachmentIds]) {
+			for (const attachmentId of [
+				...gallery.attachmentIds,
+				...(gallery.folderAttachmentIds ?? []),
+				...derivedAttachmentIds,
+			]) {
 				albumByPhoto.set(attachmentId, [
 					...(albumByPhoto.get(attachmentId) ?? []),
 					album.wordpressId,
@@ -373,6 +409,25 @@ export function normalizeWordPress(
 			),
 		),
 	].sort((left, right) => left - right)
+	// a folder a gallery names that the folder taxonomy lacks; none is checked without one
+	const folderIds = new Set(
+		taxonomies.filter((term) => term.taxonomy === folderTaxonomy).map((term) => term.id),
+	)
+	const brokenGalleryFolderIds =
+		folderTaxonomy === undefined
+			? []
+			: [
+					...new Set(
+						[...albums, ...articles, ...pages].flatMap((item) =>
+							item.galleries.flatMap((gallery) =>
+								gallery.folderIds.filter((folderId) => !folderIds.has(folderId)),
+							),
+						),
+					),
+				].sort((left, right) => left - right)
+	const dynamicGalleries = [...albums, ...articles, ...pages]
+		.filter((item) => item.galleries.some((gallery) => gallery.dynamic))
+		.map((item) => item.legacyId)
 	const brokenParents = tables.wp_posts
 		.filter(
 			(post) =>
@@ -451,10 +506,12 @@ export function normalizeWordPress(
 		quality: {
 			ambiguousNeutralLanguage: [...new Set(ambiguousNeutralLanguage)],
 			brokenGalleryAttachmentIds,
+			brokenGalleryFolderIds,
 			brokenParents,
 			brokenTermRelationships,
 			duplicateAttachmentFiles,
 			duplicateUrls,
+			dynamicGalleries,
 			foreignLanguageBlocks: [...new Set(foreignLanguageBlocks)],
 			missingTranslations,
 			missingAttachmentFiles,

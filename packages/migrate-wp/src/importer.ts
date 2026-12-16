@@ -24,6 +24,7 @@ import {
 	untranslatedLetters,
 } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
+import { folderTaxonomy } from './media.ts'
 import {
 	type AlbumData,
 	albumSchema,
@@ -36,7 +37,12 @@ import {
 	type SiteTaxonomy,
 } from './site.ts'
 import type { SourceConfig } from './source-config.ts'
-import type { LegacyPhoto } from './wordpress/normalize.ts'
+import {
+	galleryPhotoIds,
+	type LegacyContent,
+	type LegacyPhoto,
+	parseShortcodeAttributes,
+} from './wordpress/normalize.ts'
 
 // the import mapping turns the legacy corpus into a candidate snapshot of the site's content. The
 // mapping is derived from the migration data (see full-mapping.ts) and validated strictly here, so a
@@ -185,6 +191,18 @@ const mappingSchema = z
 				),
 			})
 			.strict(),
+		// articles left out by the post format `postFormats` of the migration source config skips
+		documentDrops: z
+			.array(
+				z
+					.object({
+						legacyId: z.string(),
+						reason: z.literal('post-format'),
+						format: z.string().min(1),
+					})
+					.strict(),
+			)
+			.optional(),
 		tagAliases: z.record(z.string(), kebabIdSchema),
 		tagDrops: z.array(z.string()),
 		geographicTagDrops: z.array(z.string()),
@@ -474,8 +492,8 @@ export function serializeLegacyMarkdown(
 }
 
 // what the importer takes from the migration source config: the WordPress taxonomies of tags, places
-// and dimensions
-export type ImportRules = Pick<SourceConfig, 'taxonomies'>
+// and dimensions, and the media library whose folders the galleries name
+export type ImportRules = Pick<SourceConfig, 'media' | 'taxonomies'>
 
 // the site's locales in a fixed order, so the imported files come out the same whatever their order
 // in the site config
@@ -724,6 +742,74 @@ function photoDimensions(
 	return Object.keys(result).length > 0 ? result : undefined
 }
 
+const WEB_URL = /^https?:\/\/[^\s"'<>]+$/i
+
+// an embed of a legacy body: an iframe, the `[embed]` and `[video]` shortcodes, or a line holding a
+// bare URL, which WordPress shows as an embed
+const EMBED_PATTERN =
+	/<iframe\b([^>]*)>(?:[\s\S]*?<\/iframe>)?|\[embed\b[^\]]*\]([\s\S]*?)\[\/embed\]|\[video\b([^\]]*)\](?:([\s\S]*?)\[\/video\])?|^[ \t]*(https?:\/\/[^\s<>"'\]]+)[ \t]*$/gim
+
+type LegacyEmbed = {
+	url: string
+	// the iframe and the `[video]` shortcode lose their URL to sanitization; the others keep it as text
+	isStripped: boolean
+}
+
+function embedOf(groups: (string | undefined)[]): LegacyEmbed | undefined {
+	const [iframe, embed, video, videoBody, bare] = groups
+	if (iframe !== undefined) {
+		const url = parseShortcodeAttributes(iframe).src
+		return url ? { url, isStripped: true } : undefined
+	}
+	if (embed !== undefined)
+		return embed.trim() ? { url: embed.trim(), isStripped: false } : undefined
+	if (video !== undefined) {
+		const attributes = parseShortcodeAttributes(video)
+		const url =
+			attributes.src ??
+			Object.values(attributes).find((value) => WEB_URL.test(value)) ??
+			(WEB_URL.test(videoBody?.trim() ?? '') ? videoBody?.trim() : undefined)
+		return url ? { url, isStripped: true } : undefined
+	}
+	return bare ? { url: bare, isStripped: false } : undefined
+}
+
+// the post format whose embeds stay in the body as links; the site has no video block
+const VIDEO_FORMAT = 'video'
+
+// a body of a video post gets each embed as a link, listed for review; another body keeps its embeds
+// for sanitization, and each one that loses its URL there is listed as dropped
+function legacyBodyEmbeds(
+	value: string,
+	source: LegacyContent,
+	locale: string,
+	report: ImportReportItem[],
+): string {
+	const isVideo = source.format === VIDEO_FORMAT
+	const field = `content.${locale}.embed`
+	return value.replace(EMBED_PATTERN, (match: string, ...groups: (string | undefined)[]) => {
+		const embed = embedOf(groups.slice(0, 5))
+		if (!embed) return match
+		if (isVideo && WEB_URL.test(embed.url)) {
+			report.push({
+				entity: source.legacyId,
+				field,
+				action: 'review',
+				detail: `video embed kept as a link: ${embed.url}`,
+			})
+			return `<a href="${embed.url}">${embed.url}</a>`
+		}
+		if (embed.isStripped)
+			report.push({
+				entity: source.legacyId,
+				field,
+				action: 'drop',
+				detail: `embed removed: ${embed.url}`,
+			})
+		return match
+	})
+}
+
 // a page mapping of kind `course` becomes a document of the courses collection
 function documentCollection(
 	collection: 'articles' | 'pages',
@@ -763,15 +849,30 @@ function importDocuments(
 		if (documentMap.status === 'published' && hasTranslationGap) {
 			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
 		}
+		if (source.format === VIDEO_FORMAT)
+			report.push({
+				entity: source.legacyId,
+				field: 'format',
+				action: 'review',
+				detail: 'post format video imported as an article; its embeds stay links until the site has a video block',
+			})
 		const serializedBodies = Object.fromEntries(
 			locales
 				.filter((locale) => !omitted.includes(locale))
 				.map((locale) => [
 					locale,
-					serializeLegacyMarkdownDetailed(source.content.value[locale] ?? '', {
-						title: source.title.value[locale] ?? '',
-						documentKey: documentMap.translationKey,
-					}),
+					serializeLegacyMarkdownDetailed(
+						legacyBodyEmbeds(
+							source.content.value[locale] ?? '',
+							source,
+							locale,
+							report,
+						),
+						{
+							title: source.title.value[locale] ?? '',
+							documentKey: documentMap.translationKey,
+						},
+					),
 				]),
 		)
 		const bodies = Object.fromEntries(
@@ -864,6 +965,41 @@ function importDocuments(
 		})
 	}
 	return result
+}
+
+// every gallery link the corpus cannot resolve: an attachment it lacks, a folder the folder taxonomy
+// lacks, and a dynamic gallery of every folder, which is not expanded
+function reportGalleries(
+	corpus: NormalizedCorpus,
+	rules: ImportRules,
+	report: ImportReportItem[],
+): void {
+	const photoIds = new Set(corpus.photos.map((photo) => photo.wordpressId))
+	const taxonomy = folderTaxonomy(rules)
+	const folderIds = new Set(
+		corpus.taxonomies.filter((term) => term.taxonomy === taxonomy).map((term) => term.id),
+	)
+	for (const item of [...corpus.albums, ...corpus.articles, ...corpus.pages]) {
+		item.galleries.forEach((gallery, index) => {
+			const add = (detail: string) =>
+				report.push({
+					entity: item.legacyId,
+					field: `galleries[${index}]`,
+					action: 'review',
+					detail,
+				})
+			for (const id of gallery.attachmentIds)
+				if (!photoIds.has(id)) add(`attachment ${id} is missing from the corpus`)
+			if (taxonomy !== undefined)
+				for (const id of gallery.folderIds)
+					if (!folderIds.has(id)) add(`media folder ${id} is missing from ${taxonomy}`)
+			if (gallery.dynamic) add('dynamic gallery of every media folder, not expanded')
+			if (gallery.attachmentIds.length > 0 && (gallery.folderAttachmentIds ?? []).length > 0)
+				add(
+					`photos of media folders ${gallery.folderIds.join(', ')} not added: the gallery names attachments`,
+				)
+		})
+	}
 }
 
 export function parseContentImportMapping(value: unknown): ContentImportMapping {
@@ -977,7 +1113,7 @@ export function buildImportCandidate(
 		}
 		const gallery = source.galleries[albumMap.galleryIndex]
 		if (!gallery) throw new Error(`Missing gallery index for ${source.legacyId}`)
-		if (JSON.stringify(gallery.attachmentIds) !== JSON.stringify(albumMap.photoIds)) {
+		if (JSON.stringify(galleryPhotoIds(gallery)) !== JSON.stringify(albumMap.photoIds)) {
 			throw new Error(`Gallery order drift for ${source.legacyId}`)
 		}
 		const canonicalPhotoIds = albumMap.photoIds.map((legacyId) => {
@@ -1047,6 +1183,17 @@ export function buildImportCandidate(
 			}
 		}
 	}
+
+	for (const drop of mapping.documentDrops ?? []) {
+		requireByLegacyId(corpus.articles, drop.legacyId, 'article drop')
+		report.push({
+			entity: drop.legacyId,
+			field: 'format',
+			action: 'drop',
+			detail: `post format ${drop.format} skipped by postFormats of the migration source config`,
+		})
+	}
+	reportGalleries(corpus, rules, report)
 
 	for (const drop of mapping.albumDrops) {
 		requireByLegacyId(corpus.albums, drop.legacyId, 'album drop')

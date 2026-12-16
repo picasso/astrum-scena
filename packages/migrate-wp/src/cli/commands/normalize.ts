@@ -9,6 +9,7 @@ import sharp from 'sharp'
 
 import { firstText, type SiteLanguages } from '../../language.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { folderTaxonomy } from '../../media.ts'
 import { migrationPaths, NORMALIZED_DIR } from '../../paths.ts'
 import { languageAdapter, loadSourceConfig, type SourceConfig } from '../../source-config.ts'
 import { parseSqlZip } from '../../wordpress/mysql-dump.ts'
@@ -199,6 +200,7 @@ function qualityMarkdown(
 	site: SiteLanguages,
 ): string {
 	const q = normalized.quality
+	const folders = folderTaxonomy(source)
 	const codes = site.locales.map((locale) => locale.toUpperCase()).join('/')
 	const reference = site.referenceLocale.toUpperCase()
 	return `# Отчёт о качестве WordPress-источника
@@ -211,6 +213,8 @@ function qualityMarkdown(
 - Сущностей с блоками других языков, отброшенными из ${codes}: **${q.foreignLanguageBlocks.length}**.
 - Сущностей с текстом опорного языка (${reference}) без явной ${codes}-разметки: **${q.ambiguousNeutralLanguage.length}**.
 - Битых ссылок на attachment ID из gallery shortcode: **${q.brokenGalleryAttachmentIds.length}**.
+- Битых ссылок на папку медиатеки из gallery shortcode: **${q.brokenGalleryFolderIds.length}**.
+- Динамических галерей (все папки), не раскрытых нормализацией: **${q.dynamicGalleries.length}**.
 - Битых \`post_parent\`: **${q.brokenParents.length}**.
 - Битых term relationships: **${q.brokenTermRelationships.length}**.
 - Отсутствующих корней классификации: **${q.missingClassificationRoots.length}**.
@@ -248,6 +252,16 @@ ${q.ambiguousNeutralLanguage.length ? q.ambiguousNeutralLanguage.map((id) => `- 
 
 ${q.brokenGalleryAttachmentIds.length ? q.brokenGalleryAttachmentIds.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
 
+### Битые ссылки галерей на папки медиатеки
+
+${folders === undefined ? 'Медиатека не задана в конфиге источника: папки не проверяются.' : q.brokenGalleryFolderIds.length ? q.brokenGalleryFolderIds.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+
+### Динамические галереи
+
+Галерея случайных фото всех папок (\`randset="true"\`) не раскрывается в фото альбома.
+
+${q.dynamicGalleries.length ? q.dynamicGalleries.map((id) => `- \`${id}\``).join('\n') : 'Не обнаружены.'}
+
 ### Битые родительские связи
 
 ${q.brokenParents.length ? q.brokenParents.map(({ id, parentId }) => `- \`${id}\` → \`${parentId}\``).join('\n') : 'Не обнаружены.'}
@@ -267,7 +281,7 @@ ${q.skippedPages.length ? q.skippedPages.map(({ id, slug }) => `- \`${slug}\` (\
 
 ### Неоднозначности
 
-${source.mediaFolders ? `- Имена и slug терминов \`${source.mediaFolders.taxonomy}\` сохранены дословно, даже когда не совпадают.\n` : ''}
+${folders === undefined ? '' : `- Имена и slug терминов \`${folders}\` сохранены дословно, даже когда не совпадают.\n`}
 - Организацию «категория → альбом» задаёт импорт, а не нормализация.
 - Сопоставление чистых мастеров ведётся отдельной SHA-картой и не выводится из WordPress-данных
   автоматически.
@@ -468,7 +482,7 @@ export async function normalize(context: CliContext): Promise<number> {
 			path.join(normalizedDirectory, 'categories.jsonl'),
 			taxonomyRows(normalized.taxonomies, [
 				'category',
-				...(source.mediaFolders ? [source.mediaFolders.taxonomy] : []),
+				...[folderTaxonomy(source)].filter((taxonomy) => taxonomy !== undefined),
 			]),
 		),
 		writeJsonLines(

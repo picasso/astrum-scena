@@ -4,9 +4,10 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // the knowledge of one WordPress site belongs in its migration source config and its site config,
-// never in the package code: these are the literals the first migrated site left there
-const SITE_LITERALS: [name: string, pattern: RegExp][] = [
-	['the media folder taxonomy', /wpmf-category/],
+// never in the package code: these are the literals the first migrated site left there. The folder
+// taxonomy of a media plugin is the knowledge of its adapter, so `media.ts` alone names it
+const SITE_LITERALS: [name: string, pattern: RegExp, allowedIn?: string][] = [
+	['a media folder taxonomy', /wpmf-category|zumedia-folders/, 'media.ts'],
 	['the private folder pattern', /_private\b/],
 	['the place taxonomy', /['"`]location['"`]/],
 	['the album root slug', /['"`]portfolio['"`]/],
@@ -16,8 +17,11 @@ const SITE_LITERALS: [name: string, pattern: RegExp][] = [
 	['a literal locale', /(?<!lang=)['"`](?:ru|en)['"`]|\.(?:ru|en)\b(?!\s*\()/],
 ]
 
-function findSiteLiterals(text: string): string[] {
-	return SITE_LITERALS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
+// `file` is relative to the package sources
+function findSiteLiterals(text: string, file = ''): string[] {
+	return SITE_LITERALS.filter(
+		([, pattern, allowedIn]) => allowedIn !== file && pattern.test(text),
+	).map(([name]) => name)
 }
 
 const SRC = import.meta.dirname
@@ -40,11 +44,12 @@ describe('site literals in the package code', () => {
 	it('finds none outside the tests and the fixtures', async () => {
 		const files = await packageCode()
 		expect(files).toContain(path.join(SRC, 'wordpress', 'normalize.ts'))
+		expect(files).toContain(path.join(SRC, 'media.ts'))
 		const found: string[] = []
 		for (const file of files) {
 			const lines = (await readFile(file, 'utf8')).split('\n')
 			lines.forEach((line, index) => {
-				for (const name of findSiteLiterals(line))
+				for (const name of findSiteLiterals(line, path.relative(SRC, file)))
 					found.push(`${path.relative(SRC, file)}:${index + 1}: ${name}`)
 			})
 		}
@@ -52,7 +57,8 @@ describe('site literals in the package code', () => {
 	})
 
 	it.each([
-		["const taxonomy = 'wpmf-category'", 'the media folder taxonomy'],
+		["const taxonomy = 'wpmf-category'", 'a media folder taxonomy'],
+		["term.taxonomy === 'zumedia-folders'", 'a media folder taxonomy'],
 		['if (/_private/i.test(name)) return', 'the private folder pattern'],
 		["term.taxonomy === 'location'", 'the place taxonomy'],
 		["const ROOTS = ['portfolio']", 'the album root slug'],
@@ -63,6 +69,14 @@ describe('site literals in the package code', () => {
 		['const title = value.ru || value.en', 'a literal locale'],
 	])('catches the probe %s', (probe, name) => {
 		expect(findSiteLiterals(probe)).toContain(name)
+	})
+
+	it('lets the media adapters alone name the folder taxonomy of a plugin', () => {
+		const line = "\t'zu-media': 'zumedia-folders',"
+		expect(findSiteLiterals(line, 'media.ts')).toEqual([])
+		expect(findSiteLiterals(line, path.join('wordpress', 'normalize.ts'))).toEqual([
+			'a media folder taxonomy',
+		])
 	})
 
 	it.each([

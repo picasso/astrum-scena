@@ -147,3 +147,118 @@ describe('buildImportCandidate', () => {
 		).toThrow('Unmapped competition "worlds-2018" on wp:attachment:1101')
 	})
 })
+
+describe('legacy embeds', () => {
+	const body = 'Snow.\n[video mp4="https://video.example/3.mp4"][/video]\nhttps://video.example/4'
+	const withFirstSnow = (format: string, text: string) => ({
+		...synthetic.corpus,
+		articles: synthetic.corpus.articles.map((article) =>
+			article.legacyId === 'wp:article:1030'
+				? {
+						...article,
+						format,
+						content: {
+							...article.content,
+							value: Object.fromEntries(
+								Object.keys(article.content.value).map((locale) => [locale, text]),
+							),
+						},
+					}
+				: article,
+		),
+	})
+	const candidateOf = (format: string, text = body) =>
+		buildImportCandidate(
+			withFirstSnow(format, text),
+			mapping(),
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+	const embedRows = (format: string, text = body) =>
+		candidateOf(format, text)
+			.report.filter(
+				(item) => item.entity === 'wp:article:1030' && item.field === 'content.en.embed',
+			)
+			.map((item) => `${item.action} ${item.detail}`)
+
+	it('keeps the video shortcode and a bare URL line of a video post as links', () => {
+		const english = candidateOf('video').documents.find(
+			(document) =>
+				document.entry.data.translationKey === 'first-snow' &&
+				document.entry.data.locale === 'en',
+		)
+		expect(english?.body).toContain('(<https://video.example/3.mp4>)')
+		expect(english?.body).toContain('(<https://video.example/4>)')
+		expect(embedRows('video')).toEqual([
+			'review video embed kept as a link: https://video.example/3.mp4',
+			'review video embed kept as a link: https://video.example/4',
+		])
+	})
+
+	it('lists the video shortcode of another post as dropped, the bare URL staying text', () => {
+		expect(embedRows('standard')).toEqual(['drop embed removed: https://video.example/3.mp4'])
+	})
+
+	const englishBody = (format: string, text: string) =>
+		candidateOf(format, text).documents.find(
+			(document) =>
+				document.entry.data.translationKey === 'first-snow' &&
+				document.entry.data.locale === 'en',
+		)?.body
+
+	it('keeps an iframe of a video post as a link, listed for review', () => {
+		const iframe = 'Snow.\n<iframe src="https://video.example/5"></iframe>'
+		expect(englishBody('video', iframe)).toContain('(<https://video.example/5>)')
+		expect(embedRows('video', iframe)).toEqual([
+			'review video embed kept as a link: https://video.example/5',
+		])
+	})
+
+	it('takes the URL of a video shortcode from its body', () => {
+		const paired = 'Snow.\n[video]https://video.example/a.mp4[/video]'
+		expect(englishBody('video', paired)).toContain('(<https://video.example/a.mp4>)')
+		expect(embedRows('standard', paired)).toEqual([
+			'drop embed removed: https://video.example/a.mp4',
+		])
+	})
+
+	it('reads an unquoted iframe source', () => {
+		expect(
+			embedRows('standard', 'Snow.\n<iframe src=https://video.example/6></iframe>'),
+		).toEqual(['drop embed removed: https://video.example/6'])
+	})
+})
+
+describe('gallery report', () => {
+	it('lists the folder photos a gallery of attachments leaves out of the album', () => {
+		const corpus = {
+			...synthetic.corpus,
+			albums: synthetic.corpus.albums.map((album) =>
+				album.legacyId === 'wp:album:1010'
+					? {
+							...album,
+							galleries: album.galleries.map((gallery, index) =>
+								index === 0
+									? { ...gallery, folderIds: [301], folderAttachmentIds: [1103] }
+									: gallery,
+							),
+						}
+					: album,
+			),
+		}
+		const candidate = buildImportCandidate(
+			corpus,
+			mapping(),
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+		expect(candidate.report).toContainEqual({
+			entity: 'wp:album:1010',
+			field: 'galleries[0]',
+			action: 'review',
+			detail: 'photos of media folders 301 not added: the gallery names attachments',
+		})
+	})
+})

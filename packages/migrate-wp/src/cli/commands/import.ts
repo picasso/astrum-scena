@@ -373,6 +373,7 @@ function reportMarkdown({
 
 - Transform (статья → курс): **${reconciliation.transformed}**.
 - Excluded (намеренно вне сайта): **${reconciliation.excluded}**.
+- Skipped (формат записи, \`postFormats: skip\`): **${reconciliation.skipped}**.
 - Review-заметки (non-blocking): **${reconciliation.review}**.
 - Sanitization: presentation-разметка срезана в **${lossCounts.sanitize}** телах; безопасные authored
   links сохранены как Markdown; отброшено полей/тегов (drop): **${lossCounts.drop}**. Пер-сущностные
@@ -786,7 +787,7 @@ async function runCheck(workspace: Workspace): Promise<number> {
 	if (!before) throw new Error(`The import ownership sidecar is missing; run ${BIN} import`)
 	const edited = await editedOwnedFiles(workspace, before.value)
 	const { imported } = check.reconciliation
-	const summary = `imported albums=${imported.albums} photos=${imported.photos} articles=${imported.articles} pages=${imported.pages} courses=${imported.courses}; transformed=${check.reconciliation.transformed} excluded=${check.reconciliation.excluded} review=${check.reconciliation.review}`
+	const summary = `imported albums=${imported.albums} photos=${imported.photos} articles=${imported.articles} pages=${imported.pages} courses=${imported.courses}; transformed=${check.reconciliation.transformed} excluded=${check.reconciliation.excluded} skipped=${check.reconciliation.skipped} review=${check.reconciliation.review}`
 	if (edited.length > 0) {
 		workspace.out(
 			`import check: PASS (inputs and candidate; ${summary}). src/content is in working mode (ADR-0012): ${edited.length} owned file(s) edited since the import, such as ${edited[0]}, so the projection is not compared`,

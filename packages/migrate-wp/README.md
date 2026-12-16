@@ -86,7 +86,8 @@ taxonomies:
     tags: [post_tag] # the taxonomies whose terms are tags of the site
     places: [location] # and places
     dimensions: { events: competition } # a taxonomy per dimension of the site; values by term slug
-mediaFolders: { taxonomy: wpmf-category, privatePattern: _private } # private folders: unlisted photos
+media: { adapter: zu-media, privatePattern: _private, inheritPrivacy: true } # or wp-media-folder
+postFormats: { video: article, aside: skip } # standard is always an article
 anchors: { watermark: 'wp:attachment:1', dynamicAlbum: 'wp:album:2', about: 'wp:page:3' }
 placeholderMarkers: [lorem ipsum] # besides the generic ones, searched before publishing
 ```
@@ -95,8 +96,26 @@ The adapter must fit the site: `monolingual` needs one locale, `qtranslate` two 
 category must be a category of the site and a dimension one of its `content.taxonomy.dimensions`. An
 album takes the category of its editorial, else the default of its root. The term slug of a dimension
 taxonomy is the value of the dimension; a slug its dictionary lacks fails the import with the photo
-and the slug. Without `mediaFolders` no photo joins an album through a media folder and none is
-private; an anchor left out is not checked.
+and the slug. An anchor left out is not checked.
+
+`media.adapter` names the media library plugin. Its folders are the terms of its taxonomy,
+`zumedia-folders` for `zu-media` and `wpmf-category` for `wp-media-folder`, unless `media.taxonomy`
+names another (a zu-media library kept in the WP Media Folder taxonomy). A gallery names folders by
+`albums="N"`, `ids="folder:N"` and `randset="N"` of the zu theme or `wpmf_folder_id="N,M"` of WP Media
+Folder, whatever the adapter; a gallery without attachment IDs shows the photos of its folders, by
+folder and then by ID, and an album takes the photos of its first gallery. `randset="true"`, random
+photos of every folder, is listed as a dynamic gallery and not expanded. A folder is private when its
+name matches `privatePattern` or, for `zu-media`, its termmeta `lock` is set; with
+`inheritPrivacy: true` the folders under a private one are private too. A private folder's photos
+are imported unlisted. Without `media` no photo joins an album through a folder and none is private.
+
+The corpus keeps the post format of each article (`standard` without one). `postFormats` makes each
+other format an `article` or `skip`: a skipped article is left out of the import and listed in its
+report, and an article of a format the config does not name fails the import before it builds
+anything. A `video` post is imported as an article whose embeds (an iframe, `[embed]`, `[video]` or a
+line holding a bare URL) stay in the body as links, each listed for review; in another document an
+embed the import strips is listed as dropped with its URL. The quality report of `normalize` and the
+import report both list a gallery's missing attachments and missing folders.
 
 ## The migration data
 

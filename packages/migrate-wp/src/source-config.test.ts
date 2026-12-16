@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 import { SOURCE_PATH } from './__fixtures__/wordpress/dump.ts'
+import { privateFolderMatcher } from './media.ts'
 import {
 	parseSourceConfig,
-	privateFolderMatcher,
 	siteIssues,
 	sourceConfigIssues,
 	sourceConfigSchema,
@@ -38,10 +38,11 @@ describe('sourceConfigSchema', () => {
 			roots: { albums: [], articles: [] },
 			skipPages: [],
 			taxonomies: { tags: [], places: [], dimensions: {} },
+			postFormats: {},
 			anchors: {},
 			placeholderMarkers: [],
 		})
-		expect(privateFolderMatcher(config)).toBeUndefined()
+		expect(privateFolderMatcher(config, [])).toBeUndefined()
 	})
 
 	it('names an unknown key by its path', async () => {
@@ -51,6 +52,10 @@ describe('sourceConfigSchema', () => {
 		).toEqual(['language.extra: unknown key'])
 		expect(sourceConfigIssues({ ...value, mediaFolder: {} })).toEqual([
 			'mediaFolder: unknown key',
+		])
+		// the key of the media folders before the media adapters
+		expect(sourceConfigIssues({ ...value, mediaFolders: { taxonomy: 'folders' } })).toEqual([
+			'mediaFolders: unknown key',
 		])
 	})
 
@@ -63,16 +68,29 @@ describe('sourceConfigSchema', () => {
 		expect(
 			sourceConfigIssues({
 				...value,
-				mediaFolders: { taxonomy: 'folders', privatePattern: '(' },
+				media: { adapter: 'wp-media-folder', privatePattern: '(' },
 			}),
-		).toEqual(['mediaFolders.privatePattern: must be a valid regular expression'])
+		).toEqual(['media.privatePattern: must be a valid regular expression'])
 	})
 
-	it('matches a private media folder of its taxonomy case-insensitively', async () => {
-		const matcher = privateFolderMatcher(sourceConfigSchema.parse(await fixture()))!
-		expect(matcher({ name: 'Notes_PRIVATE', taxonomy: 'wpmf-category' })).toBe(true)
-		expect(matcher({ name: 'Notes_private', taxonomy: 'post_tag' })).toBe(false)
-		expect(matcher({ name: 'Notes', taxonomy: 'wpmf-category' })).toBe(false)
+	it('rejects an unknown media adapter', async () => {
+		const value = await fixture()
+		expect(sourceConfigIssues({ ...value, media: { adapter: 'nextgen' } })[0]).toMatch(
+			/^media\.adapter: /,
+		)
+	})
+
+	it('takes an article or skip for each post format, and never skips standard', async () => {
+		const value = await fixture()
+		expect(
+			sourceConfigIssues({ ...value, postFormats: { video: 'article', aside: 'skip' } }),
+		).toEqual([])
+		expect(sourceConfigIssues({ ...value, postFormats: { video: 'page' } })[0]).toMatch(
+			/^postFormats\.video: /,
+		)
+		expect(sourceConfigIssues({ ...value, postFormats: { standard: 'skip' } })).toEqual([
+			'postFormats: standard is always an article and cannot be skipped',
+		])
 	})
 })
 
