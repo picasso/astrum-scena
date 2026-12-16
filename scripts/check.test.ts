@@ -29,9 +29,15 @@ const ALL_CHECKS = [
 ]
 
 describe('parallel checks', () => {
-	it('runs every check exactly once, and the site gates and unit tests after typecheck', () => {
+	it('runs every check exactly once, and the site gates, the API checks and unit tests after typecheck', () => {
 		expect([...CHECK_GROUPS.flat()].sort()).toEqual([...ALL_CHECKS].sort())
-		expect(CHECK_GROUPS[0]).toEqual(['typecheck', 'check:site', 'test'])
+		expect(CHECK_GROUPS[0]).toEqual([
+			'typecheck',
+			'check:site',
+			'check:api-snapshot',
+			'check:api-docs',
+			'test',
+		])
 	})
 	it('names only scripts of the root package.json', () => {
 		const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as {
@@ -113,11 +119,11 @@ process.exit(process.argv[2] === 'typecheck' ? 7 : 0)
 			)
 			expect(result.status).toBe(1)
 			const commands = readFileSync(fixture.calls, 'utf8').trim().split('\n')
+			const afterTypecheck = CHECK_GROUPS[0].slice(1) as readonly string[]
 			expect(commands).toContain('typecheck')
-			expect(commands).not.toContain('check:site')
-			expect(commands).not.toContain('test')
+			for (const command of afterTypecheck) expect(commands).not.toContain(command)
 			expect(commands.sort()).toEqual(
-				ALL_CHECKS.filter((command) => !['check:site', 'test'].includes(command)).sort(),
+				ALL_CHECKS.filter((command) => !afterTypecheck.includes(command)).sort(),
 			)
 		} finally {
 			fixture.remove()
