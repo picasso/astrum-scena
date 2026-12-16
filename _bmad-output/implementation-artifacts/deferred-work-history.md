@@ -804,3 +804,7 @@
   summary: Опубликованная статья с переводом `translate` в draft публикует легаси EN-тело, если оно латиницей (`englishBodyUntranslated` смотрит только на кириллицу) (не проверено, оценка — medium).
   evidence: Codex-ревью 8.1c (blind, edge, `full-mapping.ts:125`); решит синтетическая статья с латинским непереведённым EN.
   closed_by: spec-8-2d-importer-gaps.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1d-migrate-wp-gates-and-docs.md`
+  summary: Ни руководство `packages/core/docs/migration.md`, ни README migrate-wp не описывают форматы входов миграции (`content-decisions.yaml`, `album-editorial.yaml`, `photo-editorial.yaml`, `taxonomy-aliases.yaml`, `import-translations.yaml`, `publication-input.yaml`, `errata.yaml`) — ни схемы, ни примера, так что сайт с одним экспортом не дойдёт до первого импорта по документации.
+  evidence: Codex-ревью 8.1d (blind); README перечисляет файлы одной строкой назначения, руководство велит «написать» контракты; форматы перестраивает 8.2 (адаптеры и конфиг миграции), поэтому описывать их нужно там.
+  closed_by: spec-8-2e-site-parity-and-input-docs.md
