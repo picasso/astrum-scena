@@ -788,3 +788,19 @@
   summary: Пустой EN-блок qTranslate (`[:ru]Текст[:en][:]`) даёт пустой английский без `enMissing`, и пропуск перевода не попадает в quality-отчёт.
   evidence: Codex-ревью 8.1b (blind): `parseQTranslate` считает перевод присутствующим по одному маркеру `hasEn`.
   closed_by: spec-8-2a-dump-and-qtranslate-parsing.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
+  summary: Альбом строит состав и обложку только из первой галереи (`full-mapping.ts`, `source.galleries[0]`); фото остальных галерей молча теряются.
+  evidence: Codex-ревью 8.1c (blind); подтверждено по коду, перенесено из эталона как есть.
+  closed_by: spec-8-2d-importer-gaps.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
+  summary: Решение `restore` для медиа страницы About попадает в отчёт, но не в страницу: сериализатор снимает легаси-разметку изображения (не проверено, оценка — medium).
+  evidence: Codex-ревью 8.1c (blind, `full-mapping.ts:382`); решит тест импорта About с решением `restore`.
+  closed_by: spec-8-2d-importer-gaps.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
+  summary: Инлайн-изображения `wp-image-N` в документах кроме About не попадают в inventory (`content-inventory.ts`) и могут сниматься импортёром без отчёта (не проверено, оценка — medium).
+  evidence: Codex-ревью 8.1c (blind, `content-inventory.ts:61`); решит синтетическая статья с инлайн-изображением.
+  closed_by: spec-8-2d-importer-gaps.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
+  summary: Опубликованная статья с переводом `translate` в draft публикует легаси EN-тело, если оно латиницей (`englishBodyUntranslated` смотрит только на кириллицу) (не проверено, оценка — medium).
+  evidence: Codex-ревью 8.1c (blind, edge, `full-mapping.ts:125`); решит синтетическая статья с латинским непереведённым EN.
+  closed_by: spec-8-2d-importer-gaps.md

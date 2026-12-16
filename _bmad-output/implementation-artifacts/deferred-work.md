@@ -29,22 +29,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: Codex-ревью 8.1c (blind, edge); решит тест с опубликованной статьёй, у которой EN-заголовок кириллический, а перевод утверждён.
   target: triage
 - source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: Альбом строит состав и обложку только из первой галереи (`full-mapping.ts`, `source.galleries[0]`); фото остальных галерей молча теряются.
-  evidence: Codex-ревью 8.1c (blind); подтверждено по коду, перенесено из эталона как есть.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: Решение `restore` для медиа страницы About попадает в отчёт, но не в страницу: сериализатор снимает легаси-разметку изображения (не проверено, оценка — medium).
-  evidence: Codex-ревью 8.1c (blind, `full-mapping.ts:382`); решит тест импорта About с решением `restore`.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: Инлайн-изображения `wp-image-N` в документах кроме About не попадают в inventory (`content-inventory.ts`) и могут сниматься импортёром без отчёта (не проверено, оценка — medium).
-  evidence: Codex-ревью 8.1c (blind, `content-inventory.ts:61`); решит синтетическая статья с инлайн-изображением.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: Опубликованная статья с переводом `translate` в draft публикует легаси EN-тело, если оно латиницей (`englishBodyUntranslated` смотрит только на кириллицу) (не проверено, оценка — medium).
-  evidence: Codex-ревью 8.1c (blind, edge, `full-mapping.ts:125`); решит синтетическая статья с латинским непереведённым EN.
-  target: story 8-2-migration-source-adapters
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
   summary: ADR-0011 (шаг 3 и абзац о `/fixcontent`) отправляет errata-петлю в скиллы `/translate` и `/fixcontent`, а они правят `src/content` и не знают ни `errata.yaml`, ни `import-translations.yaml`, так что петля по ADR обходит журнал и контракт переводов.
   evidence: Codex-ревью 8.1c, партия B (blind); `grep -rl "errata\|import-translations" packages/core/skills` пуст; текст про скиллы был в ADR до переноса.
   target: triage

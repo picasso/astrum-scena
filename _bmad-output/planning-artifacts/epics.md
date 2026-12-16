@@ -1191,10 +1191,10 @@ Objective:
       неполный корпус (deferred-work: spec-8-1b-migrate-wp-package-and-wp-parsing.md).
 - [ ] Разбор qTranslate не смешивает блоки других языков с нейтральным текстом и помечает пустой
       EN-блок как пропущенный перевод (deferred-work: spec-8-1b-migrate-wp-package-and-wp-parsing.md).
-- [ ] Альбом учитывает все галереи источника, а не только первую (deferred-work: spec-8-1c-migrate-wp-importer.md).
-- [ ] Решение `restore` для медиа страницы About доходит до страницы (deferred-work: spec-8-1c-migrate-wp-importer.md).
-- [ ] Инлайн-изображения документов учитываются в inventory и отчёте импорта (deferred-work: spec-8-1c-migrate-wp-importer.md).
-- [ ] Непереведённое латинское EN-тело не публикуется при draft-переводе (deferred-work: spec-8-1c-migrate-wp-importer.md).
+- [x] Альбом учитывает все галереи источника, а не только первую (deferred-work: spec-8-1c-migrate-wp-importer.md).
+- [x] Решение `restore` для медиа страницы About доходит до страницы (deferred-work: spec-8-1c-migrate-wp-importer.md).
+- [x] Инлайн-изображения документов учитываются в inventory и отчёте импорта (deferred-work: spec-8-1c-migrate-wp-importer.md).
+- [x] Непереведённое латинское EN-тело не публикуется при draft-переводе (deferred-work: spec-8-1c-migrate-wp-importer.md).
 - [ ] Форматы входов миграции (decisions, editorial, aliases, translations, publication-input, errata) описаны со схемой и примером в документации migrate-wp (deferred-work: spec-8-1d-migrate-wp-gates-and-docs.md).
 
 ### Story 8.3: Migration phase install
