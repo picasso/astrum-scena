@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-17
+
 ### Changed
 
 - The repository takes the version of the core: the entries of this changelog and the root `package.json` move from the repository's own `1.<epic>.<story>` numbering to the matching `0.<epic>.<story>` of the core, and `check:upgrading` and the `package versions` step of `release:check` fail when the repository, the core and migrate-wp differ in version, naming each. After `0.8.5`, the last release numbered by story, the core and migrate-wp follow semver under `1.0.0` as well: `check:api-breaking` takes a patch as a fix or a compatible feature and only the next minor or `1.0.0` as the breaking release, a new `UPGRADING.md` section must be a `0.y.0`, `0.y.z → 1.0.0` without transitions declares the core stable, and `release:check` no longer ties the core version to a story.
