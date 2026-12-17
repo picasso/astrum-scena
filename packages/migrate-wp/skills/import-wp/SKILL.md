@@ -120,9 +120,28 @@ pnpm exec astrum-scena-migrate-wp translations:check
 pnpm exec astrum-scena-migrate-wp errata:check
 ```
 
-After a correction in `errata.yaml` and a redone translation, the owner confirms the translation and
-the skill runs `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`, then
-`translations:check` and `import --check`.
+This skill runs the errata loop of the corpus; the core's `/translate` and `/fixcontent` edit
+`src/content` and take no part in it. The owner writes the translations, this skill starts no
+translation agent:
+
+1. with the owner's consent, edit the reference-locale side of the field in
+   `<dataDir>/legacy/normalized/*.jsonl` and show the changed passage for approval;
+2. add the entry to `<dataDir>/errata.yaml` and run `errata:check`;
+3. run `translations:check` and name the keys it reports stale, then run `translations:review`: it
+   renders the packet over a stale digest, marks those translations `stale` and warns, so the owner
+   reads the old translation next to the corrected source. A correction of `title` or `excerpt` has
+   no stale key, since the digest covers the body only, so name that translation to the owner
+   yourself;
+4. the owner (or an agent at the owner's request) corrects the translation in
+   `<dataDir>/import-translations.yaml`; when the owner confirms the existing text already matches
+   the correction, it stays as it is;
+5. run `translations:review` again; the owner reads the corrected translation in the packet,
+   confirms it and sets its approval themselves;
+6. only then, for each such key, run
+   `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`, then
+   `translations:review`, `translations:check` and `import --check`.
+
+`translations:check` and `import` keep failing on a stale digest until step 6.
 
 ### Phase 5 — Close the phase
 

@@ -327,10 +327,11 @@ locationDrops: []
 ### `import-translations.yaml`
 
 The translations the import applies from the reference locale into another locale, for the entities
-the decisions mark `translate`. The owner approves them by editing the file; a model never sets
-`reviewedByOwner`. `translations:review` and `translations:check` read it, `import` applies an entry
-only once approved and fresh, and `translations:refresh-digest` rewrites a `sourceDigest`. A site of
-one locale has `translations: []`.
+the decisions mark `translate`. The owner writes and approves them by editing the file, an agent
+only at the owner's request; a model never sets `reviewedByOwner`. In the errata loop a translation
+whose source changed is redone here too. `translations:review` and `translations:check` read it,
+`import` applies an entry only once approved and fresh, and `translations:refresh-digest` rewrites a
+`sourceDigest`. A site of one locale has `translations: []`.
 
 | Key                               | What it sets                                                                                                                                                                                | Required |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -501,19 +502,26 @@ sidecar the inventory takes nothing as imported.
 ## `translations:review`, `translations:check` and `translations:refresh-digest`
 
 `translations:review` renders the owner review of `import-translations.yaml` into
-`<reportsDir>/translation-review.md`. `translations:check` fails when the contract does not cover the
+`<reportsDir>/translation-review.md`. A translation whose source digest is stale is still rendered,
+marked `stale` beside the changed source, and the command warns naming its key; any other
+reconciliation error stops it. `translations:check` fails when the contract does not cover the
 entities the decisions mark for translation exactly, carries a stale source digest, is approved
 without the owner's provenance, or its review no longer matches it.
 
 `translations:refresh-digest --key <key>` sets the source digest of one translation to its current
-reference-locale source: the manual step of the errata loop of ADR-0011 after the translation was redone.
+reference-locale source: the manual step of the errata loop of ADR-0011 after the owner corrected the
+translation.
 
 ## `errata:check`
 
-It validates `<dataDir>/errata.yaml` against its schema and lists every wrong entry. The order of the
-errata loop (ADR-0011): correct the corpus, log the correction, redo the translation, then
-`translations:refresh-digest` and `translations:check`, and only then `import --bootstrap`, since the
-import rejects an approved translation with a stale digest and names its key.
+It validates `<dataDir>/errata.yaml` against its schema and lists every wrong entry. The errata loop
+of ADR-0011 is run by the `import-wp` skill, never by the core's `/translate` or `/fixcontent`, which
+edit `src/content`: correct the reference-locale side of the corpus with the owner's consent, log the
+correction here and run `errata:check`, read the stale keys `translations:check` names in the
+`translations:review` packet, let the owner correct each translation in `import-translations.yaml`,
+render `translations:review` again for the owner to read, confirm and approve the correction, and
+only then run `translations:refresh-digest --key <key>`, `translations:check` and `import --check`. The import
+and `translations:check` reject a stale digest and name its key until then.
 
 ## `masters:match` and `masters:map`
 
@@ -527,9 +535,11 @@ from the current directory. `masters:match` scores every JPEG in `--masters` aga
 WordPress photo, by file name and by a small grayscale signature, and writes into
 `<reconciliation>/master-matching/` the proposed map `master-map.proposed.csv` (`auto-matched`,
 `review`, `unmatched`, and `excluded` for a non-JPEG attachment), the three best candidates of each
-photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took.
-`--tracked-output <file>` also writes the proposal as JSONL with master file names only; it replaces
-the file whole, so never point it at the master registry.
+photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took. An exact file
+name matches a photo automatically only when one master has it; a name two masters share sends the
+photo to `review`. `--tracked-output <file>` also writes the proposal as JSONL with master file names
+only and replaces the file whole; given the site's master registry `data/images/masters.jsonl`, by any
+path or symlink, the command fails before it writes anything.
 
 `masters:map` reads the masters the owner dropped into `<reconciliation>/masters-found/wp-NNNNNN/` and
 writes `master-map.generated.csv` with the path, SHA-256, size and dimensions of each: `found` for one

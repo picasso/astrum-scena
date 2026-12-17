@@ -284,32 +284,36 @@ ownership sidecar действуют только в ре-bootstrap. Ручны�
 > процедура этого режима.
 
 В режиме ре-bootstrap generated `src/content/**` править нельзя, а **RU-источник** корпуса
-(`migration/data/legacy/normalized/*.jsonl`) — канонический и редактируемый: сырой WordPress-экспорт
-нужен только для одноразового bootstrap. Опечатки, фактчек-исправления и авторские end-note вносятся
-через errata-петлю ([ADR-0011](adr/0011-legacy-corpus-errata.md)):
+(`<migration.dataDir>/legacy/normalized/*.jsonl`) — канонический и редактируемый: сырой
+WordPress-экспорт нужен только для одноразового bootstrap. Опечатки, фактчек-исправления и авторские
+end-note вносятся через errata-петлю ([ADR-0011](adr/0011-legacy-corpus-errata.md)). Её ведёт скилл
+`import-wp` (фаза 4), команды — подкоманды `astrum-scena-migrate-wp`:
 
-1. Правится `.ru`-сторона нужного поля в `migration/data/legacy/normalized/*.jsonl` — единственная точка
-   правки RU-контента (EN — дериват перевода, вручную не трогается).
-2. Правка фиксируется одной записью в `migration/data/errata.yaml` (схема
-   [`migration/lib/errata.ts`](../migration/lib/errata.ts); валидатор
-   `pnpm content:errata:check` — on-demand, вне `pnpm check` и CI). Точный текст «было → стало» не
-   дублируется — он в git-диффе JSONL.
-3. `pnpm content:import:full` регенерирует `src/content/**` + sidecar → drift-гейт снова зелёный.
-4. Переведённые документы (внутри ре-bootstrap `import-wp`): протухший `sourceDigest`
-   (`content:translations:check`) точечно показывает, какие EN-записи в
-   `migration/data/import-translations.yaml` переделать. End-note — тоже RU-правка тела, которая
-   затем переводится там же. Без переперевода (owner-authorized): при чистом удалении куска
-   (вырезается и в EN) или ошибке только в оригинале перевод не трогается, а digest синхронизируется
-   `content:translations:refresh-digest` (строго ПОСЛЕ того, как EN стал верным). Оговорка: digest
-   покрывает `title`+`content`, но не `excerpt`, поэтому правку excerpt гейт не ловит — EN-excerpt в
-   `import-translations.yaml` синхронизируется по факту правки поля.
-5. `pnpm check` зелёный → коммит.
+1. С согласия владельца правится `.ru`-сторона нужного поля в
+   `<migration.dataDir>/legacy/normalized/*.jsonl` — единственная точка правки RU-контента (EN там —
+   дериват, вручную не трогается).
+2. Правка фиксируется одной записью в `<migration.dataDir>/errata.yaml`; `errata:check` проверяет
+   журнал. Точный текст «было → стало» не дублируется — он в git-диффе JSONL.
+3. `translations:check` называет ключи с протухшим `sourceDigest`, `translations:review` строит пакет:
+   протухший перевод в нём помечен `stale`, команда предупреждает, но пакет пишет, так что прежний EN
+   виден рядом с новым RU. `translations:check` и `import` на протухшем digest падают.
+4. EN-перевод в `<migration.dataDir>/import-translations.yaml` переделывает владелец (или агент по
+   его просьбе); скилл агентов перевода не запускает. End-note — тоже RU-правка тела, которая затем
+   переводится там же. Без переперевода (owner-authorized): при чистом удалении куска (вырезается и
+   в EN) или ошибке только в оригинале перевод не трогается. Оговорка: digest — sha256 RU-тела, без
+   `title` и `excerpt`, поэтому их правку гейт не ловит — EN-заголовок и EN-excerpt синхронизируются
+   по факту правки поля.
+5. Исправленный EN проходит `translations:review`: владелец читает его в пакете, подтверждает и сам
+   ставит утверждение. Только после этого `translations:refresh-digest --key <key>` синхронизирует
+   digest, затем `translations:review`, `translations:check` и `import --check`; в ре-bootstrap
+   `import --bootstrap` регенерирует `src/content/**` и sidecar.
+6. `pnpm check` зелёный → коммит.
 
-В рабочем режиме `/fixcontent` и `/factcheck` (ledger `data/factcheck/ledger.yaml`) работают с
-`src/content` и эту петлю не используют.
+Скиллы ядра `/translate`, `/fixcontent` и `/factcheck` (ledger `data/factcheck/ledger.yaml`) работают
+с `src/content` живого сайта и в эту петлю не входят.
 
-`pnpm content:normalize` без флага `--bootstrap` отказывается перезаписывать уже существующий
-normalized-корпус: ре-нормализация из сырья затёрла бы errata-правки.
+`astrum-scena-migrate-wp normalize` без флага `--bootstrap` отказывается перезаписывать уже
+существующий normalized-корпус: ре-нормализация из сырья затёрла бы errata-правки.
 
 ## Featured foundation и активация S12
 

@@ -121,18 +121,21 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
    [`publication-input.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#publication-inputyaml).
 3. **Translate and correct.** The translations the import applies from the reference locale live in
    [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#import-translationsyaml), each with the digest of its reference
-   source; `translations:review` and `translations:check` keep them and their packet current. A
-   correction to the corpus is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`), and its
-   translation redone, then
-   `translations:refresh-digest --key <key>` and `translations:check` run before the import, which
-   rejects an approved translation with a stale digest and names its key.
+   source; `translations:review` and `translations:check` keep them and their packet current. The
+   `import-wp` skill runs the errata loop: a correction to the corpus, made with the owner's consent,
+   is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`); `translations:review` still renders
+   a translation whose digest went stale, marked `stale`, and the owner corrects it in
+   `import-translations.yaml`; then `translations:refresh-digest --key <key>`, `translations:check`
+   and `import --check` run. The import and `translations:check` reject a stale digest and name its
+   key; the core's `/translate` and `/fixcontent` edit `src/content` and take no part in the loop.
 4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,
    checks it against the site's schemas and writes `src/content` with the ownership sidecar. The
    first run bootstraps; a later one writes only with `--bootstrap`, and never over a file edited
    since. `import --check` writes nothing.
 5. **Match the masters.** `masters:match` proposes a clean master for each WordPress photo of the
    reconciliation directory, by name and image, and `masters:map` maps the masters the owner found
-   by hand. Neither writes the master registry `data/images/masters.jsonl`: the owner moves the
+   by hand. Neither writes the master registry `data/images/masters.jsonl`, and `--tracked-output`
+   refuses it: the owner moves the
    rows they accept into it, cuts the derivatives with `astrum-scena images build` and activates
    them; a photo is published only with a master and an active release, so the import runs again
    with `--bootstrap` after that.

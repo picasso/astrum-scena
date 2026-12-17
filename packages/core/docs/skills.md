@@ -341,8 +341,10 @@ core's catalog is never edited in the site; a trap in the core's code is reporte
 
 **Purpose.** Walks the WordPress migration of the site in its fixed order: normalize the export into
 the legacy corpus, render and check the owner's decisions, import into `src/content`, keep the
-import-only translations and the errata current, then close the phase. It ships with the migration
-package, not with the core, and leaves the site with it.
+import-only translations and the errata current, then close the phase. It runs the errata loop of the
+corpus itself: the owner corrects the translations in `import-translations.yaml`, and the skill starts
+no translation agent. It ships with the migration package, not with the core, and leaves the site
+with it.
 
 **When to run.** While the site is in its migration phase, with the package installed:
 `/import-wp` finds the current step itself, `/import-wp import` names one. After the closure the
