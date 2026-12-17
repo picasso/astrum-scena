@@ -213,6 +213,10 @@
 			"declaration": "Partial<Record<Locale, string>>",
 			"kind": "type"
 		},
+		"MASTERS_REGISTRY_PATH": {
+			"declaration": "\"data/images/masters.jsonl\"",
+			"kind": "value"
+		},
 		"ProtectedLegacyLinks": {
 			"declaration": "LegacyLinkExtraction & { value: string; emittedLinkOccurrences: number; restore: (value: string) => string; }",
 			"kind": "type"

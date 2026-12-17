@@ -40,6 +40,7 @@ export {
 	isLegacyRegistryRow,
 	type LegacyRegistryRow,
 	loadMastersRegistry,
+	MASTERS_REGISTRY_PATH,
 	type RegistryRow,
 } from './lib/images/masters-registry.ts'
 export { loadReleaseDescriptor, type ReleaseDescriptor } from './lib/images/release.ts'

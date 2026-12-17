@@ -13,6 +13,7 @@ import { jsonlFileSchema, parseJsonl } from './jsonl.ts'
 // (the photo id) and the required filename and sha256. The variants are told apart by their keys, so
 // a hybrid row that a key-presence guard would misclassify is rejected
 
+// the path of the master registry from the site root
 export const MASTERS_REGISTRY_PATH = 'data/images/masters.jsonl'
 
 export const legacyRegistryRowSchema = z
