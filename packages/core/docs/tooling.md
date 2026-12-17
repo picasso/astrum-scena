@@ -250,8 +250,9 @@ version changes nothing.
 A package the site depends on extends the core when its `package.json` has the field
 `astrum-scena`, `{ "skills": "<dir>", "phase"?: "<phase>" }`: install puts the skills of that
 directory into the same two directories with the package's version stamp, and their names are
-reserved too. The migration package is one, of the phase `migration`; once the site closes the phase
-(`migration.closed: true`), install refuses to run while the package is installed
+reserved too. The only known phase is `migration`: install and the gate `core-version` fail on a field
+of another shape or another phase, naming the package. The migration package is one, of the phase
+`migration`; once the site closes the phase (`migration.closed: true` in `site.lock.yaml`), install refuses to run while the package is installed
 ([closing the phase](migration.md#closing-the-phase)). A stamped skill no installed package ships
 any more, left behind by a removed package, makes install warn and the gate `skills` fail until it is
 deleted.

@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { type CliContext, label } from '../context.ts'
 import { readExtensions, SKILL_ROOTS } from '../install/bundle.ts'
-import { closedPhaseExtensions } from '../install/site-skills.ts'
+import { closedPhaseExtensions, closedPhaseSource } from '../install/site-skills.ts'
 
 // a site runs the core's reusable workflow at the version it installs: every reference of its
 // workflows to the core's `site.yml` is pinned to a commit SHA whose `# v<version>` comment names the
@@ -106,7 +106,7 @@ function extensionProblems(context: CliContext, core: CoreManifest): string[] {
 	return extensions.flatMap((extension) => {
 		if (closed.has(extension))
 			return [
-				`${extension.name} ${extension.version} is installed, but the site closed its migration phase (migration.closed in site.yaml): remove it from the site's dependencies and its skills (${extension.skills.join(', ')}) from ${SKILL_ROOTS.join(' and ')}`,
+				`${extension.name} ${extension.version} is installed, but the site closed its migration phase (${closedPhaseSource(context)}): remove it from the site's dependencies and its skills (${extension.skills.join(', ')}) from ${SKILL_ROOTS.join(' and ')}`,
 			]
 		return extension.version === core.version
 			? []

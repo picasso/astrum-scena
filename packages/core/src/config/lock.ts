@@ -31,6 +31,8 @@ const LOCK_SCHEMA_VERSION = 1
 
 export const UPGRADE_HINT = 'see UPGRADING.md'
 export const RESOLVE_HINT = 'run astrum-scena config resolve'
+// how an edit of site.yaml reaches what the lock decides
+export const SITE_EDIT_HINT = `after an edit of ${SITE_CONFIG_PATH}, ${RESOLVE_HINT}`
 
 // issues a check outside the schema finds in the config, named by the key path a site writes
 export const siteConfigError = (issues: readonly { path: PropertyKey[]; message: string }[]) =>

@@ -153,6 +153,8 @@ export function readCoreBundle(coreRoot: string): CoreBundle {
 export const EXTENSION_FIELD = BIN
 // the phase of an extension the site removes once it is over
 export const MIGRATION_PHASE = 'migration'
+// the phases an extension may name; a misspelt one would keep its package installed for good
+export const KNOWN_PHASES: readonly string[] = [MIGRATION_PHASE]
 
 export type Extension = {
 	name: string
@@ -180,9 +182,17 @@ function extensionOf(packageRoot: string, manifest: ExtensionManifest): Extensio
 	const field = manifest[EXTENSION_FIELD]
 	if (field === undefined) return undefined
 	const { skills, phase } = (field ?? {}) as { skills?: unknown; phase?: unknown }
-	if (typeof skills !== 'string' || (phase !== undefined && typeof phase !== 'string'))
+	if (
+		typeof skills !== 'string' ||
+		skills === '' ||
+		(phase !== undefined && typeof phase !== 'string')
+	)
 		throw new Error(
 			`${manifest.name}: the field "${EXTENSION_FIELD}" of its package.json is not { "skills": "<dir>", "phase"?: "<phase>" }`,
+		)
+	if (phase !== undefined && !KNOWN_PHASES.includes(phase))
+		throw new Error(
+			`${manifest.name}: the phase "${phase}" in the field "${EXTENSION_FIELD}" of its package.json is not one of the known phases: ${KNOWN_PHASES.join(', ')}`,
 		)
 	const owner = { name: manifest.name, version: manifest.version }
 	return {

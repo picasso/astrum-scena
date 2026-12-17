@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
+import { SITE_EDIT_HINT, SITE_LOCK_PATH } from '../../config/lock.ts'
 import { CORE_ROOT } from '../../core-root.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
-import { EXTENSION_FIELD, MIGRATION_PHASE } from '../install/bundle.ts'
+import { EXTENSION_FIELD, KNOWN_PHASES, MIGRATION_PHASE } from '../install/bundle.ts'
 
 // a fixture core under `core/` at another version than this checkout, a site beside it; the bin runs
 // in `site/`
@@ -199,8 +200,13 @@ describe('the installed core in CI', () => {
 describe('the extensions of the core', () => {
 	const EXTENSION = 'site-extension'
 
-	// a package of the site with the extension field, at `version`, beside the core in its manifest
-	function addExtension(version: string, phase?: string) {
+	// a package of the site with the extension field, at `version`, beside the core in its manifest;
+	// `field` replaces the whole extension field
+	function addExtension(
+		version: string,
+		phase?: string,
+		field: unknown = { skills: 'skills', ...(phase ? { phase } : {}) },
+	) {
 		write(
 			'site/package.json',
 			JSON.stringify({ dependencies: { [NAME]: `~${VERSION}`, [EXTENSION]: version } }),
@@ -210,7 +216,7 @@ describe('the extensions of the core', () => {
 			JSON.stringify({
 				name: EXTENSION,
 				version,
-				[EXTENSION_FIELD]: { skills: 'skills', ...(phase ? { phase } : {}) },
+				[EXTENSION_FIELD]: field,
 			}),
 		)
 		write(`site/node_modules/${EXTENSION}/skills/import-demo/SKILL.md`, '# import\n')
@@ -240,9 +246,34 @@ describe('the extensions of the core', () => {
 		const result = await run()
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain(
-			`${EXTENSION} 0.1.0 is installed, but the site closed its migration phase (migration.closed in site.yaml): remove it from the site's dependencies and its skills (import-demo) from .agents/skills and .claude/skills`,
+			`${EXTENSION} 0.1.0 is installed, but the site closed its migration phase (migration.closed in ${SITE_LOCK_PATH}; ${SITE_EDIT_HINT}): remove it from the site's dependencies and its skills (import-demo) from .agents/skills and .claude/skills`,
 		)
 		expect(result.stderr).not.toContain('the installed core is')
+	})
+
+	it('fails on an extension field of the wrong shape, naming the package', async () => {
+		for (const field of [
+			{ skills: 1 },
+			{ skills: '' },
+			{ skills: 'skills', phase: 1 },
+			'skills',
+		]) {
+			addExtension(VERSION, undefined, field)
+			const result = await run()
+			expect(result.status, JSON.stringify(field)).toBe(1)
+			expect(result.stderr).toContain(
+				`${EXTENSION}: the field "${EXTENSION_FIELD}" of its package.json is not`,
+			)
+		}
+	})
+
+	it('fails on an unknown phase, naming the package and the known phases', async () => {
+		addExtension(VERSION, `${MIGRATION_PHASE}x`)
+		const result = await run()
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`${EXTENSION}: the phase "${MIGRATION_PHASE}x" in the field "${EXTENSION_FIELD}" of its package.json is not one of the known phases: ${KNOWN_PHASES.join(', ')}`,
+		)
 	})
 
 	it('passes a closed phase once its package is gone', async () => {

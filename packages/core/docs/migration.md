@@ -149,9 +149,23 @@ directly; the migration data stays in the repository as a record, and the phase 
 ## Closing the phase
 
 The phase ends with a flag in `site.yaml`, which makes the gates require that the package and its
-skill are gone and stops the package from writing:
+skill are gone and stops the package from writing. The lock decides, as for every key: the flag acts
+once `astrum-scena config resolve` writes it into `site.lock.yaml`, and the messages of the gates and
+of the package name the lock and that step.
 
-1. Set `closed: true` in the section and resolve the lock:
+1. Check that no import was left half done:
+
+    ```sh
+    pnpm exec astrum-scena-migrate-wp import --check
+    ```
+
+    It fails while an interrupted import transaction, its journal or lock, is left in
+    `.cache/content-import`. Only when the failure names that transaction, run `import`: it rolls the
+    transaction back before anything else. Any other failure (an input, the ownership sidecar, a
+    drifted projection) is fixed where the check points, never by running `import`, which would
+    publish. Repeat the check until it passes.
+
+2. Set `closed: true` in the section and resolve the lock:
 
     ```yaml
     migration:
@@ -165,16 +179,18 @@ skill are gone and stops the package from writing:
     ```
 
     From then on every command of `astrum-scena-migrate-wp` but `--help` fails before writing
-    anything, saying the phase is closed, so the import cannot overwrite the edited `src/content`.
+    anything, saying the phase is closed, so the import cannot overwrite the edited `src/content`. An
+    import interrupted before the closure keeps its rollback: `import` then only restores the files
+    from the transaction's backups and fails, and every other command names the transaction.
 
-2. Remove the package, `pnpm remove @picasso-ai/astrum-scena-migrate-wp`, and the skill's directory
+3. Remove the package, `pnpm remove @picasso-ai/astrum-scena-migrate-wp`, and the skill's directory
    `import-wp` from `.agents/skills/` and `.claude/skills/`. Until then `astrum-scena check` fails:
    the gate `core-version` names the package still installed, the gate `skills` each `import-wp`
    directory that carries the install stamp while no installed package ships it, and
    `astrum-scena install` refuses to run while the package is installed. The version of the package
    is no longer compared with the core's.
 
-3. Run `astrum-scena check`: with both gone it passes.
+4. Run `astrum-scena check`: with both gone it passes.
 
 `dataDir` and `reportsDir` stay in the section and their directories in the repository: the corpus,
 the decisions, the errata and the reports are the record of the migration. What the living site reads
