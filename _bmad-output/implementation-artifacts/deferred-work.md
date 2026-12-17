@@ -21,14 +21,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
   target: epic 9
 - source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: Импорт (`packages/migrate-wp/src/import-modes.ts`, `checkFullCandidate`) не сверяет decisions: открытые блокирующие пункты и решения без источника не останавливают `import`, их ловит только `decisions:check`.
-  evidence: Codex-ревью 8.1c (blind); в `checkFullCandidate` нет вызова `reconcileDecisions`, в эталоне его нет и в `import-content.ts`.
-  target: story 8-4-migrate-wp-fixes-after-epic-8
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: Оверлей утверждённого перевода (`applyApprovedTranslations`, `full-mapping.ts`) применяется после проверок публикации и меняет только `documents`, а не `snapshot`: кириллический EN-заголовок опубликованного документа может свалить кандидата до замены, а гейт читает старые поля (не проверено, оценка — medium).
-  evidence: Codex-ревью 8.1c (blind, edge); решит тест с опубликованной статьёй, у которой EN-заголовок кириллический, а перевод утверждён.
-  target: story 8-4-migrate-wp-fixes-after-epic-8
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
   summary: ADR-0011 (шаг 3 и абзац о `/fixcontent`) отправляет errata-петлю в скиллы `/translate` и `/fixcontent`, а они правят `src/content` и не знают ни `errata.yaml`, ни `import-translations.yaml`, так что петля по ADR обходит журнал и контракт переводов.
   evidence: Codex-ревью 8.1c, партия B (blind); `grep -rl "errata\|import-translations" packages/core/skills` пуст; текст про скиллы был в ADR до переноса.
   target: story 8-4-migrate-wp-fixes-after-epic-8
@@ -47,4 +39,8 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
 - source_spec: `_bmad-output/implementation-artifacts/spec-8-4a-release-and-migration-phase.md`
   summary: Журнал транзакции импорта без замка (замок удалён вручную) не откатывается: `acquireLock` берёт новый замок без `replacedToken`, `recoverIfNeeded` бросает «The transaction journal does not match the recoverable stale lock», а новый замок остаётся (`stopHeartbeat` не снимает его при журнале), так что ни `import`, ни откат при закрытой фазе больше не проходят (`packages/migrate-wp/src/cli/commands/import.ts`).
   evidence: Codex-ревью 8.4a (edge); путь не новый — тот же в `runWrite`, а ретро эпика 8 (R11) называет ручное удаление замка выходом из хрупкого замка, что при оставшемся журнале оставляет `src/content` наполовину заменённым до ручного восстановления из `.cache/content-import`.
+  target: triage
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-4b-import-agrees-with-normalize.md`
+  summary: Инвентарь decisions (`packages/migrate-wp/src/content-inventory.ts`, `galleryIds` и `aboutGalleries`) берёт медиа галерей документов и About только из `attachmentIds`, так что фото галерей из папок и по тегу не входят в сверку `documentMedia`/`aboutMedia`, а фильтр пустых галерей About сдвигает их позиции.
+  evidence: Codex-ревью 8.4b (blind); 8.4b свела состав галереи в `galleryPhotoIds` только для альбомов, инвентарь документов её не зовёт (`content-inventory.ts:37-38,63-65`), код не менялся с 8.1.
   target: triage
