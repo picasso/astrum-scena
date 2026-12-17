@@ -172,3 +172,18 @@ it('checks the version of a published migrate-wp, naming it, and skips a private
 		'package versions OK (core 0.6.16, migrate-wp 0.6.16, repository 1.6.16)',
 	)
 })
+
+it('fails a release that bumps the core alone, naming both packages', () => {
+	write(
+		'packages/migrate-wp/package.json',
+		'{ "name": "fixture-migrate-wp", "version": "0.6.15" }\n',
+	)
+	commit('build: publish migrate-wp')
+	git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+	write('package.json', packageJson('1.6.16'))
+	write('packages/core/package.json', '{ "name": "fixture-core", "version": "0.6.16" }\n')
+	const result = run()
+	expect(result.status).toBe(1)
+	expect(result.stderr).toContain('fixture-core@0.6.16, fixture-migrate-wp@0.6.15')
+	expect(result.stderr).toContain('release:check FAILED at package versions')
+})

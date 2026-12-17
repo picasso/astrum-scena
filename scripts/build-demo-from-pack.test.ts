@@ -27,6 +27,7 @@ import {
 import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
+import { RESOLVE_HINT, SITE_EDIT_HINT, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
@@ -96,6 +97,7 @@ import {
 	DISABLED_MODULE_CONTENT_ERROR,
 	docsFiles,
 	DRAFT_SCHEMA_PROBE,
+	errataLog,
 	ESLINT_PROBE,
 	EXEC_BEFORE_APPROVAL_ARGS,
 	expectedCorePages,
@@ -131,6 +133,7 @@ import {
 	missingLegalFiles,
 	ONE_LOCALE,
 	ONE_LOCALE_NAME,
+	openMigrationConfig,
 	outArg,
 	ownerEnv,
 	packageExportProblems,
@@ -3203,6 +3206,29 @@ describe('the packed migrate-wp', () => {
 		])
 	})
 
+	it('opens the migration phase in site.yaml at the default paths, keeping a section it has open', () => {
+		expect(openMigrationConfig('# the site\nschemaVersion: 4\n')).toBe(
+			'# the site\nschemaVersion: 4\nmigration: {}\n',
+		)
+		const text = 'schemaVersion: 4\nmigration:\n  dataDir: data/wp\n'
+		expect(openMigrationConfig(text)).toBe(text)
+		expect(openMigrationConfig(`${text}  closed: true\n`)).toBe(text)
+	})
+
+	it('writes an errata log whose corrections all carry the reference locale', () => {
+		const { referenceLocale } = loadSiteSection(
+			resolve(import.meta.dirname, '..', 'demo'),
+			'content',
+		)
+		const log = parseYaml(errataLog(referenceLocale)) as {
+			version: number
+			corrections: { locale: string }[]
+		}
+		expect(log.version).toBe(1)
+		expect(log.corrections).toHaveLength(1)
+		expect(log.corrections.map(({ locale }) => locale)).toEqual([referenceLocale])
+	})
+
 	it('closes the migration phase in site.yaml, keeping the rest of the text', () => {
 		const text = '# the site\nschemaVersion: 4\nmigration:\n  dataDir: data/wp\n'
 		expect(closedMigrationConfig(text)).toBe(
@@ -3214,6 +3240,7 @@ describe('the packed migrate-wp', () => {
 	})
 
 	const VERSION = '0.8.3'
+	const CLOSED = `the site closed its migration phase (migration.closed in ${SITE_LOCK_PATH}; ${SITE_EDIT_HINT})`
 	const ok = (output: string) => ({ status: 0, output })
 	const failed = (output: string) => ({ status: 1, output })
 	const left = (root: string) =>
@@ -3225,11 +3252,12 @@ describe('the packed migrate-wp', () => {
 		openCheck: ok(
 			`check skills OK (9 skills, 4 agents of core ${VERSION}; ${MIGRATE_WP} ${VERSION}: 1 skills)\ncheck core-version OK (x)`,
 		),
+		openCommand: ok('errata:check OK\n  corrections: 1'),
 		closedCheck: failed(
-			`check core-version FAIL:\n  ${MIGRATE_WP} ${VERSION} is installed, but the site closed its migration phase (…)`,
+			`check core-version FAIL:\n  ${MIGRATE_WP} ${VERSION} is installed, but ${CLOSED}`,
 		),
-		closedInstall: failed('install FAIL: the site closed its migration phase (…)'),
-		closedCommand: failed('errata:check FAIL: the site closed its migration phase (…)'),
+		closedInstall: failed(`install FAIL: ${CLOSED}`),
+		closedCommand: failed(`errata:check FAIL: ${CLOSED}`),
 		skillLeftCheck: failed(
 			`check skills FAIL:\n  ${left('.agents/skills')}\n  ${left('.claude/skills')}`,
 		),
@@ -3243,21 +3271,31 @@ describe('the packed migrate-wp', () => {
 		const problems = migrationPhaseProblems(
 			{
 				...phase,
+				openCommand: failed('errata:check FAIL: cannot read errata.yaml'),
 				closedCommand: ok('errata:check OK'),
+				closedInstall: failed(
+					'install FAIL: the site closed its migration phase (site.yaml)',
+				),
 				skillLeftCheck: ok('check skills OK (…)'),
 			},
 			[VERSION, undefined],
 			VERSION,
 		)
-		expect(problems).toHaveLength(3)
+		expect(problems).toHaveLength(5)
 		expect(problems[0]).toContain(
 			`import-wp is not installed into .agents/skills and .claude/skills with the stamp ${VERSION}`,
 		)
 		expect(problems[1]).toContain(
+			'astrum-scena-migrate-wp errata:check in the open phase: expected exit 0',
+		)
+		expect(problems[1]).toContain(JSON.stringify('corrections: 1'))
+		expect(problems[2]).toContain('astrum-scena install in the closed phase: expected exit 1')
+		expect(problems[2]).toContain(JSON.stringify(RESOLVE_HINT))
+		expect(problems[3]).toContain(
 			'astrum-scena-migrate-wp in the closed phase: expected exit 1',
 		)
-		expect(problems[2]).toContain('astrum-scena check with import-wp left: expected exit 1')
-		expect(problems[2]).toContain(JSON.stringify(left('.claude/skills')))
+		expect(problems[4]).toContain('astrum-scena check with import-wp left: expected exit 1')
+		expect(problems[4]).toContain(JSON.stringify(left('.claude/skills')))
 	})
 
 	it('fails a bin that does not run, with its output', () => {

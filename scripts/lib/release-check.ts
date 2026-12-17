@@ -1,4 +1,4 @@
-import { parseVersion } from './upgrading.ts'
+import { parseVersion, sharedVersionErrors } from './upgrading.ts'
 
 export const RELEASE_BASE = 'origin/main'
 export const PACKAGE_VERSIONS_STEP = 'package versions'
@@ -44,6 +44,23 @@ export function packageVersionErrors(
 	if (to === expected) return []
 	return [
 		`the ${label} version ${from ?? '(none)'} → ${to} is not ${expected}, the 0.<epic>.<story> of the repository version ${repoVersion}`,
+	]
+}
+
+// a published package at the merge base (`from`) and at HEAD (`to`); `label` names it in errors and
+// `name` is its npm name
+export type ReleasedPackage = { label: string; name: string; from: string | undefined; to: string }
+
+// each package is released as the story of the repository version, and all of them under one version
+export function releaseVersionErrors(
+	repoVersion: string,
+	packages: readonly ReleasedPackage[],
+): string[] {
+	return [
+		...packages.flatMap(({ label, from, to }) =>
+			packageVersionErrors(label, repoVersion, from, to),
+		),
+		...sharedVersionErrors(packages.map(({ name, to }) => ({ name, version: to }))),
 	]
 }
 
