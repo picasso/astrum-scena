@@ -20,18 +20,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: сайт документации ядра на Starlight поверх md-файлов `packages/core/docs/` — боковое меню, поиск и версии по релизам ядра.
   evidence: решение владельца 2026-12-09 при перестройке 7.1a: справочник генерируется в md из схем ядра, а сайт документации — удобство поверх него, со своим деплоем и версиями; отложен, пока md-документации нет.
   target: epic 9
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: ADR-0011 (шаг 3 и абзац о `/fixcontent`) отправляет errata-петлю в скиллы `/translate` и `/fixcontent`, а они правят `src/content` и не знают ни `errata.yaml`, ни `import-translations.yaml`, так что петля по ADR обходит журнал и контракт переводов.
-  evidence: Codex-ревью 8.1c, партия B (blind); `grep -rl "errata\|import-translations" packages/core/skills` пуст; текст про скиллы был в ADR до переноса.
-  target: story 8-4-migrate-wp-fixes-after-epic-8
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: `translations:review` отказывается рендерить пакет при любой ошибке сверки, включая протухший `sourceDigest`, поэтому после RU-правки владелец не видит в пакете старый EN рядом с новым RU, а метка `stale` достижима только в юнит-тесте.
-  evidence: Codex-ревью 8.1c, партия B (blind); `translationsReview` бросает на `report.errors`, а `reconcileTranslations` кладёт туда протухший digest; в эталоне `build-content-translations-review.ts` так же.
-  target: story 8-4-migrate-wp-fixes-after-epic-8
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-1c-migrate-wp-importer.md`
-  summary: `masters:match` ставит `auto-matched` по совпадению имени (`nameScore === 1`), даже если второй кандидат тоже совпал по имени, и такая пара не уходит в `review` (не проверено, оценка — medium).
-  evidence: Codex-ревью 8.1c, партия C (blind, edge, `masters/match.ts:125`); решит тест с двумя мастерами, чьи имена `filenameSimilarity` оценивает в 1 для одного фото; в эталоне `match-masters.ts:115` так же.
-  target: story 8-4-migrate-wp-fixes-after-epic-8
 - source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
   summary: Контракт переводов migrate-wp держит одну целевую локаль на ключ (`translations.ts`, `targetLocale`), поэтому сайт с тремя локалями переведёт только одну, а одноязычный не пройдёт `translationAction: translate` (`decisions.ts`).
   evidence: Ретро эпика 8, R9 (edge-case, проверено по `translations.ts:95-110`); адаптер qtranslate с 8.2b разрешает любое число локалей. Решает число локалей сайтов №2 и №3 по `sites-inventory.md`.

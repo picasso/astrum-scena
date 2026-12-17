@@ -1261,17 +1261,18 @@ decisions); 8.4c — 9, 10, 13, 14, 15 (переводы, мастера и erra
       читает сайт через упакованное ядро (ретро эпика 8, R7).
 - [x] Все пути опций migrate-wp резолвятся от одной базы, а корень сайта вычисляется один раз для гейта
       и команды (ретро эпика 8, R8).
-- [ ] `masters:match --tracked-output` отказывается писать в реестр мастеров, и тест это проверяет
+- [x] `masters:match --tracked-output` отказывается писать в реестр мастеров, и тест это проверяет
       (ретро эпика 8, S5).
-- [ ] Комментарий ESLint о locale-запретах migrate-wp совпадает с `site-literals.test.ts` (ретро
-      эпика 8, A4).
+- [x] ESLint запрещает литералы локалей в коде migrate-wp там же, где `site-literals.test.ts`, и его
+      комментарий это говорит (ретро эпика 8, A4).
 - [x] `import` сверяет decisions: открытые блокирующие пункты и решения без источника останавливают его
       (deferred-work: spec-8-1c-migrate-wp-importer.md).
 - [x] Оверлей утверждённого перевода применяется до проверок публикации и меняет и `snapshot`, что
       проверяет тест с кириллическим EN-заголовком (deferred-work: spec-8-1c-migrate-wp-importer.md).
-- [ ] Errata-петля ADR-0011 и скиллы `/translate`, `/fixcontent` согласованы с `errata.yaml` и
-      `import-translations.yaml` (deferred-work: spec-8-1c-migrate-wp-importer.md).
-- [ ] `translations:review` рендерит пакет при протухшем `sourceDigest` и показывает метку `stale`
+- [x] Errata-петлю ADR-0011 с `errata.yaml` и `import-translations.yaml` ведёт скилл `import-wp`, EN
+      переделывает владелец; ни один текст не отправляет её в `/translate` или `/fixcontent`
       (deferred-work: spec-8-1c-migrate-wp-importer.md).
-- [ ] `masters:match` не ставит `auto-matched`, если имя совпало у двух кандидатов
+- [x] `translations:review` рендерит пакет при протухшем `sourceDigest` и показывает метку `stale`,
+      а `translations:check` и `import` на нём падают (deferred-work: spec-8-1c-migrate-wp-importer.md).
+- [x] `masters:match` не ставит `auto-matched`, если имя совпало у двух кандидатов
       (deferred-work: spec-8-1c-migrate-wp-importer.md).
