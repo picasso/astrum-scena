@@ -1,40 +1,42 @@
-# Epic 8 Context: Migration for new sites
+# Epic 8 Context: Миграция для новых сайтов
 
 <!-- Compiled from planning artifacts. Edit freely. Regenerate with compile-epic-context if planning docs change. -->
 
 ## Goal
 
-Turn WordPress migration from code that only fits one source repo into a standalone package, migrate-wp, that knows no particular site. Source differences are handled by adapters, site specifics by a per-site migration config, and the package is installed in a site only for the migration phase and removed when the phase closes. This lets the next WordPress sites move over without forking the importer, and keeps migration code and gates out of a living site.
+Превратить миграцию WordPress из кода, который годится только одному исходному репо, в самостоятельный пакет migrate-wp, не знающий конкретного сайта. Различия источников закрывают адаптеры, особенности сайта живут в его конфиге миграции, пакет ставится в сайт только на фазу миграции и снимается при её закрытии. Так следующие сайты на WordPress переезжают без форка импортёра, а код и гейты миграции не остаются в живом сайте. Последняя история эпика (8.5) переводит выпуски ядра и migrate-wp с нумерации по историям на semver.
 
 ## Stories
 
-- Story 8.1: Migrate-wp package (parts a to d, done; released as 0.8.1)
-- Story 8.2: Migration source adapters (parts a to e, done)
-- Story 8.3: Migration phase install (done; released as 0.8.3)
-- Story 8.4: Migrate-wp fixes after epic 8 (split a/b/c; part 8.4a done, 8.4b and 8.4c open; retro findings and open importer deferred-work)
+- Story 8.1: Migrate-wp package (done, выпуск 0.8.1)
+- Story 8.2: Migration source adapters (done)
+- Story 8.3: Migration phase install (done, выпуск 0.8.3)
+- Story 8.4: Migrate-wp fixes after epic 8 (части a, b, c, done, выпуск 0.8.4)
+- Story 8.5: Semver without stories (открыта, выпуск 0.8.5 — последний по номеру истории)
 
 ## Requirements & Constraints
 
-- migrate-wp is a separate package in the core repo with its own tests outside a site's `check`; its `bin` ships as built JS.
-- The core runtime never imports migrate-wp; helpers the runtime needs (managed-note region, translation freshness) and factcheck live in the core. migrate-wp reaches config loading and content validation only through the core's public API.
-- Nothing site-specific lives in the package: mappings, decisions, errata and the legacy corpus are site migration data. Fixtures are synthetic WP dumps. The identity gate must pass; a source-literals test guards categories, roots and locales.
-- Adapters cover language (qtranslate, monolingual WP), media library (zu-media, WP Media Folder) and post formats such as `video`. The migration config has a strict schema and sets category/taxonomy mapping, skipped pages, rights credit, adapter choice and output paths. Every partial translation, missing media or unknown format is reported, never lost silently.
-- After migration closes (`migration.closed: true`), neither migrate-wp nor the `import-wp` skill may remain installed, their version check is lifted, and writing `src/content` through migrate-wp fails with a clear error.
-- Story 8.4 is split: 8.4a (done) made a release require equal core and migrate-wp versions, made closing the phase visible to commands and gates (or messages name the deciding file), kept rollback of an interrupted import after closing, restricted the extension `phase` field to known phases, and added a real migrate-wp command to the packed demo walk-through.
-- Open in 8.4b: normalize and import derive album membership with one function (including `tag=` galleries) and report dropped photos; the corpus manifest stores the `source.yaml` digest and `import`/`decisions:check` fail, naming keys, when source config changed after normalize; all option paths resolve from one base with the site root computed once; `import` stops on open blocking decisions and decisions without a source; the approved translation overlay applies before publication checks and changes `snapshot`.
-- Open in 8.4c: the ESLint locale-ban comment matches `site-literals.test.ts`; the ADR-0011 errata loop and `/translate`, `/fixcontent` skills agree with `errata.yaml` and `import-translations.yaml`; `translations:review` renders stale-digest packages with a `stale` label; `masters:match` never sets `auto-matched` when a name matches two candidates, and `--tracked-output` refuses to write the masters registry.
+- migrate-wp — отдельный пакет в репо ядра со своими тестами вне `check` сайта; его `bin` поставляется собранным JS.
+- Рантайм ядра никогда не импортирует migrate-wp; то, что нужно рантайму (управляемая область заметок, свежесть переводов) и factcheck, живёт в ядре. migrate-wp достаёт загрузку конфига и валидацию контента только через публичный API ядра.
+- В пакете нет ничего специфичного для сайта: маппинги, решения, errata и корпус — данные миграции сайта. Фикстуры — синтетические дампы WP. Гейт идентичности обязателен, тест source-literals охраняет категории, корни и локали.
+- Адаптеры покрывают язык (qtranslate, одноязычный WP), медиатеку (zu-media, WP Media Folder) и форматы записей вроде `video`. Конфиг миграции имеет строгую схему. Частичный перевод, пропавшее медиа и неизвестный формат попадают в отчёт, а не теряются молча.
+- После закрытия фазы (`migration.closed: true`) ни migrate-wp, ни скилл `import-wp` не остаются установленными, их проверка версии снимается, а запись в `src/content` через migrate-wp падает с понятной ошибкой.
+- Закрытая фаза должна быть видна командам и гейтам сразу, а откат незавершённого импорта остаётся доступным и после закрытия.
+- Критерии 8.5: ядро и migrate-wp выходят одной версией по semver — до перехода первого сайта (9.3) это `0.y.z` (ломающий выпуск поднимает `y`, остальные `z`), с 9.3 — `1.0.0` и обычный semver; версия репо равна версии ядра (записи `CHANGELOG.md` и корневой `package.json` `1.x.y` переименовываются в `0.x.y`, теги `v1.*` остаются); `check:api-breaking` требует ломающего подъёма и раздела `UPGRADING.md`; правило `0.<epic>.<story>` уходит из `release:check`; `/ver` берёт номер из класса изменения; docs, `AGENTS.md`, ADR-0016 и критерий версий 6.9 описывают новый порядок.
+- Критерии 8.5 по планированию: работа в ядре идёт без эпиков, у записи `deferred-work.md` появляется цель `backlog`, которую принимает `check:deferred-work`; записи про импорт WordPress переводятся с `epic 9` на `backlog`; закрытие ретро эпика 8 входит в PR этой истории.
 
 ## Technical Decisions
 
-- Migration is a phase, not part of a site's life. Data is classified by reader: what the living site reads (master registry, factcheck ledger) is core live data independent of migrate-wp; what only the importer reads is site migration data kept in the site repo.
-- ADR-0011 (legacy-corpus errata) applies only inside migrate-wp; ADR-0012 sets single-source working mode, so `import --check` compares only on re-bootstrap and tolerates edited `src/content`.
-- One version per site: migrate-wp releases with the core under one version (public npm, trusted publishing, ADR-0016) and carries a version stamp checked by the version gate; `import-wp` carries it too. Installed as a normal dependency, the skill via skills install.
-- Operations are CLI: one `bin` with subcommands modeled on the core CLI registry; commands and config schema fall under snapshot gates and core docs.
-- The demo is verified in both modes: open migration on a synthetic dump, and closed; the packed demo walk-through is the place for a real migrate-wp command reading the site through the packed core.
-- Process: a story that changes the core releases it in its own PR (`0.8.<story>`) and a changed contract updates the closed story's criterion in the epics file; every suite runs in `pnpm check` or CI; breaking changes get an `UPGRADING.md` section.
+- Миграция — фаза, а не часть жизни сайта. Данные делятся по читателю: что читает живой сайт (реестр мастеров, журнал factcheck), то живые данные ядра и не зависит от migrate-wp; что читает только импортёр, то данные миграции сайта в репо сайта.
+- ADR-0011 (errata легаси-корпуса) действует только внутри migrate-wp, errata-петлю ведёт скилл `import-wp`; ADR-0012 задаёт режим единого источника, поэтому `import --check` сравнивает только при повторном bootstrap и терпит правки `src/content`.
+- Одна версия на сайт: migrate-wp выпускается вместе с ядром (публичный npm, trusted publishing, ADR-0016), несёт штамп версии для гейта версий, как и `import-wp`; ставится обычной зависимостью, скилл — через skills install.
+- Операции — CLI: один `bin` с подкомандами по образцу реестра CLI ядра; команды и схема конфига под гейтами снимков и core docs.
+- Демо проверяется в двух режимах: открытая миграция на синтетическом дампе и закрытая; настоящая команда migrate-wp, читающая сайт через упакованное ядро, идёт в обходе упакованного демо.
+- Процесс: изменение поставляемого файла выходит своим PR; изменённый контракт закрытой истории правит её критерий в `epics.md`; каждый набор тестов идёт в `pnpm check` или CI; ломающее изменение получает раздел `UPGRADING.md`.
 
 ## Cross-Story Dependencies
 
-- 8.2 built on 8.1's package and moved site-1 knowledge into config; 8.3 depended on 8.1 and 8.2 plus the version-stamp gate, skills install, snapshot gates, core docs and skills-guide gate from epics 6 and 7.
-- 8.4 fixes seams between 8.1 to 8.3 found by the epic 8 retro, and closes importer deferred-work from 8.1c; parts run a, b, c, and core and migrate-wp release after the last part, before the first core release in epic 9, or sites in the migration phase break.
-- Depends on the identity gate (6.9) and the delivery channel (ADR-0016); epic 9 migrates sites 2 and 3 with this package.
+- 8.2 строилась на пакете 8.1 и переносила знание первого сайта в конфиг; 8.3 зависела от 8.1, 8.2 и от гейта штампа версии, skills install, гейтов снимков, core docs и гейта skills-guide из эпиков 6 и 7.
+- 8.4 чинила стыки 8.1–8.3, найденные ретро эпика 8, и закрыла отложенные записи импортёра из 8.1c.
+- 8.5 опирается на выпуск 8.4 и закрывает ретро эпика 8; после неё правки ядра при переезде сайтов (эпик 9) выходят без истории ядра, по semver. Записи про импорт WordPress уходят в `backlog` будущего эпика сайта.
+- Зависит от гейта идентичности (6.9) и канала доставки (ADR-0016); эпик 9 переводит сайты №2 и №3 на этот пакет.
