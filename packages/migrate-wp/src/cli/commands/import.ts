@@ -860,8 +860,7 @@ async function runWrite(
 }
 
 function workspaceOf(context: CliContext, hooks: ImportHooks): Workspace {
-	const { cwd, options } = context
-	const root = path.resolve(cwd, typeof options['--root'] === 'string' ? options['--root'] : '.')
+	const { root } = context
 	const paths = migrationPaths(root)
 	const cacheRoot = path.join(root, IMPORT_CACHE_DIR)
 	return {

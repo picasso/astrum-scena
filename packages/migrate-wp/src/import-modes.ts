@@ -9,9 +9,9 @@ import {
 import { parse as parseYaml } from 'yaml'
 
 import { type ContentDecisions, parseContentDecisions } from './decisions.ts'
+import { decisionsFailure, reconcileSiteDecisions } from './decisions-gate.ts'
 import {
 	type AlbumEditorial,
-	applyApprovedTranslations,
 	buildFullDraftCandidate,
 	type FullReconciliation,
 	parseAlbumEditorial,
@@ -44,6 +44,7 @@ import {
 	type SiteTaxonomy,
 } from './site.ts'
 import { loadSourceConfig, type SourceConfig } from './source-config.ts'
+import { assertSourceConfigUnchanged } from './source-config-digest.ts'
 import { parseTaxonomyAliases, type TaxonomyAliases } from './taxonomy-aliases.ts'
 import {
 	parseTranslations,
@@ -235,6 +236,18 @@ export async function checkFullCandidate(
 	paths: MigrationPaths,
 ): Promise<FullCandidateCheck> {
 	const inputs = await loadFullInputs(root, paths)
+	// the corpus must follow the current source config, and the contract must hold as decisions:check
+	// sees it, before anything is built
+	await assertSourceConfigUnchanged(root, paths, inputs.source)
+	const { report: decisionReport } = await reconcileSiteDecisions(
+		root,
+		paths,
+		inputs.decisions,
+		inputs.source,
+		{ importing: true },
+	)
+	const decisionFailure = decisionsFailure(decisionReport)
+	if (decisionFailure) throw new Error(decisionFailure)
 	const gate = publishGate(inputs.site, inputs.source.placeholderMarkers)
 	// fail-closed before anything is built, so an approved translation can never diverge from the decisions and a
 	// stale translation is named before the rest of the inputs are judged
@@ -263,17 +276,11 @@ export async function checkFullCandidate(
 			inputs.site,
 		),
 	}
-	const published = applyPublicationOverlay(
+	const candidate = applyPublicationOverlay(
 		publishedByIntent,
 		inputs.publicationInput,
 		inputs.site,
 		gate,
-	)
-	const candidate = applyApprovedTranslations(
-		published,
-		inputs.translations,
-		inputs.corpus,
-		inputs.site,
 	)
 	// a published photo without an active image (with all required roles) would render a broken page
 	const activePhotoRoles = buildActivePhotoRoles(loadReleaseDescriptor(root).descriptor)

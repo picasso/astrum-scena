@@ -71,6 +71,10 @@ and quality reports in `<reportsDir>`: missing translations, broken gallery link
 second run over an existing corpus needs `--bootstrap`, which re-creates it and drops the owner's
 edits to the corpus: ask for it by name and never add it on your own.
 
+The corpus records the `source.yaml` it was normalized with. A later edit of a key fails
+`decisions:check` and `import`, which name the keys: tell the owner, who either reverts the edit or
+asks for `normalize --bootstrap`. Relative paths of every option resolve from the current directory.
+
 ### Phase 2 — Decide
 
 The owner writes `content-decisions.yaml` and the editorial in `<dataDir>`. Render and check them:

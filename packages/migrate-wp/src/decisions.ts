@@ -404,7 +404,7 @@ export type DecisionReport = {
 	counts: DecisionCounts
 }
 
-function canonicalKey(ref: CanonicalRef): string {
+export function canonicalKey(ref: CanonicalRef): string {
 	return `${ref.collection}/${ref.id}`
 }
 

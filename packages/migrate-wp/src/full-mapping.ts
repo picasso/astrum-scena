@@ -11,9 +11,7 @@ import {
 	buildImportCandidate,
 	type ContentImportMapping,
 	type ImportCandidate,
-	type ImportedDocument,
 	type ImportRules,
-	parseDocumentData,
 	serializeLegacyMarkdown,
 } from './importer.ts'
 import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
@@ -160,7 +158,7 @@ const omittedBodies = (source: LegacyContent, site: SiteLanguages) => {
 }
 
 // a published article the owner sends to translation omits every translated body, whatever its
-// script, until `applyApprovedTranslations` puts the approved one in; another keeps a translated body
+// script, until `withApprovedTranslations` puts the approved one in; another keeps a translated body
 // unless it is still reference text
 function omittedArticleBodies(
 	decision: ContentDecisions['articles'][number],
@@ -287,6 +285,8 @@ export type FullMappingInputs = {
 	albumEditorial: AlbumEditorial
 	photoEditorial: PhotoEditorial
 	taxonomy: TaxonomyAliases
+	// approved entries replace the legacy translated text of their document; drafts are ignored
+	translations?: Translations
 }
 
 // fail-closed: every album and attachment decision is classified explicitly and an unhandled shape
@@ -297,7 +297,7 @@ export function buildFullMapping(
 	site: SiteLanguages,
 	rules: MappingRules,
 ): ContentImportMapping {
-	const { decisions, corpus, albumEditorial, photoEditorial, taxonomy } = inputs
+	const { decisions, corpus, albumEditorial, photoEditorial, taxonomy, translations } = inputs
 	const dynamicAlbumLegacyId = rules.anchors.dynamicAlbum
 	const isLegacyPrivate = privateFolderMatcher(rules, corpus.taxonomies)
 	const skippedArticles = skippedArticleFormats(corpus, rules)
@@ -456,7 +456,12 @@ export function buildFullMapping(
 		albums,
 		albumDrops,
 		photos,
-		documents: buildDocuments(decisions, corpus, site, skippedArticles),
+		documents: withApprovedTranslations(
+			buildDocuments(decisions, corpus, site, skippedArticles),
+			translations,
+			corpus,
+			site,
+		),
 		documentDrops: [...skippedArticles]
 			.map(([legacyId, format]) => ({ legacyId, reason: 'post-format' as const, format }))
 			.sort((left, right) => left.legacyId.localeCompare(right.legacyId)),
@@ -493,35 +498,24 @@ export function buildFullDraftCandidate(
 	return candidate
 }
 
-// replaces the unreliable legacy translation (or an omitted body) with the owner-approved one.
-// Draft entries are ignored, so with nothing approved the candidate is returned unchanged and the
-// materialized output stays byte-identical
-export function applyApprovedTranslations(
-	candidate: ImportCandidate,
-	translations: Translations,
+// puts the owner-approved translation into the mapping of its document, so the importer builds the
+// document, the publish gate and the snapshot from it in place of the unreliable legacy text (or an
+// omitted body). Draft entries are ignored, so with nothing approved the documents are unchanged
+function withApprovedTranslations(
+	documents: ContentImportMapping['documents'],
+	translations: Translations | undefined,
 	corpus: NormalizedCorpus,
 	site: SiteLanguages,
-): ImportCandidate {
+): ContentImportMapping['documents'] {
 	const approved = new Map(
-		translations.translations
+		(translations?.translations ?? [])
 			.filter((entry) => entry.review.status === 'approved')
 			.map((entry) => [entry.key, entry]),
 	)
-	if (approved.size === 0) return candidate
+	if (approved.size === 0) return documents
 
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
-	const applied = new Set<string>()
-	// the omitted bodies the approved text fills, whose drop rows no longer describe the file
-	const filled = new Set<string>()
-
-	const documents = candidate.documents.map((document): ImportedDocument => {
-		const entry = approved.get(document.entry.data.translationKey)
-		if (
-			!entry ||
-			entry.targetLocale !== document.entry.data.locale ||
-			entry.targetCollection !== document.collection
-		)
-			return document
+	for (const entry of approved.values()) {
 		const source = articleByLegacyId.get(entry.sourceLegacyId)
 		if (!source) {
 			throw new Error(
@@ -542,19 +536,24 @@ export function applyApprovedTranslations(
 					.join(', ')}`,
 			)
 		}
-		applied.add(entry.key)
-		filled.add(`${source.legacyId}\0content.${entry.targetLocale}`)
-		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
-		// the legacy one instead of keeping it
-		const { text } = entry
-		const data = parseDocumentData(document.collection, {
-			...document.entry.data,
-			title: text.title,
-			excerpt: text.excerpt?.trim() ? text.excerpt : undefined,
-		})
-		return { ...document, entry: { ...document.entry, data }, body: text.body }
-	})
+	}
 
+	const applied = new Set<string>()
+	const withText = <T extends ArticleMapping | PageMapping>(
+		mapping: T,
+		collection: 'articles' | 'courses' | 'pages',
+	): T => {
+		const entry = approved.get(mapping.translationKey)
+		if (!entry || entry.targetCollection !== collection) return mapping
+		applied.add(entry.key)
+		return { ...mapping, approvedTranslations: { [entry.targetLocale]: entry.text } }
+	}
+	const result = {
+		articles: documents.articles.map((mapping) => withText(mapping, 'articles')),
+		pages: documents.pages.map((mapping) =>
+			withText(mapping, mapping.kind === 'course' ? 'courses' : 'pages'),
+		),
+	}
 	// an approved entry without a target document would be a silently lost translation
 	const unapplied = [...approved.keys()].filter((key) => !applied.has(key)).sort()
 	if (unapplied.length > 0) {
@@ -562,16 +561,7 @@ export function applyApprovedTranslations(
 			`Approved translations have no target document of their locale: ${unapplied.join(', ')}`,
 		)
 	}
-
-	const report = candidate.report.filter(
-		(item) =>
-			!(
-				item.action === 'drop' &&
-				item.detail.includes('body omitted') &&
-				filled.has(`${item.entity}\0${item.field}`)
-			),
-	)
-	return { ...candidate, documents, report }
+	return result
 }
 
 export type FullReconciliation = {

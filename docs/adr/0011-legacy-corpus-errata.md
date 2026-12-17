@@ -15,7 +15,9 @@ RU-текст legacy-корпуса (`migration/data/legacy/normalized/*.jsonl`)
 JSONL. «Неизменность» эмерджентна из двух фактов:
 
 - Сырой WordPress-дамп, из которого JSONL был сгенерирован (`migration/scripts/normalize-wordpress.ts`), в
-  репозитории не хранится — есть только `migration/data/legacy/source-manifest.json` с его SHA-256. Значит
+  репозитории не хранится — есть только `migration/data/legacy/source-manifest.json` с его SHA-256 (и
+  digest каждого верхнего ключа `source.yaml`, с которым шёл normalize: `import` и `decisions:check`
+  падают, если конфиг с тех пор изменился). Значит
   checked-in JSONL сам по себе является каноническим источником, а не воспроизводимым дериватом.
 - Каждый потребитель пересобирается из JSONL и байт-в-байт сверяется с ним. Правку RU ловят два
   всегда-включённых гейта в `pnpm check`: generated-content drift (`content:import:full:check`,

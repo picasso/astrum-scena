@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 
 import { loadSiteSection } from '@picasso-ai/astrum-scena/migration'
 import { parse as parseYaml } from 'yaml'
@@ -11,8 +10,7 @@ import type { CliContext } from '../run.ts'
 // `errata:check` validates the errata log of ADR-0011 against its schema, lists every problem and
 // writes nothing
 
-export async function errataCheck({ cwd, options, out, err }: CliContext): Promise<number> {
-	const root = path.resolve(cwd, typeof options['--root'] === 'string' ? options['--root'] : '.')
+export async function errataCheck({ root, out, err }: CliContext): Promise<number> {
 	const file = dataFile(migrationPaths(root), 'errata')
 	const name = sitePath(root, file)
 	let raw: string

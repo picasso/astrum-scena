@@ -32,13 +32,10 @@ type Loaded = {
 	report: TranslationReport
 }
 
-const siteRoot = ({ cwd, options }: CliContext): string =>
-	path.resolve(cwd, typeof options['--root'] === 'string' ? options['--root'] : '.')
-
 const bulleted = (items: string[]): string => items.map((item) => `  - ${item}`).join('\n')
 
 async function load(context: CliContext): Promise<Loaded> {
-	const root = siteRoot(context)
+	const { root } = context
 	const paths = migrationPaths(root)
 	let inputs: TranslationReviewInputs
 	try {
@@ -110,7 +107,7 @@ export async function translationsCheck(context: CliContext): Promise<number> {
 export async function translationsRefreshDigest(context: CliContext): Promise<number> {
 	const key = context.options['--key']
 	if (typeof key !== 'string') throw new Error('translations:refresh-digest needs --key <key>')
-	const root = siteRoot(context)
+	const { root } = context
 	const { previous, next } = await refreshTranslationDigest(
 		migrationPaths(root),
 		key,

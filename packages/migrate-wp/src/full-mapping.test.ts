@@ -8,7 +8,6 @@ import {
 import { removeDir } from './__fixtures__/wordpress/dump.ts'
 import type { ContentDecisions } from './decisions.ts'
 import {
-	applyApprovedTranslations,
 	buildFullDraftCandidate,
 	buildFullMapping,
 	reconcileFullCandidate,
@@ -27,6 +26,10 @@ afterAll(() => removeDir(synthetic.workspace))
 
 const draftCandidate = (inputs = synthetic.inputs, source = synthetic.source) =>
 	buildFullDraftCandidate(inputs, synthetic.siteTaxonomy, synthetic.site, source)
+
+// the draft candidate with the given translation contract applied
+const translated = (value: Translations, inputs = synthetic.inputs) =>
+	draftCandidate({ ...inputs, translations: value })
 
 const mapping = (inputs = synthetic.inputs, source = synthetic.source) =>
 	buildFullMapping(inputs, synthetic.site, source)
@@ -224,20 +227,10 @@ describe('translated bodies of a published article', () => {
 		}
 		const candidate = draftCandidate()
 		expect(english(candidate)?.body).toBe('')
-		expect(
-			english(applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site))
-				?.body,
-		).toBe('')
-		expect(
-			english(
-				applyApprovedTranslations(
-					candidate,
-					translations,
-					synthetic.corpus,
-					synthetic.site,
-				),
-			)?.body,
-		).toBe('The first paragraph, then the second one.')
+		expect(english(translated(drafts))?.body).toBe('')
+		expect(english(translated(translations))?.body).toBe(
+			'The first paragraph, then the second one.',
+		)
 	})
 
 	it('keeps the English body of an article that needs no translation', () => {
@@ -255,7 +248,7 @@ describe('translated bodies of a published article', () => {
 	})
 })
 
-describe('applyApprovedTranslations', () => {
+describe('approved translations', () => {
 	it('returns the candidate unchanged without an approved entry', () => {
 		const candidate = draftCandidate()
 		const drafts: Translations = {
@@ -264,19 +257,12 @@ describe('applyApprovedTranslations', () => {
 				(entry) => entry.review.status !== 'approved',
 			),
 		}
-		expect(applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site)).toBe(
-			candidate,
-		)
+		expect(translated(drafts)).toEqual(candidate)
 	})
 
 	it('replaces the legacy English of the approved target only', () => {
 		const candidate = draftCandidate()
-		const applied = applyApprovedTranslations(
-			candidate,
-			translations,
-			synthetic.corpus,
-			synthetic.site,
-		)
+		const applied = translated(translations)
 		const english = (key: string) =>
 			applied.documents.find(
 				(document) =>
@@ -300,11 +286,7 @@ describe('applyApprovedTranslations', () => {
 				(entry) => entry.review.status !== 'approved',
 			),
 		}
-		expect(
-			omittedRow(
-				applyApprovedTranslations(candidate, drafts, synthetic.corpus, synthetic.site),
-			),
-		).toBe(true)
+		expect(omittedRow(translated(drafts))).toBe(true)
 		expect(english('first-snow')?.body).toBe(
 			candidate.documents.find(
 				(document) =>
@@ -315,15 +297,70 @@ describe('applyApprovedTranslations', () => {
 	})
 
 	it('fails on an approved entry without a target document', () => {
-		const candidate = draftCandidate()
 		const [approved] = translations.translations
 		const stray: Translations = {
 			version: 1,
 			translations: [{ ...approved!, targetCollection: 'courses' }],
 		}
-		expect(() =>
-			applyApprovedTranslations(candidate, stray, synthetic.corpus, synthetic.site),
-		).toThrow('Approved translations have no target document of their locale: field-notes')
+		expect(() => translated(stray)).toThrow(
+			'Approved translations have no target document of their locale: field-notes',
+		)
+	})
+})
+
+describe('an approved translation of a Cyrillic English title', () => {
+	const cyrillicInputs = () => {
+		const reference = synthetic.corpus.articles.find(
+			(entry) => entry.legacyId === 'wp:article:1020',
+		)
+		const title = reference?.title.value[synthetic.site.referenceLocale] ?? ''
+		return {
+			...synthetic.inputs,
+			corpus: {
+				...synthetic.corpus,
+				articles: synthetic.corpus.articles.map((entry) =>
+					entry === reference
+						? {
+								...entry,
+								title: {
+									...entry.title,
+									value: { ...entry.title.value, en: title },
+								},
+							}
+						: entry,
+				),
+			},
+		}
+	}
+	const approvedTitle = () =>
+		translations.translations.find((entry) => entry.key === 'field-notes')?.text.title
+
+	it('builds the candidate with the approved title in its documents and snapshot', () => {
+		const candidate = translated(translations, cyrillicInputs())
+		const english =
+			(key: string) => (entry: { data: { translationKey: string; locale: string } }) =>
+				entry.data.translationKey === key && entry.data.locale === 'en'
+		expect(approvedTitle()).toBeTruthy()
+		expect(
+			candidate.documents.find((document) => english('field-notes')(document.entry))?.entry
+				.data.title,
+		).toBe(approvedTitle())
+		expect(candidate.snapshot.articles.find(english('field-notes'))?.data.title).toBe(
+			approvedTitle(),
+		)
+	})
+
+	it('still refuses the legacy title while the translation is a draft', () => {
+		const drafts: Translations = {
+			version: 1,
+			translations: translations.translations.map((entry) => ({
+				...entry,
+				review: { status: 'draft' as const, reviewedByOwner: false },
+			})),
+		}
+		expect(() => translated(drafts, cyrillicInputs())).toThrow(
+			`Cannot publish wp:article:1020: en title still holds ${synthetic.site.referenceLocale} text`,
+		)
 	})
 })
 

@@ -157,6 +157,62 @@ describe('normalizeWordPress', () => {
 		})
 	})
 
+	it('adds the photos of a tag only to a gallery that names no attachments and no folder photos', () => {
+		const tables = emptyTables()
+		tables.wp_posts = [
+			post(1, 'page', { post_name: 'portfolio' }),
+			post(10, 'page', { post_content: '[gallery tag="dusk"]', post_parent: 1 }),
+			post(11, 'page', { post_content: '[gallery ids="20" tag="dusk"]', post_parent: 1 }),
+			post(12, 'page', {
+				post_content: '[gallery albums="101" tag="dusk"]',
+				post_parent: 1,
+			}),
+			post(20, 'attachment', { post_mime_type: 'image/jpeg' }),
+			post(21, 'attachment', { post_mime_type: 'image/jpeg' }),
+			post(22, 'attachment', { post_mime_type: 'image/jpeg' }),
+		]
+		tables.wp_terms = [
+			{ term_id: 100, name: 'Dusk', slug: 'dusk', term_group: 0 },
+			{ term_id: 101, name: 'Folder', slug: 'folder', term_group: 0 },
+		]
+		tables.wp_term_taxonomy = [
+			{
+				term_taxonomy_id: 1001,
+				term_id: 101,
+				taxonomy: CONFIG.media?.taxonomy ?? '',
+				description: '',
+				parent: 0,
+				count: 1,
+			},
+			{
+				term_taxonomy_id: 1000,
+				term_id: 100,
+				taxonomy: CONFIG.taxonomies.tags[0] ?? '',
+				description: '',
+				parent: 0,
+				count: 1,
+			},
+		]
+		tables.wp_term_relationships = [
+			{ object_id: 21, term_taxonomy_id: 1000, term_order: 0 },
+			{ object_id: 22, term_taxonomy_id: 1001, term_order: 0 },
+		]
+
+		const normalized = normalizeWordPress(tables, source())
+		const album = (id: number) => normalized.albums.find((item) => item.wordpressId === id)
+		expect(album(10)?.galleries[0]?.tagAttachmentIds).toEqual([21])
+		expect(album(11)?.galleries[0]?.tagAttachmentIds).toEqual([21])
+		const photo = (id: number) => normalized.photos.find((item) => item.wordpressId === id)
+		// a gallery of a folder and a tag takes the folder photos only
+		expect(album(12)?.galleries[0]).toMatchObject({
+			folderAttachmentIds: [22],
+			tagAttachmentIds: [21],
+		})
+		expect(photo(21)?.albumIds).toEqual([10])
+		expect(photo(20)?.albumIds).toEqual([11])
+		expect(photo(22)?.albumIds).toEqual([12])
+	})
+
 	it('does not classify pages as albums or articles when the roots are missing', () => {
 		const tables = emptyTables()
 		tables.wp_posts = [post(12, 'page', { post_name: 'about' })]

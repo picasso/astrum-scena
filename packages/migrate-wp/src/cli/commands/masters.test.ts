@@ -32,6 +32,9 @@ const BLOCK = 8
 
 type LegacyPhotoLine = { file: string | null; mimeType: string; wordpressId: number }
 
+// the site sits in a directory of the workspace, so the current directory is never the site root
+const SITE_DIR = 'site'
+
 let workspace: string
 let root: string
 let reconciliation: string
@@ -82,7 +85,7 @@ const seedOf = (wordpressId: number): number => wordpressId - 1100
 
 beforeEach(async () => {
 	workspace = await makeTempDir()
-	root = path.join(workspace, 'site')
+	root = path.join(workspace, SITE_DIR)
 	reconciliation = path.join(workspace, 'reconciliation')
 	masters = path.join(workspace, 'masters')
 	await writeSite(root, DEFAULT_MIGRATION)
@@ -131,16 +134,18 @@ describe('masters:match', () => {
 		await appendFile(path.join(reconciliation, LEGACY_PHOTOS_FILE), `${JSON.stringify(scan)}\n`)
 		photos.push(scan)
 		const tracked = path.join(workspace, 'tracked', 'masters.proposed.jsonl')
+		// the site root and every option path resolve from the current directory, the workspace
+		expect(path.relative(workspace, root)).toBe(SITE_DIR)
 		const result = await run(
 			'masters:match',
 			'--root',
-			workspace,
+			SITE_DIR,
 			'--reconciliation',
 			'reconciliation',
 			'--masters',
 			'masters',
 			'--tracked-output',
-			tracked,
+			path.relative(workspace, tracked),
 		)
 		expect(result.err).toBe('')
 		expect(result.code).toBe(0)
@@ -232,7 +237,7 @@ describe('masters:map', () => {
 		const result = await run(
 			'masters:map',
 			'--root',
-			workspace,
+			SITE_DIR,
 			'--reconciliation',
 			'reconciliation',
 		)

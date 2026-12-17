@@ -25,7 +25,8 @@ the command line is wrong.
 | `errata:check`                              | checks the errata log of the corpus                                           |
 | `masters:match`, `masters:map`              | match the clean masters to the WordPress photos                               |
 
-Every command takes `--root <dir>`, the site root, the current directory by default. The commands
+Every command takes `--root <dir>`, the site root, the current directory by default; it and every
+other path an option names resolve from the current directory. The commands
 that read migration data take it from `<dataDir>` and write their reports and review packets into
 `<reportsDir>`; both come from the `migration:` section of the site's `site.yaml`, read from its
 resolved lock. A site without the section fails, so add `migration:` and run
@@ -62,7 +63,8 @@ and writes:
 
 - the corpus as JSONL (`albums`, `articles`, `pages`, `photos`, `taxonomies`, and the `categories`,
   `tags` and `places` slices of the taxonomies) into `<dataDir>/legacy/normalized/`, and
-  `<dataDir>/legacy/source-manifest.json` with the size and SHA-256 of each export;
+  `<dataDir>/legacy/source-manifest.json` with the size and SHA-256 of each export and a digest of
+  each top-level key of `source.yaml` as parsed, so a comment or a layout change is no change;
 - the reports `wordpress-inventory.md` and `wordpress-quality-report.md` into `<reportsDir>`: the
   counts of each kind, and the missing translations, broken gallery links, broken parents and the
   other gaps of the source.
@@ -135,8 +137,10 @@ and the slug. An anchor left out is not checked.
 `zumedia-folders` for `zu-media` and `wpmf-category` for `wp-media-folder`, unless `media.taxonomy`
 names another (a zu-media library kept in the WP Media Folder taxonomy). A gallery names folders by
 `albums="N"`, `ids="folder:N"` and `randset="N"` of the zu theme or `wpmf_folder_id="N,M"` of WP Media
-Folder, whatever the adapter; a gallery without attachment IDs shows the photos of its folders, by
-folder and then by ID, and an album takes the photos of its first gallery. `randset="true"`, random
+Folder, whatever the adapter. A gallery shows its attachment IDs, else the photos of its folders, by
+folder and then by ID, else the photos whose tag (in `taxonomies.tags`) matches its `tag=`;
+`normalize` and `import` take an album's members from this one rule, and the import report lists for
+review, by ID, the photos of folders or of a tag that this rule leaves out. `randset="true"`, random
 photos of every folder, is listed as a dynamic gallery and not expanded. A folder is private when its
 name matches `privatePattern` or, for `zu-media`, its termmeta `lock` is set; with
 `inheritPrivacy: true` the folders under a private one are private too. A private folder's photos
@@ -461,6 +465,13 @@ renames them, and the values inside `content-decisions.yaml` with them:
 pnpm exec astrum-scena-migrate-wp import [--root <dir>] [--check] [--bootstrap] [--expand-ownership <keys>]
 ```
 
+Before it builds anything it fails when `source.yaml` changed since `normalize` wrote the corpus,
+naming the changed keys, or when the corpus manifest has no digest of it; either way `normalize` runs
+again. It then reconciles the decision contract as `decisions:check` does and stops with the same
+text on a structural error or an open blocking item; the targets of the contract count as imported,
+since the import writes them. An approved translation replaces the legacy text of its document before
+the publication gates run.
+
 It builds the content candidate from the corpus and the data above, checks it (the translations
 against their sources, the coverage of the photos, the publication gates and the site's content
 schemas), and writes `src/content`, the sidecar `import-ownership.json` with the SHA-256 of each file
@@ -482,7 +493,8 @@ passes without comparing.
 
 `decisions:review` renders the owner review of the decision contract into
 `<reportsDir>/content-review.md`. `decisions:check` validates the contract against the corpus and
-fails on a structural error, an open blocking item, or a review that no longer matches the contract.
+fails on a `source.yaml` changed since `normalize`, a structural error, an open blocking item, or a
+review that no longer matches the contract.
 Both run once the contract is written, before or after the first import: without the import's
 sidecar the inventory takes nothing as imported.
 
@@ -511,7 +523,7 @@ pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir> [--root <di
 ```
 
 Both work in the reconciliation directory `normalize --reconciliation` wrote; relative paths resolve
-from the site root. `masters:match` scores every JPEG in `--masters` against the preview of each
+from the current directory. `masters:match` scores every JPEG in `--masters` against the preview of each
 WordPress photo, by file name and by a small grayscale signature, and writes into
 `<reconciliation>/master-matching/` the proposed map `master-map.proposed.csv` (`auto-matched`,
 `review`, `unmatched`, and `excluded` for a non-JPEG attachment), the three best candidates of each

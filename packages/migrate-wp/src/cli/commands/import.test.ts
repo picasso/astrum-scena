@@ -16,6 +16,7 @@ import {
 import { loadContentInventory } from '../../content-inventory.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
 import { DATA_FILE, LEGACY_DIR, migrationPaths, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
+import { SOURCE_MANIFEST } from '../../source-config-digest.ts'
 import {
 	CLOSED_PHASE,
 	COMMANDS,
@@ -335,6 +336,7 @@ describe('import transaction', () => {
 	const context = () => ({
 		cwd: workspace,
 		options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
+		root,
 		positionals: [],
 		out: () => {},
 		err: () => {},
@@ -403,6 +405,17 @@ describe('import transaction', () => {
       reason: a folder-only photo kept as a draft`,
 			),
 		)
+		// the photo is imported from a matched master, as decisions:check requires
+		const registry = sitePath('data/images/masters.jsonl')
+		await writeFile(
+			registry,
+			`${await readFile(registry, 'utf8')}${JSON.stringify({
+				legacyId: 'wp:attachment:1103',
+				masterFilename: 'harbor-03.jpg',
+				masterSha256: '1103'.padEnd(64, '0'),
+				status: 'matched',
+			})}\n`,
+		)
 		const unknown = await run(
 			'import',
 			'--bootstrap',
@@ -421,6 +434,81 @@ describe('import transaction', () => {
 		expect(result.err).toBe('')
 		expect(result.code).toBe(0)
 		expect(existsSync(sitePath('src/content/photos/harbor-folder.yaml'))).toBe(true)
+	})
+})
+
+describe('the inputs normalize and decisions:check saw', () => {
+	const dataPath = (name: keyof typeof DATA_FILE) =>
+		sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE[name])
+	const manifestPath = () => sitePath(DEFAULT_MIGRATION.dataDir, LEGACY_DIR, SOURCE_MANIFEST)
+	const edit = async (file: string, change: (text: string) => string) =>
+		writeFile(file, change(await readFile(file, 'utf8')))
+	// the failure text after the `<command> FAIL: ` prefix
+	const reason = (err: string) => err.slice(err.indexOf('FAIL: ') + 'FAIL: '.length)
+
+	it('fails import, import --check and decisions:check on a source config changed since normalize', async () => {
+		await bootstrap()
+		await edit(dataPath('source'), (text) => text.replace('_private', '_hidden'))
+		for (const args of [
+			['import', '--bootstrap'],
+			['import', '--check'],
+			['decisions:check'],
+		]) {
+			const result = await run(...args)
+			expect(result.code).toBe(1)
+			expect(result.err).toContain('in keys: media;')
+			expect(result.err).toContain('normalize')
+		}
+	})
+
+	it('passes a source config whose only change is a comment', async () => {
+		await bootstrap()
+		await edit(dataPath('source'), (text) => `# a note of the owner\n${text}`)
+		const result = await run('import', '--check')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+	})
+
+	it('fails on a corpus manifest without a digest of the source config', async () => {
+		await bootstrap()
+		const manifest = JSON.parse(await readFile(manifestPath(), 'utf8')) as Record<
+			string,
+			unknown
+		>
+		delete manifest.sourceConfig
+		await writeFile(manifestPath(), JSON.stringify(manifest))
+		const result = await run('import', '--check')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(`records no digest of ${DATA_FILE.source}`)
+		expect(result.err).toContain('normalize')
+	})
+
+	it('stops on an open blocking item with the text of decisions:check', async () => {
+		await bootstrap()
+		await edit(dataPath('decisions'), (text) =>
+			text.replace(
+				'reason: a folder-only photo',
+				'reason: a folder-only photo\n      reviewItems: [is the folder photo a duplicate?]',
+			),
+		)
+		const imported = await run('import', '--bootstrap')
+		expect(imported.code).toBe(1)
+		expect(imported.err).toContain('1 unresolved blocking review item(s)')
+		expect(reason(imported.err)).toBe(reason((await run('decisions:check')).err))
+	})
+
+	it('stops on a published decision whose source is not the owner', async () => {
+		await writeMigrationSite(workspace, root)
+		await edit(dataPath('decisions'), (text) =>
+			text.replace(
+				'reason: the About page\n      publicationIntent: published\n      provenance: { source: import-confirmation }',
+				'reason: the About page\n      publicationIntent: published\n      provenance: { source: legacy-status }',
+			),
+		)
+		const imported = await run('import')
+		expect(imported.code).toBe(1)
+		expect(imported.err).toContain('published "wp:page:1003" requires owner provenance')
+		expect(existsSync(dataPath('ownership'))).toBe(false)
 	})
 })
 
@@ -476,6 +564,7 @@ describe('a closed migration phase', () => {
 		const context = {
 			cwd: workspace,
 			options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
+			root,
 			out: () => {},
 			err: () => {},
 		}

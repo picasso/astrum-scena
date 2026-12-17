@@ -1,5 +1,3 @@
-import path from 'node:path'
-
 import { isMigrationClosed } from '@picasso-ai/astrum-scena/migration'
 
 import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
@@ -17,6 +15,7 @@ import {
 	translationsRefreshDigest,
 	translationsReview,
 } from './commands/translations.ts'
+import { optionPath } from './option-path.ts'
 import {
 	BIN,
 	type CommandName,
@@ -39,7 +38,8 @@ export type CliEnv = {
 
 export type CliOptions = Readonly<Record<string, string | true>>
 
-export type CliContext = CliEnv & { options: CliOptions }
+// `root` is the site root, computed once from `--root` or the current directory
+export type CliContext = CliEnv & { options: CliOptions; root: string }
 
 type Runner = (context: CliContext) => number | Promise<number>
 
@@ -160,11 +160,8 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
 		return 2
 	}
 	try {
-		const root = path.resolve(
-			env.cwd,
-			typeof options['--root'] === 'string' ? options['--root'] : '.',
-		)
-		const context = { ...env, options }
+		const root = optionPath(env.cwd, options, '--root') ?? env.cwd
+		const context = { ...env, options, root }
 		if (isMigrationClosed(root)) return await closedPhase(spec, context)
 		return await spec.run(context)
 	} catch (error) {
