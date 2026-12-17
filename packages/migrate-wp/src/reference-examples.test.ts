@@ -13,10 +13,10 @@ import { sourceConfigSchema } from './source-config-schema.ts'
 import { taxonomyAliasesSchema } from './taxonomy-aliases.ts'
 import { translationsSchemaFor } from './translations.ts'
 
-// the README describes every migration data file in a section of its own, and the yaml example of
+// the reference describes every migration data file in a section of its own, and the yaml example of
 // each input file must pass that file's schema, so a changed schema cannot leave a stale example
 
-const README = readFileSync(path.resolve(import.meta.dirname, '../README.md'), 'utf8')
+const REFERENCE = readFileSync(path.resolve(import.meta.dirname, '../docs/reference.md'), 'utf8')
 
 const LOCALES = ['ru', 'en'] as const
 const SITE = { locales: LOCALES, referenceLocale: 'ru' } as const
@@ -44,7 +44,7 @@ type Section = { heading: string; body: string }
 
 // the section of a file: from the first heading that names it in backticks to the next heading
 function sectionOf(file: string): Section | undefined {
-	const lines = README.split('\n')
+	const lines = REFERENCE.split('\n')
 	const start = lines.findIndex((line) => /^#{2,3} /.test(line) && line.includes(`\`${file}\``))
 	if (start === -1) return undefined
 	const end = lines.findIndex((line, index) => index > start && /^#{2,3} /.test(line))
@@ -68,14 +68,14 @@ function firstYamlExample(section: Section): string | undefined {
 	return /```yaml\n([\s\S]*?)\n```/.exec(section.body)?.[1]
 }
 
-describe('migrate-wp README', () => {
+describe('migrate-wp reference', () => {
 	const keys = Object.keys(DATA_FILE) as (keyof typeof DATA_FILE)[]
 
 	it.each(keys)('has a section for the %s file', (key) => {
 		const file = DATA_FILE[key]
 		expect(
 			sectionOf(file),
-			`README has no section for ${file} (DATA_FILE.${key})`,
+			`the reference has no section for ${file} (DATA_FILE.${key})`,
 		).toBeDefined()
 	})
 
@@ -90,9 +90,11 @@ describe('migrate-wp README', () => {
 		const file = DATA_FILE[key]
 		const section = sectionOf(file)
 		const example = section && firstYamlExample(section)
-		expect(example, `the README section of ${file} has no yaml example`).toBeDefined()
+		expect(example, `the reference section of ${file} has no yaml example`).toBeDefined()
 		const result = INPUT_SCHEMAS[key]!.safeParse(parse(example!))
-		expect(result.success, `the README example of ${file}: ${result.error?.message}`).toBe(true)
+		expect(result.success, `the reference example of ${file}: ${result.error?.message}`).toBe(
+			true,
+		)
 	})
 
 	it.each(inputs)('names every top-level key of the %s schema in its section', (key) => {
@@ -101,7 +103,7 @@ describe('migrate-wp README', () => {
 		const shape = shapeOf(INPUT_SCHEMAS[key])
 		expect(Object.keys(shape).length, `no object shape found for ${file}`).toBeGreaterThan(0)
 		const unnamed = Object.keys(shape).filter((name) => !section?.body.includes(`\`${name}`))
-		expect(unnamed, `the README section of ${file} does not name these keys`).toEqual([])
+		expect(unnamed, `the reference section of ${file} does not name these keys`).toEqual([])
 	})
 
 	it('checks at least seven examples', () => {
