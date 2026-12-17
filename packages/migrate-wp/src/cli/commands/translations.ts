@@ -15,15 +15,20 @@ import {
 	sitePath,
 } from '../../paths.ts'
 import { loadSiteLanguages } from '../../site.ts'
-import { reconcileTranslations, type TranslationReport } from '../../translations.ts'
+import {
+	reconcileTranslations,
+	translationFailures,
+	type TranslationReport,
+} from '../../translations.ts'
 import { BIN } from '../registry.ts'
 import type { CliContext } from '../run.ts'
 
 // `translations:review` renders the owner review of the import-only translation overlay into
-// `<migration.reportsDir>`; `translations:check` fails when the contract does not parse, does not cover
-// the decision translate-set exactly, carries a stale source digest, is approved without owner
-// provenance, or its review no longer matches it; `translations:refresh-digest` is the manual digest
-// sync of ADR-0011. None touches `src/content`
+// `<migration.reportsDir>`, a stale source digest marked in it and warned about;
+// `translations:check` fails when the contract does not parse, does not cover the decision
+// translate-set exactly, carries a stale source digest, is approved without owner provenance, or its
+// review no longer matches it; `translations:refresh-digest` is the manual digest sync of ADR-0011.
+// None touches `src/content`
 
 type Loaded = {
 	root: string
@@ -68,13 +73,18 @@ export async function translationsReview(context: CliContext): Promise<number> {
 	context.out(
 		`translations:review OK: ${sitePath(root, output)}, approved ${report.counts.approved}/${report.counts.translated}`,
 	)
+	if (report.stale.length > 0)
+		context.err(
+			`translations:review WARN: the review marks these translations stale; correct their text, then run ${BIN} translations:refresh-digest --key <key> for each:\n${bulleted(report.stale)}`,
+		)
 	return 0
 }
 
 export async function translationsCheck(context: CliContext): Promise<number> {
 	const { root, paths, inputs, report } = await load(context)
-	if (report.errors.length > 0) {
-		context.err(`translations:check FAIL: reconciliation errors:\n${bulleted(report.errors)}`)
+	const failures = translationFailures(report)
+	if (failures.length > 0) {
+		context.err(`translations:check FAIL: reconciliation errors:\n${bulleted(failures)}`)
 		return 1
 	}
 	const reviewPath = reportFile(paths, 'translationReview')

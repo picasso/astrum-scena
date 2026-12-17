@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { type Candidate, classifyCandidates, type ImageDescriptor, matchPhoto } from './match.ts'
 
+// one flat signature, so every image scores the same and only the file name tells masters apart
+const SIGNATURE = { averageHash: [true], pixels: [0] }
+
 const master = (name: string): ImageDescriptor => ({
 	dimensions: '',
 	path: `/masters/${name}`,
 	sha256: name,
-	signatures: [],
+	signatures: [SIGNATURE],
 	size: 0,
 })
 
@@ -34,6 +37,12 @@ describe('classifyCandidates', () => {
 		)
 	})
 
+	it('sends an exact file name that two masters share to review', () => {
+		const candidates = [candidate(1, 0.1, 0.99), candidate(1, 0.1, 0.99)]
+		expect(classifyCandidates(candidates).status).toBe('auto-matched')
+		expect(classifyCandidates(candidates, true)).toEqual({ margin: 0, status: 'review' })
+	})
+
 	it('leaves a weak best candidate unmatched and an empty list too', () => {
 		expect(classifyCandidates([candidate(0.2, 0.3, 0.27)]).status).toBe('unmatched')
 		expect(classifyCandidates([])).toEqual({ margin: 0, status: 'unmatched' })
@@ -51,6 +60,24 @@ describe('matchPhoto', () => {
 
 	it('excludes a non-JPEG attachment without looking for its preview', () => {
 		expect(matchPhoto(legacy, undefined, [master('a.jpg')]).status).toBe('excluded')
+	})
+
+	const photo = { ...legacy, file: '2020/05/IMG_1.jpg', mimeType: 'image/jpeg' }
+	const preview = master('preview.jpg')
+
+	it('auto-matches the one master whose file name matches', () => {
+		const match = matchPhoto(photo, preview, [master('IMG_1.jpg'), master('other.jpg')])
+		expect(match.status).toBe('auto-matched')
+		expect(match.candidates[0]?.master.path).toBe(master('IMG_1.jpg').path)
+	})
+
+	it('sends a file name two masters match to review', () => {
+		const twins = [master('IMG_1.jpg'), master('img-1.JPEG')]
+		const match = matchPhoto(photo, preview, [...twins, master('other.jpg')])
+		expect(match.candidates.filter((candidate) => candidate.nameScore === 1).length).toBe(
+			twins.length,
+		)
+		expect(match.status).toBe('review')
 	})
 
 	it('refuses a JPEG photo without a preview', () => {

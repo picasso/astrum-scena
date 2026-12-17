@@ -431,10 +431,18 @@ export type TranslationCounts = {
 	approved: number
 }
 
+// a stale source digest is kept apart from the other errors: the review still renders over it, so the
+// owner sees the old translation next to the changed source, while the check and the import fail on it
 export type TranslationReport = {
 	errors: string[]
+	stale: string[]
 	counts: TranslationCounts
 }
+
+export const translationFailures = (report: TranslationReport): string[] => [
+	...report.errors,
+	...report.stale,
+]
 
 type ExpectedTarget = { legacyId: string; targetCollection: 'articles' | 'courses' }
 
@@ -462,6 +470,7 @@ export function reconcileTranslations(
 	site: SiteLanguages,
 ): TranslationReport {
 	const errors: string[] = []
+	const stale: string[] = []
 	const expected = expectedTranslationTargets(decisions)
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 
@@ -496,7 +505,7 @@ export function reconcileTranslations(
 				`translations "${entry.key}": source article "${target.legacyId}" is absent from the corpus`,
 			)
 		} else if (sanitizedSourceDigest(source, site.referenceLocale) !== entry.sourceDigest) {
-			errors.push(
+			stale.push(
 				`translations "${entry.key}": sourceDigest is stale (source "${target.legacyId}" has changed); re-translate and refresh the digest`,
 			)
 		}
@@ -564,6 +573,7 @@ export function reconcileTranslations(
 
 	return {
 		errors,
+		stale,
 		counts: { translated, excluded, notNeeded, total, approved },
 	}
 }

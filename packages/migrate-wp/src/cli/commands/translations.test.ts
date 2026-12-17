@@ -111,15 +111,36 @@ describe('translations:review and translations:check', () => {
 		expect(check.err).toContain('differs from the contract')
 	})
 
-	it('rejects an approved translation whose RU source changed, naming its key', async () => {
+	it('renders a translation whose RU source changed as stale and fails the check on it', async () => {
 		await reviewedSite()
 		await editRuSource()
+		const review = await run('translations:review')
+		expect(review.code).toBe(0)
+		expect(review.out).toContain('translations:review OK')
+		expect(review.err).toMatch(/WARN: .*stale/)
+		expect(review.err).toMatch(/"field-notes": sourceDigest is stale/)
+		expect(review.err).not.toContain('first-snow')
+		const sections = (await readFile(reviewPath(), 'utf8')).split('\n### ')
+		const section = (key: string) => sections.find((part) => part.startsWith(`\`${key}\``))!
+		expect(section('field-notes')).toMatch(/\*\*stale\*\*/)
+		expect(section('first-snow')).not.toMatch(/\*\*stale\*\*/)
+
 		const check = await run('translations:check')
 		expect(check.code).toBe(1)
 		expect(check.err).toMatch(/"field-notes": sourceDigest is stale/)
+	})
+
+	it('still refuses to render over another reconciliation error', async () => {
+		await writeMigrationSite(workspace, root)
+		await writeFile(
+			contractPath(),
+			(await readFile(contractPath(), 'utf8')).replace('key: first-snow', 'key: ghost'),
+		)
 		const review = await run('translations:review')
 		expect(review.code).toBe(1)
-		expect(review.err).toContain('field-notes')
+		expect(review.err).toContain('reconciliation errors, so its review would mislead')
+		expect(review.err).toContain('"ghost" is not in the decision translate-set')
+		expect(existsSync(reviewPath())).toBe(false)
 	})
 
 	it('reads and writes under its own migration layout', async () => {

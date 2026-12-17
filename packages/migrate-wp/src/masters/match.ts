@@ -116,13 +116,17 @@ export function scoreCandidate(
 	}
 }
 
-// candidates come sorted by combined score, best first
+// candidates come sorted by combined score, best first. When two or more masters share the file
+// name, the best candidate stays a proposal, marked review for the owner to confirm whatever the
+// images say
 export function classifyCandidates(
 	candidates: readonly Candidate[],
+	isNameAmbiguous = false,
 ): Pick<Match, 'margin' | 'status'> {
 	const [first, second] = candidates
 	if (!first) return { margin: 0, status: 'unmatched' }
 	const margin = first.combinedScore - (second?.combinedScore ?? 0)
+	if (isNameAmbiguous) return { margin, status: 'review' }
 	if (
 		first.nameScore === 1 ||
 		(first.visualScore >= 0.9 && margin >= 0.08) ||
@@ -143,11 +147,12 @@ export function matchPhoto(
 	if (legacy.mimeType !== MATCHED_JPEG)
 		return { candidates: [], legacy, margin: 0, status: 'excluded' }
 	if (!preview) throw new Error(`missing preview for WordPress ID ${legacy.wordpressId}`)
-	const candidates = masters
+	const scored = masters
 		.map((master) => scoreCandidate(legacy, preview, master))
 		.sort((left, right) => right.combinedScore - left.combinedScore)
-		.slice(0, TOP_CANDIDATES)
-	return { candidates, legacy, ...classifyCandidates(candidates) }
+	const nameMatches = scored.filter((candidate) => candidate.nameScore === 1).length
+	const candidates = scored.slice(0, TOP_CANDIDATES)
+	return { candidates, legacy, ...classifyCandidates(candidates, nameMatches > 1) }
 }
 
 export function candidatesCsv(matches: readonly Match[]): string {

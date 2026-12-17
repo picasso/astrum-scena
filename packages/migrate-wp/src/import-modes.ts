@@ -50,6 +50,7 @@ import {
 	parseTranslations,
 	reconcileTranslations,
 	type TranslationCounts,
+	translationFailures,
 	type Translations,
 } from './translations.ts'
 
@@ -257,9 +258,10 @@ export async function checkFullCandidate(
 		inputs.corpus,
 		inputs.site,
 	)
-	if (translationReport.errors.length > 0) {
+	const translationErrors = translationFailures(translationReport)
+	if (translationErrors.length > 0) {
 		throw new Error(
-			`Translation contract reconciliation failed:\n${translationReport.errors
+			`Translation contract reconciliation failed:\n${translationErrors
 				.map((error) => `  - ${error}`)
 				.join('\n')}`,
 		)

@@ -125,7 +125,7 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--masters':
 		'The flat directory of the clean masters to score, as a path from the current directory.',
 	'--tracked-output':
-		'A JSONL file to write the proposal to as well, with master file names only, as a path from the current directory; it is replaced whole, so never the master registry.',
+		'A JSONL file to write the proposal to as well, with master file names only, as a path from the current directory; it is replaced whole, and the master registry of the site is refused before anything is written.',
 }
 
 // the marker `--help` and the snapshot put after a required option

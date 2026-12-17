@@ -1,7 +1,17 @@
 import { createHash } from 'node:crypto'
-import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import {
+	access,
+	appendFile,
+	mkdir,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from 'node:fs/promises'
 import path from 'node:path'
 
+import { MASTERS_REGISTRY_PATH } from '@picasso-ai/astrum-scena/migration'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -22,6 +32,7 @@ import {
 	UNASSIGNED_FILE,
 } from '../../masters/match.ts'
 import { runCli } from '../run.ts'
+import { REGISTRY_REFUSED } from './masters.ts'
 
 // the reconciliation directory comes from `normalize --reconciliation` on the synthetic dump, its
 // uploads and masters are JPEGs the test draws, each photo from a seed of its own
@@ -202,6 +213,62 @@ describe('masters:match', () => {
 			unassignedAfterAccepted: 1,
 			wordpressImageAttachments: photos.length,
 		})
+	})
+
+	describe('refuses a tracked output that is the master registry', () => {
+		const registryLine = `${JSON.stringify({ schemaVersion: 1 })}\n`
+		const registry = () => path.join(root, MASTERS_REGISTRY_PATH)
+		const [firstDir, ...rest] = MASTERS_REGISTRY_PATH.split('/')
+		const viaParent = path.join(SITE_DIR, firstDir!, '..', firstDir!, ...rest)
+
+		beforeEach(async () => {
+			await mkdir(path.dirname(registry()), { recursive: true })
+			await writeFile(registry(), registryLine)
+			await symlink(registry(), path.join(workspace, 'registry-link.jsonl'))
+		})
+
+		it.each([
+			['by its path', path.join(SITE_DIR, MASTERS_REGISTRY_PATH)],
+			['through `..`', viaParent],
+			['through a symlink', 'registry-link.jsonl'],
+		])('%s, before anything is written', async (_, trackedOutput) => {
+			const result = await run(
+				'masters:match',
+				'--root',
+				SITE_DIR,
+				'--reconciliation',
+				'reconciliation',
+				'--masters',
+				'masters',
+				'--tracked-output',
+				trackedOutput,
+			)
+			expect(result.code).toBe(1)
+			expect(result.err).toBe(`masters:match FAIL: ${REGISTRY_REFUSED}`)
+			expect(REGISTRY_REFUSED).toContain(MASTERS_REGISTRY_PATH)
+			expect(REGISTRY_REFUSED).toContain('--tracked-output')
+			expect(await readFile(registry(), 'utf8')).toBe(registryLine)
+			await expect(access(path.join(reconciliation, MATCHING_DIR))).rejects.toThrow()
+		})
+	})
+
+	it('refuses a registry not yet written, reached through a symlinked site directory', async () => {
+		await symlink(root, path.join(workspace, 'site-link'))
+		const result = await run(
+			'masters:match',
+			'--root',
+			SITE_DIR,
+			'--reconciliation',
+			'reconciliation',
+			'--masters',
+			'masters',
+			'--tracked-output',
+			path.join('site-link', MASTERS_REGISTRY_PATH),
+		)
+		expect(result.code).toBe(1)
+		expect(result.err).toBe(`masters:match FAIL: ${REGISTRY_REFUSED}`)
+		await expect(access(path.join(root, MASTERS_REGISTRY_PATH))).rejects.toThrow()
+		await expect(access(path.join(reconciliation, MATCHING_DIR))).rejects.toThrow()
 	})
 
 	it('fails naming the WordPress ID of a JPEG photo without a preview', async () => {
