@@ -7,6 +7,8 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-17
+
 ### Fixed
 
 - The release of the two packages and the end of the migration phase: the `package versions` step of `release:check` fails when the core and migrate-wp leave a release at different npm versions, naming both. The closed-phase messages of `install`, the gate `core-version` and `astrum-scena-migrate-wp` name `site.lock.yaml` and `astrum-scena config resolve` instead of `site.yaml`; an import interrupted before the closure keeps its rollback, as `import` then only rolls it back from `.cache/content-import` and fails while every other command names the transaction, and the closure in the `/import-wp` skill and the migration guide starts with `import --check`. The field `astrum-scena` of an extension accepts only the known phase `migration`, and `install` and the gate fail on another phase or shape, naming the package; the build from the packed core runs `errata:check` of the packed migrate-wp in the open phase on an errata log of the demo's reference locale.
