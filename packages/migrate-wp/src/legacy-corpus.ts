@@ -41,6 +41,7 @@ const corpusSchemasFor = ({ locales, referenceLocale }: SiteLanguages) => {
 			tag: z.string().nullable(),
 			dynamic: z.literal(true).optional(),
 			folderAttachmentIds: z.array(z.number()).optional(),
+			tagAttachmentIds: z.array(z.number()).optional(),
 		})
 		.strict()
 

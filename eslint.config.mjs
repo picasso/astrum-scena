@@ -309,13 +309,27 @@ export default defineConfig(
 	// the demo is checked by the preset a site adds; its config also keeps the locale ban
 	...astrumScenaEslint({ files: [`${SITE}/**`], syntax: [enumDeclaration] }),
 	...boundaries([`${SITE}/astro.config.mjs`], [], coreImports),
-	// the migration package reaches the core only through its declared entry points, as a site does;
-	// its WordPress logic still names the locales of the source, so the locale bans stay off
+	// the migration package reaches the core only through its declared entry points, as a site does
 	{
 		files: [`${MIGRATE_WP}/**`],
 		rules: {
 			'no-restricted-imports': ['error', { patterns: coreImports.patterns }],
 			'no-restricted-syntax': ['error', enumDeclaration, ...coreImports.syntax],
+		},
+	},
+	// its code takes the locales from the site config, as `site-literals.test.ts` requires: the locale
+	// bans hold everywhere but the tests and their fixtures, and `language.ts`, whose script table keys
+	// languages by code as common knowledge, not as a site's locales
+	{
+		files: [`${MIGRATE_WP}/**`],
+		ignores: ['**/*.test.{ts,tsx}', '**/__fixtures__/**', `${MIGRATE_WP}/src/language.ts`],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				enumDeclaration,
+				...coreImports.syntax,
+				...localeLiterals,
+			],
 		},
 	},
 	// e2e expectations come from the demo's config and the core dictionaries, so no e2e file, its

@@ -103,7 +103,7 @@ export const optionName = (option: string): string => option.split(' ')[0]!
 // form and one meaning in every command that has it
 export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--root':
-		'The site root the command works on; the current directory by default. Its `migration:` section names the data and reports directories.',
+		'The site root the command works on, as a path from the current directory; the current directory by default. Its `migration:` section names the data and reports directories.',
 	'--help':
 		'Prints the help of the command it follows, with its purpose and options; alone, every command. Runs nothing.',
 	'--sql-zip':
@@ -114,7 +114,7 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--uploads':
 		'The WordPress uploads directory the reconciliation previews are cut from, as a path from the current directory.',
 	'--reconciliation':
-		'The reconciliation directory of the masters: `normalize` writes its catalog, previews and contact sheets there, `masters:match` and `masters:map` read it and write their maps into it. `normalize` resolves it from the current directory, the `masters:*` commands from the site root.',
+		'The reconciliation directory of the masters, as a path from the current directory: `normalize` writes its catalog, previews and contact sheets there, `masters:match` and `masters:map` read it and write their maps into it.',
 	'--bootstrap':
 		'Re-creates on purpose what the command refuses to overwrite: `normalize` the corpus from the export, `import` the content over an earlier import.',
 	'--check':
@@ -122,9 +122,10 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--expand-ownership':
 		'A comma-separated list of source keys whose new paths join the import ownership; without it every new path joins.',
 	'--key': 'The key of one translation of the import-only translation contract.',
-	'--masters': 'The flat directory of the clean masters to score, as a path from the site root.',
+	'--masters':
+		'The flat directory of the clean masters to score, as a path from the current directory.',
 	'--tracked-output':
-		'A JSONL file to write the proposal to as well, with master file names only; it is replaced whole, so never the master registry.',
+		'A JSONL file to write the proposal to as well, with master file names only, as a path from the current directory; it is replaced whole, and the master registry of the site is refused before anything is written.',
 }
 
 // the marker `--help` and the snapshot put after a required option

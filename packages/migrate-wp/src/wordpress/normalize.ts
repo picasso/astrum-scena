@@ -21,13 +21,15 @@ export type GalleryRef = {
 	dynamic?: true
 	// the photos of its folders, by folder and then by ID; set by normalize when a folder has any
 	folderAttachmentIds?: number[]
+	// the photos carrying its tag, by ID; set by normalize when any does
+	tagAttachmentIds?: number[]
 }
 
-// the photos a gallery shows: its attachments, else the photos of its folders
+// the photos a gallery shows: its attachments, else the photos of its folders, else those of its tag
 export function galleryPhotoIds(gallery: GalleryRef): number[] {
-	return gallery.attachmentIds.length > 0
-		? gallery.attachmentIds
-		: (gallery.folderAttachmentIds ?? [])
+	if (gallery.attachmentIds.length > 0) return gallery.attachmentIds
+	if ((gallery.folderAttachmentIds ?? []).length > 0) return gallery.folderAttachmentIds ?? []
+	return gallery.tagAttachmentIds ?? []
 }
 
 export type LegacyContent = {
@@ -268,11 +270,28 @@ export function normalizeWordPress(
 			folderMembers.set(term.id, [...(folderMembers.get(term.id) ?? []), attachmentId])
 		}
 	}
-	const resolveFolders = (gallery: GalleryRef): GalleryRef => {
-		const members = [
+	const tagMembers = (tag: string): number[] =>
+		[...attachmentIds]
+			.filter((attachmentId) =>
+				(relations.get(attachmentId) ?? []).some(
+					(term) =>
+						source.taxonomies.tags.includes(term.taxonomy) &&
+						[term.name, term.slug].some(
+							(value) => value.toLowerCase() === tag.toLowerCase(),
+						),
+				),
+			)
+			.sort((left, right) => left - right)
+	const resolveMembers = (gallery: GalleryRef): GalleryRef => {
+		const folderAttachmentIds = [
 			...new Set(gallery.folderIds.flatMap((folderId) => folderMembers.get(folderId) ?? [])),
 		]
-		return members.length > 0 ? { ...gallery, folderAttachmentIds: members } : gallery
+		const tagAttachmentIds = gallery.tag === null ? [] : tagMembers(gallery.tag)
+		return {
+			...gallery,
+			...(folderAttachmentIds.length > 0 ? { folderAttachmentIds } : {}),
+			...(tagAttachmentIds.length > 0 ? { tagAttachmentIds } : {}),
+		}
 	}
 	const postFormat = (id: number): string =>
 		(relations.get(id) ?? [])
@@ -286,7 +305,7 @@ export function normalizeWordPress(
 			date: stringValue(post.post_date),
 			excerpt: adapter.parseField(stringValue(post.post_excerpt)),
 			...(type === 'article' ? { format: postFormat(id) } : {}),
-			galleries: extractGalleryRefs(stringValue(post.post_content)).map(resolveFolders),
+			galleries: extractGalleryRefs(stringValue(post.post_content)).map(resolveMembers),
 			legacyId: `wp:${type}:${id}`,
 			parentId: numberValue(post.post_parent),
 			slug: stringValue(post.post_name),
@@ -319,32 +338,11 @@ export function normalizeWordPress(
 
 	const albumByPhoto = new Map<number, number[]>()
 	for (const album of albums) {
-		for (const gallery of album.galleries) {
-			const derivedAttachmentIds = attachmentRows
-				.filter((attachment) => {
-					const refs = relations.get(numberValue(attachment.ID)) ?? []
-					return (
-						gallery.tag !== null &&
-						refs.some(
-							(term) =>
-								source.taxonomies.tags.includes(term.taxonomy) &&
-								[term.name, term.slug].some(
-									(value) => value.toLowerCase() === gallery.tag?.toLowerCase(),
-								),
-						)
-					)
-				})
-				.map((attachment) => numberValue(attachment.ID))
-			for (const attachmentId of [
-				...gallery.attachmentIds,
-				...(gallery.folderAttachmentIds ?? []),
-				...derivedAttachmentIds,
-			]) {
-				albumByPhoto.set(attachmentId, [
-					...(albumByPhoto.get(attachmentId) ?? []),
-					album.wordpressId,
-				])
-			}
+		for (const attachmentId of album.galleries.flatMap(galleryPhotoIds)) {
+			albumByPhoto.set(attachmentId, [
+				...(albumByPhoto.get(attachmentId) ?? []),
+				album.wordpressId,
+			])
 		}
 	}
 	const unparsedAttachmentMetadata: number[] = []

@@ -26,6 +26,9 @@ This skill inherits [`../astrum-scena-shared/safety.md`](../astrum-scena-shared/
 - **The package is installed only for the phase.** The skill comes with the package and goes with it.
   Once `migration.closed: true` in `site.yaml` is resolved into `site.lock.yaml`, every
   `astrum-scena-migrate-wp` command fails without writing; the skill then only walks the owner through the closure.
+  The lock decides: an edit of `site.yaml` alone closes nothing until `astrum-scena config resolve`.
+  The one exception is an import interrupted before the closure: `import` then only rolls it back
+  from `.cache/content-import` and still fails, and every other command names it.
 - **The owner decides.** The decisions, the editorial, the taxonomy aliases, the translations and the
   errata in `<dataDir>` are the owner's. The skill renders the review packets, explains the checks
   and proposes an edit; it writes one of these files only after the owner's "yes" to that exact edit.
@@ -67,6 +70,10 @@ with `--table-prefix <prefix>` for a dump whose tables have another prefix, and
 and quality reports in `<reportsDir>`: missing translations, broken gallery links, skipped pages. A
 second run over an existing corpus needs `--bootstrap`, which re-creates it and drops the owner's
 edits to the corpus: ask for it by name and never add it on your own.
+
+The corpus records the `source.yaml` it was normalized with. A later edit of a key fails
+`decisions:check` and `import`, which name the keys: tell the owner, who either reverts the edit or
+asks for `normalize --bootstrap`. Relative paths of every option resolve from the current directory.
 
 ### Phase 2 — Decide
 
@@ -113,20 +120,43 @@ pnpm exec astrum-scena-migrate-wp translations:check
 pnpm exec astrum-scena-migrate-wp errata:check
 ```
 
-After a correction in `errata.yaml` and a redone translation, the owner confirms the translation and
-the skill runs `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`, then
-`translations:check` and `import --check`.
+This skill runs the errata loop of the corpus; the core's `/translate` and `/fixcontent` edit
+`src/content` and take no part in it. The owner writes the translations, this skill starts no
+translation agent:
+
+1. with the owner's consent, edit the reference-locale side of the field in
+   `<dataDir>/legacy/normalized/*.jsonl` and show the changed passage for approval;
+2. add the entry to `<dataDir>/errata.yaml` and run `errata:check`;
+3. run `translations:check` and name the keys it reports stale, then run `translations:review`: it
+   renders the packet over a stale digest, marks those translations `stale` and warns, so the owner
+   reads the old translation next to the corrected source. A correction of `title` or `excerpt` has
+   no stale key, since the digest covers the body only, so name that translation to the owner
+   yourself;
+4. the owner (or an agent at the owner's request) corrects the translation in
+   `<dataDir>/import-translations.yaml`; when the owner confirms the existing text already matches
+   the correction, it stays as it is;
+5. run `translations:review` again; the owner reads the corrected translation in the packet,
+   confirms it and sets its approval themselves;
+6. only then, for each such key, run
+   `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`, then
+   `translations:review`, `translations:check` and `import --check`.
+
+`translations:check` and `import` keep failing on a stale digest until step 6.
 
 ### Phase 5 — Close the phase
 
 When the content lives in `src/content` and the owner works on it directly, propose the closure as one
 plan and wait for the "yes":
 
-1. set `closed: true` in the `migration:` section of `site.yaml` and run
-   `pnpm exec astrum-scena config resolve`;
-2. the owner removes the migration package from the site's dependencies with the package manager;
-3. remove this skill's directory `import-wp` from `.agents/skills/` and `.claude/skills/`;
-4. run `pnpm exec astrum-scena check`: it fails while the package or the skill is still there, naming
+1. run `pnpm exec astrum-scena-migrate-wp import --check`: it fails while an interrupted import
+   transaction is left in `.cache/content-import`. Only when the failure names that transaction (its
+   lock or journal) run `import`, which rolls it back first; any other failure is fixed where the
+   check points, never by running `import`, which would publish. Repeat the check until it passes;
+2. set `closed: true` in the `migration:` section of `site.yaml` and run
+   `pnpm exec astrum-scena config resolve`: the phase is closed only once the lock says so;
+3. the owner removes the migration package from the site's dependencies with the package manager;
+4. remove this skill's directory `import-wp` from `.agents/skills/` and `.claude/skills/`;
+5. run `pnpm exec astrum-scena check`: it fails while the package or the skill is still there, naming
    each, and passes once both are gone.
 
 Keep `<dataDir>` and `<reportsDir>`. Propose a commit message for the closure; never commit.

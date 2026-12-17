@@ -48,6 +48,7 @@ describe('translations', () => {
 			synthetic.site,
 		)
 		expect(report.errors).toEqual([])
+		expect(report.stale).toEqual([])
 		expect(report.counts).toEqual({
 			translated: 2,
 			excluded: 0,
@@ -64,7 +65,7 @@ describe('translations', () => {
 		expect(sanitizedSourceDigest(source, 'ru')).toBe(entry('field-notes').sourceDigest)
 	})
 
-	it('names the key of a translation whose reference source changed', () => {
+	it('names the key of a translation whose reference source changed apart from the errors', () => {
 		const corpus = {
 			...synthetic.corpus,
 			articles: synthetic.corpus.articles.map((article) =>
@@ -85,7 +86,8 @@ describe('translations', () => {
 			corpus,
 			synthetic.site,
 		)
-		expect(report.errors).toEqual([
+		expect(report.errors).toEqual([])
+		expect(report.stale).toEqual([
 			'translations "field-notes": sourceDigest is stale (source "wp:article:1020" has changed); re-translate and refresh the digest',
 		])
 	})

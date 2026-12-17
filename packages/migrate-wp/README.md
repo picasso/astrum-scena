@@ -25,24 +25,28 @@ the command line is wrong.
 | `errata:check`                              | checks the errata log of the corpus                                           |
 | `masters:match`, `masters:map`              | match the clean masters to the WordPress photos                               |
 
-Every command takes `--root <dir>`, the site root, the current directory by default. The commands
+Every command takes `--root <dir>`, the site root, the current directory by default; it and every
+other path an option names resolve from the current directory. The commands
 that read migration data take it from `<dataDir>` and write their reports and review packets into
 `<reportsDir>`; both come from the `migration:` section of the site's `site.yaml`, read from its
 resolved lock. A site without the section fails, so add `migration:` and run
 `astrum-scena config resolve` first.
 
-Once the site closes its migration phase, `closed: true` in that section, every command but `--help`
-fails before writing anything and says the phase is closed; remove the package and its skill then
-(below).
+Once the site closes its migration phase, `closed: true` in that section resolved into
+`site.lock.yaml`, every command but `--help` fails before writing anything and says the phase is
+closed; remove the package and its skill then (below). An import interrupted before the closure keeps
+its rollback: `import` then only rolls it back and fails, and the other commands name it.
 
 ## The skill and the phase
 
 The package ships the skill `import-wp`, the agent workflow of the migration in its order: normalize,
 decide, import, translations and errata, closure. Its `package.json` declares it to the core with the
-field `"astrum-scena": { "skills": "skills", "phase": "migration" }`, so `astrum-scena install`
+field `"astrum-scena": { "skills": "skills", "phase": "migration" }`, `migration` being the one phase
+the core knows, so `astrum-scena install`
 puts the skill into `.agents/skills/` and `.claude/skills/` with the package's version stamp while
 the site depends on the package. The core's gates check that copy and that the package's version is
-the core's. To close the phase, set `migration.closed: true` in `site.yaml`, run
+the core's. To close the phase, check with `import --check` that no import was left half done, set
+`migration.closed: true` in `site.yaml`, run
 `astrum-scena config resolve`, remove the package from the site's dependencies and the `import-wp`
 directories; until both are gone `astrum-scena check` fails and names them. The migration data stays
 in the repository. The steps are in the core's guide:
@@ -59,7 +63,8 @@ and writes:
 
 - the corpus as JSONL (`albums`, `articles`, `pages`, `photos`, `taxonomies`, and the `categories`,
   `tags` and `places` slices of the taxonomies) into `<dataDir>/legacy/normalized/`, and
-  `<dataDir>/legacy/source-manifest.json` with the size and SHA-256 of each export;
+  `<dataDir>/legacy/source-manifest.json` with the size and SHA-256 of each export and a digest of
+  each top-level key of `source.yaml` as parsed, so a comment or a layout change is no change;
 - the reports `wordpress-inventory.md` and `wordpress-quality-report.md` into `<reportsDir>`: the
   counts of each kind, and the missing translations, broken gallery links, broken parents and the
   other gaps of the source.
@@ -132,8 +137,10 @@ and the slug. An anchor left out is not checked.
 `zumedia-folders` for `zu-media` and `wpmf-category` for `wp-media-folder`, unless `media.taxonomy`
 names another (a zu-media library kept in the WP Media Folder taxonomy). A gallery names folders by
 `albums="N"`, `ids="folder:N"` and `randset="N"` of the zu theme or `wpmf_folder_id="N,M"` of WP Media
-Folder, whatever the adapter; a gallery without attachment IDs shows the photos of its folders, by
-folder and then by ID, and an album takes the photos of its first gallery. `randset="true"`, random
+Folder, whatever the adapter. A gallery shows its attachment IDs, else the photos of its folders, by
+folder and then by ID, else the photos whose tag (in `taxonomies.tags`) matches its `tag=`;
+`normalize` and `import` take an album's members from this one rule, and the import report lists for
+review, by ID, the photos of folders or of a tag that this rule leaves out. `randset="true"`, random
 photos of every folder, is listed as a dynamic gallery and not expanded. A folder is private when its
 name matches `privatePattern` or, for `zu-media`, its termmeta `lock` is set; with
 `inheritPrivacy: true` the folders under a private one are private too. A private folder's photos
@@ -320,10 +327,11 @@ locationDrops: []
 ### `import-translations.yaml`
 
 The translations the import applies from the reference locale into another locale, for the entities
-the decisions mark `translate`. The owner approves them by editing the file; a model never sets
-`reviewedByOwner`. `translations:review` and `translations:check` read it, `import` applies an entry
-only once approved and fresh, and `translations:refresh-digest` rewrites a `sourceDigest`. A site of
-one locale has `translations: []`.
+the decisions mark `translate`. The owner writes and approves them by editing the file, an agent
+only at the owner's request; a model never sets `reviewedByOwner`. In the errata loop a translation
+whose source changed is redone here too. `translations:review` and `translations:check` read it,
+`import` applies an entry only once approved and fresh, and `translations:refresh-digest` rewrites a
+`sourceDigest`. A site of one locale has `translations: []`.
 
 | Key                               | What it sets                                                                                                                                                                                | Required |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -458,6 +466,13 @@ renames them, and the values inside `content-decisions.yaml` with them:
 pnpm exec astrum-scena-migrate-wp import [--root <dir>] [--check] [--bootstrap] [--expand-ownership <keys>]
 ```
 
+Before it builds anything it fails when `source.yaml` changed since `normalize` wrote the corpus,
+naming the changed keys, or when the corpus manifest has no digest of it; either way `normalize` runs
+again. It then reconciles the decision contract as `decisions:check` does and stops with the same
+text on a structural error or an open blocking item; the targets of the contract count as imported,
+since the import writes them. An approved translation replaces the legacy text of its document before
+the publication gates run.
+
 It builds the content candidate from the corpus and the data above, checks it (the translations
 against their sources, the coverage of the photos, the publication gates and the site's content
 schemas), and writes `src/content`, the sidecar `import-ownership.json` with the SHA-256 of each file
@@ -479,26 +494,34 @@ passes without comparing.
 
 `decisions:review` renders the owner review of the decision contract into
 `<reportsDir>/content-review.md`. `decisions:check` validates the contract against the corpus and
-fails on a structural error, an open blocking item, or a review that no longer matches the contract.
+fails on a `source.yaml` changed since `normalize`, a structural error, an open blocking item, or a
+review that no longer matches the contract.
 Both run once the contract is written, before or after the first import: without the import's
 sidecar the inventory takes nothing as imported.
 
 ## `translations:review`, `translations:check` and `translations:refresh-digest`
 
 `translations:review` renders the owner review of `import-translations.yaml` into
-`<reportsDir>/translation-review.md`. `translations:check` fails when the contract does not cover the
+`<reportsDir>/translation-review.md`. A translation whose source digest is stale is still rendered,
+marked `stale` beside the changed source, and the command warns naming its key; any other
+reconciliation error stops it. `translations:check` fails when the contract does not cover the
 entities the decisions mark for translation exactly, carries a stale source digest, is approved
 without the owner's provenance, or its review no longer matches it.
 
 `translations:refresh-digest --key <key>` sets the source digest of one translation to its current
-reference-locale source: the manual step of the errata loop of ADR-0011 after the translation was redone.
+reference-locale source: the manual step of the errata loop of ADR-0011 after the owner corrected the
+translation.
 
 ## `errata:check`
 
-It validates `<dataDir>/errata.yaml` against its schema and lists every wrong entry. The order of the
-errata loop (ADR-0011): correct the corpus, log the correction, redo the translation, then
-`translations:refresh-digest` and `translations:check`, and only then `import --bootstrap`, since the
-import rejects an approved translation with a stale digest and names its key.
+It validates `<dataDir>/errata.yaml` against its schema and lists every wrong entry. The errata loop
+of ADR-0011 is run by the `import-wp` skill, never by the core's `/translate` or `/fixcontent`, which
+edit `src/content`: correct the reference-locale side of the corpus with the owner's consent, log the
+correction here and run `errata:check`, read the stale keys `translations:check` names in the
+`translations:review` packet, let the owner correct each translation in `import-translations.yaml`,
+render `translations:review` again for the owner to read, confirm and approve the correction, and
+only then run `translations:refresh-digest --key <key>`, `translations:check` and `import --check`. The import
+and `translations:check` reject a stale digest and name its key until then.
 
 ## `masters:match` and `masters:map`
 
@@ -508,13 +531,15 @@ pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir> [--root <di
 ```
 
 Both work in the reconciliation directory `normalize --reconciliation` wrote; relative paths resolve
-from the site root. `masters:match` scores every JPEG in `--masters` against the preview of each
+from the current directory. `masters:match` scores every JPEG in `--masters` against the preview of each
 WordPress photo, by file name and by a small grayscale signature, and writes into
 `<reconciliation>/master-matching/` the proposed map `master-map.proposed.csv` (`auto-matched`,
 `review`, `unmatched`, and `excluded` for a non-JPEG attachment), the three best candidates of each
-photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took.
-`--tracked-output <file>` also writes the proposal as JSONL with master file names only; it replaces
-the file whole, so never point it at the master registry.
+photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took. An exact file
+name matches a photo automatically only when one master has it; a name two masters share sends the
+photo to `review`. `--tracked-output <file>` also writes the proposal as JSONL with master file names
+only and replaces the file whole; given the site's master registry `data/images/masters.jsonl`, by any
+path or symlink, the command fails before it writes anything.
 
 `masters:map` reads the masters the owner dropped into `<reconciliation>/masters-found/wp-NNNNNN/` and
 writes `master-map.generated.csv` with the path, SHA-256, size and dimensions of each: `found` for one

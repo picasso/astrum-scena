@@ -15,11 +15,13 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { buildSiteConfig } from '../../config/__fixtures__/site-config.ts'
 import { writeSiteConfig, writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
+import { SITE_EDIT_HINT, SITE_LOCK_PATH } from '../../config/lock.ts'
 import { CORE_ROOT } from '../../core-root.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
 import { AGENTS_FILE, BLOCK_BEGIN, BLOCK_END, withBlock } from './agents-md.ts'
 import {
 	EXTENSION_FIELD,
+	KNOWN_PHASES,
 	MIGRATION_PHASE,
 	readCoreBundle,
 	SKILL_ROOTS,
@@ -78,10 +80,14 @@ const EXTENSION = 'site-extension'
 const EXTENSION_SKILL = 'import-demo'
 
 // a package of the site that extends the core with one skill, in node_modules and in the site's
-// package.json
+// package.json; `field` replaces the whole extension field
 function addExtension(
 	root: string,
-	{ version = bundle.version, phase }: { version?: string; phase?: string } = {},
+	{
+		version = bundle.version,
+		phase,
+		field = { skills: 'skills', ...(phase ? { phase } : {}) },
+	}: { version?: string; phase?: string; field?: unknown } = {},
 ): void {
 	const packageRoot = path.join(root, 'node_modules', EXTENSION)
 	write(
@@ -89,7 +95,7 @@ function addExtension(
 		JSON.stringify({
 			name: EXTENSION,
 			version,
-			[EXTENSION_FIELD]: { skills: 'skills', ...(phase ? { phase } : {}) },
+			[EXTENSION_FIELD]: field,
 		}),
 	)
 	write(
@@ -359,9 +365,42 @@ describe('astrum-scena install', () => {
 		const before = snapshot(root)
 		const result = await install(root)
 		expect(result.status).toBe(1)
-		expect(result.stderr).toContain('the site closed its migration phase')
+		expect(result.stderr).toContain(
+			`the site closed its migration phase (migration.closed in ${SITE_LOCK_PATH}; ${SITE_EDIT_HINT})`,
+		)
 		expect(result.stderr).toContain(
 			`  ${EXTENSION} ${bundle.version}, with the skills ${EXTENSION_SKILL}\n`,
+		)
+		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('refuses an extension field of the wrong shape, naming the package and writing nothing', async () => {
+		for (const field of [
+			{ skills: 1 },
+			{ skills: '' },
+			{ skills: 'skills', phase: 1 },
+			'skills',
+		]) {
+			const root = makeSite()
+			addExtension(root, { field })
+			const before = snapshot(root)
+			const result = await install(root)
+			expect(result.status, JSON.stringify(field)).toBe(1)
+			expect(result.stderr).toContain(
+				`${EXTENSION}: the field "${EXTENSION_FIELD}" of its package.json is not`,
+			)
+			expect(snapshot(root)).toEqual(before)
+		}
+	})
+
+	it('refuses an unknown phase, naming the package and the known phases', async () => {
+		const root = makeSite()
+		addExtension(root, { phase: `${MIGRATION_PHASE}x` })
+		const before = snapshot(root)
+		const result = await install(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`${EXTENSION}: the phase "${MIGRATION_PHASE}x" in the field "${EXTENSION_FIELD}" of its package.json is not one of the known phases: ${KNOWN_PHASES.join(', ')}`,
 		)
 		expect(snapshot(root)).toEqual(before)
 	})

@@ -6,7 +6,12 @@ import { AGENTS_FILE, renderBlock, withBlock } from '../agents-md.ts'
 import { SKILL_ROOTS } from '../bundle.ts'
 import { planConfigs, type PresetConfig } from '../configs.ts'
 import { writeItem } from '../site-items.ts'
-import { closedPhaseExtensions, extensionSummary, readSiteSkills } from '../site-skills.ts'
+import {
+	closedPhaseExtensions,
+	closedPhaseSource,
+	extensionSummary,
+	readSiteSkills,
+} from '../site-skills.ts'
 
 const foreignReason = (config: PresetConfig, packageName: string): string =>
 	config.kind === 'preset'
@@ -24,7 +29,7 @@ export function install(context: CliContext): number {
 	const closed = closedPhaseExtensions(context, extensions)
 	if (closed.length > 0) {
 		context.err(
-			'install FAIL: the site closed its migration phase (migration.closed in site.yaml), but packages of that phase are installed:',
+			`install FAIL: the site closed its migration phase (${closedPhaseSource(context)}), but packages of that phase are installed:`,
 		)
 		for (const extension of closed)
 			context.err(

@@ -121,18 +121,21 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
    [`publication-input.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#publication-inputyaml).
 3. **Translate and correct.** The translations the import applies from the reference locale live in
    [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#import-translationsyaml), each with the digest of its reference
-   source; `translations:review` and `translations:check` keep them and their packet current. A
-   correction to the corpus is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`), and its
-   translation redone, then
-   `translations:refresh-digest --key <key>` and `translations:check` run before the import, which
-   rejects an approved translation with a stale digest and names its key.
+   source; `translations:review` and `translations:check` keep them and their packet current. The
+   `import-wp` skill runs the errata loop: a correction to the corpus, made with the owner's consent,
+   is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`); `translations:review` still renders
+   a translation whose digest went stale, marked `stale`, and the owner corrects it in
+   `import-translations.yaml`; then `translations:refresh-digest --key <key>`, `translations:check`
+   and `import --check` run. The import and `translations:check` reject a stale digest and name its
+   key; the core's `/translate` and `/fixcontent` edit `src/content` and take no part in the loop.
 4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,
    checks it against the site's schemas and writes `src/content` with the ownership sidecar. The
    first run bootstraps; a later one writes only with `--bootstrap`, and never over a file edited
    since. `import --check` writes nothing.
 5. **Match the masters.** `masters:match` proposes a clean master for each WordPress photo of the
    reconciliation directory, by name and image, and `masters:map` maps the masters the owner found
-   by hand. Neither writes the master registry `data/images/masters.jsonl`: the owner moves the
+   by hand. Neither writes the master registry `data/images/masters.jsonl`, and `--tracked-output`
+   refuses it: the owner moves the
    rows they accept into it, cuts the derivatives with `astrum-scena images build` and activates
    them; a photo is published only with a master and an active release, so the import runs again
    with `--bootstrap` after that.
@@ -149,9 +152,23 @@ directly; the migration data stays in the repository as a record, and the phase 
 ## Closing the phase
 
 The phase ends with a flag in `site.yaml`, which makes the gates require that the package and its
-skill are gone and stops the package from writing:
+skill are gone and stops the package from writing. The lock decides, as for every key: the flag acts
+once `astrum-scena config resolve` writes it into `site.lock.yaml`, and the messages of the gates and
+of the package name the lock and that step.
 
-1. Set `closed: true` in the section and resolve the lock:
+1. Check that no import was left half done:
+
+    ```sh
+    pnpm exec astrum-scena-migrate-wp import --check
+    ```
+
+    It fails while an interrupted import transaction, its journal or lock, is left in
+    `.cache/content-import`. Only when the failure names that transaction, run `import`: it rolls the
+    transaction back before anything else. Any other failure (an input, the ownership sidecar, a
+    drifted projection) is fixed where the check points, never by running `import`, which would
+    publish. Repeat the check until it passes.
+
+2. Set `closed: true` in the section and resolve the lock:
 
     ```yaml
     migration:
@@ -165,16 +182,18 @@ skill are gone and stops the package from writing:
     ```
 
     From then on every command of `astrum-scena-migrate-wp` but `--help` fails before writing
-    anything, saying the phase is closed, so the import cannot overwrite the edited `src/content`.
+    anything, saying the phase is closed, so the import cannot overwrite the edited `src/content`. An
+    import interrupted before the closure keeps its rollback: `import` then only restores the files
+    from the transaction's backups and fails, and every other command names the transaction.
 
-2. Remove the package, `pnpm remove @picasso-ai/astrum-scena-migrate-wp`, and the skill's directory
+3. Remove the package, `pnpm remove @picasso-ai/astrum-scena-migrate-wp`, and the skill's directory
    `import-wp` from `.agents/skills/` and `.claude/skills/`. Until then `astrum-scena check` fails:
    the gate `core-version` names the package still installed, the gate `skills` each `import-wp`
    directory that carries the install stamp while no installed package ships it, and
    `astrum-scena install` refuses to run while the package is installed. The version of the package
    is no longer compared with the core's.
 
-3. Run `astrum-scena check`: with both gone it passes.
+4. Run `astrum-scena check`: with both gone it passes.
 
 `dataDir` and `reportsDir` stay in the section and their directories in the repository: the corpus,
 the decisions, the errata and the reports are the record of the migration. What the living site reads

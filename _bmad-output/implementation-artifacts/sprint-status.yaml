@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 10-08-2026 21:47
-last_updated: 12-16-2026 19:18
+last_updated: 12-17-2026 11:44
 project: astrum-scena
 project_key: NOKEY
 tracking_system: file-system
@@ -149,7 +149,11 @@ development_status:
   8-2d-importer-gaps: done
   8-2e-site-parity-and-input-docs: done
   8-3-migration-phase-install: done
-  epic-8-retrospective: optional
+  8-4-migrate-wp-fixes-after-epic-8: done
+  8-4a-release-and-migration-phase: done
+  8-4b-import-agrees-with-normalize: done
+  8-4c-translations-masters-and-errata: done
+  epic-8-retrospective: done
 action_items:
   - id: "epic-6-retro-item-1-release-the-core-only-after-green-ci-on"
     epic: 6
@@ -271,5 +275,32 @@ action_items:
       grid index columns, setup lock order, 404 and pnpm floor in the init-site check,
       and the epic 7 deferred entries (retro R1-R7)"
     owner: "dev"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-7-retro-2026-12-13.md"
+  - id: "epic-8-retro-item-18-story-8-4-migrate-wp-fixes-after-epic-8"
+    epic: 8
+    action: "Story 8.4: migrate-wp fixes after epic 8 (retro R1-R8, S5, A4) and the
+      five 8.1c triage entries, released with the core as 0.8.4"
+    owner: "dev"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md"
+  - id: "epic-8-retro-item-19-reword-epics-md-8-1-criterion-9-and-8-2"
+    epic: 8
+    action: "Reword epics.md 8.1 criterion 9 and 8.2 criterion 5 to the as-built (retro
+      S1, S2)"
+    owner: "dev"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md"
+  - id: "epic-8-retro-item-20-defer-the-multi-locale-translation-contr"
+    epic: 8
+    action: "Defer the multi-locale translation contract (retro R9) to epic 9 in deferred-work.md"
+    owner: "dev"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md"
+  - id: "epic-8-retro-item-21-raise-a-separate-package-or-separate-pub"
+    epic: 8
+    action: "Raise a separate-package or separate-publish decision at checkpoint 1
+      of the epic first spec, with its consequence for the owner (retro P1)"
+    owner: "sm"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md"

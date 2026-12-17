@@ -16,8 +16,16 @@ import {
 import { loadContentInventory } from '../../content-inventory.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
 import { DATA_FILE, LEGACY_DIR, migrationPaths, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
-import { CLOSED_PHASE, COMMANDS, runCli } from '../run.ts'
-import { runImport } from './import.ts'
+import { SOURCE_MANIFEST } from '../../source-config-digest.ts'
+import {
+	CLOSED_PHASE,
+	COMMANDS,
+	LOCK_REMOVED,
+	PENDING_TRANSACTION,
+	ROLLED_BACK,
+	runCli,
+} from '../run.ts'
+import { IMPORT_CACHE_DIR, runImport } from './import.ts'
 
 let workspace: string
 let root: string
@@ -328,6 +336,7 @@ describe('import transaction', () => {
 	const context = () => ({
 		cwd: workspace,
 		options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
+		root,
 		positionals: [],
 		out: () => {},
 		err: () => {},
@@ -396,6 +405,17 @@ describe('import transaction', () => {
       reason: a folder-only photo kept as a draft`,
 			),
 		)
+		// the photo is imported from a matched master, as decisions:check requires
+		const registry = sitePath('data/images/masters.jsonl')
+		await writeFile(
+			registry,
+			`${await readFile(registry, 'utf8')}${JSON.stringify({
+				legacyId: 'wp:attachment:1103',
+				masterFilename: 'harbor-03.jpg',
+				masterSha256: '1103'.padEnd(64, '0'),
+				status: 'matched',
+			})}\n`,
+		)
 		const unknown = await run(
 			'import',
 			'--bootstrap',
@@ -414,6 +434,81 @@ describe('import transaction', () => {
 		expect(result.err).toBe('')
 		expect(result.code).toBe(0)
 		expect(existsSync(sitePath('src/content/photos/harbor-folder.yaml'))).toBe(true)
+	})
+})
+
+describe('the inputs normalize and decisions:check saw', () => {
+	const dataPath = (name: keyof typeof DATA_FILE) =>
+		sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE[name])
+	const manifestPath = () => sitePath(DEFAULT_MIGRATION.dataDir, LEGACY_DIR, SOURCE_MANIFEST)
+	const edit = async (file: string, change: (text: string) => string) =>
+		writeFile(file, change(await readFile(file, 'utf8')))
+	// the failure text after the `<command> FAIL: ` prefix
+	const reason = (err: string) => err.slice(err.indexOf('FAIL: ') + 'FAIL: '.length)
+
+	it('fails import, import --check and decisions:check on a source config changed since normalize', async () => {
+		await bootstrap()
+		await edit(dataPath('source'), (text) => text.replace('_private', '_hidden'))
+		for (const args of [
+			['import', '--bootstrap'],
+			['import', '--check'],
+			['decisions:check'],
+		]) {
+			const result = await run(...args)
+			expect(result.code).toBe(1)
+			expect(result.err).toContain('in keys: media;')
+			expect(result.err).toContain('normalize')
+		}
+	})
+
+	it('passes a source config whose only change is a comment', async () => {
+		await bootstrap()
+		await edit(dataPath('source'), (text) => `# a note of the owner\n${text}`)
+		const result = await run('import', '--check')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+	})
+
+	it('fails on a corpus manifest without a digest of the source config', async () => {
+		await bootstrap()
+		const manifest = JSON.parse(await readFile(manifestPath(), 'utf8')) as Record<
+			string,
+			unknown
+		>
+		delete manifest.sourceConfig
+		await writeFile(manifestPath(), JSON.stringify(manifest))
+		const result = await run('import', '--check')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(`records no digest of ${DATA_FILE.source}`)
+		expect(result.err).toContain('normalize')
+	})
+
+	it('stops on an open blocking item with the text of decisions:check', async () => {
+		await bootstrap()
+		await edit(dataPath('decisions'), (text) =>
+			text.replace(
+				'reason: a folder-only photo',
+				'reason: a folder-only photo\n      reviewItems: [is the folder photo a duplicate?]',
+			),
+		)
+		const imported = await run('import', '--bootstrap')
+		expect(imported.code).toBe(1)
+		expect(imported.err).toContain('1 unresolved blocking review item(s)')
+		expect(reason(imported.err)).toBe(reason((await run('decisions:check')).err))
+	})
+
+	it('stops on a published decision whose source is not the owner', async () => {
+		await writeMigrationSite(workspace, root)
+		await edit(dataPath('decisions'), (text) =>
+			text.replace(
+				'reason: the About page\n      publicationIntent: published\n      provenance: { source: import-confirmation }',
+				'reason: the About page\n      publicationIntent: published\n      provenance: { source: legacy-status }',
+			),
+		)
+		const imported = await run('import')
+		expect(imported.code).toBe(1)
+		expect(imported.err).toContain('published "wp:page:1003" requires owner provenance')
+		expect(existsSync(dataPath('ownership'))).toBe(false)
 	})
 })
 
@@ -452,5 +547,82 @@ describe('a closed migration phase', () => {
 			expect(result.err, name).toBe(`${name} FAIL: ${CLOSED_PHASE}`)
 		}
 		expect((await run('import', '--help')).code).toBe(0)
+	})
+
+	// an import of a changed publication input interrupted after one published file, its lock
+	// expired and its process gone, as a crash leaves it; returns the tree from before the run
+	async function interruptImport(): Promise<Map<string, string>> {
+		await bootstrap()
+		const input = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.publicationInput)
+		const changed = (await readFile(input, 'utf8')).replace('Salt Flats', 'Salt Plains')
+		await writeFile(input, changed)
+		const before = await snapshotTree('.')
+		const inspectProcess = async (pid: number) =>
+			pid === process.pid
+				? { state: 'running' as const, start: 'now' }
+				: { state: 'absent' as const }
+		const context = {
+			cwd: workspace,
+			options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
+			root,
+			out: () => {},
+			err: () => {},
+		}
+		await expect(
+			runImport(context, { interruptAfter: 1, inspectProcess, leaseMs: 30_000 }),
+		).rejects.toThrow('Interrupted after 1 files')
+		expire(JSON.parse(await read(IMPORT_CACHE_DIR, 'lock')) as Record<string, unknown>)
+		return before
+	}
+
+	const expire = (lock: Record<string, unknown>) =>
+		writeFile(
+			sitePath(IMPORT_CACHE_DIR, 'lock'),
+			JSON.stringify({ ...lock, pid: 999_999, heartbeatAt: '2000-01-01T00:00:00.000Z' }),
+		)
+
+	it('lets import only roll back an interrupted transaction, refusing the rest by naming it', async () => {
+		const before = await interruptImport()
+		await closeMigration(true)
+		before.set(SITE_LOCK, await read(SITE_LOCK))
+		expect(existsSync(sitePath(IMPORT_CACHE_DIR, 'journal.json'))).toBe(true)
+
+		for (const { name } of COMMANDS.filter(({ name }) => name !== 'import')) {
+			const result = await run(name, ...requiredOptions(name))
+			expect(result.code, name).toBe(1)
+			expect(result.err, name).toBe(`${name} FAIL: ${CLOSED_PHASE}; ${PENDING_TRANSACTION}`)
+		}
+		const check = await run('import', '--check')
+		expect(check.err).toBe(`import FAIL: ${CLOSED_PHASE}; ${PENDING_TRANSACTION}`)
+
+		const result = await run('import', '--bootstrap')
+		expect(result.code).toBe(1)
+		expect(result.out).toContain('import: recovered an interrupted transaction')
+		expect(result.err).toBe(`import FAIL: ${ROLLED_BACK}; ${CLOSED_PHASE}`)
+		expect(await snapshotTree('.')).toEqual(before)
+
+		const again = await run('import')
+		expect(again.code).toBe(1)
+		expect(again.err).toBe(`import FAIL: ${CLOSED_PHASE}`)
+	})
+
+	it('names an interrupted transaction in --check of the open phase before a broken input', async () => {
+		await interruptImport()
+		await writeFile(sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions), '{ broken\n')
+		const result = await run('import', '--check')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('The import lock or journal exists before --check')
+	})
+
+	it('lets import remove an expired lock left without a journal, writing nothing else', async () => {
+		await writeMigrationSite(workspace, root)
+		await closeMigration(true)
+		const before = await snapshotTree('.')
+		await mkdir(sitePath(IMPORT_CACHE_DIR), { recursive: true })
+		await expire({ token: 'gone', processStart: 'then', startedAt: '2000-01-01T00:00:00.000Z' })
+		const result = await run('import')
+		expect(result.code).toBe(1)
+		expect(result.err).toBe(`import FAIL: ${LOCK_REMOVED}; ${CLOSED_PHASE}`)
+		expect(await snapshotTree('.')).toEqual(before)
 	})
 })

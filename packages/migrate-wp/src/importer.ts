@@ -53,6 +53,12 @@ const publicationStatusSchema = z.literal('published').optional()
 // an explicit editorial decision to drop the body of these translated locales until a real
 // translation exists; title and excerpt stay legacy text and still go through the publish gate
 const omittedBodiesSchema = z.array(z.string().min(1)).min(1).optional()
+// the owner-approved translation of a translated locale, by locale: it replaces the legacy title,
+// excerpt and body of that locale before the publish gate sees them
+const approvedTextSchema = z
+	.object({ title: z.string(), excerpt: z.string().optional(), body: z.string() })
+	.strict()
+const approvedTranslationsSchema = z.record(z.string(), approvedTextSchema).optional()
 
 // a photo put back into a page: before the first block of each locale whose text holds the anchor of
 // that locale; a locale without an anchor shows no image
@@ -150,6 +156,7 @@ const mappingSchema = z
 							status: publicationStatusSchema,
 							publishedAt: isoDateSchema.optional(),
 							omittedBodies: omittedBodiesSchema,
+							approvedTranslations: approvedTranslationsSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -184,6 +191,7 @@ const mappingSchema = z
 							slug: kebabIdSchema,
 							status: publicationStatusSchema,
 							omittedBodies: omittedBodiesSchema,
+							approvedTranslations: approvedTranslationsSchema,
 							// the photos the About page gets back as blocks of the core, which make
 							// it an MDX page
 							restores: z.array(restoreSchema).min(1).optional(),
@@ -226,6 +234,8 @@ const mappingSchema = z
 	.strict()
 
 export type ContentImportMapping = z.infer<typeof mappingSchema>
+
+type ApprovedText = z.infer<typeof approvedTextSchema>
 
 type DocumentMapping =
 	| ContentImportMapping['documents']['articles'][number]
@@ -561,10 +571,12 @@ function reportTranslationQuality(
 	report: ImportReportItem[],
 	site: SiteLanguages,
 	omitted: readonly string[] = [],
+	replaced: readonly string[] = [],
 ): boolean {
 	let hasTranslationGap = false
 	for (const [field, value] of Object.entries(fields)) {
 		for (const locale of translatedLocales(site)) {
+			if (replaced.includes(locale)) continue
 			if (field === 'content' && omitted.includes(locale)) continue
 			if (value.missing.includes(locale)) {
 				hasTranslationGap = true
@@ -931,13 +943,18 @@ function importDocuments(
 			fromArticles ? 'articles' : 'pages',
 		)
 		const target = documentCollection(collection, documentMap)
-		const omitted: readonly string[] = documentMap.omittedBodies ?? []
+		const approved = documentMap.approvedTranslations ?? {}
+		const replaced = Object.keys(approved)
+		const omitted = (documentMap.omittedBodies ?? []).filter(
+			(locale) => !replaced.includes(locale),
+		)
 		const hasTranslationGap = reportTranslationQuality(
 			source.legacyId,
 			{ title: source.title, excerpt: source.excerpt, content: source.content },
 			report,
 			site,
 			omitted,
+			replaced,
 		)
 		if (documentMap.status === 'published' && hasTranslationGap) {
 			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
@@ -951,7 +968,7 @@ function importDocuments(
 			})
 		const serializedBodies = Object.fromEntries(
 			locales
-				.filter((locale) => !omitted.includes(locale))
+				.filter((locale) => !omitted.includes(locale) && !replaced.includes(locale))
 				.map((locale) => [
 					locale,
 					serializeLegacyMarkdownDetailed(
@@ -973,17 +990,30 @@ function importDocuments(
 		const bodies = Object.fromEntries(
 			locales.map((locale) => [
 				locale,
-				placeRestores(
-					serializedBodies[locale]?.markdown ?? '',
-					restores,
-					locale,
-					source.legacyId,
-				),
+				approved[locale]?.body ??
+					placeRestores(
+						serializedBodies[locale]?.markdown ?? '',
+						restores,
+						locale,
+						source.legacyId,
+					),
 			]),
 		)
 		reportInlineImages(source, restores, locales, report)
-		const titles = plainText(source.title.value, site)
-		const excerpts = plainText(source.excerpt.value, site)
+		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
+		// the legacy one instead of keeping it
+		const approvedField = (pick: (text: ApprovedText) => string): LocalizedValue =>
+			Object.fromEntries(
+				Object.entries(approved).map(([locale, text]) => [locale, pick(text)]),
+			)
+		const titles = {
+			...plainText(source.title.value, site),
+			...approvedField((text) => text.title),
+		}
+		const excerpts = {
+			...plainText(source.excerpt.value, site),
+			...approvedField((text) => (text.excerpt?.trim() ? text.excerpt : '')),
+		}
 		if (documentMap.status === 'published') {
 			assertTranslated(
 				source.legacyId,
@@ -1099,9 +1129,18 @@ function reportGalleries(
 				for (const id of gallery.folderIds)
 					if (!folderIds.has(id)) add(`media folder ${id} is missing from ${taxonomy}`)
 			if (gallery.dynamic) add('dynamic gallery of every media folder, not expanded')
-			if (gallery.attachmentIds.length > 0 && (gallery.folderAttachmentIds ?? []).length > 0)
+			const shown = new Set(galleryPhotoIds(gallery))
+			const foldersLeftOut = (gallery.folderAttachmentIds ?? []).filter(
+				(id) => !shown.has(id),
+			)
+			if (foldersLeftOut.length > 0)
 				add(
-					`photos of media folders ${gallery.folderIds.join(', ')} not added: the gallery names attachments`,
+					`photos ${foldersLeftOut.join(', ')} of media folders ${gallery.folderIds.join(', ')} not added: the gallery names attachments`,
+				)
+			const leftOut = (gallery.tagAttachmentIds ?? []).filter((id) => !shown.has(id))
+			if (leftOut.length > 0)
+				add(
+					`photos ${leftOut.join(', ')} of tag "${gallery.tag}" not added: the gallery names ${gallery.attachmentIds.length > 0 ? 'attachments' : 'media folders'}`,
 				)
 		})
 	}

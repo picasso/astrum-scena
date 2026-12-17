@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -9,9 +7,11 @@ import sharp from 'sharp'
 
 import { firstText, type SiteLanguages } from '../../language.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
+import { sha256File } from '../../masters/files.ts'
 import { folderTaxonomy } from '../../media.ts'
 import { migrationPaths, NORMALIZED_DIR } from '../../paths.ts'
 import { languageAdapter, loadSourceConfig, type SourceConfig } from '../../source-config.ts'
+import { SOURCE_MANIFEST, sourceConfigDigest } from '../../source-config-digest.ts'
 import { parseSqlZip } from '../../wordpress/mysql-dump.ts'
 import {
 	type LegacyContent,
@@ -20,6 +20,7 @@ import {
 	type NormalizedWordPress,
 	normalizeWordPress,
 } from '../../wordpress/normalize.ts'
+import { optionPath } from '../option-path.ts'
 import type { CliContext } from '../run.ts'
 
 // `normalize`: the raw WordPress export (the SQL zip and the WXR) becomes the normalized legacy
@@ -63,12 +64,6 @@ async function assertBootstrapSafe(output: string, bootstrap: boolean, cwd: stri
 				'If you intentionally want to re-bootstrap from the raw WordPress export, pass --bootstrap.',
 		)
 	}
-}
-
-async function sha256(filePath: string): Promise<string> {
-	const hash = createHash('sha256')
-	for await (const chunk of createReadStream(filePath)) hash.update(chunk)
-	return hash.digest('hex')
 }
 
 function jsonLine(value: unknown): string {
@@ -432,11 +427,8 @@ ${hasPreview ? `<img src="previews/${filename}" alt="">` : '<div class="missing"
 }
 
 export async function normalize(context: CliContext): Promise<number> {
-	const { cwd, options: given } = context
-	const resolve = (name: string): string | undefined => {
-		const value = given[name]
-		return typeof value === 'string' ? path.resolve(cwd, value) : undefined
-	}
+	const { cwd, options: given, root } = context
+	const resolve = (name: string): string | undefined => optionPath(cwd, given, name)
 	const options: Options = {
 		bootstrap: given['--bootstrap'] === true,
 		reconciliation: resolve('--reconciliation'),
@@ -446,7 +438,6 @@ export async function normalize(context: CliContext): Promise<number> {
 		uploads: resolve('--uploads'),
 		wxr: resolve('--wxr')!,
 	}
-	const root = resolve('--root') ?? cwd
 	const paths = migrationPaths(root)
 	// the config and its adapter are checked against the site before the dump is read
 	const source = await loadSourceConfig(root, paths)
@@ -459,8 +450,8 @@ export async function normalize(context: CliContext): Promise<number> {
 		readFile(options.wxr, 'utf8'),
 		stat(options.sqlZip),
 		stat(options.wxr),
-		sha256(options.sqlZip),
-		sha256(options.wxr),
+		sha256File(options.sqlZip),
+		sha256File(options.wxr),
 	])
 	const normalized = normalizeWordPress(tables, { ...source, adapter }, extractWxrLinks(wxrRaw))
 	const wxr = analyzeWxr(wxrRaw)
@@ -523,6 +514,7 @@ export async function normalize(context: CliContext): Promise<number> {
 							size: wxrStat.size,
 						},
 					],
+					sourceConfig: sourceConfigDigest(source),
 					tableCounts,
 					wxr,
 				},
@@ -530,9 +522,7 @@ export async function normalize(context: CliContext): Promise<number> {
 				2,
 			)}\n`,
 			'json',
-		).then((content) =>
-			writeFile(path.join(paths.legacy, 'source-manifest.json'), content, 'utf8'),
-		),
+		).then((content) => writeFile(path.join(paths.legacy, SOURCE_MANIFEST), content, 'utf8')),
 		formatArtifact(inventoryMarkdown(normalized, wxr, tableCounts, source), 'markdown').then(
 			(content) => writeFile(path.join(paths.reports, INVENTORY_REPORT), content, 'utf8'),
 		),

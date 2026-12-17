@@ -1,4 +1,5 @@
 import { isMigrationClosed, siteLockPath } from '../../config/loader.ts'
+import { SITE_EDIT_HINT } from '../../config/lock.ts'
 import type { CliContext } from '../context.ts'
 import {
 	type CoreBundle,
@@ -50,6 +51,10 @@ export const closedPhaseExtensions = (
 		? ofPhase
 		: []
 }
+
+// where the closed phase is decided: the lock, which an edit of site.yaml reaches only through resolve
+export const closedPhaseSource = (context: CliContext): string =>
+	`migration.closed in ${siteLockPath(context.env)}; ${SITE_EDIT_HINT}`
 
 // one extension as a summary names it: `<name> <version>: <n> skills`
 export const extensionSummary = (extension: Extension): string =>

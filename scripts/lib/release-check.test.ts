@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { packageVersionErrors, releaseSteps, runSteps } from './release-check.ts'
+import {
+	packageVersionErrors,
+	releaseSteps,
+	releaseVersionErrors,
+	runSteps,
+} from './release-check.ts'
 
 describe('steps', () => {
 	it('runs the release gates against origin/main, the identity gate with the list required', () => {
@@ -55,6 +60,15 @@ describe('package versions', () => {
 		expect(packageVersionErrors('migrate-wp', '1.8.1', '0.0.0', '0.8.1')).toEqual([])
 		expect(packageVersionErrors('migrate-wp', '1.8.1', '0.0.0', '0.8.0')).toEqual([
 			'the migrate-wp version 0.0.0 → 0.8.0 is not 0.8.1, the 0.<epic>.<story> of the repository version 1.8.1',
+		])
+	})
+	it('fails packages that leave the release with different versions, naming both', () => {
+		const core = { label: 'core', name: '@scope/core', from: '0.8.3', to: '0.8.4' }
+		const migrateWp = { label: 'migrate-wp', name: '@scope/migrate-wp', from: '0.8.3' }
+		expect(releaseVersionErrors('1.8.4', [core, { ...migrateWp, to: '0.8.4' }])).toEqual([])
+		const errors = releaseVersionErrors('1.8.4', [core, { ...migrateWp, to: '0.8.3' }])
+		expect(errors).toEqual([
+			expect.stringContaining('@scope/core@0.8.4, @scope/migrate-wp@0.8.3'),
 		])
 	})
 })

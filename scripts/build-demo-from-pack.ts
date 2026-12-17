@@ -37,7 +37,7 @@ import {
 	siteLockPath,
 } from '../packages/core/src/config/loader.ts'
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
-import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
+import { RESOLVE_HINT, SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
@@ -240,6 +240,40 @@ export const MIGRATION_SKILL = 'import-wp'
 const migrationSkillDirs = (site: string): string[] =>
 	SKILL_ROOTS.map((root) => join(site, root, MIGRATION_SKILL))
 
+// site.yaml with the migration phase open: a section at the default paths, or the site's own without
+// `closed`; its other text kept
+export function openMigrationConfig(text: string): string {
+	const document = parseDocument(text)
+	if (!document.has('migration')) document.set('migration', document.createNode({}))
+	else document.deleteIn(['migration', 'closed'])
+	return document.toString()
+}
+
+// the errata log migrate-wp reads in the migration data directory
+// (`DATA_FILE.errata` of its paths module, which loads the core and so is not read as source here)
+export const ERRATA_FILE = 'errata.yaml'
+
+// the corrections of the errata log the open phase checks
+const ERRATA_CORRECTIONS = [
+	{
+		date: '2026-12-16',
+		docLegacyId: 'wp:article:1',
+		field: 'title',
+		kind: 'typo',
+		summary: 'fixed a misspelled word in the title',
+	},
+] as const
+
+// the errata log with every correction on the site's reference locale, the only one it corrects
+export const errataLog = (referenceLocale: string): string =>
+	stringifyYaml({
+		version: 1,
+		corrections: ERRATA_CORRECTIONS.map((correction) => ({
+			...correction,
+			locale: referenceLocale,
+		})),
+	})
+
 // site.yaml with the migration phase closed, its other text kept
 export function closedMigrationConfig(text: string): string {
 	const document = parseDocument(text)
@@ -247,12 +281,13 @@ export function closedMigrationConfig(text: string): string {
 	return document.toString()
 }
 
-// the runs of the migration phase of the packed site: the install and the gates while it is open,
-// the gates, the install and a migrate-wp command once it is closed, then the gates with the package
-// removed and its skill left, and with both removed
+// the runs of the migration phase of the packed site: the install, the gates and a migrate-wp command
+// while it is open, the gates, the install and a migrate-wp command once it is closed, then the gates
+// with the package removed and its skill left, and with both removed
 export type MigrationPhaseRuns = {
 	openInstall: BuildResult
 	openCheck: BuildResult
+	openCommand: BuildResult
 	closedCheck: BuildResult
 	closedInstall: BuildResult
 	closedCommand: BuildResult
@@ -294,23 +329,29 @@ export function migrationPhaseProblems(
 		'check core-version OK',
 	)
 	expect(
+		`${MIGRATE_WP_BIN} errata:check in the open phase`,
+		runs.openCommand,
+		0,
+		'errata:check OK',
+		`corrections: ${ERRATA_CORRECTIONS.length}`,
+	)
+	// the lock decides, and the message names it with the step that carries an edit of site.yaml there
+	const closed = `the site closed its migration phase (migration.closed in ${SITE_LOCK_PATH}`
+	expect(
 		`${BIN} check in the closed phase`,
 		runs.closedCheck,
 		1,
-		`${MIGRATE_WP} ${version} is installed, but the site closed its migration phase`,
+		`${MIGRATE_WP} ${version} is installed, but ${closed}`,
+		RESOLVE_HINT,
 	)
 	expect(
 		`${BIN} install in the closed phase`,
 		runs.closedInstall,
 		1,
-		'install FAIL: the site closed its migration phase',
+		`install FAIL: ${closed}`,
+		RESOLVE_HINT,
 	)
-	expect(
-		`${MIGRATE_WP_BIN} in the closed phase`,
-		runs.closedCommand,
-		1,
-		'the site closed its migration phase',
-	)
+	expect(`${MIGRATE_WP_BIN} in the closed phase`, runs.closedCommand, 1, closed, RESOLVE_HINT)
 	expect(
 		`${BIN} check with ${MIGRATION_SKILL} left`,
 		runs.skillLeftCheck,
@@ -332,7 +373,8 @@ export function migrationPhaseProblems(
 
 // migrate-wp as a site gets it for its migration phase: its tarball and the core's installed in a copy
 // of the packed demo beside it, outside any workspace, where its bin lists every subcommand. The site
-// then goes through the phase: install puts import-wp in with the version stamp and the gates pass;
+// then goes through the phase: with a migration section and an errata log, install puts import-wp in
+// with the version stamp, the gates pass and errata:check reads the site through the packed core;
 // closed, the gates, the install and every migrate-wp command fail; with the package removed the
 // stamped skill left behind fails the gates, and with both removed they pass
 export function assertMigrateWpPacked(work: string, site: string): void {
@@ -370,19 +412,29 @@ export function assertMigrateWpPacked(work: string, site: string): void {
 	)
 
 	const bin = (args: readonly string[]) => runSiteBin(migration, args, {})
+	const resolveConfig = (phase: string) => {
+		const resolve = bin(['config', 'resolve'])
+		if (resolve.status !== 0)
+			throw new Error(
+				`${BIN} config resolve failed in the ${phase} migration site:\n${resolve.output}`,
+			)
+	}
+	const config = join(migration, SITE_CONFIG_PATH)
+	writeFileSync(config, openMigrationConfig(readFileSync(config, 'utf8')))
+	resolveConfig('open')
+	const { dataDir } = loadSiteSection(migration, 'migration')!
+	const { referenceLocale } = loadSiteSection(migration, 'content')
+	mkdirSync(join(migration, dataDir), { recursive: true })
+	writeFileSync(join(migration, dataDir, ERRATA_FILE), errataLog(referenceLocale))
 	const openInstall = bin(['install'])
 	const stamps = migrationSkillDirs(migration).map((directory) => {
 		const file = join(directory, 'SKILL.md')
 		return existsSync(file) ? stampVersion(readFileSync(file, 'utf8')) : undefined
 	})
 	const openCheck = bin(['check'])
-	const config = join(migration, SITE_CONFIG_PATH)
+	const openCommand = migrateWp(['errata:check'])
 	writeFileSync(config, closedMigrationConfig(readFileSync(config, 'utf8')))
-	const resolve = bin(['config', 'resolve'])
-	if (resolve.status !== 0)
-		throw new Error(
-			`${BIN} config resolve failed in the closed migration site:\n${resolve.output}`,
-		)
+	resolveConfig('closed')
 	const closedCheck = bin(['check'])
 	const closedInstall = bin(['install'])
 	const closedCommand = migrateWp(['errata:check'])
@@ -403,6 +455,7 @@ export function assertMigrateWpPacked(work: string, site: string): void {
 		{
 			openInstall,
 			openCheck,
+			openCommand,
 			closedCheck,
 			closedInstall,
 			closedCommand,
@@ -415,7 +468,7 @@ export function assertMigrateWpPacked(work: string, site: string): void {
 	if (phaseProblems.length > 0)
 		throw new Error(`the migration phase of the packed site:\n  ${phaseProblems.join('\n  ')}`)
 	console.log(
-		`${MIGRATION_SKILL} installed with ${MIGRATE_WP} ${version}; the closed phase fails the gates and ${MIGRATE_WP_BIN} until both are removed`,
+		`${MIGRATION_SKILL} installed with ${MIGRATE_WP} ${version}; ${MIGRATE_WP_BIN} errata:check passes the open phase; the closed phase fails the gates and ${MIGRATE_WP_BIN} until both are removed`,
 	)
 }
 

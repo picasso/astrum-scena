@@ -66,7 +66,7 @@ describe('checkFullCandidate', () => {
 		expect(check.translationCounts.approved).toBe(1)
 	})
 
-	it('fails closed on a published photo without active images', async () => {
+	it('fails closed on a published photo without active images, as decisions:check does', async () => {
 		const release = path.join(synthetic.root, 'src/generated/images-release.json')
 		const descriptor = JSON.parse(await readFile(release, 'utf8')) as {
 			manifest: { photos: Record<string, unknown> }
@@ -74,7 +74,7 @@ describe('checkFullCandidate', () => {
 		delete descriptor.manifest.photos['salt-crust']
 		await writeFile(release, JSON.stringify(descriptor))
 		await expect(checkFullCandidate(synthetic.root, synthetic.paths)).rejects.toThrow(
-			'published photo "salt-crust" is absent from the active image descriptor',
+			'current-active "wp:attachment:1107" → salt-crust is not present in the active image descriptor',
 		)
 	})
 

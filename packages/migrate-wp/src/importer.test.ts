@@ -259,8 +259,153 @@ describe('gallery report', () => {
 			entity: 'wp:album:1010',
 			field: 'galleries[0]',
 			action: 'review',
-			detail: 'photos of media folders 301 not added: the gallery names attachments',
+			detail: 'photos 1103 of media folders 301 not added: the gallery names attachments',
 		})
+	})
+	const withSaltGallery = (
+		gallery: SyntheticInputs['corpus']['albums'][number]['galleries'][number],
+	) => {
+		const corpus = {
+			...synthetic.corpus,
+			albums: synthetic.corpus.albums.map((album) =>
+				album.legacyId === 'wp:album:1012' ? { ...album, galleries: [gallery] } : album,
+			),
+		}
+		const value = buildFullMapping(
+			{ ...synthetic.inputs, corpus },
+			synthetic.site,
+			synthetic.source,
+		)
+		return {
+			albumMap: value.albums.find((album) => album.legacyId === 'wp:album:1012'),
+			candidate: buildImportCandidate(
+				corpus,
+				value,
+				synthetic.siteTaxonomy,
+				synthetic.site,
+				synthetic.source,
+			),
+		}
+	}
+	const saltPhotos = () =>
+		synthetic.corpus.albums.find((album) => album.legacyId === 'wp:album:1012')?.galleries[0]
+			?.attachmentIds ?? []
+
+	it('reports no folder photos when the attachments already hold them', () => {
+		const attachments = saltPhotos()
+		const { candidate } = withSaltGallery({
+			attachmentIds: attachments,
+			folderIds: [301],
+			tag: null,
+			folderAttachmentIds: attachments.slice(0, 1),
+		})
+		expect(candidate.report.filter((item) => item.detail.includes('of media folders'))).toEqual(
+			[],
+		)
+	})
+
+	it('takes the folder photos of a gallery without attachments and lists its tag photos left out', () => {
+		const folderPhotos = saltPhotos()
+		const tagOnly = 1101
+		const { albumMap, candidate } = withSaltGallery({
+			attachmentIds: [],
+			folderIds: [301],
+			tag: 'dusk',
+			folderAttachmentIds: folderPhotos,
+			tagAttachmentIds: [tagOnly],
+		})
+		expect(folderPhotos.length).toBeGreaterThan(0)
+		expect(albumMap?.photoIds).toEqual(folderPhotos)
+		expect(candidate.report).toContainEqual({
+			entity: 'wp:album:1012',
+			field: 'galleries[0]',
+			action: 'review',
+			detail: `photos ${tagOnly} of tag "dusk" not added: the gallery names media folders`,
+		})
+	})
+
+	it('takes the photos of a gallery that names only a tag into the album', () => {
+		const source = synthetic.corpus.albums.find((album) => album.legacyId === 'wp:album:1012')
+		const tagged = source?.galleries[0]?.attachmentIds ?? []
+		const corpus = {
+			...synthetic.corpus,
+			albums: synthetic.corpus.albums.map((album) =>
+				album === source
+					? {
+							...album,
+							galleries: [
+								{
+									attachmentIds: [],
+									folderIds: [],
+									tag: 'dusk',
+									tagAttachmentIds: tagged,
+								},
+							],
+						}
+					: album,
+			),
+		}
+		const tagMapping = buildFullMapping(
+			{ ...synthetic.inputs, corpus },
+			synthetic.site,
+			synthetic.source,
+		)
+		expect(tagged.length).toBeGreaterThan(0)
+		expect(
+			tagMapping.albums.find((album) => album.legacyId === source?.legacyId)?.photoIds,
+		).toEqual(tagged)
+		expect(() =>
+			buildImportCandidate(
+				corpus,
+				tagMapping,
+				synthetic.siteTaxonomy,
+				synthetic.site,
+				synthetic.source,
+			),
+		).not.toThrow()
+	})
+
+	it('lists the tag photos a gallery of attachments leaves out of the album', () => {
+		const leftOut = 1101
+		const corpus = {
+			...synthetic.corpus,
+			albums: synthetic.corpus.albums.map((album) =>
+				album.legacyId === 'wp:album:1012'
+					? {
+							...album,
+							galleries: album.galleries.map((gallery, index) =>
+								index === 0
+									? {
+											...gallery,
+											tag: 'dusk',
+											tagAttachmentIds: [...gallery.attachmentIds, leftOut],
+										}
+									: gallery,
+							),
+						}
+					: album,
+			),
+		}
+		const tagMapping = buildFullMapping(
+			{ ...synthetic.inputs, corpus },
+			synthetic.site,
+			synthetic.source,
+		)
+		const candidate = buildImportCandidate(
+			corpus,
+			tagMapping,
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+		expect(candidate.report).toContainEqual({
+			entity: 'wp:album:1012',
+			field: 'galleries[0]',
+			action: 'review',
+			detail: `photos ${leftOut} of tag "dusk" not added: the gallery names attachments`,
+		})
+		const albumMap = tagMapping.albums.find((album) => album.legacyId === 'wp:album:1012')
+		expect(albumMap?.photoIds).not.toContain(leftOut)
 	})
 })
 

@@ -44,7 +44,8 @@ import type { CliContext } from '../run.ts'
 
 const execFileAsync = promisify(execFile)
 
-const CACHE_DIR = '.cache/content-import'
+// the lock, the journal and the staged and backed-up files of a transaction, relative to the site root
+export const IMPORT_CACHE_DIR = '.cache/content-import'
 const DEFAULT_LEASE_MS = 30_000
 
 export type ProcessIdentity =
@@ -785,6 +786,8 @@ async function project(
 // `checkFullCandidate`, then the tree and the sidecar are compared with the projection while the tree
 // is still the import's
 async function runCheck(workspace: Workspace): Promise<number> {
+	// first, so a broken input never hides an interrupted transaction from the closure's check
+	await assertNoTransaction(workspace, 'before --check')
 	const check = await checkFullCandidate(workspace.root, workspace.paths)
 	const { artifacts, ownership } = await project(workspace, check)
 	await assertNoTransaction(workspace, 'before --check')
@@ -856,12 +859,11 @@ async function runWrite(
 	}
 }
 
-export async function runImport(context: CliContext, hooks: ImportHooks = {}): Promise<number> {
-	const { cwd, options } = context
-	const root = path.resolve(cwd, typeof options['--root'] === 'string' ? options['--root'] : '.')
+function workspaceOf(context: CliContext, hooks: ImportHooks): Workspace {
+	const { root } = context
 	const paths = migrationPaths(root)
-	const cacheRoot = path.join(root, CACHE_DIR)
-	const workspace: Workspace = {
+	const cacheRoot = path.join(root, IMPORT_CACHE_DIR)
+	return {
 		root,
 		paths,
 		cacheRoot,
@@ -871,6 +873,35 @@ export async function runImport(context: CliContext, hooks: ImportHooks = {}): P
 		hooks,
 		out: context.out,
 	}
+}
+
+// whether a run left its lock or journal behind, so a transaction may still need a rollback
+export async function hasImportTransaction(context: CliContext): Promise<boolean> {
+	const { lockPath, journalPath } = workspaceOf(context, {})
+	return (await exists(lockPath)) || (await exists(journalPath))
+}
+
+// takes the lock as a run would, rolls back an interrupted transaction and publishes nothing: all
+// `import` still does once the site closed its migration phase. Returns whether a journal was rolled
+// back; without one only an expired lock is removed
+export async function rollbackImport(
+	context: CliContext,
+	hooks: ImportHooks = {},
+): Promise<boolean> {
+	const workspace = workspaceOf(context, hooks)
+	const lock = await acquireLock(workspace)
+	try {
+		const journal = await exists(workspace.journalPath)
+		await recoverIfNeeded(workspace, lock.replacedToken, lock.record.token)
+		return journal
+	} finally {
+		await lock.stopHeartbeat()
+	}
+}
+
+export async function runImport(context: CliContext, hooks: ImportHooks = {}): Promise<number> {
+	const { options } = context
+	const workspace = workspaceOf(context, hooks)
 	const bootstrap = options['--bootstrap'] === true
 	const expandOwnership = parseExpandOwnership(options['--expand-ownership'])
 	if (options['--check'] === true) {

@@ -3,16 +3,17 @@ import { existsSync, readFileSync } from 'node:fs'
 
 import { git } from './lib/cli.ts'
 import {
-	packageVersionErrors,
 	RELEASE_BASE,
+	type ReleasedPackage,
 	type ReleaseStep,
 	releaseSteps,
+	releaseVersionErrors,
 	runSteps,
 } from './lib/release-check.ts'
 
 // repeats before the release PR the gates CI would show only after a push: the API and release gate
 // and the commit messages against origin/main, the versions of the published packages against the
-// repository version, UPGRADING.md and the identity gate with the owner's list required. Stops at the
+// repository version and against each other, UPGRADING.md and the identity gate with the owner's list required. Stops at the
 // first failure.
 
 // the published packages; one missing or marked `private` is not released
@@ -21,15 +22,14 @@ const PACKAGES = [
 	{ label: 'migrate-wp', manifest: 'packages/migrate-wp/package.json' },
 ] as const
 
-type Manifest = { version: string; private?: boolean }
+type Manifest = { name?: string; version: string; private?: boolean }
 
 const manifestOf = (text: string) => JSON.parse(text) as Manifest
 
 function packageVersionsStep(): boolean {
 	const mergeBase = git('merge-base', RELEASE_BASE, 'HEAD').trim()
 	const repoVersion = manifestOf(readFileSync('package.json', 'utf8')).version
-	const errors: string[] = []
-	const released: string[] = []
+	const released: ReleasedPackage[] = []
 	for (const { label, manifest } of PACKAGES) {
 		if (!existsSync(manifest)) continue
 		const head = manifestOf(readFileSync(manifest, 'utf8'))
@@ -40,12 +40,14 @@ function packageVersionsStep(): boolean {
 		} catch {
 			from = undefined
 		}
-		errors.push(...packageVersionErrors(label, repoVersion, from, head.version))
-		released.push(`${label} ${head.version}`)
+		released.push({ label, name: head.name ?? label, from, to: head.version })
 	}
+	const errors = releaseVersionErrors(repoVersion, released)
 	for (const error of errors) console.error(`  - ${error}`)
-	if (errors.length === 0)
-		console.log(`package versions OK (${released.join(', ')}, repository ${repoVersion})`)
+	if (errors.length === 0) {
+		const versions = released.map(({ label, to }) => `${label} ${to}`).join(', ')
+		console.log(`package versions OK (${versions}, repository ${repoVersion})`)
+	}
 	return errors.length === 0
 }
 

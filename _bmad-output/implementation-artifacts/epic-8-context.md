@@ -8,37 +8,33 @@ Turn WordPress migration from code that only fits one source repo into a standal
 
 ## Stories
 
-- Story 8.1: Migrate-wp package (split into 8.1a core public API and `migration:` section, done; 8.1b package skeleton and WP parsing, done; 8.1c importer, decisions, translations, errata, master matching, done; 8.1d snapshots, release gates, docs, done; released as 0.8.1)
-- Story 8.2: Migration source adapters (split into 8.2a SQL dump and qTranslate parsing, done; 8.2b migration config and language adapters, done; 8.2c media and post-format adapters, done; 8.2d importer gaps, done; 8.2e site 1 parity, identity gate, input docs; order a to e)
-- Story 8.3: Migration phase install
+- Story 8.1: Migrate-wp package (parts a to d, done; released as 0.8.1)
+- Story 8.2: Migration source adapters (parts a to e, done)
+- Story 8.3: Migration phase install (done; released as 0.8.3)
+- Story 8.4: Migrate-wp fixes after epic 8 (split a/b/c; part 8.4a done, 8.4b and 8.4c open; retro findings and open importer deferred-work)
 
 ## Requirements & Constraints
 
-- migrate-wp is a separate package in the core repo with its own version and tests; its tests are outside a site's `check`; its `bin` ships as built JS.
-- The core runtime never imports migrate-wp. Helpers the runtime needs (managed-note region, translation freshness for the status page) and factcheck live in the core, decoupled from importer and legacy-corpus modules.
-- migrate-wp gets the config loader and content validation only through the core's public API.
-- Nothing site-specific lives in the package: mappings, decisions, errata and the legacy corpus stay in the site repo as migration data. Test fixtures are synthetic WP dumps. The identity gate must pass for the package.
-- Source adapters: language (qtranslate, monolingual WP), media library (zu-media, WP Media Folder), post formats such as `video`. The per-site migration config (strict schema) sets category and taxonomy-dimension mapping, skipped pages, rights credit and adapter choice. Output paths come from this config, not hardcoded.
-- Each adapter has its own synthetic dump covering partial translations, missing media and unknown post formats; the import reports every such case and loses nothing silently.
-- Importing site 1 through adapters and its config must match the current result; that comparison runs locally on a real dump that never enters the repo.
-- Carried-over checks: `content:import:full --check` compares only on re-bootstrap and tolerates edited `src/content`; the errata order (ADR-0011) must not make `content:import:full` reject an approved translation with a stale `sourceDigest`; `content:import:fixture:check` and `content:decisions:check` run in the package's CI or are removed; output strings and reports drop stale stage and path names and reports are regenerated; suspected dead code (`stripPresentation`, `translations` from `checkFullCandidate`, `DecisionInventory.masterExcluded`, the `content:translations:draft` and `refresh-digest` scripts) is verified by callers and removed if dead; `loadContentInventory` is covered on the synthetic dump.
-- Package CLI commands and migration-config schema fall under the snapshot gates and the core docs.
+- migrate-wp is a separate package in the core repo with its own tests outside a site's `check`; its `bin` ships as built JS.
+- The core runtime never imports migrate-wp; helpers the runtime needs (managed-note region, translation freshness) and factcheck live in the core. migrate-wp reaches config loading and content validation only through the core's public API.
+- Nothing site-specific lives in the package: mappings, decisions, errata and the legacy corpus are site migration data. Fixtures are synthetic WP dumps. The identity gate must pass; a source-literals test guards categories, roots and locales.
+- Adapters cover language (qtranslate, monolingual WP), media library (zu-media, WP Media Folder) and post formats such as `video`. The migration config has a strict schema and sets category/taxonomy mapping, skipped pages, rights credit, adapter choice and output paths. Every partial translation, missing media or unknown format is reported, never lost silently.
+- After migration closes (`migration.closed: true`), neither migrate-wp nor the `import-wp` skill may remain installed, their version check is lifted, and writing `src/content` through migrate-wp fails with a clear error.
+- Story 8.4 is split: 8.4a (done) made a release require equal core and migrate-wp versions, made closing the phase visible to commands and gates (or messages name the deciding file), kept rollback of an interrupted import after closing, restricted the extension `phase` field to known phases, and added a real migrate-wp command to the packed demo walk-through.
+- Open in 8.4b: normalize and import derive album membership with one function (including `tag=` galleries) and report dropped photos; the corpus manifest stores the `source.yaml` digest and `import`/`decisions:check` fail, naming keys, when source config changed after normalize; all option paths resolve from one base with the site root computed once; `import` stops on open blocking decisions and decisions without a source; the approved translation overlay applies before publication checks and changes `snapshot`.
+- Open in 8.4c: the ESLint locale-ban comment matches `site-literals.test.ts`; the ADR-0011 errata loop and `/translate`, `/fixcontent` skills agree with `errata.yaml` and `import-translations.yaml`; `translations:review` renders stale-digest packages with a `stale` label; `masters:match` never sets `auto-matched` when a name matches two candidates, and `--tracked-output` refuses to write the masters registry.
 
 ## Technical Decisions
 
-- Migration is a phase, not part of a site's life: the package and the `import-wp` skill install only for that phase; `migration.closed: true` removes them and lifts their version check, after which migrate-wp cannot write to `src/content` (the command fails with a clear error). It writes only in the explicit migration phase.
-- Data is classified by reader, not folder: what the living site or pipeline reads (master registry, factcheck ledger) is core live data and must not depend on migrate-wp; what only the importer reads (decisions, errata, mappings, legacy corpus) is site migration data.
-- ADR-0011 (legacy-corpus errata) applies only inside migrate-wp; ADR-0012 governs the single-source working mode.
-- Operations are core CLI; the package ships built JS (Node does not run `.ts` in `node_modules`) with no build scripts on install.
-- One version per site: migrate-wp is released with the core under one version (public npm, trusted publishing; ADR-0016) and carries a version stamp checked by the version gate; `import-wp` carries it too. Linked cores are local-only. Install as a normal dependency; the skill via the skills install.
-- Core and migrate-wp tests use fixtures or the demo site, never a real site's config. Identity gate: no domains, names, accounts, local paths or real-site content in the package; owner-specific strings come only from the gitignored denylist.
-- Site-specific knowledge in the ported code (languages ru/en, `wpmf-category`, portfolio/articles roots, course pages) is carried over as-is in 8.1 and moved into adapters and config in 8.2; real slugs and WP IDs in tests are replaced with synthetic ones already in 8.1. One `bin` with subcommands modeled on the core CLI registry; `content:translations:draft` is deleted, `refresh-digest` stays as a manual ADR-0011 procedure. Core and migrate-wp release as `0.8.1` in the branch of the last 8.1 part; for 8.2 they release in the branch of the last part (8.2e).
-- The core exposes a migration entry point and a `migration` section in `site.yaml` (8.1a). The `packages/migrate-wp` package now exists with its skeleton, WordPress parsing (`wordpress/*`, normalize), qtranslate handling and the legacy corpus, on synthetic fixtures (8.1b); the importer, decisions, translations, errata, `loadContentInventory` and master matching/mapping are ported too (8.1c); the snapshot gates, joint release gates and docs followed (8.1d), so story 8.1 is done and shipped as `0.8.1`. Parser gaps found in 8.1b and importer gaps found in 8.1c were deferred to 8.2; the parser ones are closed in 8.2a (SQL table prefix and truncated dumps, qTranslate language mixing and empty EN blocks) and the importer ones in 8.2d (multiple galleries per album, About-page media `restore`, inline document images in inventory, untranslated Latin EN body published under a draft translation).
-- Process conventions: story changes to the core release it in the story's own PR (`0.8.<story>`); a changed contract updates the closed story's criterion in the epics file; every suite runs in `pnpm check` or CI; breaking changes get an `UPGRADING.md` section.
+- Migration is a phase, not part of a site's life. Data is classified by reader: what the living site reads (master registry, factcheck ledger) is core live data independent of migrate-wp; what only the importer reads is site migration data kept in the site repo.
+- ADR-0011 (legacy-corpus errata) applies only inside migrate-wp; ADR-0012 sets single-source working mode, so `import --check` compares only on re-bootstrap and tolerates edited `src/content`.
+- One version per site: migrate-wp releases with the core under one version (public npm, trusted publishing, ADR-0016) and carries a version stamp checked by the version gate; `import-wp` carries it too. Installed as a normal dependency, the skill via skills install.
+- Operations are CLI: one `bin` with subcommands modeled on the core CLI registry; commands and config schema fall under snapshot gates and core docs.
+- The demo is verified in both modes: open migration on a synthetic dump, and closed; the packed demo walk-through is the place for a real migrate-wp command reading the site through the packed core.
+- Process: a story that changes the core releases it in its own PR (`0.8.<story>`) and a changed contract updates the closed story's criterion in the epics file; every suite runs in `pnpm check` or CI; breaking changes get an `UPGRADING.md` section.
 
 ## Cross-Story Dependencies
 
-- 8.2 builds on the package from 8.1 and adds the site inventory (kept in the site repo) to its inputs. Its parts run in order: 8.2b moves site 1 knowledge from code into config; 8.2c added media and post-format adapters on that config; 8.2d closed the importer gaps (all album galleries, About `restore`, inline-image reporting, untranslated Latin EN body not published as draft translation); 8.2e compares site 1 output locally against a real dump and documents the input formats.
-- 8.3 depends on 8.1 and 8.2: the version-stamp gate (6.8), skills install (6.7), snapshot gates (6.3) and docs (7.1), and the skills-guide gate (7.3) must account for migrate-wp and `import-wp`.
-- 8.3 verifies the demo in two modes: open migration on a synthetic dump, and closed.
-- Depends on the identity gate (6.9) and the delivery channel (ADR-0016) from earlier epics.
+- 8.2 built on 8.1's package and moved site-1 knowledge into config; 8.3 depended on 8.1 and 8.2 plus the version-stamp gate, skills install, snapshot gates, core docs and skills-guide gate from epics 6 and 7.
+- 8.4 fixes seams between 8.1 to 8.3 found by the epic 8 retro, and closes importer deferred-work from 8.1c; parts run a, b, c, and core and migrate-wp release after the last part, before the first core release in epic 9, or sites in the migration phase break.
+- Depends on the identity gate (6.9) and the delivery channel (ADR-0016); epic 9 migrates sites 2 and 3 with this package.
