@@ -4,7 +4,12 @@ import { isMigrationClosed } from '@picasso-ai/astrum-scena/migration'
 
 import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
 import { errataCheck } from './commands/errata.ts'
-import { importContent } from './commands/import.ts'
+import {
+	hasImportTransaction,
+	IMPORT_CACHE_DIR,
+	importContent,
+	rollbackImport,
+} from './commands/import.ts'
 import { mastersMap, mastersMatch } from './commands/masters.ts'
 import { normalize } from './commands/normalize.ts'
 import {
@@ -58,9 +63,31 @@ export const COMMANDS: readonly CommandSpec[] = SPECS.map((spec) => ({
 	run: RUNNERS[spec.name],
 }))
 
-// a site that closed its migration phase lets no command run, so nothing reaches src/content again
+// a site that closed its migration phase lets no command run, so nothing reaches src/content again.
+// The lock decides, and an edit of site.yaml reaches it only through resolve
 export const CLOSED_PHASE =
-	'the site closed its migration phase (migration.closed in site.yaml), so nothing is written: remove this package from its dependencies and the import-wp skill from .agents/skills and .claude/skills'
+	'the site closed its migration phase (migration.closed in site.lock.yaml; after an edit of site.yaml, run astrum-scena config resolve), so nothing is written: remove this package from its dependencies and the import-wp skill from .agents/skills and .claude/skills'
+
+// an import interrupted before the phase closed keeps its rollback: `import` only rolls it back
+export const PENDING_TRANSACTION = `an interrupted import transaction is left in ${IMPORT_CACHE_DIR}: run ${BIN} import first, which now only rolls it back`
+export const ROLLED_BACK = `rolled back the interrupted import transaction in ${IMPORT_CACHE_DIR} and imported nothing`
+export const LOCK_REMOVED = `removed the expired import lock in ${IMPORT_CACHE_DIR} and imported nothing`
+
+// once the phase is closed only the rollback of an interrupted import runs; `import --check` writes
+// nothing, so it is refused like any other command
+async function closedPhase(spec: CommandSpec, context: CliContext): Promise<number> {
+	if (!(await hasImportTransaction(context))) {
+		context.err(`${spec.name} FAIL: ${CLOSED_PHASE}`)
+		return 1
+	}
+	if (spec.name !== 'import' || context.options['--check'] === true) {
+		context.err(`${spec.name} FAIL: ${CLOSED_PHASE}; ${PENDING_TRANSACTION}`)
+		return 1
+	}
+	const rolledBack = await rollbackImport(context)
+	context.err(`import FAIL: ${rolledBack ? ROLLED_BACK : LOCK_REMOVED}; ${CLOSED_PHASE}`)
+	return 1
+}
 
 const isFlag = (option: string): boolean => !option.includes(' ')
 
@@ -137,11 +164,9 @@ export async function runCli(argv: readonly string[], env: CliEnv): Promise<numb
 			env.cwd,
 			typeof options['--root'] === 'string' ? options['--root'] : '.',
 		)
-		if (isMigrationClosed(root)) {
-			env.err(`${spec.name} FAIL: ${CLOSED_PHASE}`)
-			return 1
-		}
-		return await spec.run({ ...env, options })
+		const context = { ...env, options }
+		if (isMigrationClosed(root)) return await closedPhase(spec, context)
+		return await spec.run(context)
 	} catch (error) {
 		env.err(`${spec.name} FAIL: ${(error as Error).message}`)
 		return 1

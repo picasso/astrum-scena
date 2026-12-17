@@ -31,18 +31,21 @@ that read migration data take it from `<dataDir>` and write their reports and re
 resolved lock. A site without the section fails, so add `migration:` and run
 `astrum-scena config resolve` first.
 
-Once the site closes its migration phase, `closed: true` in that section, every command but `--help`
-fails before writing anything and says the phase is closed; remove the package and its skill then
-(below).
+Once the site closes its migration phase, `closed: true` in that section resolved into
+`site.lock.yaml`, every command but `--help` fails before writing anything and says the phase is
+closed; remove the package and its skill then (below). An import interrupted before the closure keeps
+its rollback: `import` then only rolls it back and fails, and the other commands name it.
 
 ## The skill and the phase
 
 The package ships the skill `import-wp`, the agent workflow of the migration in its order: normalize,
 decide, import, translations and errata, closure. Its `package.json` declares it to the core with the
-field `"astrum-scena": { "skills": "skills", "phase": "migration" }`, so `astrum-scena install`
+field `"astrum-scena": { "skills": "skills", "phase": "migration" }`, `migration` being the one phase
+the core knows, so `astrum-scena install`
 puts the skill into `.agents/skills/` and `.claude/skills/` with the package's version stamp while
 the site depends on the package. The core's gates check that copy and that the package's version is
-the core's. To close the phase, set `migration.closed: true` in `site.yaml`, run
+the core's. To close the phase, check with `import --check` that no import was left half done, set
+`migration.closed: true` in `site.yaml`, run
 `astrum-scena config resolve`, remove the package from the site's dependencies and the `import-wp`
 directories; until both are gone `astrum-scena check` fails and names them. The migration data stays
 in the repository. The steps are in the core's guide:
