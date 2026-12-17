@@ -113,7 +113,7 @@ beforeEach(() => {
 	changelog()
 	upgrading([])
 	coreVersion('0.3.1')
-	repoVersion('1.6.2')
+	repoVersion('0.6.2')
 	write('packages/core/src/index.ts', 'export const a = 1\n')
 	write('packages/core/src/index.test.ts', 'it.todo("a")\n')
 	write('packages/core/README.md', '# Core\n')
@@ -156,12 +156,12 @@ it(
 	'passes a compatible change whose entry a repository release moved into its section',
 	() => {
 		write(`${SNAPSHOT}/replacement-points.json`, '["logo", "menu-icon"]\n')
-		releasedChangelog('1.6.3', '- New replacement point.')
+		releasedChangelog('0.6.3', '- New replacement point.')
 		const unbumped = run()
 		expect(unbumped.status).toBe(1)
 		expect(unbumped.stderr).toContain('API changes without a CHANGELOG entry')
 
-		repoVersion('1.6.3')
+		repoVersion('0.6.3')
 		const released = run()
 		expect(released.status, released.stderr).toBe(0)
 	},
@@ -470,9 +470,13 @@ it(
 )
 
 it(
-	'requires an UPGRADING.md section for 1.0.0 and passes with it',
+	'passes 1.0.0 without transitions and requires its UPGRADING.md section with them',
 	() => {
 		coreVersion('1.0.0')
+		const stable = run()
+		expect(stable.status, stable.stderr).toBe(0)
+
+		upgrading([transition('`nav.portfolio`')])
 		const missing = run()
 		expect(missing.status).toBe(1)
 		expect(missing.stderr).toContain('needs a `## [1.0.0]` section in UPGRADING.md')
@@ -503,13 +507,13 @@ it(
 		write(`${SNAPSHOT}/i18n.json`, '["nav.home"]\n')
 		coreVersion('0.4.0')
 		upgrading([], ['0.4.0', transition('`nav.portfolio`')])
-		releasedChangelog('1.6.3', '- **Breaking:** the i18n key `nav.portfolio` is removed.')
+		releasedChangelog('0.6.3', '- **Breaking:** the i18n key `nav.portfolio` is removed.')
 		const unbumped = run()
 		expect(unbumped.status).toBe(1)
 		expect(unbumped.stderr).toContain('breaking changes without a CHANGELOG entry')
 		expect(unbumped.stderr).toContain('under `## [Unreleased]`')
 
-		repoVersion('1.6.3')
+		repoVersion('0.6.3')
 		const released = run()
 		expect(released.status, released.stderr).toBe(0)
 	},
@@ -527,8 +531,8 @@ it(
 		expect(outside.stderr).toContain('(README.md, src/index.ts)')
 		expect(outside.stderr).toContain('its npm version stays 0.3.1')
 
-		releasedChangelog('1.6.3', '- The core exports `a = 2`.')
-		repoVersion('1.6.3')
+		releasedChangelog('0.6.3', '- The core exports `a = 2`.')
+		repoVersion('0.6.3')
 		const story = run()
 		expect(story.status).toBe(1)
 		expect(story.stderr).toContain('its npm version stays 0.3.1')
@@ -625,12 +629,12 @@ it(
 	() => {
 		write(`${SNAPSHOT}/i18n.json`, '["nav.home"]\n')
 		upgrading([transition('`nav.portfolio`')])
-		repoVersion('1.6.4')
-		releasedChangelog('1.6.3', '- **Breaking:** the i18n key `nav.portfolio` is removed.')
+		repoVersion('0.6.4')
+		releasedChangelog('0.6.3', '- **Breaking:** the i18n key `nav.portfolio` is removed.')
 		const failed = run()
 		expect(failed.status).toBe(1)
 		expect(failed.stderr).toContain('breaking changes without a CHANGELOG entry')
-		expect(failed.stderr).toContain('under `## [1.6.4]`')
+		expect(failed.stderr).toContain('under `## [0.6.4]`')
 	},
 	TIMEOUT,
 )

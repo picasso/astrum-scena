@@ -1216,7 +1216,7 @@ describe('a CHANGELOG entry for any API change', () => {
 				'',
 			]),
 		].join('\n')
-	const base = log(['### Added', '', '- An earlier change.'], ['1.6.2', '- A released change.'])
+	const base = log(['### Added', '', '- An earlier change.'], ['0.6.2', '- A released change.'])
 
 	it('asks nothing without a change', () => {
 		expect(unloggedChanges([], base, base)).toEqual([])
@@ -1235,14 +1235,14 @@ describe('a CHANGELOG entry for any API change', () => {
 	})
 
 	it('does not take an entry a release moved out of [Unreleased] as new', () => {
-		const moved = log([], ['1.6.3', '- An earlier change.'], ['1.6.2', '- A released change.'])
-		expect(unloggedChanges([change], moved, base, ['Unreleased', '1.6.3'])).toEqual([change])
+		const moved = log([], ['0.6.3', '- An earlier change.'], ['0.6.2', '- A released change.'])
+		expect(unloggedChanges([change], moved, base, ['Unreleased', '0.6.3'])).toEqual([change])
 		const withNew = log(
 			[],
-			['1.6.3', '- An earlier change.', '- A new change.'],
-			['1.6.2', '- A released change.'],
+			['0.6.3', '- An earlier change.', '- A new change.'],
+			['0.6.2', '- A released change.'],
 		)
-		expect(unloggedChanges([change], withNew, base, ['Unreleased', '1.6.3'])).toEqual([])
+		expect(unloggedChanges([change], withNew, base, ['Unreleased', '0.6.3'])).toEqual([])
 		expect(unloggedChanges([change], withNew, base)).toEqual([change])
 	})
 

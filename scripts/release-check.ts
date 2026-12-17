@@ -1,51 +1,23 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 
-import { git } from './lib/cli.ts'
-import {
-	RELEASE_BASE,
-	type ReleasedPackage,
-	type ReleaseStep,
-	releaseSteps,
-	releaseVersionErrors,
-	runSteps,
-} from './lib/release-check.ts'
+import { readOptionalText } from './lib/cli.ts'
+import { type ReleaseStep, releaseSteps, runSteps } from './lib/release-check.ts'
+import { publishedVersions, REPO_MANIFEST, versionErrors } from './lib/upgrading.ts'
 
 // repeats before the release PR the gates CI would show only after a push: the API and release gate
 // and the commit messages against origin/main, the versions of the published packages against the
-// repository version and against each other, UPGRADING.md and the identity gate with the owner's list required. Stops at the
+// repository version, UPGRADING.md and the identity gate with the owner's list required. Stops at the
 // first failure.
 
-// the published packages; one missing or marked `private` is not released
-const PACKAGES = [
-	{ label: 'core', manifest: 'packages/core/package.json' },
-	{ label: 'migrate-wp', manifest: 'packages/migrate-wp/package.json' },
-] as const
-
-type Manifest = { name?: string; version: string; private?: boolean }
-
-const manifestOf = (text: string) => JSON.parse(text) as Manifest
-
 function packageVersionsStep(): boolean {
-	const mergeBase = git('merge-base', RELEASE_BASE, 'HEAD').trim()
-	const repoVersion = manifestOf(readFileSync('package.json', 'utf8')).version
-	const released: ReleasedPackage[] = []
-	for (const { label, manifest } of PACKAGES) {
-		if (!existsSync(manifest)) continue
-		const head = manifestOf(readFileSync(manifest, 'utf8'))
-		if (head.private === true) continue
-		let from: string | undefined
-		try {
-			from = manifestOf(git('show', `${mergeBase}:${manifest}`)).version
-		} catch {
-			from = undefined
-		}
-		released.push({ label, name: head.name ?? label, from, to: head.version })
-	}
-	const errors = releaseVersionErrors(repoVersion, released)
+	const repoVersion = (JSON.parse(readFileSync(REPO_MANIFEST, 'utf8')) as { version: string })
+		.version
+	const published = publishedVersions(readOptionalText)
+	const errors = versionErrors(repoVersion, published)
 	for (const error of errors) console.error(`  - ${error}`)
 	if (errors.length === 0) {
-		const versions = released.map(({ label, to }) => `${label} ${to}`).join(', ')
+		const versions = published.map(({ name, version }) => `${name} ${version}`).join(', ')
 		console.log(`package versions OK (${versions}, repository ${repoVersion})`)
 	}
 	return errors.length === 0

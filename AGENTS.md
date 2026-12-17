@@ -36,8 +36,10 @@ spine and `EH-*` are items from the streamline catalog.
 - Source of truth for active work: the spec
   [`_bmad-output/specs/spec-core-and-thin-sites/SPEC.md`](_bmad-output/specs/spec-core-and-thin-sites/SPEC.md),
   plus BMAD epics, stories and sprint status.
-- This repo plans the core's epics 6–8 only; the site's planning (epics 1–5 and 9, the migration
-  history) lives in the site's private repo, and the epic numbering is shared.
+- This repo planned the core's epics 6–8 only; the site's planning (epics 1–5 and 9, the migration
+  history) lives in the site's private repo, and the epic numbering is shared. After epic 8 the core
+  takes changes without epics or stories: each is a branch and a pull request released by semver,
+  and an open `deferred-work.md` entry no epic takes yet has `target: backlog`.
 - `docs/adr/` remains the architectural memory; a change that alters an ADR's ruling updates or
   supersedes that ADR in the same change.
 - A change that alters the contract of a closed story updates that story's criterion in
@@ -93,8 +95,8 @@ spine and `EH-*` are items from the streamline catalog.
   has one `target:`, a story target is open and links the entry's spec in `epics.md` as
   `(deferred-work: <spec>)`, each history entry has `closed_by` or `wontfix`).
 - `pnpm release:check` repeats locally, before the release PR, what CI shows only after a push:
-  `check:api-breaking` and the commit messages against `origin/main`, a changed core version equal
-  to `0.<epic>.<story>` of the repository version, `check:upgrading` and `check:identity
+  `check:api-breaking` and the commit messages against `origin/main`, the versions of the core and
+  migrate-wp equal to the repository version, `check:upgrading` and `check:identity
 --require-list` (fails without the owner's list); it stops at the first failure. Build's release
   chain runs it before `pr`.
 - `pnpm demo:packed` builds the demo as CI does: from the `pnpm pack` tarball of the core, installed
@@ -140,25 +142,26 @@ spine and `EH-*` are items from the streamline catalog.
   `blocks` — domain scopes only, no component scopes. The `commit-msg` hook (and CI, on every PR
   commit) parses both lists from here (keep their backtick-and-dash format) and rejects other types
   and scopes, a malformed header and AI attribution.
-- `/ver`: the repo version (root `package.json`) is `1.<epic>.<story>`, the story taken from the
-  branch `<type>/<epic>-<story>-<slug>`, else from the newest `review`/`done` story in
-  `_bmad-output/implementation-artifacts/sprint-status.yaml` whose version is above the current one;
-  work outside a story is not bumped and goes under `[Unreleased]`. The numbering continues from
-  `1.6.2`. The npm version of `@picasso-ai/astrum-scena` is separate and `/ver` does not touch it:
-  `0.<epic>.<story>` of the releasing story until the first site (9.3), where any higher version may
-  be breaking and a site pins it exactly, then semver from `1.0.0` — the policy is in
-  `packages/core/docs/versions.md`; every breaking release gets a section in `UPGRADING.md`,
-  which `pnpm check:upgrading` validates. A story that changes the core releases it in its own pull
-  request, never in a separate one: next to the `/ver` commit, a `build(core)` commit sets
-  `packages/core/package.json` to `0.<epic>.<story>`, opens its `UPGRADING.md` section above the
-  `[Unreleased]` transitions and carries the README badges `pnpm badges` regenerates from that
-  manifest (`check:badges` fails on stale ones); merging to `main` publishes it once CI on `main`
-  passes. Any change to a file the core ships (its `files`, plus `package.json`, `README.md`,
-  `LICENSE`) is such a story with its own number and release, and `check:api-breaking` fails one
-  without a new core version; work outside a story touches no shipped file (core tests and fixtures
-  are not shipped).
-- A story whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
-  `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a story also releases
+- `/ver`: the repo version (root `package.json`) is the npm version of `@picasso-ai/astrum-scena`
+  and `@picasso-ai/astrum-scena-migrate-wp`, released together; `check:upgrading` fails when the
+  three differ. The next version comes from the class of the change, not from a story: under `1.0.0`
+  a breaking change raises the minor (`0.8.6` → `0.9.0`) and any other the patch (`0.8.6` →
+  `0.8.7`); from `1.0.0`, released when the first site adopts the core (9.3), semver — a fix the
+  patch, a compatible feature the minor, a breaking change the major. Up to `0.8.5` the version was
+  the `0.<epic>.<story>` of the releasing story (the repository's own `1.<epic>.<story>` before its
+  `CHANGELOG.md` entries were renamed; the git tags `v1.*` keep those names). Work that touches no
+  shipped file is not bumped and goes under `[Unreleased]`. The policy is in
+  `packages/core/docs/versions.md`; every breaking release gets a section in `UPGRADING.md`, which
+  `pnpm check:upgrading` validates. Any change to a file the core or migrate-wp ships (its `files`,
+  plus `package.json`, `README.md`, `LICENSE`) is released in its own pull request, never in a
+  separate one: next to the `/ver` commit, a `build(core)` commit sets `packages/core/package.json`
+  and `packages/migrate-wp/package.json` to that version, opens the `UPGRADING.md` section of a
+  breaking release above the `[Unreleased]` transitions and carries the README badges `pnpm badges`
+  regenerates from that manifest (`check:badges` fails on stale ones); merging to `main` publishes
+  it once CI on `main` passes. `check:api-breaking` fails a shipped change without a new core version
+  (core tests and fixtures are not shipped).
+- A change whose subject is the demo, docs or tooling commits its changes to `packages/core` apart, as
+  `feat(core)` or `fix(core)`, never mixed into one commit with the rest; such a change also releases
   the core.
 
 ## Code style

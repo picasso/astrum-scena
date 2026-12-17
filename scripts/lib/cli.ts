@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 // true when the module at `moduleUrl` is the script node was started with, not an import
@@ -25,4 +26,13 @@ export function flagValue(argv: readonly string[], flag: string, what: string): 
 	const value = argv[index + 1]
 	if (!value || value.startsWith('--')) throw new Error(`${flag} needs ${what}`)
 	return value
+}
+
+// the text of `file`, undefined when it cannot be read
+export function readOptionalText(file: string): string | undefined {
+	try {
+		return readFileSync(file, 'utf8')
+	} catch {
+		return undefined
+	}
 }
