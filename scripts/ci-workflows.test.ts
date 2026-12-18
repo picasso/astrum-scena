@@ -61,12 +61,13 @@ const stepIndex = (job: string, match: (step: Step) => boolean): number => {
 }
 
 // runs a `run:` script of the workflow with bash, as the runner does
-function runScript(script: string, env: Record<string, string>) {
+function runScript(script: string, env: Record<string, string>, cwd?: string) {
 	const dir = mkdtempSync(join(tmpdir(), 'ci-workflows-'))
 	const files = { GITHUB_ENV: join(dir, 'env'), GITHUB_OUTPUT: join(dir, 'output') }
 	for (const file of Object.values(files)) writeFileSync(file, '')
 	try {
 		const result = spawnSync('bash', ['-e', '-c', script], {
+			cwd,
 			encoding: 'utf8',
 			env: { PATH: process.env.PATH ?? '', ...files, ...env },
 		})
@@ -79,6 +80,41 @@ function runScript(script: string, env: Record<string, string>) {
 	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}
+}
+
+// runs a github-script body as the action does: an async function of its globals
+async function runGithubScript(script: string, github: unknown, env: Record<string, string> = {}) {
+	const outputs: Record<string, unknown> = {}
+	const notices: string[] = []
+	const summary: string[] = []
+	const core = {
+		setOutput: (name: string, value: unknown) => (outputs[name] = value),
+		notice: (message: string) => notices.push(message),
+		summary: {
+			buffer: [] as string[],
+			addRaw(text: string) {
+				this.buffer.push(text)
+				return this
+			},
+			async write() {
+				summary.push(...this.buffer.splice(0))
+				return this
+			},
+		},
+	}
+	const context = {
+		sha: 'a'.repeat(40),
+		repo: { owner: 'owner', repo: 'repo' },
+		serverUrl: 'https://github.example',
+		runId: 7,
+	}
+	const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
+		...args: string[]
+	) => (...values: unknown[]) => Promise<unknown>
+	await new AsyncFunction('github', 'context', 'core', 'process', script)(github, context, core, {
+		env,
+	})
+	return { outputs, notices, summary }
 }
 
 describe('every workflow', () => {
@@ -123,15 +159,28 @@ describe('every workflow', () => {
 
 describe('site.yml', () => {
 	const call = site.on.workflow_call as {
-		inputs: Record<string, unknown>
+		inputs: Record<string, { type: string; default?: unknown }>
+		outputs: Record<string, { value: string }>
 		secrets: Record<string, { required: boolean }>
 	}
 
 	it('is only a reusable workflow', () => {
 		expect(Object.keys(site.on)).toEqual(['workflow_call'])
 		expect(Object.keys(call.inputs).sort()).toEqual(
-			['deploy', 'live-checks', 'node-version-file', 'public-env', 'site-artifact'].sort(),
+			[
+				'deploy',
+				'live-checks',
+				'node-version-file',
+				'public-env',
+				'reuse',
+				'site-artifact',
+			].sort(),
 		)
+	})
+
+	it('puts no expression into a run script', () => {
+		for (const [name, job] of Object.entries(site.jobs))
+			for (const step of job.steps ?? []) expect(step.run ?? '', name).not.toContain('${{')
 	})
 
 	it('declares each secret by name, none required, and reads no other', () => {
@@ -195,6 +244,324 @@ describe('site.yml', () => {
 			const result = check(`${name}=`)
 			expect(result.status).toBe(1)
 			expect(result.stdout).toContain(`::error::public-env: ${name} has an empty value`)
+		})
+	})
+
+	describe('reuse', () => {
+		const reuse = site.jobs.reuse!
+		const NOT_VERIFIED = "needs.reuse.outputs.verified != 'true'"
+		const ON_PULL_REQUEST =
+			"inputs.reuse && inputs.site-artifact == '' && github.event_name == 'pull_request'"
+		const SKIPPABLE = [
+			'pnpm run --if-present lint',
+			'pnpm run --if-present typecheck',
+			'pnpm exec astrum-scena check',
+			'pnpm exec astrum-scena content factcheck extract --check',
+		]
+
+		it('runs only on a push to main with reuse on, with actions: read, and gives verified out', () => {
+			expect(call.inputs.reuse).toMatchObject({ type: 'boolean', default: true })
+			expect(reuse.if).toBe(
+				"inputs.reuse && inputs.site-artifact == '' && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+			)
+			expect(reuse.permissions).toEqual({ contents: 'read', actions: 'read' })
+			expect(reuse.steps).toHaveLength(1)
+			expect(reuse.steps![0]!.id).toBe('check')
+			expect(reuse.steps![0]!.uses).toMatch(/^actions\/github-script@/)
+			expect(reuse).toMatchObject({
+				outputs: { verified: '${{ steps.check.outputs.verified }}' },
+			})
+			expect(call.outputs.verified!.value).toBe('${{ jobs.reuse.outputs.verified }}')
+		})
+
+		it('skips only the checks a pull request run proved, never the build, dist check or its upload', () => {
+			const gates = site.jobs.gates!
+			expect(gates.needs).toBe('reuse')
+			expect(gates.if).toBe('${{ !cancelled() }}')
+			for (const run of SKIPPABLE)
+				expect(steps('gates').find((step) => step.run === run)?.if, run).toBe(NOT_VERIFIED)
+			const rest = steps('gates').filter((step) => !SKIPPABLE.includes(step.run ?? ''))
+			expect(rest.length).toBeGreaterThan(0)
+			for (const step of rest)
+				expect(JSON.stringify(step), step.name ?? step.uses).not.toContain('verified')
+			for (const step of [
+				steps('gates').find((step) => step.run === 'pnpm exec astro build'),
+				steps('gates').find((step) => step.run === 'pnpm exec astrum-scena dist check'),
+				steps('gates').find((step) => step.with?.name === 'dist'),
+			])
+				expect(step).not.toHaveProperty('if')
+		})
+
+		it('records the tested tree only on a pull request, with reuse on', () => {
+			const tree = steps('gates').find((step) => step.id === 'tree')!
+			const upload = steps('gates').find((step) =>
+				String(step.with?.name ?? '').startsWith('tested-tree-'),
+			)!
+			expect(tree.if).toBe(ON_PULL_REQUEST)
+			expect(upload.if).toBe(ON_PULL_REQUEST)
+			expect(upload.uses).toMatch(/^actions\/upload-artifact@/)
+			expect(upload.with).toMatchObject({
+				name: 'tested-tree-${{ steps.tree.outputs.sha }}',
+				'if-no-files-found': 'error',
+				'retention-days': 30,
+			})
+			const distUpload = stepIndex('gates', (step) => step.with?.name === 'dist')
+			expect(stepIndex('gates', (step) => step === tree)).toBeGreaterThan(distUpload)
+			expect(stepIndex('gates', (step) => step === upload)).toBeGreaterThan(
+				stepIndex('gates', (step) => step === tree),
+			)
+			// the reuse script is the one reader of the artifact
+			const others = Object.values(site.jobs)
+				.flatMap((job) => job.steps ?? [])
+				.filter((step) => step !== tree && step !== upload && step !== reuse.steps![0])
+			expect(JSON.stringify(others)).not.toContain('tested-tree')
+		})
+
+		it('records the tree of the checked-out commit where the upload reads it', () => {
+			const repo = mkdtempSync(join(tmpdir(), 'ci-workflows-repo-'))
+			const runnerTemp = mkdtempSync(join(tmpdir(), 'ci-workflows-temp-'))
+			try {
+				const env = Object.fromEntries(
+					Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+				)
+				const git = (...args: string[]) => {
+					const result = spawnSync(
+						'git',
+						[
+							'-c',
+							'core.hooksPath=/dev/null',
+							'-c',
+							'commit.gpgsign=false',
+							'-c',
+							'user.name=ci',
+							'-c',
+							'user.email=ci@example.com',
+							...args,
+						],
+						{ cwd: repo, encoding: 'utf8', env },
+					)
+					expect(result.status, result.stderr).toBe(0)
+					return result.stdout.trim()
+				}
+				git('init', '-q')
+				writeFileSync(join(repo, 'file'), 'content\n')
+				git('add', 'file')
+				git('commit', '-qm', 'c')
+				const expected = git('rev-parse', 'HEAD^{tree}')
+				expect(expected).toMatch(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+				const tree = steps('gates').find((step) => step.id === 'tree')!
+				const upload = steps('gates').find((step) =>
+					String(step.with?.name ?? '').startsWith('tested-tree-'),
+				)!
+				const result = runScript(tree.run!, { RUNNER_TEMP: runnerTemp }, repo)
+				expect(result.status).toBe(0)
+				expect(result.output).toBe(`sha=${expected}\n`)
+				const path = String(upload.with!.path).replace('${{ runner.temp }}', runnerTemp)
+				expect(path).not.toContain('${{')
+				expect(readFileSync(join(path, 'tree'), 'utf8')).toBe(`${expected}\n`)
+			} finally {
+				rmSync(repo, { recursive: true, force: true })
+				rmSync(runnerTemp, { recursive: true, force: true })
+			}
+		})
+
+		it('runs live only after gates passed, past the skipped reuse of a pull request', () => {
+			expect(site.jobs.live!.if).toBe(
+				"${{ !cancelled() && inputs.live-checks && needs.gates.result == 'success' }}",
+			)
+			for (const condition of ['!cancelled()', "needs.gates.result == 'success'"])
+				expect(site.jobs.deploy!.if).toContain(condition)
+		})
+
+		describe('the script', () => {
+			const script = String(reuse.steps![0]!.with!.script)
+			const MERGE = 'a'.repeat(40)
+			const BASE = 'b'.repeat(40)
+			const HEAD = 'c'.repeat(40)
+			const TREE = 'd'.repeat(40)
+			const OTHER_TREE = 'e'.repeat(40)
+			const ENV = {
+				GITHUB_WORKFLOW_REF: 'owner/repo/.github/workflows/ci.yml@refs/heads/main',
+			}
+			const RUN_URL = 'https://github.example/owner/repo/actions/runs/11'
+			const run = (id: number, repository = 'owner/repo', conclusion = 'success') => ({
+				id,
+				html_url: `https://github.example/owner/repo/actions/runs/${id}`,
+				conclusion,
+				head_repository: { full_name: repository },
+			})
+			type Artifact = { name: string; expired?: boolean }
+			type State = {
+				parents?: string[]
+				workflow?: string
+				runs?: ReturnType<typeof run>[]
+				artifacts?: Record<number, Artifact[]>
+				failing?: string
+			}
+
+			// the API of github-script, answering as GitHub does: the artifact name filter is a prefix
+			function fakeApi(state: State = {}) {
+				const calls: [string, Record<string, unknown>][] = []
+				const call = (method: string, params: Record<string, unknown>) => {
+					calls.push([method, params])
+					if (state.failing === method) throw new Error(`${method}: HTTP 502`)
+				}
+				const github = {
+					rest: {
+						git: {
+							getCommit: async (params: Record<string, unknown>) => {
+								call('getCommit', params)
+								return {
+									data: {
+										tree: { sha: TREE },
+										parents: (state.parents ?? [BASE, HEAD]).map((sha) => ({
+											sha,
+										})),
+									},
+								}
+							},
+						},
+						actions: {
+							listWorkflowRuns: async (params: Record<string, unknown>) => {
+								call('listWorkflowRuns', params)
+								const runs =
+									params.workflow_id === (state.workflow ?? 'ci.yml')
+										? (state.runs ?? [run(11)])
+										: []
+								return { data: { workflow_runs: runs } }
+							},
+							listWorkflowRunArtifacts: async (params: Record<string, unknown>) => {
+								call('listWorkflowRunArtifacts', params)
+								const artifacts = state.artifacts?.[params.run_id as number] ?? [
+									{ name: `tested-tree-${TREE}`, expired: false },
+								]
+								return {
+									data: {
+										artifacts: artifacts.filter((artifact) =>
+											artifact.name.startsWith(String(params.name)),
+										),
+									},
+								}
+							},
+						},
+					},
+				}
+				return { github, calls }
+			}
+
+			const decide = async (state: State = {}, env: Record<string, string> = ENV) => {
+				const api = fakeApi(state)
+				const result = await runGithubScript(script, api.github, env)
+				expect(result.notices).toHaveLength(1)
+				expect(result.summary).toEqual([`${result.notices[0]}\n`])
+				return { ...result, notice: result.notices[0]!, calls: api.calls }
+			}
+
+			it('verifies a merge whose passed pull request run recorded its tree', async () => {
+				const result = await decide()
+				expect(result.outputs).toEqual({ verified: 'true' })
+				expect(result.notice).toContain(RUN_URL)
+				expect(result.notice).toContain(TREE)
+				expect(result.calls).toEqual([
+					['getCommit', { owner: 'owner', repo: 'repo', commit_sha: MERGE }],
+					[
+						'listWorkflowRuns',
+						{
+							owner: 'owner',
+							repo: 'repo',
+							workflow_id: 'ci.yml',
+							event: 'pull_request',
+							head_sha: HEAD,
+							status: 'success',
+						},
+					],
+					[
+						'listWorkflowRunArtifacts',
+						{ owner: 'owner', repo: 'repo', run_id: 11, name: `tested-tree-${TREE}` },
+					],
+				])
+			})
+
+			it('verifies through any passed run of the head, past a run of another tree', async () => {
+				const result = await decide({
+					runs: [run(10), run(11)],
+					artifacts: { 10: [{ name: `tested-tree-${OTHER_TREE}`, expired: false }] },
+				})
+				expect(result.outputs).toEqual({ verified: 'true' })
+				expect(result.notice).toContain(RUN_URL)
+			})
+
+			it('verifies through the runs of the caller workflow the ref names', async () => {
+				const env = {
+					GITHUB_WORKFLOW_REF: 'owner/repo/.github/workflows/checks.yaml@refs/heads/main',
+				}
+				const result = await decide({ workflow: 'checks.yaml' }, env)
+				expect(result.outputs).toEqual({ verified: 'true' })
+				expect(result.calls[1]![1]).toMatchObject({ workflow_id: 'checks.yaml' })
+				const other = await decide({ workflow: 'ci.yml' }, env)
+				expect(other.outputs).toEqual({})
+			})
+
+			it.each([
+				['no parent', []],
+				['one parent (squash)', [BASE]],
+				['three parents', [BASE, HEAD, OTHER_TREE]],
+			])('runs everything after a commit with %s', async (_, parents) => {
+				const result = await decide({ parents })
+				expect(result.outputs).toEqual({})
+				expect(result.notice).toContain('not a two-parent merge')
+				expect(result.calls.map(([method]) => method)).toEqual(['getCommit'])
+			})
+
+			it('runs everything when only a fork run recorded the tree', async () => {
+				const result = await decide({
+					runs: [run(10), run(11, 'fork/repo')],
+					artifacts: { 10: [{ name: `tested-tree-${OTHER_TREE}`, expired: false }] },
+				})
+				expect(result.outputs).toEqual({})
+				expect(result.notice).toContain(TREE)
+			})
+
+			it.each([
+				['no passed run', []],
+				['only a run from a fork', [run(11, 'fork/repo')]],
+				['only a run that did not succeed', [run(11, 'owner/repo', 'failure')]],
+			])('runs everything with %s for the head', async (_, runs) => {
+				const result = await decide({ runs })
+				expect(result.outputs).toEqual({})
+				expect(result.notice).toContain(HEAD)
+				expect(result.calls.map(([method]) => method)).not.toContain(
+					'listWorkflowRunArtifacts',
+				)
+			})
+
+			it.each([
+				['named by another tree', [{ name: `tested-tree-${OTHER_TREE}`, expired: false }]],
+				['expired', [{ name: `tested-tree-${TREE}`, expired: true }]],
+				['without an expired field', [{ name: `tested-tree-${TREE}` }]],
+				['only prefixed by the tree', [{ name: `tested-tree-${TREE}-x`, expired: false }]],
+				['missing', []],
+			])('runs everything when the artifact is %s', async (_, artifacts) => {
+				const result = await decide({ artifacts: { 11: artifacts } })
+				expect(result.outputs).toEqual({})
+				expect(result.notice).toContain(TREE)
+			})
+
+			it.each(['getCommit', 'listWorkflowRuns', 'listWorkflowRunArtifacts'])(
+				'runs everything, without failing, when %s throws',
+				async (failing) => {
+					const result = await decide({ failing })
+					expect(result.outputs).toEqual({})
+					expect(result.notice).toContain(`${failing}: HTTP 502`)
+				},
+			)
+
+			it('runs everything when the workflow of the caller is unknown', async () => {
+				const result = await decide({}, {})
+				expect(result.outputs).toEqual({})
+				expect(result.notice).toContain('GITHUB_WORKFLOW_REF')
+				expect(result.calls).toEqual([])
+			})
 		})
 	})
 
@@ -272,36 +639,6 @@ describe('site.yml', () => {
 		const scriptOf = (id: string): string =>
 			String(steps('deploy').find((step) => step.id === id)!.with!.script)
 
-		// runs a github-script body as the action does: an async function of its globals
-		async function runGithubScript(
-			script: string,
-			github: unknown,
-			env: Record<string, string> = {},
-		) {
-			const outputs: Record<string, unknown> = {}
-			const notices: string[] = []
-			const core = {
-				setOutput: (name: string, value: unknown) => (outputs[name] = value),
-				notice: (message: string) => notices.push(message),
-			}
-			const context = {
-				sha: 'a'.repeat(40),
-				repo: { owner: 'owner', repo: 'repo' },
-				serverUrl: 'https://github.example',
-				runId: 7,
-			}
-			const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
-				...args: string[]
-			) => (...values: unknown[]) => Promise<unknown>
-			await new AsyncFunction('github', 'context', 'core', 'process', script)(
-				github,
-				context,
-				core,
-				{ env },
-			)
-			return { outputs, notices }
-		}
-
 		const branchApi = (sha: string | undefined) => ({
 			rest: { repos: { getBranch: async () => ({ data: { commit: sha ? { sha } : {} } }) } },
 		})
@@ -365,6 +702,13 @@ describe('ci.yml', () => {
 		expect(demo?.with?.['site-artifact']).toBeTruthy()
 		expect(demo?.with?.deploy).toBe(false)
 		expect(demo?.secrets).toBeUndefined()
+		// main checks the core in full, and the site artifact has no git tree to record
+		expect(demo?.with?.reuse).toBe(false)
+		expect(demo?.permissions).toEqual({
+			contents: 'read',
+			actions: 'read',
+			deployments: 'write',
+		})
 		const producer = ci.jobs[String(demo?.needs)]!
 		const upload = producer.steps!.find(
 			(step) => step.with?.name === demo?.with?.['site-artifact'],

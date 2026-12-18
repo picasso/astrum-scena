@@ -35,6 +35,19 @@ on:
                 description: Run the read-only `images check-live` against the bucket.
                 type: boolean
                 default: true
+            reuse:
+                description: >-
+                    On a push to main, skip the checks of `gates` that a passed pull request run proved
+                    on the same tree (ADR-0015); a pull request run records its tree. Off with
+                    `site-artifact`, whose downloaded site has no git tree of its own.
+                type: boolean
+                default: true
+        outputs:
+            verified:
+                description: >-
+                    `true` when a passed pull request run tested the tree of this push to main, empty
+                    otherwise; a job of the site that needs this workflow skips its checks on it.
+                value: ${{ jobs.reuse.outputs.verified }}
         secrets:
             CLOUDFLARE_API_TOKEN:
                 required: false
@@ -54,8 +67,74 @@ permissions:
 
 # a site's build and its bucket checks outgrow the demo's few minutes, so each job gets 15
 jobs:
-    # The single build of the run: the gates need no secret, and deploy ships the `dist` built here.
+    # ADR-0015: a push to main may skip the checks a pull request run already proved, only when that run
+    # recorded the `tested-tree-<tree sha>` artifact of the exact tree the merge commit landed. The tree
+    # holds the site's workflow, its pin of this file and the lockfile, so a pull request runs the same
+    # policy main does. Anything unproven (squash merge, no passed run of this repository, a moved base,
+    # an expired artifact, an API error) leaves `verified` empty and runs every check.
+    reuse:
+        if: inputs.reuse && inputs.site-artifact == '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read
+        outputs:
+            verified: ${{ steps.check.outputs.verified }}
+        steps:
+            - name: Find the pull request run that tested this tree
+              id: check
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              with:
+                  script: |
+                      const { owner, repo } = context.repo
+                      const decide = async () => {
+                          // the caller's workflow file: the runs of the site's CI, not of this file
+                          const workflow = (process.env.GITHUB_WORKFLOW_REF ?? '').split('@')[0].split('/').pop()
+                          if (!workflow) throw new Error('GITHUB_WORKFLOW_REF names no workflow file')
+                          const { data: merge } = await github.rest.git.getCommit({ owner, repo, commit_sha: context.sha })
+                          if (merge.parents.length !== 2)
+                              return { message: `reuse: not a two-parent merge (${context.sha}) — every check runs` }
+                          const head = merge.parents[1].sha
+                          const tree = merge.tree.sha
+                          const { data: runs } = await github.rest.actions.listWorkflowRuns({
+                              owner,
+                              repo,
+                              workflow_id: workflow,
+                              event: 'pull_request',
+                              head_sha: head,
+                              status: 'success',
+                          })
+                          const passed = runs.workflow_runs.filter(
+                              (run) => run.conclusion === 'success' && run.head_repository?.full_name === `${owner}/${repo}`,
+                          )
+                          if (passed.length === 0)
+                              return { message: `reuse: no passed pull request run of ${workflow} for ${head} in this repository — every check runs` }
+                          // the name filter of the API is a prefix match, and an expired artifact proves nothing
+                          const name = `tested-tree-${tree}`
+                          for (const run of passed) {
+                              const { data } = await github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: run.id, name })
+                              if (data.artifacts.some((artifact) => artifact.name === name && artifact.expired === false))
+                                  return { verified: true, message: `reuse: verified — pull request run ${run.html_url} tested tree ${tree}` }
+                          }
+                          return { message: `reuse: no passed pull request run for ${head} tested tree ${tree} (the base moved or the artifact expired) — every check runs` }
+                      }
+                      let verdict
+                      try {
+                          verdict = await decide()
+                      } catch (error) {
+                          verdict = { message: `reuse: the lookup failed (${error.message}) — every check runs` }
+                      }
+                      core.notice(verdict.message)
+                      await core.summary.addRaw(`${verdict.message}\n`).write()
+                      if (verdict.verified) core.setOutput('verified', 'true')
+
+    # The single build of the run: the gates need no secret, and deploy ships the `dist` built here. On a
+    # push to main that `reuse` verified, only the checks the pull request run proved are skipped: the
+    # build, `dist check` on the `dist` that deploy ships and its upload always run.
     gates:
+        needs: reuse
+        if: ${{ !cancelled() }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -102,13 +181,16 @@ jobs:
             - run: pnpm install --frozen-lockfile
 
             - name: Lint
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm run --if-present lint
 
             - name: Typecheck
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm run --if-present typecheck
 
             # CI=true: the gate core-version fails on a core linked with `pnpm link`
             - name: Gates (astrum-scena check)
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm exec astrum-scena check
               env:
                   CI: 'true'
@@ -116,6 +198,7 @@ jobs:
             # the gate factcheck only warns on gaps; here a document or body URL without an entry in the
             # ledger fails the run, and a site without a ledger passes
             - name: Fact-check ledger
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm exec astrum-scena content factcheck extract --check
 
             - name: Build
@@ -143,11 +226,31 @@ jobs:
                   [[ "$LIVE_CHECKS" == true ]] || echo "::notice::live: skipped — live-checks is false"
                   [[ "$DEPLOY" == true ]] || echo "::notice::deploy: skipped — it runs only on a push to main with deploy: true"
 
+            # the tree this run tested (the merge with main of that moment), for `reuse` on main
+            - name: Record the tested tree
+              id: tree
+              if: inputs.reuse && inputs.site-artifact == '' && github.event_name == 'pull_request'
+              run: |
+                  tree=$(git rev-parse 'HEAD^{tree}')
+                  mkdir -p "$RUNNER_TEMP/tested-tree"
+                  echo "$tree" > "$RUNNER_TEMP/tested-tree/tree"
+                  echo "sha=$tree" >> "$GITHUB_OUTPUT"
+
+            - name: Upload the tested tree
+              if: inputs.reuse && inputs.site-artifact == '' && github.event_name == 'pull_request'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: tested-tree-${{ steps.tree.outputs.sha }}
+                  path: ${{ runner.temp }}/tested-tree/
+                  if-no-files-found: error
+                  retention-days: 30
+
     # Read-only: `images check-live` compares the bucket and the public origin with the release
-    # descriptor; nothing here syncs, prunes or activates a release.
+    # descriptor; nothing here syncs, prunes or activates a release. The explicit result of gates, since
+    # a skipped `reuse` before it fails the implicit success().
     live:
         needs: gates
-        if: inputs.live-checks
+        if: ${{ !cancelled() && inputs.live-checks && needs.gates.result == 'success' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         # the secrets reach only the steps that need them, never the site's install scripts
