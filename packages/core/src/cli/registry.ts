@@ -84,7 +84,7 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	},
 	skills: {
 		contract:
-			'the skills and agents of the core and its extensions in the site are the copies of the installed packages',
+			'the skills, agents and commit-msg hook of the core and the skills of its extensions in the site are the copies of the installed packages',
 		writer: 'install',
 	},
 	'core-version': {
@@ -237,7 +237,7 @@ export const COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'install',
 		summary:
-			"install the core's skills and agents, the AGENTS.md block and the configs of its presets",
+			"install the core's skills, agents and commit-msg hook, the AGENTS.md block and the configs of its presets",
 		options: SITE_OPTIONS,
 	},
 	{ name: 'check', summary: 'run every gate of the site files', options: SITE_OPTIONS },
@@ -247,6 +247,13 @@ export const COMMANDS: readonly CommandSpec[] = [
 		summary:
 			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host and the core classes in its CSS',
 		options: [...SITE_OPTIONS, '--dist <dir>'],
+	},
+	// not a gate either: a commit message exists only in the hook and in the history
+	{
+		name: 'commit-msg',
+		summary:
+			'check a commit message, or every commit of a range, against the types and scopes of the "Commits" section of AGENTS.md',
+		options: [...SITE_OPTIONS, '--file <path>', '--range <range>'],
 	},
 	...GATES.map((gate) => ({
 		name: `check ${gate}`,
@@ -289,6 +296,10 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'Writes nothing and fails when a document or a body URL has no entry in the ledger; a stale digest only warns, and a site without a ledger passes.',
 	'--dist':
 		'The directory of the built site, from the site root; `dist` by default. A missing directory fails.',
+	'--file':
+		'The file of the commit message, as a path from the current directory: the one argument git gives the `commit-msg` hook. Comment lines and everything below the scissors line are ignored, as git drops them. Takes the place of `--range`.',
+	'--range':
+		'Every commit of `<base>..<head>`, as `git rev-list` lists it, the message of each read whole; the commits git writes itself (merges, reverts, fixups) pass. Takes the place of `--file`.',
 	'--findings':
 		"A file with the researcher's JSON array of findings, as a path from the current directory.",
 	'--date': 'The date to record, `yyyy-mm-dd`; today by default.',

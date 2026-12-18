@@ -65,9 +65,11 @@ exist, writes the skeleton of a new site: one `en` locale, example values in `si
 the taxonomy and legal files, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and
 `.github/workflows/ci.yml` pinned to the commit the installed core was built from (`<sha>` and a
 warning when it records none), then runs `config resolve`, `layout-tokens`, `images public-init`,
-writes the empty release descriptor and runs `install`; after `pnpm install`, `astrum-scena check`
-and `astro build` pass (`check` once a `<sha>` is replaced). It adds the missing `type`, `version`,
-`packageManager` (the pnpm running it, or a warning) and scripts to `package.json`, merges the build
+writes the empty release descriptor and the "Commits" section of `AGENTS.md` with the commit types
+and scopes ([commit messages](tooling.md#commit-messages)) and runs `install`; after `pnpm install`,
+`astrum-scena check` and `astro build` pass (`check` once a `<sha>` is replaced). It adds the missing
+`type`, `version`, `packageManager` (the pnpm running it, or a warning), scripts and the
+devDependency `husky`, which runs the `commit-msg` hook, to `package.json`, merges the build
 scripts it allows into the `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every
 other file of the skeleton that already exists, writing nothing.
 
@@ -120,9 +122,11 @@ in a `package.json` with `"type": "module"`:
     pnpm exec astrum-scena config resolve
     ```
 
-4. Install the core's content skills, their agents, the managed block of `AGENTS.md`, the configs
-   that extend the presets and the contact form's Pages Function wrappers
-   ([skills and presets](tooling.md#skills-and-presets)); rerun it after every upgrade of the core:
+4. Install the core's content skills, their agents, the `commit-msg` hook, the managed block of
+   `AGENTS.md`, the configs that extend the presets and the contact form's Pages Function wrappers
+   ([skills and presets](tooling.md#skills-and-presets)); rerun it after every upgrade of the core.
+   The hook needs `husky` (`pnpm add -D husky`, `"prepare": "husky"` in the scripts) and a "Commits"
+   section in `AGENTS.md` ([commit messages](tooling.md#commit-messages)):
 
     ```sh
     pnpm exec astrum-scena install

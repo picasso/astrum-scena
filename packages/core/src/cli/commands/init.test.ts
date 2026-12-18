@@ -17,6 +17,7 @@ import { parse } from 'yaml'
 import { SITE_CONFIG_PATH } from '../../config/lock.ts'
 import { CONSUMER_ENV } from '../../consumer-env.ts'
 import { CORE_ROOT } from '../../core-root.ts'
+import { parseCommitRules } from '../../lib/commit-message.ts'
 import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
 import { loadReleaseDescriptor } from '../../lib/images/release.ts'
 import {
@@ -28,11 +29,14 @@ import {
 } from '../../theme/tokens.ts'
 import { CORE_TOKENS_FILE } from '../../theme/tokens-plugin.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
+import { AGENTS_FILE, BLOCK_BEGIN } from '../install/agents-md.ts'
+import { HOOK_COMMAND, HOOK_FILE } from '../install/commit-msg-hook.ts'
 import { GATES } from '../registry.ts'
 import { type CoreManifest, coreRepository } from './check-core-version.ts'
 import {
 	BUILD_COMMIT_FILE,
 	CI_WORKFLOW,
+	COMMITS_SECTION_TEXT,
 	GENERATED_FILES,
 	mergeManifest,
 	mergeWorkspace,
@@ -44,6 +48,7 @@ import {
 	skeletonFiles,
 	TEMPLATE_DIR,
 	templateFiles,
+	withCommitsSection,
 	WORKSPACE_FILE,
 } from './init.ts'
 
@@ -122,8 +127,30 @@ describe('astrum-scena init', () => {
 				'check:site': 'astrum-scena check',
 				'config:resolve': 'astrum-scena config resolve',
 				'layout:tokens': 'astrum-scena layout-tokens',
+				prepare: 'husky',
 			},
+			devDependencies: { husky: '^9.1.7' },
 		})
+		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
+		expect(agents.startsWith(COMMITS_SECTION_TEXT)).toBe(true)
+		expect(agents.indexOf(BLOCK_BEGIN)).toBeGreaterThan(COMMITS_SECTION_TEXT.length - 1)
+		expect(parseCommitRules(agents)).toEqual({
+			types: [
+				'feat',
+				'fix',
+				'docs',
+				'style',
+				'refactor',
+				'test',
+				'chore',
+				'perf',
+				'build',
+				'ci',
+				'revert',
+			],
+			scopes: ['content'],
+		})
+		expect(readFileSync(path.join(root, HOOK_FILE), 'utf8')).toContain(HOOK_COMMAND)
 
 		const config = parse(readFileSync(path.join(root, SITE_CONFIG_PATH), 'utf8')) as Watermarked
 		for (const asset of config.images.watermark.assets) {
@@ -195,9 +222,44 @@ describe('astrum-scena init', () => {
 		const before = snapshot(root)
 		const result = await init(root)
 		expect(result.status).toBe(1)
-		expect(result.stderr).toContain("names of the core's skills and agents")
+		expect(result.stderr).toContain("names of the core's skills, agents and commit-msg hook")
 		expect(result.stderr).toContain('  .claude/skills/validate\n')
 		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('keeps the "Commits" section of an AGENTS.md the site has, which commit-msg reads', async () => {
+		const root = makeRoot()
+		const own =
+			'# Site rules\n\n## Commits\n\n- the types: `feat` — and the scopes: `gallery` —\n'
+		writeFileSync(path.join(root, AGENTS_FILE), own)
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).not.toContain('"Commits" section')
+		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
+		expect(agents.startsWith(own)).toBe(true)
+		expect(agents).toContain(BLOCK_BEGIN)
+		writeFileSync(path.join(root, 'MSG'), 'feat(gallery): x\n')
+		const ok = await runAstrumScena(root, ['commit-msg', '--file', 'MSG'], {
+			coreRoot: builtCore,
+		})
+		expect(ok.status, ok.stderr).toBe(0)
+		writeFileSync(path.join(root, 'MSG'), 'fix(content): x\n')
+		const bad = await runAstrumScena(root, ['commit-msg', '--file', 'MSG'], {
+			coreRoot: builtCore,
+		})
+		expect(bad.status).toBe(1)
+	})
+
+	it('adds the "Commits" section to an AGENTS.md without one, before the block', async () => {
+		const root = makeRoot()
+		writeFileSync(path.join(root, AGENTS_FILE), '# Site rules\n')
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('  added the "Commits" section to AGENTS.md\n')
+		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
+		expect(agents.startsWith(`# Site rules\n\n${COMMITS_SECTION_TEXT}\n${BLOCK_BEGIN}`)).toBe(
+			true,
+		)
 	})
 
 	it('adds no packageManager and warns when init does not run under pnpm', async () => {
@@ -302,6 +364,8 @@ describe('mergeManifest', () => {
 			'script check:site',
 			'script config:resolve',
 			'script layout:tokens',
+			'script prepare',
+			'devDependency husky',
 		])
 		expect(merged).toMatch(/^\{\n {2}"name"/)
 		expect((JSON.parse(merged) as { scripts: object }).scripts).toMatchObject({ build: 'x' })
@@ -313,13 +377,56 @@ describe('mergeManifest', () => {
 			version: '1.0.0',
 			packageManager: 'pnpm@9.0.0',
 			scripts: SITE_SCRIPTS,
+			devDependencies: { husky: '9.0.0' },
 		})
 		expect(mergeManifest(text, 'pnpm@11.14.0')).toEqual({ text, added: [] })
 	})
 
-	it('adds no packageManager when the pnpm running init is unknown', () => {
-		const text = JSON.stringify({ type: 'module', version: '1.0.0', scripts: SITE_SCRIPTS })
+	it("keeps the site's own prepare script and its husky among the dependencies", () => {
+		const scripts = { ...SITE_SCRIPTS, prepare: 'pnpm build' }
+		const text = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			scripts,
+			dependencies: { husky: '9.0.0' },
+		})
 		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+		const devOnly = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			scripts,
+			devDependencies: { prettier: '3.0.0' },
+		})
+		const merged = mergeManifest(devOnly, undefined)
+		expect(merged.added).toEqual(['devDependency husky'])
+		expect(JSON.parse(merged.text)).toMatchObject({
+			scripts: { prepare: 'pnpm build' },
+			devDependencies: { prettier: '3.0.0', husky: '^9.1.7' },
+		})
+	})
+
+	it('adds no packageManager when the pnpm running init is unknown', () => {
+		const text = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			scripts: SITE_SCRIPTS,
+			devDependencies: { husky: '9.0.0' },
+		})
+		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+	})
+})
+
+describe('withCommitsSection', () => {
+	it('appends the section after a blank line, or makes it the whole file', () => {
+		expect(withCommitsSection(undefined)).toBe(COMMITS_SECTION_TEXT)
+		expect(withCommitsSection('')).toBe(COMMITS_SECTION_TEXT)
+		expect(withCommitsSection('# Rules')).toBe(`# Rules\n\n${COMMITS_SECTION_TEXT}`)
+		expect(withCommitsSection('# Rules\n')).toBe(`# Rules\n\n${COMMITS_SECTION_TEXT}`)
+	})
+
+	it('leaves a file with a "Commits" section as it is', () => {
+		expect(withCommitsSection('# Rules\n\n## Commits\n\nOur own.\n')).toBeUndefined()
+		expect(withCommitsSection('# Rules\n\n## Commits and more\n')).toContain('## Commits\n')
 	})
 })
 

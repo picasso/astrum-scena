@@ -13,15 +13,22 @@ sources from the installed package:
   `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and `.github/workflows/ci.yml` pinned to the commit
   the installed core was built from (`<sha>` and a warning when it records none), then runs
   `config resolve`, `layout-tokens`, `images public-init`, writes the empty release descriptor and
-  runs `install`; after `pnpm install`, `astrum-scena check` and `astro build` pass (`check` once a
-  `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it,
-  or a warning) and scripts to `package.json`, merges the build scripts it allows into the
+  the "Commits" section of `AGENTS.md` ([commit messages](#commit-messages)) and runs `install`;
+  after `pnpm install`, `astrum-scena check` and `astro build` pass (`check` once a `<sha>` is
+  replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it, or a
+  warning), scripts (`"prepare": "husky"` among them) and the devDependency `husky` to
+  `package.json`, merges the build scripts it allows into the
   `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every other file of the
   skeleton that already exists, writing nothing;
 - `astrum-scena config resolve` writes `site.lock.yaml` from `site.yaml` ([the lock](customization.md#the-lock));
 - `astrum-scena install` puts the core's content skills into `.agents/skills/` and `.claude/skills/`
   (once when one links to the other), their agents into `.claude/agents/` and `.codex/agents/`, the
-  managed block of `AGENTS.md` and the configs that extend the presets ([skills and presets](#skills-and-presets));
+  `commit-msg` hook into `.husky/`, the managed block of `AGENTS.md` and the configs that extend the
+  presets ([skills and presets](#skills-and-presets));
+- `astrum-scena commit-msg (--file <path> | --range <base>..<head>)` checks a commit message, or
+  every commit of a range, against the "Commits" section of the site's `AGENTS.md`
+  ([commit messages](#commit-messages)); it is not a gate, since a message exists only in the hook and
+  in the history;
 - `astrum-scena layout-tokens` writes `src/generated/layout-tokens.css` from `layout.*`;
 - `astrum-scena check` runs every gate of the site files in turn and fails if any fails, and
   `astrum-scena check <gate>` runs one: `config-lock` (the lock is a fresh resolve of `site.yaml`),
@@ -38,10 +45,10 @@ sources from the installed package:
   disabled; an integrity failure names its error code and the entry, the others name the file) and
   `factcheck` (the optional fact-check ledger parses, has an entry only for a reference-locale
   document and no blocking issue, and `data/factcheck/review.md` is its projection; a stale digest
-  or a document without an entry only warns), `skills` (the core's skills and agents in the site,
-  and the skills of the packages that extend the core, are the copies of the installed packages with
-  their version stamps, and no stamped skill stays once no installed package ships it; a site without
-  any passes) and
+  or a document without an entry only warns), `skills` (the core's skills, agents and `commit-msg`
+  hook in the site, and the skills of the packages that extend the core, are the copies of the
+  installed packages with their version stamps, and no stamped skill stays once no installed package
+  ships it; a site without any passes) and
   `core-version` (every `uses:` of the site's `.github/workflows/*.yml` that runs the core's
   `site.yml` is pinned to a 40-hex commit SHA with a `# v<version>` comment naming the installed
   core, and with `CI=true` the core is installed under the site's `node_modules`, not linked from
@@ -205,6 +212,12 @@ since GitHub checks the permissions of every job of the called workflow.
   When `reuse` verified the push, the lint, typecheck, `astrum-scena check` and the ledger check are
   skipped; the build, `dist check` and the `dist` artifact always run, and a pull request run ends
   by recording its tree.
+- `commits` runs on a pull request and checks every commit of `base..head` with
+  `astrum-scena commit-msg --range` against the "Commits" section of the site's `AGENTS.md`
+  ([commit messages](#commit-messages)), so a commit made where the hook is not set up fails here; a
+  merge of `main` into the branch passes. It needs only `contents: read` and the full history, which
+  it fetches itself. A site taken from an artifact (`site-artifact`) has no history, so the job is
+  skipped and `gates` says so in a notice.
 - `live` runs the read-only `astrum-scena images check-live` with the `R2_IMAGES_*` secrets, which
   should be a read-only token of the bucket; nothing in the workflow syncs, prunes or activates a
   release. `live-checks: false` turns it off.
@@ -288,6 +301,8 @@ in a site's MDX and fails on an internal path.
 - the agents `factcheck-researcher` and `factcheck-reviewer` of `/factcheck`, and `translator` and
   `translation-reviewer` of `/translate` and `/factcheck-apply`, into `.claude/agents/` and
   `.codex/agents/`;
+- the `commit-msg` hook `.husky/commit-msg`, which runs
+  `pnpm exec astrum-scena commit-msg --file "$1"` ([commit messages](#commit-messages));
 - the block of `AGENTS.md` between `<!-- astrum-scena:begin -->` and `<!-- astrum-scena:end -->`,
   the rules every site of the core shares; the text outside the markers is never touched, and a site
   without `AGENTS.md` gets one with the block;
@@ -297,11 +312,38 @@ in a site's MDX and fails on an internal path.
 - the Pages Function wrappers of the contact form the site has none of, `functions/api/contact.ts` and
   `functions/api/_middleware.ts` ([contact form](contact-form.md)), on the same terms.
 
-The names of the core's skills and agents are reserved: install stops, writing nothing, on a site
-file under one of them without the stamp, and the gate `skills` fails on any of them that is not the
-installed core's copy (edited, of another core version, or the site's own). A skill of the site takes
-a name of its own. After upgrading the core, run `astrum-scena install` again: a run with the same
-version changes nothing.
+The names of the core's skills, agents and hook are reserved: install stops, writing nothing, on a
+site file under one of them without the stamp, and the gate `skills` fails on any of them that is not
+the installed core's copy (edited, removed, of another core version, or the site's own). A skill of
+the site takes a name of its own. After upgrading the core, run `astrum-scena install` again: a run
+with the same version changes nothing.
+
+### Commit messages
+
+A commit message is `type(scope)?!?: subject` with a type and a scope from the "Commits" section of
+the site's `AGENTS.md`, outside the core's block, and no line attributes the commit to an AI tool
+(`Co-authored-by: …`, `Generated with …`). The lists are backtick tokens in kebab-case between
+`types:` (or `scopes:`) and the next `—`:
+
+```md
+## Commits
+
+- Commit messages are `type(scope)?!?: subject`; the `commit-msg` hook and the site's CI check them
+  with `astrum-scena commit-msg` against the lists below. The types:
+  `feat` · `fix` · `docs` · `style` · `refactor` · `test` · `chore` · `perf` · `build` · `ci` ·
+  `revert` — the Conventional Commits set; and the scopes:
+  `content` — domain scopes in kebab-case, the site adds its own.
+```
+
+`astrum-scena init` writes this section when `AGENTS.md` has none and never touches one it has. A
+missing section or a list it cannot read fails the check, naming the file, rather than lets every
+message through. The merges, reverts and fixups git writes itself pass.
+
+The same rule runs in two places: the hook, on every commit where it is set up, and the `commits`
+job of `site.yml`, on every commit of a pull request ([CI](#ci)). Git runs the hook through husky,
+whose `prepare` script points `core.hooksPath` at `.husky/_` on `pnpm install`: `init` adds `husky`
+to the devDependencies and `"prepare": "husky"` to the scripts, and `install` warns when the site
+has either missing. `HUSKY=0` skips the hook for one commit; CI still checks it.
 
 A package the site depends on extends the core when its `package.json` has the field
 `astrum-scena`, `{ "skills": "<dir>", "phase"?: "<phase>" }`: install puts the skills of that

@@ -10,6 +10,7 @@ import { checkCssLayers } from './commands/check-css-layers.ts'
 import { checkImageFiles } from './commands/check-image-files.ts'
 import { checkLayoutTokens } from './commands/check-layout-tokens.ts'
 import { checkPages } from './commands/check-pages.ts'
+import { commitMsg } from './commands/commit-msg.ts'
 import { configResolve } from './commands/config-resolve.ts'
 import { distCheck } from './commands/dist-check.ts'
 import { init } from './commands/init.ts'
@@ -105,6 +106,7 @@ const RUNNERS: Record<string, Runner> = {
 	install,
 	check: checkAll,
 	'dist check': distCheck,
+	'commit-msg': commitMsg,
 	...Object.fromEntries(GATES.map((gate) => [`check ${gate}`, GATE_RUNNERS[gate]])),
 	'images build': imagesBuild,
 	'images activate': imagesActivate,

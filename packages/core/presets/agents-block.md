@@ -12,6 +12,9 @@ schemas and the `astrum-scena` command line. The rules below come with the core 
 - **Do not suppress** lint or type errors for convenience: rewrite the code. ESLint ignores inline
   config comments here and reports each as an error.
 - **No AI attribution** (`Co-authored-by`, "Generated with…") in commits unless explicitly requested.
+- Commit messages take a type and a scope from the "Commits" section of this file, outside this
+  block: the `commit-msg` hook that `astrum-scena install` writes into `.husky/` and the `commits` job
+  of the core's CI check every message with `astrum-scena commit-msg`.
 - When something doesn't work, **don't fix silently**: describe the problem, propose 2–3 options with
   trade-offs, and say which you recommend.
 
