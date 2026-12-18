@@ -7,6 +7,14 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Added
+
+- `astrum-scena dist check [--dist <dir>]` checks a built site against its config and content and reports every problem at once: the sitemap, robots.txt and `_redirects` against the published and unlisted routes, the metadata, alternates and internal links of every page, the rights statement and the social image, no source map or analytics host, the CSS variants the config selects and no other, `_headers` and its CSP against the inline scripts of the pages, the host of every image URL, and a class only the core's markup uses in the CSS. The `gates` job of `site.yml` runs it after `astro build`, and the packed demo runs it from the tarball on its build and on a second build with every variant family switched.
+
+### Changed
+
+- **Breaking:** `astrum-scena content factcheck extract --check` fails when a document or a body URL has no entry in the fact-check ledger; a stale digest only warns, and a site without a ledger passes. The `gates` job of `site.yml` runs it after `astrum-scena check`.
+
 ## [0.8.5] - 2026-12-17
 
 ### Changed

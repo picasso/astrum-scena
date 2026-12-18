@@ -38,6 +38,28 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `content factcheck extract --check`, `dist check`
+
+**Before:** The `gates` job of the core's `site.yml` runs `astrum-scena check` and `astro build`. A
+document or a body URL without an entry in `data/factcheck/ledger.yaml` only warns, in the gate
+`factcheck` and in `astrum-scena content factcheck extract --check`, which always exits 0.
+
+**After:** `gates` runs `astrum-scena content factcheck extract --check` after the gates and
+`astrum-scena dist check` after the build. The first fails when the ledger lags the content: a
+document or a body URL without an entry, each named; a stale digest still only warns, and a site
+without a ledger passes. The second fails on a problem of the built site, each named by its file or
+route and the rule. A site needs no new input, secret or file; a site with a ledger brings it up to
+date, and a site that edits its build after Astro (its `_headers`, `robots.txt` or sitemap) drops
+the edit, since the core writes those files.
+
+**Order:** After the bump of the core and before the push: the writer first, then the checks below.
+
+**Writers:** `astrum-scena content factcheck extract` of the new core, for a site with a ledger.
+
+**Verify:** `pnpm exec astrum-scena content factcheck extract --check`, then `pnpm exec astro build`
+and `pnpm exec astrum-scena dist check`, each exiting 0; the gates job of the next pull request
+shows both steps green.
+
 ## [0.7.4]
 
 ### `--color-foreground`, `--color-link`, `--color-footer-text`

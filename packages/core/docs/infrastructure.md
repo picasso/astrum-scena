@@ -235,6 +235,11 @@ the deploy on once the Pages project, its token and `wrangler.toml` exist. A job
 missing skips with a notice instead of failing, so a site that has a bucket keeps the `R2_IMAGES_*`
 secrets set and `live-checks` on: without them the deploy goes out unchecked.
 
+The `gates` job also fails on a fact-check ledger that lags the content and checks the build it
+deploys with `astrum-scena dist check` ([CI](tooling.md#ci)); both need no secret or input. A site
+with `data/factcheck/ledger.yaml` runs `astrum-scena content factcheck extract` after adding a
+document or a link, and a site without a ledger passes.
+
 ## Deploying an album
 
 New photos reach the site in this order, the images first and the push last. `/add-album` prepares

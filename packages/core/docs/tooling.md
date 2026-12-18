@@ -51,6 +51,22 @@ sources from the installed package:
   at all). The SHA is not matched against the tag, and the skills
   stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
   pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
+- `astrum-scena dist check [--dist <dir>]` checks the built site, which the gates cannot, since they
+  run before the build; `--dist` is the build directory from the site root, `dist` by default. It
+  reports every problem at once, each named by its file or route: the sitemap index lists sitemaps
+  on the origin whose routes are each listed once with a trailing slash; every built route but
+  `/status/` and the unlisted ones is in the sitemap, every published route of the content is, and
+  no unlisted one; HTML is a route's `index.html` or a not-found page where Cloudflare Pages looks for
+  it; every page has one title and description, a self-canonical, the `lang` of its locale, an
+  alternate per locale plus `x-default` (none on `/rights/` and `/status/`) and `noindex` exactly on
+  `/status/` and the unlisted routes; every internal link, alternate and redirect lands on a built
+  page; `robots.txt` and the root rule of `_redirects` are what the core writes;
+  `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
+  build; no source map, analytics, preview or local host is in a text file; the CSS ships the
+  variant stylesheets the config selects and none other; `_headers` is what the core writes for the
+  config and the inline scripts of the pages; every absolute image URL is on the image host of
+  `src/generated/images-public.json` or the origin; and a class only the core's markup uses is in the
+  CSS, so the core's sources reached Tailwind;
 - `astrum-scena content translation-marker check` reports each translation of `articles`, `pages`
   and the document collections of the enabled modules as `current` or `needs-review` against the
   `translatedFromDigest` it carries; it is advisory and always exits 0 once the documents parse;
@@ -63,7 +79,8 @@ sources from the installed package:
 - `astrum-scena content factcheck extract` seeds the fact-check ledger `data/factcheck/ledger.yaml`
   with every reference-locale document of `articles`, `pages` and the enabled modules and every URL
   of its body, keeping what the ledger holds (a link to the origin or to a host of
-  `factcheck.ownHosts` is a self-link); `--check` writes nothing and lists the gaps as warnings;
+  `factcheck.ownHosts` is a self-link); `--check` writes nothing and fails on a document or body URL
+  without an entry, only warns on a stale digest and passes a site without a ledger;
 - `astrum-scena content factcheck merge --key <key> --findings <file> [--date <yyyy-mm-dd>]` merges
   a researcher's JSON array of findings (a path from the current directory) into one document,
   reopening a finding whose recommendation changed; `--date` is today by default;
@@ -170,8 +187,10 @@ of the called workflow.
 - `gates` reads `public-env`, `KEY=value` lines of the `PUBLIC_*` build variables the core reads
   (`PUBLIC_TURNSTILE_SITE_KEY`); another name or an empty value fails the job before the install.
   It then runs `pnpm install --frozen-lockfile`, the site's `lint` and `typecheck` scripts if it has
-  them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails) and
-  `astro build`, and keeps `dist` as an artifact. It needs no secret.
+  them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
+  `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
+  fact-check ledger fails the job; a site without a ledger passes), `astro build` and
+  `astrum-scena dist check` on what it built, and keeps `dist` as an artifact. It needs no secret.
 - `live` runs the read-only `astrum-scena images check-live` with the `R2_IMAGES_*` secrets, which
   should be a read-only token of the bucket; nothing in the workflow syncs, prunes or activates a
   release. `live-checks: false` turns it off.

@@ -1,0 +1,120 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
+import postcss from 'postcss'
+
+import { loadSiteConfig } from '../../config/loader.ts'
+import { headersViolations } from '../../lib/built-site/headers.ts'
+import { imageViolations } from '../../lib/built-site/images.ts'
+import { seoViolations } from '../../lib/built-site/seo.ts'
+import { tailwindViolations } from '../../lib/built-site/tailwind.ts'
+import {
+	distSelectors,
+	everyVariantCss,
+	expectedVariantCss,
+	selectorsOf,
+	variantSignatures,
+	variantViolations,
+} from '../../lib/built-site/variants.ts'
+import { TURNSTILE_SRC } from '../../lib/contact/turnstile-script.ts'
+import { loadContentSnapshot } from '../../lib/content/files.ts'
+import { externalImageOrigin, loadImagePublicConfig } from '../../lib/images/public-config.ts'
+import { buildRedirectRouteSets } from '../../lib/redirects/contract.ts'
+import { readAlbumLayouts, selectVariantCss } from '../../lib/variant-css.ts'
+import { loadDrafts } from '../../modules/drafts.ts'
+import { enabledModules } from '../../modules/registry.ts'
+import { type CliContext, label, stringOption } from '../context.ts'
+import { astroStyleBlocks } from '../css-layers.ts'
+
+// the checks of a built site, which the gates cannot run since they go before the build: its search
+// artifacts, the CSS variants its config selects, `_headers`, the host of its images and the core's
+// classes in its CSS. Every input comes from the site's config and content; every problem of every
+// check is reported at once
+
+const NAME = 'dist check'
+export const DIST_DEFAULT = 'dist'
+
+// the selectors of every stylesheet and Astro file of the core's sources, by path from the core root
+export function coreSelectors(coreRoot: string): Map<string, Set<string>> {
+	const files = readdirSync(path.join(coreRoot, 'src'), { recursive: true, encoding: 'utf8' })
+		.filter((file) => /\.(?:css|astro)$/.test(file))
+		.map((file) => path.posix.join('src', file.split(path.sep).join('/')))
+		.sort()
+	return new Map(
+		files.map((file) => {
+			const source = readFileSync(path.join(coreRoot, file), 'utf8')
+			const roots = file.endsWith('.astro')
+				? astroStyleBlocks(file, source).flatMap(({ root }) => (root ? [root] : []))
+				: [postcss.parse(source, { from: file })]
+			return [file, selectorsOf(roots)]
+		}),
+	)
+}
+
+async function routeSets(root: string, config: ReturnType<typeof loadSiteConfig>) {
+	const modules = enabledModules(config)
+	const { content } = config
+	const snapshot = await loadContentSnapshot(root, modules, content.locales, content.taxonomy)
+	return buildRedirectRouteSets(snapshot, content, [...modules, ...(await loadDrafts(root))])
+}
+
+export async function distCheck(context: CliContext): Promise<number> {
+	const dist = path.resolve(context.root, stringOption(context, '--dist') ?? DIST_DEFAULT)
+	// a build outside the current directory, such as a scratch one, by its full path
+	const shown = path.relative(context.cwd, dist).startsWith('..') ? dist : label(context, dist)
+	if (!existsSync(dist)) {
+		context.err(`${NAME} FAIL: ${shown}/ missing; run astro build`)
+		return 1
+	}
+	const config = loadSiteConfig(context.root)
+	const { origin, content, seo, images } = config
+	const imagesOrigin = externalImageOrigin(loadImagePublicConfig(context.root).config)
+	const { published, unlisted } = await routeSets(context.root, config)
+
+	const seoReport = seoViolations(dist, {
+		origin,
+		locales: content.locales,
+		published,
+		unlisted,
+		webStatement: images.rights.webStatement,
+		...(seo.socialImage === undefined ? {} : { socialImage: seo.socialImage }),
+		publicDir: path.join(context.root, 'public'),
+	})
+
+	const every = everyVariantCss(context.coreRoot)
+	const variants = variantViolations({
+		shipped: distSelectors(dist),
+		every,
+		expected: expectedVariantCss(
+			context.coreRoot,
+			selectVariantCss(config, readAlbumLayouts(context.root)),
+			every,
+		),
+		signatures: variantSignatures(coreSelectors(context.coreRoot), every),
+	})
+
+	const headers = headersViolations(dist, {
+		...(imagesOrigin === undefined ? {} : { imagesOrigin }),
+		turnstileOrigin: new URL(TURNSTILE_SRC).origin,
+	})
+
+	const problems = [
+		...seoReport.violations.map((problem) => `seo: ${problem}`),
+		...variants.map((problem) => `variants: ${problem}`),
+		...headers.violations.map((problem) => `headers: ${problem}`),
+		...imageViolations(dist, {
+			origin,
+			...(imagesOrigin === undefined ? {} : { imagesOrigin }),
+		}).map((problem) => `images: ${problem}`),
+		...tailwindViolations(dist).map((problem) => `tailwind: ${problem}`),
+	]
+	if (problems.length > 0) {
+		context.err(`${NAME} FAIL (${shown}, ${problems.length}):`)
+		for (const problem of problems) context.err(`  - ${problem}`)
+		return 1
+	}
+	context.out(
+		`${NAME} OK (${shown}: ${seoReport.emitted} routes, ${seoReport.indexed} in the sitemap, ${headers.hashes} inline script hashes)`,
+	)
+	return 0
+}

@@ -183,7 +183,7 @@ export const CONTENT_COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'content factcheck extract',
 		summary:
-			'seed the fact-check ledger with every document and body URL; --check only reports gaps',
+			'seed the fact-check ledger with every document and body URL; --check fails on gaps',
 		options: [...SITE_OPTIONS, '--check'],
 	},
 	{
@@ -241,6 +241,13 @@ export const COMMANDS: readonly CommandSpec[] = [
 		options: SITE_OPTIONS,
 	},
 	{ name: 'check', summary: 'run every gate of the site files', options: SITE_OPTIONS },
+	// not a gate: the gates run before the build, this checks what the build wrote
+	{
+		name: 'dist check',
+		summary:
+			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host and the core classes in its CSS',
+		options: [...SITE_OPTIONS, '--dist <dir>'],
+	},
 	...GATES.map((gate) => ({
 		name: `check ${gate}`,
 		summary: `run the ${gate} gate`,
@@ -278,7 +285,10 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--write':
 		"Inserts or refreshes the markers and formats the files with the site's Prettier config; without it the command only plans.",
 	'--key': 'The translation key of one document of the fact-check ledger or of a collection.',
-	'--check': 'Writes nothing and lists the gaps of the ledger as warnings.',
+	'--check':
+		'Writes nothing and fails when a document or a body URL has no entry in the ledger; a stale digest only warns, and a site without a ledger passes.',
+	'--dist':
+		'The directory of the built site, from the site root; `dist` by default. A missing directory fails.',
 	'--findings':
 		"A file with the researcher's JSON array of findings, as a path from the current directory.",
 	'--date': 'The date to record, `yyyy-mm-dd`; today by default.',

@@ -11,6 +11,7 @@ import { checkImageFiles } from './commands/check-image-files.ts'
 import { checkLayoutTokens } from './commands/check-layout-tokens.ts'
 import { checkPages } from './commands/check-pages.ts'
 import { configResolve } from './commands/config-resolve.ts'
+import { distCheck } from './commands/dist-check.ts'
 import { init } from './commands/init.ts'
 import { layoutTokens } from './commands/layout-tokens.ts'
 import { checkContent } from './content/commands/check-content.ts'
@@ -103,6 +104,7 @@ const RUNNERS: Record<string, Runner> = {
 	'layout-tokens': layoutTokens,
 	install,
 	check: checkAll,
+	'dist check': distCheck,
 	...Object.fromEntries(GATES.map((gate) => [`check ${gate}`, GATE_RUNNERS[gate]])),
 	'images build': imagesBuild,
 	'images activate': imagesActivate,
