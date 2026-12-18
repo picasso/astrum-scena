@@ -113,8 +113,18 @@ jobs:
               env:
                   CI: 'true'
 
+            # the gate factcheck only warns on gaps; here a document or body URL without an entry in the
+            # ledger fails the run, and a site without a ledger passes
+            - name: Fact-check ledger
+              run: pnpm exec astrum-scena content factcheck extract --check
+
             - name: Build
               run: pnpm exec astro build
+
+            # what the build wrote: sitemap and page metadata, the selected CSS variants, _headers, the
+            # image host and the core's classes in the CSS
+            - name: Built site (astrum-scena dist check)
+              run: pnpm exec astrum-scena dist check
 
             - name: Upload dist
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

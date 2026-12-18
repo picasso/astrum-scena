@@ -150,6 +150,18 @@ describe('site.yml', () => {
 		expect(runs).toContain('pnpm exec astro build')
 	})
 
+	it('fails the gates on a lagging fact-check ledger and checks the build it made', () => {
+		const runs = steps('gates').map((step) => step.run ?? '')
+		const gates = runs.indexOf('pnpm exec astrum-scena check')
+		const ledger = runs.indexOf('pnpm exec astrum-scena content factcheck extract --check')
+		const build = runs.indexOf('pnpm exec astro build')
+		const dist = runs.indexOf('pnpm exec astrum-scena dist check')
+		expect(ledger).toBeGreaterThan(gates)
+		expect(build).toBeGreaterThan(ledger)
+		expect(dist).toBeGreaterThan(build)
+		expect(dist).toBeLessThan(stepIndex('gates', (step) => step.with?.name === 'dist'))
+	})
+
 	it('reads the public build variables before the install and the build', () => {
 		const check = stepIndex('gates', (step) => step.env?.PUBLIC_ENV !== undefined)
 		expect(check).toBe(0)

@@ -28,9 +28,14 @@ import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
 import { RESOLVE_HINT, SITE_EDIT_HINT, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
+import { type SiteConfig, siteSchema } from '../packages/core/src/config/site-schema.ts'
+import { ALBUM_LAYOUTS, type AlbumLayout } from '../packages/core/src/config/variants.ts'
+import { CORE_ROOT } from '../packages/core/src/core-root.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
+import { everyVariantCss } from '../packages/core/src/lib/built-site/variants.ts'
+import { readAlbumLayouts, selectVariantCss } from '../packages/core/src/lib/variant-css.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
 import { coursesModule } from '../packages/core/src/modules/courses/manifest.ts'
 import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
@@ -50,11 +55,11 @@ import {
 	assertContactExport,
 	assertContentCommands,
 	assertCoreFilesSurviveFormatter,
-	assertCoreOnlyClass,
 	assertCoreVersionGate,
 	assertDemoImages,
 	assertDemoPages,
 	assertDevReloadsLock,
+	assertDistCheck,
 	assertDraftPages,
 	assertDraftSchemaRebuild,
 	assertFactcheckCommands,
@@ -67,9 +72,9 @@ import {
 	assertNoCourses,
 	assertOneLocaleBuild,
 	assertSiteEslint,
-	assertSiteFiles,
 	assertSiteFormatters,
 	assertSiteGates,
+	assertUnlistedCoverage,
 	ASTRO_CONFIG_ERROR,
 	ASTRO_CONFIG_FIELDS,
 	ASTRO_RESTART_LOG,
@@ -84,7 +89,6 @@ import {
 	CONTACT_PROBE,
 	CONTACT_PROBE_TSCONFIG,
 	CONTACT_WRAPPERS,
-	CORE_ONLY_CLASS,
 	CORE_VERSION_PROBE,
 	coreWrittenFiles,
 	defaultNotePage,
@@ -151,18 +155,20 @@ import {
 	siteDevEnv,
 	siteLintDevDependencies,
 	type SiteManifest,
-	type SiteRoutes,
 	SLUG_COLLISION_ERROR,
 	SLUG_COLLISION_PAGE,
 	SUPPORTED_PNPM,
 	supportedPnpmText,
+	switchedVariantConfig,
 	TRANSLATIONS_METRIC,
 	UNKNOWN_POINT_ERROR,
 	UNKNOWN_POINT_FILE,
+	unlistedRoutes,
 	VERIFY_DEPS_SKIP,
 	withNoteTitle,
 	withOneLocale,
 	withoutCoursesModule,
+	withSwitchedVariants,
 	WRONG_PROP_ERROR,
 } from './build-demo-from-pack.ts'
 
@@ -311,203 +317,120 @@ describe('assertDraftSchemaRebuild', () => {
 	})
 })
 
-describe('assertSiteFiles', () => {
-	const ORIGIN = 'https://demo.example'
-	const SITE = { origin: ORIGIN, content: { locales: ['en', 'ru'] } }
-	const UNLISTED = [
-		'/en/articles/secret/',
-		'/ru/articles/secret/',
-		'/en/portfolio/hidden/',
-		'/ru/portfolio/hidden/',
-		'/en/portfolio/hidden/dawn/',
-		'/ru/portfolio/hidden/dawn/',
-	]
-	const ROUTES: SiteRoutes = {
-		published: new Set(['/en/', '/ru/', '/status/', '/en/articles/tide/']),
-		unlisted: new Set(UNLISTED),
-		unlistedByKind: {
-			article: UNLISTED.slice(0, 2),
-			album: UNLISTED.slice(2, 4),
-			photo: UNLISTED.slice(4),
-		},
+describe('assertUnlistedCoverage', () => {
+	const ROUTES = {
+		article: ['/en/articles/secret/', '/ru/articles/secret/'],
+		album: ['/en/portfolio/hidden/', '/ru/portfolio/hidden/'],
+		photo: ['/en/portfolio/hidden/dawn/', '/ru/portfolio/hidden/dawn/'],
 	}
-	const urlset = (paths: string[]) =>
-		`<urlset>${paths.map((path) => `<url><loc>${ORIGIN}${path}</loc></url>`).join('')}</urlset>`
-	const files = (overrides: Record<string, string | undefined> = {}): Record<string, string> =>
-		Object.fromEntries(
-			Object.entries({
-				'sitemap-index.xml': `<sitemapindex><sitemap><loc>${ORIGIN}/sitemap-0.xml</loc></sitemap></sitemapindex>`,
-				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/']),
-				'robots.txt': `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap-index.xml\n`,
-				_redirects: '# legacy rules\n/ /en/ 301\n/old /en/ 301\n',
-				'404.html': '',
-				'en/404.html': '',
-				'ru/404.html': '',
-				...Object.fromEntries(UNLISTED.map((path) => [`${path.slice(1)}index.html`, ''])),
-				...overrides,
-			}).filter((entry): entry is [string, string] => entry[1] !== undefined),
-		)
-	const failure = (dist: string, routes = ROUTES): string => {
+
+	it('passes content with an unlisted article, album and photo in every locale', () => {
+		expect(() => assertUnlistedCoverage(['en', 'ru'], ROUTES)).not.toThrow()
+	})
+
+	it('names each kind a locale lacks', () => {
+		let message = ''
 		try {
-			assertSiteFiles(dist, SITE, routes)
-		} catch (error) {
-			return (error as Error).message
-		}
-		return ''
-	}
-
-	it('passes on a sitemap, robots.txt and _redirects that match the config and the routes', () => {
-		withDist(files(), (dist) => expect(failure(dist)).toBe(''))
-	})
-
-	it('names an unlisted path in the sitemap and a published one it lost', () => {
-		withDist(
-			files({ 'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/secret/']) }),
-			(dist) => {
-				const message = failure(dist)
-				expect(message).toContain('the sitemap lacks the published /en/articles/tide/')
-				expect(message).toContain('the sitemap lists the unlisted /en/articles/secret/')
-				expect(message).not.toContain('/status/')
-			},
-		)
-	})
-
-	it('requires an unlisted article, album and photo in every locale', () => {
-		withDist(files(), (dist) => {
-			const message = failure(dist, {
+			assertUnlistedCoverage(['en', 'ru'], {
 				...ROUTES,
-				unlistedByKind: {
-					article: [],
-					album: ['/en/portfolio/hidden/'],
-					photo: UNLISTED.slice(4),
-				},
+				article: [],
+				album: ['/en/portfolio/hidden/'],
 			})
-			expect(message).toContain('the content has no unlisted article in en')
-			expect(message).toContain('the content has no unlisted article in ru')
-			expect(message).toContain('the content has no unlisted album in ru')
-			expect(message).not.toContain('unlisted album in en')
-			expect(message).not.toContain('unlisted photo')
-		})
-	})
-
-	it('names an unlisted page that was not built', () => {
-		withDist(files({ 'ru/portfolio/hidden/dawn/index.html': undefined }), (dist) =>
-			expect(failure(dist)).toBe(
-				'the site files of dist:\n  dist lacks the unlisted page /ru/portfolio/hidden/dawn/',
-			),
+		} catch (error) {
+			message = (error as Error).message
+		}
+		expect(message).toBe(
+			[
+				'the demo content:',
+				'the content has no unlisted article in en, so the sitemap filter goes unchecked',
+				'the content has no unlisted article in ru, so the sitemap filter goes unchecked',
+				'the content has no unlisted album in ru, so the sitemap filter goes unchecked',
+			].join('\n  '),
 		)
 	})
 
-	it('names /status/ and an unlisted path in the sitemap however its trailing slash is spelled', () => {
-		withDist(
-			files({
-				'sitemap-0.xml': urlset([
-					'/en/',
-					'/ru/',
-					'/en/articles/tide/',
-					'/status',
-					'/ru/portfolio/hidden',
-					'/en/portfolio/hidden//',
-				]),
-			}),
-			(dist) => {
-				const message = failure(dist)
-				expect(message).toContain('the sitemap lists /status/')
-				expect(message).toContain('the sitemap lists the unlisted /ru/portfolio/hidden/')
-				expect(message).toContain('the sitemap lists the unlisted /en/portfolio/hidden/')
-			},
-		)
-	})
-
-	it('names a not-found page in the sitemap and one missing from where Pages looks for it', () => {
-		withDist(
-			files({
-				'sitemap-0.xml': urlset(['/en/', '/ru/', '/en/articles/tide/', '/404', '/ru/404/']),
-				'en/404.html': undefined,
-				'ru/404/index.html': '',
-				'ru/404.html': undefined,
-			}),
-			(dist) => {
-				const message = failure(dist)
-				expect(message).toContain('the sitemap lists the not-found page /404/')
-				expect(message).toContain('the sitemap lists the not-found page /ru/404/')
-				expect(message).toContain('dist lacks the not-found page /en/404.html')
-				expect(message).toContain('dist lacks the not-found page /ru/404.html')
-				expect(message).not.toContain('dist lacks the not-found page /404.html')
-			},
-		)
-	})
-
-	it('names a sitemap of the index on another origin instead of reading the local file', () => {
-		withDist(
-			files({
-				'sitemap-index.xml': `<sitemapindex><sitemap><loc>https://other.example/sitemap-0.xml</loc></sitemap></sitemapindex>`,
-			}),
-			(dist) =>
-				expect(failure(dist)).toContain(
-					`sitemap-index.xml names https://other.example/sitemap-0.xml, not on ${ORIGIN}`,
-				),
-		)
-	})
-
-	it('names both robots.txt causes: another origin and no sitemap index in dist', () => {
-		withDist(
-			files({
-				'robots.txt': 'Sitemap: https://other.example/sitemap-index.xml\n',
-				'sitemap-index.xml': undefined,
-			}),
-			(dist) => {
-				const message = failure(dist)
-				expect(message).toContain(
-					`robots.txt has no "Sitemap: ${ORIGIN}/sitemap-index.xml"`,
-				)
-				expect(message).toContain('dist lacks sitemap-index.xml')
-			},
-		)
-	})
-
-	it('names a missing root rule in _redirects', () => {
-		withDist(files({ _redirects: '/old /en/ 301\n' }), (dist) =>
-			expect(failure(dist)).toContain(
-				'_redirects needs one rule "/ /en/ 301" for /, has: none',
-			),
-		)
-	})
-
-	it('names every root rule when there are two or one points elsewhere', () => {
-		withDist(files({ _redirects: '/ /en/ 301\n/ /ru/ 302\n' }), (dist) =>
-			expect(failure(dist)).toContain('has: "/ /en/ 301", "/ /ru/ 302"'),
-		)
-		withDist(files({ _redirects: '/ /ru/ 301\n' }), (dist) =>
-			expect(failure(dist)).toContain('has: "/ /ru/ 301"'),
-		)
-	})
-
-	it('reports every mismatch in one error', () => {
-		withDist(
-			files({
-				'sitemap-0.xml': urlset([
-					'/en/',
-					'/ru/',
-					'/en/articles/tide/',
-					'/en/articles/secret/',
-				]),
-				'robots.txt': undefined,
-				_redirects: undefined,
-			}),
-			(dist) =>
-				expect(failure(dist)).toBe(
-					[
-						'the site files of dist:',
-						'the sitemap lists the unlisted /en/articles/secret/',
-						'dist lacks robots.txt',
-						'_redirects needs one rule "/ /en/ 301" for /, has: none',
-					].join('\n  '),
-				),
-		)
+	it('holds for the demo content', async () => {
+		const routes = await unlistedRoutes('demo', loadSiteConfig('demo'))
+		expect(() =>
+			assertUnlistedCoverage(loadSiteSection('demo', 'content').locales, routes),
+		).not.toThrow()
 	})
 })
 
+describe('assertDistCheck', () => {
+	it("runs the installed core's dist check, on another build by --dist", () => {
+		const calls: string[] = []
+		const ok: BinRunner = (site, args) => {
+			calls.push(`${site} ${args.join(' ')}`)
+			return { status: 0, output: '' }
+		}
+		assertDistCheck('site', ok)
+		assertDistCheck('site', ok, '/work/site/scratch')
+		expect(calls).toEqual(['site dist check', 'site dist check --dist /work/site/scratch'])
+	})
+
+	it('fails with the output of a failed check', () => {
+		expect(() =>
+			assertDistCheck('site', () => ({ status: 1, output: 'dist check FAIL (dist, 1)' })),
+		).toThrow('dist check failed on the packed demo:\ndist check FAIL (dist, 1)')
+	})
+})
+
+describe('switched variants', () => {
+	const every = everyVariantCss(CORE_ROOT)
+	const isValid = (config: SiteConfig) => siteSchema.safeParse(config).success
+
+	it('switches every family of the demo to stylesheets its config does not select', () => {
+		const config = loadSiteConfig('demo')
+		const albums = readAlbumLayouts('demo')
+		expect(isValid(config)).toBe(true)
+		const switched = switchedVariantConfig({ config, albums, every, isValid })
+		expect(isValid(switched.config)).toBe(true)
+		const before = selectVariantCss(config, albums)
+		const after = selectVariantCss(switched.config, switched.dropAlbumLayouts ? [] : albums)
+		for (const family of Object.keys(before) as (keyof typeof before)[]) {
+			expect(after[family], family).not.toEqual(before[family])
+			expect(
+				before[family].some((file) => !after[family].includes(file)) ||
+					after[family].some((file) => !before[family].includes(file)),
+				family,
+			).toBe(true)
+		}
+	})
+
+	it("drops the albums' layouts only when they hold every layout, and rejects a schema-invalid pick", () => {
+		const config = loadSiteConfig('demo')
+		const layouts = (values: AlbumLayout[]) => values.map((layout) => ({ layout }))
+		expect(
+			switchedVariantConfig({ config, albums: layouts([...ALBUM_LAYOUTS]), every, isValid })
+				.dropAlbumLayouts,
+		).toBe(true)
+		const kept = switchedVariantConfig({ config, albums: layouts(['rect']), every, isValid })
+		expect(kept.dropAlbumLayouts).toBe(false)
+		expect(kept.picks['album-layout']).not.toBe('crop')
+		expect(() =>
+			switchedVariantConfig({ config, albums: [], every, isValid: () => false }),
+		).toThrow('menu-effect: no value the schema accepts selects other stylesheets')
+	})
+
+	it('writes the switch into a copy of the demo and restores it', () => {
+		withDemoCopy((site) => {
+			const before = snapshot(site)
+			withSwitchedVariants(site, every, (switched) => {
+				const config = loadSiteConfig(site)
+				expect(config.menu.animate).toBe(switched.picks['menu-effect'])
+				expect(config.topSection.pattern).toBe(switched.picks['top-pattern'])
+				expect(config.album.layout).toBe(switched.picks['album-layout'])
+				expect(config.portfolio.card).toBe(switched.picks['card-look'])
+				if (switched.dropAlbumLayouts)
+					expect(
+						readAlbumLayouts(site).every((album) => album.layout === undefined),
+					).toBe(true)
+			})
+			expect(snapshot(site)).toBe(before)
+		})
+	})
+})
 describe('expectedCorePages', () => {
 	it('expects the home, portfolio, articles, courses and contacts of every locale, then rights, status and the not-found pages', () => {
 		expect(expectedCorePages(['en', 'ru'])).toEqual([
@@ -634,55 +557,6 @@ describe('assertDemoImages', () => {
 				'en/index.html renders 0 slides, featured/home.yaml has 2',
 			),
 		)
-	})
-})
-
-describe('assertCoreOnlyClass', () => {
-	// the sources a site and the core feed to Tailwind, without the tests and fixtures the package
-	// leaves out
-	const sources = (directory: string): string[] =>
-		readdirSync(directory, { recursive: true, encoding: 'utf8' })
-			.filter(
-				(file) =>
-					/\.(?:astro|tsx?|css|mdx?|ya?ml)$/.test(file) &&
-					!/\.test\.tsx?$|__fixtures__/.test(file),
-			)
-			.map((file) => readFileSync(join(directory, file), 'utf8'))
-
-	it('names a class the core uses and the demo does not', () => {
-		const pattern = new RegExp(`(?<![\\w-])${CORE_ONLY_CLASS}(?![\\w-])`)
-		expect(sources('packages/core/src').some((text) => pattern.test(text))).toBe(true)
-		expect(sources('demo/src').some((text) => pattern.test(text))).toBe(false)
-	})
-
-	it('passes when the CSS has the rule and fails without it', () => {
-		const rule = `.${CORE_ONLY_CLASS}{color:var(--color-menulink)}`
-		withDist({ '_astro/shell.css': `.a{}${rule}` }, (dist) =>
-			expect(() => assertCoreOnlyClass(dist)).not.toThrow(),
-		)
-		// a longer class or the name in the markup is not the rule
-		const longer = `.${CORE_ONLY_CLASS}-hover{color:var(--color-menulink-hover)}`
-		withDist({ '_astro/shell.css': longer, 'index.html': rule }, (dist) =>
-			expect(() => assertCoreOnlyClass(dist)).toThrow(
-				`the CSS of dist/_astro lacks .${CORE_ONLY_CLASS}`,
-			),
-		)
-	})
-
-	it('takes the class only as a selector of a rule, never in a comment or a string', () => {
-		withDist({ '_astro/shell.css': `.a,.${CORE_ONLY_CLASS}:hover{color:red}` }, (dist) =>
-			expect(() => assertCoreOnlyClass(dist)).not.toThrow(),
-		)
-		for (const css of [
-			`/* .${CORE_ONLY_CLASS}{color:red} */.a{}`,
-			`.a{content:".${CORE_ONLY_CLASS}{"}`,
-			`.a{color:red}.${CORE_ONLY_CLASS}`,
-		])
-			withDist({ '_astro/shell.css': css }, (dist) =>
-				expect(() => assertCoreOnlyClass(dist), css).toThrow(
-					`the CSS of dist/_astro lacks .${CORE_ONLY_CLASS}`,
-				),
-			)
 	})
 })
 
