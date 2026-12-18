@@ -100,6 +100,50 @@ the edit, since the core writes those files.
 and `pnpm exec astrum-scena dist check`, each exiting 0; the gates job of the next pull request
 shows both steps green.
 
+### `commits`, `.husky/commit-msg`
+
+**Before:** The site's commit messages are checked nowhere: `site.yml` has no job that reads them,
+`astrum-scena install` writes no hook, and the site's `AGENTS.md` holds only the core's block (and
+the site's own rules) with no list of commit types and scopes.
+
+**After:** On a pull request, the new `commits` job of `site.yml` runs
+`astrum-scena commit-msg --range` on every commit of `base..head`, and `install` writes the stamped
+hook `.husky/commit-msg`, which the gate `skills` holds like the skills. Both read the types and
+scopes of a "Commits" section of `AGENTS.md` outside the core's block, and fail without it, naming
+the file. The site adds the section, `husky` and its `prepare` script; the job needs only
+`contents: read`, which the caller job already grants:
+
+```md
+## Commits
+
+- Commit messages are `type(scope)?!?: subject`; the `commit-msg` hook and the site's CI check them
+  with `astrum-scena commit-msg` against the lists below. The types:
+  `feat` · `fix` · `docs` · `style` · `refactor` · `test` · `chore` · `perf` · `build` · `ci` ·
+  `revert` — the Conventional Commits set; and the scopes:
+  `content` · `ui` — domain scopes in kebab-case.
+```
+
+```json
+{
+	"scripts": { "prepare": "husky" },
+	"devDependencies": { "husky": "^9.1.7" }
+}
+```
+
+A site with its own `.husky/commit-msg` removes it first: the name is the core's, and `install`
+refuses to run over it.
+
+**Order:** After the bump of the core: the section in `AGENTS.md`, `pnpm add -D husky` and the
+`prepare` script, `pnpm install`, then `astrum-scena install`, all in the commit of the bump, whose
+own message already follows the new lists.
+
+**Writers:** `astrum-scena install` of the new core, for `.husky/commit-msg`.
+
+**Verify:** `pnpm exec astrum-scena check skills` passes; `git config core.hooksPath` prints
+`.husky/_`; a commit with the message `wip: x` stops with `commit-msg FAIL` naming the type; and the
+`commits` job of the next pull request passes, naming each commit it checked in
+`commit-msg OK (AGENTS.md, <n> commits of <base>..<head>)`.
+
 ## [0.7.4]
 
 ### `--color-foreground`, `--color-link`, `--color-footer-text`
