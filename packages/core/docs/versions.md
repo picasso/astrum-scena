@@ -2,33 +2,36 @@
 
 ## Versions
 
-The npm version of the package is its own, apart from the repository's `1.<epic>.<story>` versions
-of `CHANGELOG.md`. A change is **breaking** when a site has to edit its config, content or code, or
+The core, the migration package and the repository share one version: the entries of `CHANGELOG.md`
+are keyed by it. A change is **breaking** when a site has to edit its config, content or code, or
 re-encode its image derivatives, to take it: at least every change the API snapshot gate classifies
 as breaking, a changed default that breaks a site or re-encodes its derivatives, and a change of a
 byte-stable value below. A different formatting of a YAML file or a report the core writes is not
 breaking by itself.
 
-- **Until the first site adopts the core** the version is `0.<epic>.<story>` of the story that
-  releases it (the first release is `0.6.9`). Any change to what the package ships (the `files` of
-  its `package.json`, plus the `package.json`, `README.md` and `LICENSE` npm always packs) is a story
-  with its own number and release: its pull request bumps the version, and the merge to `main`
-  publishes it once CI on `main` has passed. Work outside a story touches no shipped file; tests and
-  fixtures of the core are not shipped and need no release. `check:api-breaking` fails a pull
-  request that changes a shipped file without a new core version. Any higher version may be breaking, so a site pins the
-  exact version and reads `UPGRADING.md` before it moves: a release with a section there is breaking,
-  one without needs no action.
+Any change to what the package ships (the `files` of its `package.json`, plus the `package.json`,
+`README.md` and `LICENSE` npm always packs) is released: its pull request bumps the version, and the
+merge to `main` publishes it once CI on `main` has passed. Tests and fixtures of the core are not
+shipped and need no release. `check:api-breaking` fails a pull request that changes a shipped file
+without a new core version.
+
+- **Until the first site adopts the core** the version is `0.y.z`: a breaking release raises `y`
+  (`0.8.6` → `0.9.0`), any other release raises `z` (`0.8.6` → `0.8.7`). Up to `0.8.5` the version
+  was the `0.<epic>.<story>` of the story that released it (the first release is `0.6.9`), where any
+  higher version could be breaking. A site pins the exact version and reads `UPGRADING.md` before it
+  moves: a release with a section there is breaking, one without needs no action.
 - **From `1.0.0`**, the release in which the first site adopts the core, the version follows semver:
   a fix bumps the patch, a compatible feature the minor and a breaking change the major; a site pins
-  `^x.y.z`.
+  `^x.y.z`. `0.y.z` → `1.0.0` declares the core stable and needs a section only when it carries
+  transitions.
 
 Every breaking release has a section in `UPGRADING.md`, at the root of the core's repository, keyed
 by its npm version, with one entry per breaking change: the form before and after, with examples, the
 order of the steps, the versions of the commands that rewrite derived files, and how to verify the
 result. A site that skipped releases applies the sections in order, oldest first. `pnpm check:upgrading` checks the file's
 structure; on a pull request, CI requires an entry for each breaking change of the snapshot and
-checks a bump of `version` against the file: a release with transitions must be a breaking one (any
-higher `0.y.z` or `1.0.0` under `1.0.0`, from it on the next major), and a breaking release needs its
+checks a bump of `version` against the file: a release with transitions must be a breaking one (the
+next `0.y.0` or `1.0.0` under `1.0.0`, from it on the next major), and a breaking release needs its
 section.
 
 The migration package `@picasso-ai/astrum-scena-migrate-wp` ([migrating](migration.md)) is
@@ -36,7 +39,8 @@ released together with the core under the same version: the two versions are alw
 site installs the migration package at the exact version of its core. The same rules hold for it: a
 change to a file it ships needs a new version of both, and a breaking change of its bin has its
 entry in the same `UPGRADING.md`. `check:api-breaking` fails a pull request whose published packages
-differ in version, and `pnpm release:check` checks both against the story of the repository version.
+differ in version, and `pnpm check:upgrading` and `pnpm release:check` fail when either differs from
+the version of the repository.
 
 How a site moves between releases is in [upgrading](upgrading.md).
 
@@ -155,7 +159,6 @@ compatible (an addition, a widening) or breaking (a removal, a narrowing, anythi
 recognise). After an intended change, regenerate the snapshot with `pnpm api:snapshot` and commit it
 with the change. On a pull request, CI compares the snapshot with the one at the merge base with
 `main`. Any change, compatible or breaking, needs an entry under `## [Unreleased]` in `CHANGELOG.md`
-(or under the section of the repository version the branch bumps to, where a story release moves
-it) that the merge base does not have; one entry covers every change of the branch, and the names in
+(or under the section of the version the branch bumps to, where a release moves it) that the merge base does not have; one entry covers every change of the branch, and the names in
 it are not checked. Every breaking change must also be named in a `**Breaking:**` entry there and in
 an entry of `UPGRADING.md` ([versions](#versions)).

@@ -79,9 +79,10 @@ it('reads entries of a file with CRLF line ends', () => {
 })
 
 describe('open entries', () => {
-	it('passes a story target with a linked criterion, an epic and triage', () => {
+	it('passes a story target with a linked criterion, an epic, the backlog and triage', () => {
 		expect(openErrors('  target: story 6-16-release-gates')).toEqual([])
 		expect(openErrors('  target: epic 9')).toEqual([])
+		expect(openErrors('  target: backlog')).toEqual([])
 		expect(openErrors('  target: triage')).toEqual([])
 	})
 	it.each([

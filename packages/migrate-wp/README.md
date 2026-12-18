@@ -1,547 +1,78 @@
 # @picasso-ai/astrum-scena-migrate-wp
 
-The WordPress migration of an Astrum Scena site. A site installs the package for its migration phase
-only: it turns a WordPress export into the normalized legacy corpus, imports that corpus into the
-site's `src/content` with the owner's decisions, translations and errata, and matches the clean
-masters to the WordPress photos. It reaches the core only through the entry point
-`@picasso-ai/astrum-scena/migration`. The core never
-imports it. It is released together with the core under one version; install the exact version of
-the site's core. The core's documentation has the migration guide and the reference of every command
-and option: <https://github.com/picasso/astrum-scena/blob/main/packages/core/docs/migration.md>.
+[![CI](https://img.shields.io/github/actions/workflow/status/picasso/astrum-scena/ci.yml?branch=main&label=CI&style=for-the-badge)](https://github.com/picasso/astrum-scena/actions/workflows/ci.yml)
+[![npm](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-npm.svg)](https://www.npmjs.com/package/@picasso-ai/astrum-scena-migrate-wp)
+![Node](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-node.svg)
+![Astro](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-astro.svg)
+[![License](https://github.com/picasso/astrum-scena/raw/main/.github/assets/badge-license.svg)](https://github.com/picasso/astrum-scena/blob/main/LICENSE)
 
-## The bin
+The WordPress migration of an [Astrum Scena](https://www.npmjs.com/package/@picasso-ai/astrum-scena)
+site. It turns a WordPress export into a corpus the owner can review, imports it into the site's
+content with the owner's decisions, translations and corrections, and matches the clean masters to
+the WordPress photos. A site installs it for its migration phase only and removes it once the content
+lives in the site.
 
-`astrum-scena-migrate-wp <command> [options]` runs a subcommand; `--help` lists the subcommands,
-and `<command> --help` lists the options of one. Exit codes: `0` done, `1` the command failed, `2`
-the command line is wrong.
+![Astrum Scena migrate-wp: three gold frames on a lit stage under a starry sky, each holding an unfinished sketch of the photograph to come](https://github.com/picasso/astrum-scena/raw/main/.github/assets/astrum-scena-migrate-wp-readme-banner.webp)
 
-| Command                                     | What it does                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `normalize`                                 | parses the WordPress export into the normalized legacy corpus and its reports |
-| `import`                                    | imports the corpus into `src/content`; `--check` checks it without writing    |
-| `decisions:review`, `decisions:check`       | render and check the decision contract                                        |
-| `translations:review`, `translations:check` | render and check the import-only translations                                 |
-| `translations:refresh-digest`               | sets the source digest of one translation (ADR-0011)                          |
-| `errata:check`                              | checks the errata log of the corpus                                           |
-| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos                               |
+## Installation
 
-Every command takes `--root <dir>`, the site root, the current directory by default; it and every
-other path an option names resolve from the current directory. The commands
-that read migration data take it from `<dataDir>` and write their reports and review packets into
-`<reportsDir>`; both come from the `migration:` section of the site's `site.yaml`, read from its
-resolved lock. A site without the section fails, so add `migration:` and run
-`astrum-scena config resolve` first.
-
-Once the site closes its migration phase, `closed: true` in that section resolved into
-`site.lock.yaml`, every command but `--help` fails before writing anything and says the phase is
-closed; remove the package and its skill then (below). An import interrupted before the closure keeps
-its rollback: `import` then only rolls it back and fails, and the other commands name it.
-
-## The skill and the phase
-
-The package ships the skill `import-wp`, the agent workflow of the migration in its order: normalize,
-decide, import, translations and errata, closure. Its `package.json` declares it to the core with the
-field `"astrum-scena": { "skills": "skills", "phase": "migration" }`, `migration` being the one phase
-the core knows, so `astrum-scena install`
-puts the skill into `.agents/skills/` and `.claude/skills/` with the package's version stamp while
-the site depends on the package. The core's gates check that copy and that the package's version is
-the core's. To close the phase, check with `import --check` that no import was left half done, set
-`migration.closed: true` in `site.yaml`, run
-`astrum-scena config resolve`, remove the package from the site's dependencies and the `import-wp`
-directories; until both are gone `astrum-scena check` fails and names them. The migration data stays
-in the repository. The steps are in the core's guide:
-<https://github.com/picasso/astrum-scena/blob/main/packages/core/docs/migration.md#closing-the-phase>.
-
-## `normalize`
+The package is released together with the core under one version, so a site installs the exact
+version of its core, then lets the core install the package's skill:
 
 ```sh
-pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml> [--table-prefix <prefix>] [--root <dir>] [--uploads <dir>] [--reconciliation <dir>] [--bootstrap]
+pnpm add --save-exact @picasso-ai/astrum-scena-migrate-wp@<core-version>
+pnpm exec astrum-scena install
 ```
 
-It reads the SQL zip of the WordPress host (the dump at `wp-content/mysql.sql`) and the WXR export,
-and writes:
-
-- the corpus as JSONL (`albums`, `articles`, `pages`, `photos`, `taxonomies`, and the `categories`,
-  `tags` and `places` slices of the taxonomies) into `<dataDir>/legacy/normalized/`, and
-  `<dataDir>/legacy/source-manifest.json` with the size and SHA-256 of each export and a digest of
-  each top-level key of `source.yaml` as parsed, so a comment or a layout change is no change;
-- the reports `wordpress-inventory.md` and `wordpress-quality-report.md` into `<reportsDir>`: the
-  counts of each kind, and the missing translations, broken gallery links, broken parents and the
-  other gaps of the source.
-
-What `normalize` knows of the WordPress source comes from the migration source config
-`<dataDir>/source.yaml` (below); it is read and checked against the site's locales before the export,
-so a wrong config fails before anything is parsed. The dump's tables carry the prefix of the
-WordPress install: `tablePrefix` of the config, `wp_` by default, which `--table-prefix <prefix>`
-overrides; the prefix is not guessed. A dump with no rows of `<prefix>posts` fails and names the
-`posts` tables it has, and a dump cut inside an `INSERT` fails too, so neither writes a partial
-corpus. `INSERT` statements with a column list are read by the column names.
-
-The corpus is edited by hand after the first run, so `normalize` refuses to overwrite an existing
-corpus; `--bootstrap` re-creates it from the export on purpose. `--reconciliation <dir>` also writes a
-catalog, previews and contact sheets for matching the clean masters to the WordPress photos, cut
-from the files it finds under `--uploads <dir>`.
-
-Albums are the child pages of the album roots of the config, articles the child pages of its article
-roots and the posts; a root the source lacks is listed in the quality report, and so is every page of
-`skipPages`, which the corpus leaves out. Every text field holds one value per locale of the site
-(`content.locales`). The `qtranslate` adapter reads qTranslate markup for a site of two or more
-locales: a block of a site locale fills that locale, an empty or absent one takes the text of the
-reference locale (`content.referenceLocale`) and counts as a missing translation, and blocks of
-other languages are left out, listed in the quality report. The `monolingual` adapter reads a
-WordPress site of one language for a site of one locale; it fails on qTranslate markup.
-
-## `source.yaml`, the migration source config
-
-`<dataDir>/source.yaml` names the parts of the WordPress source that differ from site to site. A key
-left out turns its feature off rather than guessing it; an unknown key fails with its path.
-
-```yaml
-version: 1
-tablePrefix: wp_ # the default
-language: { adapter: qtranslate } # or monolingual
-roots:
-    albums: [{ page: portfolio, category: journeys }] # category: the default of the root's albums
-    articles: [{ page: articles }]
-skipPages: [faq] # pages left out of the corpus
-taxonomies:
-    tags: [post_tag] # the taxonomies whose terms are tags of the site
-    places: [location] # and places
-    dimensions: { events: competition } # a taxonomy per dimension of the site; values by term slug
-media: { adapter: zu-media, privatePattern: _private, inheritPrivacy: true } # or wp-media-folder
-postFormats: { video: article, aside: skip } # standard is always an article
-anchors: { watermark: 'wp:attachment:1', dynamicAlbum: 'wp:album:2', about: 'wp:page:3' }
-placeholderMarkers: [lorem ipsum] # besides the generic ones, searched before publishing
-```
-
-| Key                  | What it holds                                                       | Required |
-| -------------------- | ------------------------------------------------------------------- | -------- |
-| `version`            | `1`                                                                 | yes      |
-| `tablePrefix`        | the table prefix of the dump, `wp_` by default                      | no       |
-| `language`           | `{ adapter }`: `qtranslate` or `monolingual`                        | yes      |
-| `roots`              | the pages whose child pages are albums and articles                 | no       |
-| `skipPages`          | slugs of pages left out of the corpus                               | no       |
-| `taxonomies`         | the WordPress taxonomies of the tags, the places and the dimensions | no       |
-| `media`              | the media library adapter and its folder privacy                    | no       |
-| `postFormats`        | `article` or `skip` for each post format but `standard`             | no       |
-| `anchors`            | legacy IDs the decisions are checked by                             | no       |
-| `placeholderMarkers` | texts of unfinished copy, searched before publishing                | no       |
-
-The adapter must fit the site: `monolingual` needs one locale, `qtranslate` two or more. A root
-category must be a category of the site and a dimension one of its `content.taxonomy.dimensions`. An
-album takes the category of its editorial, else the default of its root. The term slug of a dimension
-taxonomy is the value of the dimension; a slug its dictionary lacks fails the import with the photo
-and the slug. An anchor left out is not checked.
-
-`media.adapter` names the media library plugin. Its folders are the terms of its taxonomy,
-`zumedia-folders` for `zu-media` and `wpmf-category` for `wp-media-folder`, unless `media.taxonomy`
-names another (a zu-media library kept in the WP Media Folder taxonomy). A gallery names folders by
-`albums="N"`, `ids="folder:N"` and `randset="N"` of the zu theme or `wpmf_folder_id="N,M"` of WP Media
-Folder, whatever the adapter. A gallery shows its attachment IDs, else the photos of its folders, by
-folder and then by ID, else the photos whose tag (in `taxonomies.tags`) matches its `tag=`;
-`normalize` and `import` take an album's members from this one rule, and the import report lists for
-review, by ID, the photos of folders or of a tag that this rule leaves out. `randset="true"`, random
-photos of every folder, is listed as a dynamic gallery and not expanded. A folder is private when its
-name matches `privatePattern` or, for `zu-media`, its termmeta `lock` is set; with
-`inheritPrivacy: true` the folders under a private one are private too. A private folder's photos
-are imported unlisted. Without `media` no photo joins an album through a folder and none is private.
-
-The corpus keeps the post format of each article (`standard` without one). `postFormats` makes each
-other format an `article` or `skip`: a skipped article is left out of the import and listed in its
-report, and an article of a format the config does not name fails the import before it builds
-anything. A `video` post is imported as an article whose embeds (an iframe, `[embed]`, `[video]` or a
-line holding a bare URL) stay in the body as links, each listed for review; in another document an
-embed the import strips is listed as dropped with its URL. The quality report of `normalize` and the
-import report both list a gallery's missing attachments and missing folders.
-
-## The migration data
-
-The owner keeps these files in `<dataDir>`, next to the corpus in `legacy/normalized/` and the
-`source.yaml` above. Every file is a YAML document with `version: 1`, and its schema is strict: an
-unknown key fails with its path. The `import` reads the six files from `content-decisions.yaml` to
-`publication-input.yaml`, so each must exist. Their minimum content differs: `taxonomy-aliases.yaml`
-may hold only empty maps and lists, `import-translations.yaml` an empty `translations` list (a site of
-one locale), `album-editorial.yaml` and `photo-editorial.yaml` at least one entry, and
-`publication-input.yaml` an `album` and at least one photo. `errata.yaml` is read only by
-`errata:check`. The import also reads the site's master registry `data/images/masters.jsonl` and its
-active image release, since a published photo needs both. The examples are synthetic and each one passes the schema of its file; the
-test `readme-examples.test.ts` keeps them so. A text value such as `title` holds one entry per locale of the site; `placement` is the exception,
-where a restore needs at least one locale and a locale without an anchor shows no image and gets a
-`review` row. The examples are for a site of `ru` and `en`, with `ru` as the reference locale.
-
-### `content-decisions.yaml`
-
-The decision contract: what each WordPress entity becomes, over the whole legacy inventory. The
-owner writes it, `decisions:review` renders it for review, and `decisions:check`, `translations:check`
-and `import` read it. Each legacy ID of the corpus appears exactly once.
-
-| Key                                                        | What it sets                                                                                                                                                                                                                                                                       | Required      |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `version`                                                  | `1`                                                                                                                                                                                                                                                                                | yes           |
-| `albums[]`, `attachments[]`, `pages[]`                     | one decision per album, photo and page: `legacyId`, `action`, `reason` and the keys below                                                                                                                                                                                          | yes           |
-| `articles[]`                                               | the same, plus `translationAction`: `translate`, `not-needed` or `exclude`                                                                                                                                                                                                         | yes           |
-| `*[].action`                                               | `import`, `transform` (an article becomes a course) or `exclude`                                                                                                                                                                                                                   | yes           |
-| `*[].canonical`                                            | `{ collection, id }` the entity becomes; required by `import`, forbidden by `exclude`                                                                                                                                                                                              | no            |
-| `*[].publicationIntent`                                    | `draft` (the default) or `published`; `published` needs `provenance`                                                                                                                                                                                                               | no            |
-| `*[].publicationStage`                                     | `current-active`, `awaiting-images` or `draft`; `awaiting-images` cannot be published                                                                                                                                                                                              | no            |
-| `*[].provenance`                                           | `{ source, note? }`; a published source is `owner-review`, `publication-input`, `import-confirmation` or `image-activation`                                                                                                                                                        | no            |
-| `*[].revisit`, `*[].reviewItems`                           | work deferred to later; items the owner still has to resolve, which fail `decisions:check` until none                                                                                                                                                                              | no            |
-| `extraMasters`                                             | `{ count, action: defer, reason, provenance }`: the masters no photo took, kept as one pool                                                                                                                                                                                        | yes           |
-| `aboutMedia`                                               | `{ legacyId, galleries[], inProse[] }`: the media of the About page, each `restore`, `defer` or `exclude`                                                                                                                                                                          | yes           |
-| `aboutMedia.*[].placement`                                 | per locale, the text the restored image goes before; `restore` needs at least one                                                                                                                                                                                                  | for `restore` |
-| `aboutMedia.*[].canonicalPhotoId`, `.provenance`, `.stage` | a `restore` needs all three: the photo, the owner provenance and `current-active` or `awaiting-images`; no other disposition may set `canonicalPhotoId` or `stage`                                                                                                                 | for `restore` |
-| `documentMedia[]`                                          | the galleries and inline images of the other documents: `legacyId`, `galleryAttachmentIds` and `inProseAttachmentIds` (at least one of them, and together exactly the document's gallery attachments and inline `wp-image-N` images), `disposition` `defer` or `exclude`, `reason` | yes           |
-| `ownerDecisions`                                           | `{ publishedSubset, favorites, heroSlides, provenance }`: the owner's global choices                                                                                                                                                                                               | yes           |
-
-```yaml
-version: 1
-albums:
-    - legacyId: wp:album:1012
-      action: import
-      canonical: { collection: albums, id: salt-flats }
-      reason: a series album published with its images
-      publicationIntent: published
-      provenance: { source: image-activation, note: synthetic batch activation }
-attachments:
-    - legacyId: wp:attachment:1106
-      action: import
-      canonical: { collection: photos, id: salt-dawn }
-      reason: the cover of the salt flats album
-      publicationIntent: published
-      publicationStage: current-active
-      provenance: { source: image-activation }
-articles:
-    - legacyId: wp:article:1020
-      action: import
-      canonical: { collection: articles, id: field-notes }
-      reason: an article with an approved translation
-      publicationIntent: published
-      provenance: { source: import-confirmation }
-      translationAction: translate
-    - legacyId: wp:article:1030
-      action: transform
-      canonical: { collection: courses, id: first-snow }
-      reason: a post that becomes an archive course
-      translationAction: translate
-pages:
-    - legacyId: wp:page:1001
-      action: exclude
-      reason: the portfolio root
-    - legacyId: wp:page:1003
-      action: import
-      canonical: { collection: pages, id: about }
-      reason: the About page
-      publicationIntent: published
-      provenance: { source: import-confirmation }
-extraMasters:
-    count: 34
-    action: defer
-    reason: unmatched masters stay outside the corpus
-    provenance: { source: owner-review }
-aboutMedia:
-    legacyId: wp:page:1003
-    galleries: []
-    inProse:
-        - ref: wp-image-1107
-          legacyAttachmentId: 1107
-          disposition: restore
-          canonicalPhotoId: salt-crust
-          stage: current-active
-          placement: { en: The crust cracks in the heat., ru: Корка трескается на жаре. }
-          reason: the portrait the page was written around
-          provenance: { source: owner-review }
-documentMedia: []
-ownerDecisions:
-    publishedSubset: [salt-dawn]
-    favorites: []
-    heroSlides: { status: deferred, reason: chosen after the import }
-    provenance: { source: owner-review }
-```
-
-### `album-editorial.yaml`
-
-The category of each album that cannot be read from the source. The owner writes it and `import` reads
-it. An album without an entry takes the default category of its root in `source.yaml`.
-
-| Key                 | What it sets                                        | Required |
-| ------------------- | --------------------------------------------------- | -------- |
-| `version`           | `1`                                                 | yes      |
-| `albums[]`          | at least one entry, with an ID of its own each time | yes      |
-| `albums[].id`       | the album's canonical ID                            | yes      |
-| `albums[].category` | a category of the site                              | yes      |
-
-```yaml
-version: 1
-albums:
-    - { id: salt-flats, category: journeys }
-```
-
-### `photo-editorial.yaml`
-
-The photo fields no source provides. The owner writes it and `import` reads it; it covers a subset of
-the photos.
-
-| Key                   | What it sets                                          | Required |
-| --------------------- | ----------------------------------------------------- | -------- |
-| `version`             | `1`                                                   | yes      |
-| `photos[]`            | at least one entry, with an ID of its own each time   | yes      |
-| `photos[].id`         | the photo's canonical ID                              | yes      |
-| `photos[].capturedAt` | the capture date, partial allowed (`2020-07`)         | no       |
-| `photos[].placeId`    | a place for a photo whose source has no location term | no       |
-
-An entry sets `capturedAt`, `placeId` or both.
-
-```yaml
-version: 1
-photos:
-    - { id: salt-dawn, capturedAt: '2020-07' }
-```
-
-### `taxonomy-aliases.yaml`
-
-How the legacy terms of the corpus become the site's tags and places. The owner writes it and
-`import` reads it.
-
-| Key                  | What it sets                                               | Required |
-| -------------------- | ---------------------------------------------------------- | -------- |
-| `version`            | `1`                                                        | yes      |
-| `tagAliases`         | a map of a legacy tag slug to the ID of the site's tag     | yes      |
-| `tagDrops`           | legacy tag slugs the import leaves out                     | yes      |
-| `geographicTagDrops` | legacy tag slugs that name a place, left out of the tags   | yes      |
-| `locationAliases`    | a map of a legacy place slug to the ID of the site's place | yes      |
-| `locationDrops`      | legacy place slugs the import leaves out                   | yes      |
-
-A key with nothing to map is an empty map or list, not left out.
-
-```yaml
-version: 1
-tagAliases:
-    dusk: dusk
-tagDrops: []
-geographicTagDrops: []
-locationAliases:
-    northern-coast: amber-bay
-locationDrops: []
-```
-
-### `import-translations.yaml`
-
-The translations the import applies from the reference locale into another locale, for the entities
-the decisions mark `translate`. The owner writes and approves them by editing the file, an agent
-only at the owner's request; a model never sets `reviewedByOwner`. In the errata loop a translation
-whose source changed is redone here too. `translations:review` and `translations:check` read it,
-`import` applies an entry only once approved and fresh, and `translations:refresh-digest` rewrites a
-`sourceDigest`. A site of one locale has `translations: []`.
-
-| Key                               | What it sets                                                                                                                                                                                | Required |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `version`                         | `1`                                                                                                                                                                                         | yes      |
-| `translations[].key`              | the canonical ID of the target document                                                                                                                                                     | yes      |
-| `translations[].sourceLegacyId`   | the legacy ID of the source article                                                                                                                                                         | yes      |
-| `translations[].targetCollection` | `articles` or `courses`                                                                                                                                                                     | yes      |
-| `translations[].sourceLocale`     | the site's reference locale                                                                                                                                                                 | yes      |
-| `translations[].targetLocale`     | a locale of the site other than the reference one                                                                                                                                           | yes      |
-| `translations[].sourceDigest`     | the SHA-256 of the source's reference body as the importer writes it; a stale one is rejected                                                                                               | yes      |
-| `translations[].review`           | `{ status: draft or approved, reviewedByOwner, provenance? }`; approved needs `reviewedByOwner: true` and a `provenance` whose `source` is `owner-review`, any other source fails the check | yes      |
-| `translations[].<locale>`         | the text under the key of the target locale: `title`, `excerpt?`, `body`; approved needs a title and a body                                                                                 | yes      |
-
-```yaml
-version: 1
-translations:
-    - key: field-notes
-      sourceLegacyId: wp:article:1020
-      targetCollection: articles
-      sourceLocale: ru
-      targetLocale: en
-      sourceDigest: 40f82e0aa294abd384f6a45da145fdf9bf8aa1276a28c52fa09818b6c60363c4
-      review:
-          status: approved
-          reviewedByOwner: true
-          provenance: { source: owner-review }
-      en:
-          title: Field Notes
-          excerpt: Two paragraphs from the field.
-          body: The first paragraph, then the second one.
-```
-
-### `publication-input.yaml`
-
-The owner-approved editorial of the one album the import publishes and its photos. The owner writes it
-and `import` reads it; it never changes the album's members or a status. It checks that the category and the cover agree
-with the mapped album and that `photos[]` covers the album's photos exactly, none missing and none
-extra.
-
-| Key                  | What it sets                                                                                  | Required |
-| -------------------- | --------------------------------------------------------------------------------------------- | -------- |
-| `version`            | `1`                                                                                           | yes      |
-| `activationDate`     | the date of the image batch activation, the `publishedAt` of a photo without its own          | no       |
-| `album`              | `{ id, category, coverId, title, description }`, the text per locale                          | yes      |
-| `photos[]`           | at least one: `id`, `title`, `description`, `caption?` per locale, `colorMode`, `publishedAt` | yes      |
-| `photos[].colorMode` | `color` or `black-and-white`                                                                  | yes      |
-
-`album.coverId` is one of the photos' IDs and the IDs are unique.
-
-```yaml
-version: 1
-activationDate: '2026-01-15'
-album:
-    id: salt-flats
-    category: journeys
-    coverId: salt-dawn
-    title: { en: Salt Flats, ru: Солончак }
-    description: { en: A white plain at first light., ru: Белая равнина на рассвете. }
-photos:
-    - id: salt-dawn
-      title: { en: Salt Dawn, ru: Рассвет на солончаке }
-      description: { en: The sun over the salt., ru: Солнце над солью. }
-      colorMode: color
-      publishedAt: '2026-01-15'
-```
-
-### `errata.yaml`
-
-The log of corrections to the reference-locale text of the corpus (ADR-0011): what changed and why, not
-the text itself, which is in the git diff of the corpus. The owner writes it and `errata:check`
-reads it; `import` does not.
-
-| Key                         | What it sets                                                             | Required |
-| --------------------------- | ------------------------------------------------------------------------ | -------- |
-| `version`                   | `1`                                                                      | yes      |
-| `corrections[].date`        | the date of the correction, `YYYY-MM-DD`                                 | yes      |
-| `corrections[].docLegacyId` | the legacy ID of the document, photo or term, as in the corpus           | yes      |
-| `corrections[].locale`      | the site's reference locale                                              | yes      |
-| `corrections[].field`       | `title`, `excerpt`, `content`, `caption`, `description`, `alt` or `name` | yes      |
-| `corrections[].kind`        | `typo`, `factcheck`, `linkfix`, `deadnote` or `deletion`                 | yes      |
-| `corrections[].summary`     | one line, no pipe character                                              | yes      |
-| `corrections[].note`        | one more line, no pipe character                                         | no       |
-
-```yaml
-version: 1
-corrections:
-    - date: 2026-09-01
-      docLegacyId: wp:attachment:1101
-      locale: ru
-      field: caption
-      kind: factcheck
-      summary: renamed the pier after a fact-check
-      note: the old name is in the git diff
-```
-
-### `import-ownership.json` and `import-report.json`
-
-Written by `import`, never by the owner: the SHA-256 of each file the import owns in `src/content`
-(`import-ownership.json`) and the machine-readable report of the run (`import-report.json`), both in
-`<dataDir>`; the readable `import-report.md` goes to `<reportsDir>`.
-
-### Earlier file names
-
-Before the package, the migration kept its data in `migration/data/` and its reports in
-`docs/migration/` under names that carried the stage of the plan; a site that moves its data over
-renames them, and the values inside `content-decisions.yaml` with them:
-
-| Earlier                                                                           | Now                                 |
-| --------------------------------------------------------------------------------- | ----------------------------------- |
-| `migration/data/`                                                                 | `<dataDir>`                         |
-| `docs/migration/`                                                                 | `<reportsDir>`                      |
-| `s12-content-decisions.yaml`                                                      | `content-decisions.yaml`            |
-| `s8-import-ownership.json`                                                        | `import-ownership.json`             |
-| `s12-publication-input.yaml`                                                      | `publication-input.yaml`            |
-| `s12-import-report.json`                                                          | `import-report.json`                |
-| `s12-import-report.md`                                                            | `import-report.md`                  |
-| `s12-content-review.md`                                                           | `content-review.md`                 |
-| `s12-translation-review.md`                                                       | `translation-review.md`             |
-| `s6-inventory.md`                                                                 | `wordpress-inventory.md`            |
-| `s6-quality-report.md`                                                            | `wordpress-quality-report.md`       |
-| provenance `source: s10-publication-input`                                        | `source: publication-input`         |
-| provenance `source: s8-import`                                                    | `source: import-confirmation`       |
-| `publicationStage: after-s12-images`                                              | `publicationStage: awaiting-images` |
-| `s8-content-map.yaml`, `s10-publication-input.yaml`, `s8-import-report.{md,json}` | removed with the fixture mode       |
-
-`import-translations.yaml`, `errata.yaml`, `taxonomy-aliases.yaml`, `album-editorial.yaml` and
-`photo-editorial.yaml` keep their names.
-
-## `import`
-
-```sh
-pnpm exec astrum-scena-migrate-wp import [--root <dir>] [--check] [--bootstrap] [--expand-ownership <keys>]
-```
-
-Before it builds anything it fails when `source.yaml` changed since `normalize` wrote the corpus,
-naming the changed keys, or when the corpus manifest has no digest of it; either way `normalize` runs
-again. It then reconciles the decision contract as `decisions:check` does and stops with the same
-text on a structural error or an open blocking item; the targets of the contract count as imported,
-since the import writes them. An approved translation replaces the legacy text of its document before
-the publication gates run.
-
-It builds the content candidate from the corpus and the data above, checks it (the translations
-against their sources, the coverage of the photos, the publication gates and the site's content
-schemas), and writes `src/content`, the sidecar `import-ownership.json` with the SHA-256 of each file
-it owns, and the reports `import-report.md` in `<reportsDir>` and `import-report.json` in `<dataDir>`.
-The write is one transaction under a lock in `.cache/content-import/`, rolled back on failure; an
-interrupted run is rolled back by the next one.
-
-The first run bootstraps and refuses to overwrite a file it does not own. Once the sidecar exists, the
-import writes again only with `--bootstrap`, since the content may already carry corrections
-(ADR-0011), and never over a file edited since the import; new paths join the import's ownership by
-themselves, or only the source keys listed in `--expand-ownership <key,key>`.
-
-`--check` writes nothing. It always checks the inputs and the candidate; while every file of the
-sidecar still matches its SHA-256 it also compares the candidate byte for byte with `src/content` and
-fails on drift. Once a file is edited, the site is in working mode (ADR-0012): the check says so and
-passes without comparing.
-
-## `decisions:review` and `decisions:check`
-
-`decisions:review` renders the owner review of the decision contract into
-`<reportsDir>/content-review.md`. `decisions:check` validates the contract against the corpus and
-fails on a `source.yaml` changed since `normalize`, a structural error, an open blocking item, or a
-review that no longer matches the contract.
-Both run once the contract is written, before or after the first import: without the import's
-sidecar the inventory takes nothing as imported.
-
-## `translations:review`, `translations:check` and `translations:refresh-digest`
-
-`translations:review` renders the owner review of `import-translations.yaml` into
-`<reportsDir>/translation-review.md`. A translation whose source digest is stale is still rendered,
-marked `stale` beside the changed source, and the command warns naming its key; any other
-reconciliation error stops it. `translations:check` fails when the contract does not cover the
-entities the decisions mark for translation exactly, carries a stale source digest, is approved
-without the owner's provenance, or its review no longer matches it.
-
-`translations:refresh-digest --key <key>` sets the source digest of one translation to its current
-reference-locale source: the manual step of the errata loop of ADR-0011 after the owner corrected the
-translation.
-
-## `errata:check`
-
-It validates `<dataDir>/errata.yaml` against its schema and lists every wrong entry. The errata loop
-of ADR-0011 is run by the `import-wp` skill, never by the core's `/translate` or `/fixcontent`, which
-edit `src/content`: correct the reference-locale side of the corpus with the owner's consent, log the
-correction here and run `errata:check`, read the stale keys `translations:check` names in the
-`translations:review` packet, let the owner correct each translation in `import-translations.yaml`,
-render `translations:review` again for the owner to read, confirm and approve the correction, and
-only then run `translations:refresh-digest --key <key>`, `translations:check` and `import --check`. The import
-and `translations:check` reject a stale digest and name its key until then.
-
-## `masters:match` and `masters:map`
-
-```sh
-pnpm exec astrum-scena-migrate-wp masters:match --reconciliation <dir> --masters <dir> [--tracked-output <file>] [--root <dir>]
-pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir> [--root <dir>]
-```
-
-Both work in the reconciliation directory `normalize --reconciliation` wrote; relative paths resolve
-from the current directory. `masters:match` scores every JPEG in `--masters` against the preview of each
-WordPress photo, by file name and by a small grayscale signature, and writes into
-`<reconciliation>/master-matching/` the proposed map `master-map.proposed.csv` (`auto-matched`,
-`review`, `unmatched`, and `excluded` for a non-JPEG attachment), the three best candidates of each
-photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took. An exact file
-name matches a photo automatically only when one master has it; a name two masters share sends the
-photo to `review`. `--tracked-output <file>` also writes the proposal as JSONL with master file names
-only and replaces the file whole; given the site's master registry `data/images/masters.jsonl`, by any
-path or symlink, the command fails before it writes anything.
-
-`masters:map` reads the masters the owner dropped into `<reconciliation>/masters-found/wp-NNNNNN/` and
-writes `master-map.generated.csv` with the path, SHA-256, size and dimensions of each: `found` for one
-file in a folder, `ambiguous` for several, `missing` for none. Neither command writes the master
-registry: the owner moves the rows they accept into it.
+The site's `site.yaml` needs a `migration:` section, which says where the migration data and the
+reports live; after adding it, run `astrum-scena config resolve`. The package ships compiled
+JavaScript and needs no build step; its peers are the core, `astro` and `prettier`, which a site
+already has.
+
+## The migration in five steps
+
+The skill `/import-wp` leads an agent through the steps in this order, stopping for the owner's
+decisions:
+
+1. **Normalize** the SQL dump and the WXR export into the corpus and its inventory and quality
+   reports: `astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>`.
+2. **Decide** what each WordPress entity becomes, with the albums' and photos' editorial and the
+   mapping of the legacy terms; `decisions:review` renders the packet, `decisions:check` checks it.
+3. **Translate and correct** the texts the import applies, and log every correction to the corpus
+   in the errata.
+4. **Import** the corpus into the site's content; `import --check` compares without writing.
+5. **Match the masters** to the WordPress photos, so the photos can be published from the site's own
+   images.
+
+Once the owner edits a file the import wrote, the site is in its working mode and the phase can be
+closed: set `migration.closed: true`, run `astrum-scena config resolve`, then remove the package and
+its skill. Until both are gone `astrum-scena check` fails and names them.
+
+## Commands
+
+`astrum-scena-migrate-wp <command> [options]`; `--help` lists the commands and `<command> --help`
+the options of one.
+
+| Command                                     | What it does                                    |
+| ------------------------------------------- | ----------------------------------------------- |
+| `normalize`                                 | parses the WordPress export into the corpus     |
+| `import`                                    | imports the corpus into the site's content      |
+| `decisions:review`, `decisions:check`       | render and check the owner's decisions          |
+| `translations:review`, `translations:check` | render and check the translations of the import |
+| `translations:refresh-digest`               | marks one translation current with its source   |
+| `errata:check`                              | checks the log of corrections to the corpus     |
+| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos |
+
+## Documentation
+
+- [Migrating a WordPress site](https://github.com/picasso/astrum-scena/blob/main/packages/core/docs/migration.md)
+  — the guide: when to install, the steps, the working mode and closing the phase.
+- [Reference](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md)
+  — every command, the source config and each file of the migration data, with examples; it ships
+  with the package in `docs/reference.md`.
+- [Command options](https://github.com/picasso/astrum-scena/blob/main/packages/core/docs/reference/migrate-wp-cli.md)
+  — every command and option, generated from the bin.
+
+## License
+
+MIT

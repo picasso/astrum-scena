@@ -828,3 +828,7 @@
   summary: `masters:match` ставит `auto-matched` по совпадению имени (`nameScore === 1`), даже если второй кандидат тоже совпал по имени, и такая пара не уходит в `review` (не проверено, оценка — medium).
   evidence: Codex-ревью 8.1c, партия C (blind, edge, `masters/match.ts:125`); решит тест с двумя мастерами, чьи имена `filenameSimilarity` оценивает в 1 для одного фото; в эталоне `match-masters.ts:115` так же.
   closed_by: spec-8-4c-translations-masters-and-errata.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-4a-release-and-migration-phase.md`
+  summary: Журнал транзакции импорта без замка (замок удалён вручную) не откатывается: `acquireLock` берёт новый замок без `replacedToken`, `recoverIfNeeded` бросает «The transaction journal does not match the recoverable stale lock», а новый замок остаётся (`stopHeartbeat` не снимает его при журнале), так что ни `import`, ни откат при закрытой фазе больше не проходят (`packages/migrate-wp/src/cli/commands/import.ts`).
+  evidence: Codex-ревью 8.4a (edge); путь не новый — тот же в `runWrite`, а ретро эпика 8 (R11) называет ручное удаление замка выходом из хрупкого замка, что при оставшемся журнале оставляет `src/content` наполовину заменённым до ручного восстановления из `.cache/content-import`.
+  target: wontfix: восстановить из `.cache/content-import` вручную может единственный запускающий; чинить, если случится при миграции сайта №2 (ретро эпика 8, повтор 2026-12-17)

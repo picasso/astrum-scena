@@ -111,7 +111,7 @@ function main(): void {
 	console.log(`check:api-breaking against ${ref} (merge base ${mergeBase.slice(0, 12)})`)
 	for (const change of changes) console.log(`  ${formatChange(change)}`)
 
-	// a story release moves the [Unreleased] entries into the section of the repository version
+	// a release moves the [Unreleased] entries into the section of the repository version
 	const fromRepoVersion = packageVersion(showAt(mergeBase, REPO_PACKAGE))
 	const toRepoVersion = packageVersion(readText(REPO_PACKAGE))
 	const changelogSections = [

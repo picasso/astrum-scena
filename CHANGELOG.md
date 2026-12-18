@@ -3,11 +3,19 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-The versions below are the repository's `1.<epic>.<story>` versions; the npm package `@picasso-ai/astrum-scena` is versioned separately (`0.x` until the first site adopts it, see `packages/core/docs/versions.md`); the transitions of its breaking releases are in `UPGRADING.md`.
+The versions below are those of the npm packages `@picasso-ai/astrum-scena` and `@picasso-ai/astrum-scena-migrate-wp`, released together under one version: `0.y.z` until the first site adopts the core, where a breaking release raises `y` and any other `z`, then semver from `1.0.0` (see `packages/core/docs/versions.md`); the transitions of breaking releases are in `UPGRADING.md`. Entries up to `0.6.8` are versions of the repository alone, and the npm releases start at `0.6.9`; up to `0.8.5` a version was the `0.<epic>.<story>` of the story that released it. These entries were numbered `1.x.y` before, so a `1.x.y` named inside an entry is the former number of the renamed entry, and the git tags of those releases keep their former `v1.<epic>.<story>` names.
 
 ## [Unreleased]
 
-## [1.8.4] - 2026-12-17
+## [0.8.5] - 2026-12-17
+
+### Changed
+
+- The repository takes the version of the core: the entries of this changelog and the root `package.json` move from the repository's own `1.<epic>.<story>` numbering to the matching `0.<epic>.<story>` of the core, and `check:upgrading` and the `package versions` step of `release:check` fail when the repository, the core and migrate-wp differ in version, naming each. After `0.8.5`, the last release numbered by story, the core and migrate-wp follow semver under `1.0.0` as well: `check:api-breaking` takes a patch as a fix or a compatible feature and only the next minor or `1.0.0` as the breaking release, a new `UPGRADING.md` section must be a `0.y.0`, `0.y.z → 1.0.0` without transitions declares the core stable, and `release:check` no longer ties the core version to a story.
+- An open entry of `deferred-work.md` may target `backlog`, work without an epic yet, and `check:deferred-work` accepts it; the entries about the WordPress import move there from epic 9.
+- The README of `@picasso-ai/astrum-scena-migrate-wp` is a short front page with badges, a banner, the installation, the five steps of the migration and its commands; the reference of the commands and the migration data files moves to `docs/reference.md`, which ships with the package.
+
+## [0.8.4] - 2026-12-17
 
 ### Fixed
 
@@ -15,7 +23,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - `astrum-scena-migrate-wp import` agrees with what `normalize` and `decisions:check` saw: album membership comes from one rule for both, a gallery's attachments, else the photos of its folders, else the photos of its `tag=`, and the import report lists for review the folder or tag photos a gallery of attachments leaves out. `normalize` records a digest of each top-level key of `source.yaml` in the corpus manifest, and `import`, `import --check` and `decisions:check` fail on a config changed since, naming the keys, or on a manifest without the digest, asking to run `normalize` again. `import` stops on the structural errors and open blocking items of the decision contract with the text of `decisions:check`, an approved translation replaces the legacy text of its document before the publication gates, so a Cyrillic English title approved in translation no longer fails the import, and `--root` and every other path option resolve from the current directory, `--reconciliation`, `--masters` and `--tracked-output` of `masters:match` and `masters:map` included.
 - `astrum-scena-migrate-wp masters:match` fails before writing anything when `--tracked-output` names the site's master registry, by any path or symlink, which `@picasso-ai/astrum-scena/migration` now exports as `MASTERS_REGISTRY_PATH`, and a file name two masters match sends the photo to `review` instead of `auto-matched`. `translations:review` renders its packet over a stale source digest, marks the translation `stale` and warns naming its key, while `translations:check` and `import` still fail on it; ADR-0011, the `/import-wp` skill and the migration docs give the errata loop to that skill, with the owner correcting the translation in `import-translations.yaml`, and ESLint bans locale literals in the code of migrate-wp outside its tests, fixtures and `language.ts`, as its site-literals test does.
 
-## [1.8.3] - 2026-12-16
+## [0.8.3] - 2026-12-16
 
 ### Added
 
@@ -23,7 +31,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - `@picasso-ai/astrum-scena-migrate-wp` ships the skill `/import-wp`, which walks the migration in its order (normalize, decide, import, translations and errata, closure) and stops for the owner before each write; the skills guide describes it.
 - The optional `migration.closed` of `site.yaml` closes the migration phase: once `config resolve` writes it into the lock, every `astrum-scena-migrate-wp` command but `--help` fails before writing, `install` refuses to run and the gate `core-version` fails while the migration package is installed, and the gate `skills` fails on the `import-wp` directories left behind; the package's version is no longer compared, and the migration data stays in the repository. The entry point `@picasso-ai/astrum-scena/migration` exports `isMigrationClosed`, the migration guide describes the closure, and the build from the packed core walks a site through the open phase, the closed one and the removal.
 
-## [1.8.2] - 2026-12-16
+## [0.8.2] - 2026-12-16
 
 ### Added
 
@@ -36,7 +44,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The SQL dump parser reads inserts with a column list and fails on a cut-off dump instead of yielding an incomplete corpus, and the qTranslate parser no longer leaks a third language or an empty English block into both locales; the quality report lists the dropped foreign blocks and every missing translation.
 - The importer joins all galleries of an album instead of its first, writes an About page with a restore as MDX with WrapAround before its anchor, reconciles inline images in `documentMedia` and reports the dropped ones, and omits the English body of a translated article whose translation is not approved.
 
-## [1.8.1] - 2026-12-15
+## [0.8.1] - 2026-12-15
 
 ### Added
 
@@ -49,7 +57,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `@picasso-ai/astrum-scena-migrate-wp` is public and released with the core under one version (ADR-0016), and its bin is a public API like the core's: the subcommands, their options and the description of each option live in a registry that imports neither the runners nor the core, `pnpm api:snapshot` writes its lines into `packages/migrate-wp/api-snapshot/cli.json`, and `check:api-snapshot` and `check:api-breaking` hold it as they hold the core's `cli.json`, a removed subcommand or option breaking and needing its `**Breaking:**` entry and its section of the same `UPGRADING.md`. `check:api-breaking` fails a change to a file migrate-wp ships without a new migrate-wp version and published packages whose versions differ, naming them; `pnpm release:check` checks the version of each published package against the story of the repository version. The core's documentation gains the migration guide `docs/migration.md` and the generated reference `docs/reference/migrate-wp-cli.md`, whose every option `check:api-docs` requires a description of, the build from the packed core installs the packed migrate-wp beside the core's tarball outside the workspace and fails unless its `--help` lists every subcommand of the registry, and the package's README maps the earlier stage-named migration files to their names now.
 
-## [1.7.6] - 2026-12-14
+## [0.7.6] - 2026-12-14
 
 ### Fixed
 
@@ -61,14 +69,14 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The `/front-audit` skill calls the pages gate `pnpm exec astrum-scena check pages`, as it calls the other gates, instead of a bare `check pages` its guide check could not see, and its section of the skills guide lists the command.
 - A draft that lacks the file of one of the site's locales builds, as `astrum-scena check content` already let it through: `/status/` lists it by the title of a locale it has and leaves its translation cell empty, out of the up-to-date and needs-review counts, where the build failed on the missing locale. A published document missing a locale still fails the build.
 
-## [1.7.5] - 2026-12-13
+## [0.7.5] - 2026-12-13
 
 ### Fixed
 
 - The `sizes` of a MoreDocuments card follows the layout its CSS draws: a grid counts its columns as `card-grid.css` does, auto-fitting 220px tracks below a 720px block and collapsing those its cards leave empty, and a masonry counts the columns of its multicol from the block's `width`, `columns` and `gap` and the minimum column width of `portfolio.masonry`; each range of viewports gets the exact card width of the block's container, without the 800px ceiling, which `SURFACE_MEDIA` keeps on the files. A narrow grid asked for half the width of its cards and a masonry always for a quarter of the viewport, so a 1x screen got a file softer than the card. A Portfolio grid counts its albums too, so a lone album no longer gets a cover for a third of the main column, and the unread `SURFACE_SIZES.portfolioCard` is gone. A new e2e spec resolves the `sizes` of each card image in the browser at four viewports and fails when it is narrower than the drawn image.
 - The `sizes` of a justified Gallery and a justified album follows the rows they are drawn in. A random Gallery sizes each cell for the sample of the narrowest frames it can land in, since the browser packs the sample with a row height inverse to its mean frame, and a pool of two squares and two 3:1 frames no longer promises a square half its 316px; its `<noscript>` copies, and every cell of a static Gallery, take the widest of the flex rows `gallery.astro` draws without JS and, for a static Gallery, the rows the coordinator packs, in steps of viewports, so a first row of two 3:2 cells stretched to 392px no longer asks for about 261px. A justified album sizes each photo from the flex rows of its `targetRowHeight` in the album's grid width instead of a blanket 400px, which a 2:1 photo in a 300px row overflowed at 600px, and the mosaic of its description shares each photo's `sizes`; `SURFACE_SIZES.albumGrid` is gone. The client's column count of a justified Gallery allows for a scrollbar. The e2e `sizes` spec checks the justified galleries of the demo with JS and without, and its justified albums. The scrollbar allowance of every computed `sizes` grows from 17px to 18px, a 17px scrollbar plus the fraction of a viewport that takes the next whole pixel's condition, which moves one MoreDocuments masonry boundary by a pixel.
 
-## [1.7.4] - 2026-12-12
+## [0.7.4] - 2026-12-12
 
 ### Added
 
@@ -93,13 +101,13 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - In `astro dev`, the core's pages render on the config of the last setup that succeeded, which the integration serves them as a module, instead of reading `site.lock.yaml` at load: a lock the schema rejects no longer answers every page with a 500 while the log shows its error and that the previous configuration goes on. A change of the lock saved while `astro dev` was restarting, which Astro drops, is emitted again until a setup reads it, logging `the lock changed while astro dev restarted; restarting again` each time, so an invalid lock is reported and a valid one applied without a restart by hand; a lock removed during a restart is replayed too. The variant stylesheets take the setup's config too, and `loadFeaturedHome` takes the locales from its caller. A lint rule keeps the loader and the lock readers out of the pages, components, layouts, `i18n` and the config modules they load. The build from the packed core saves an invalid lock while the edit of a draft restarts `astro dev` and expects the core's replay line, the setup's rejection of the lock in the log and the previous title, never the rejected one, on the home page, then saves a valid lock the same way and expects its title, running a race that missed the restart again up to five times; it fails on a restart of `astro dev` before its first edit, as Astro's update check on a synced volume causes, and the environment that turns that check off is tested.
 - `check pages` also fails on a test file with an extension Astro builds a page from, such as `foo.test.astro`, `foo.spec.mdx` or `foo.test.html`, under a pages directory of the core, a module, the site or a draft, which became a route as a `.test.ts` does.
 
-## [1.7.3] - 2026-12-11
+## [0.7.3] - 2026-12-11
 
 ### Added
 
 - The core's documentation has a content skills guide, `docs/skills.md`: the main rule of editing by hand and validating after, the everyday order of work, what the translation status of `/status/` means, and a section for every skill the core ships with its purpose, when to run it, where it stops for the owner and the commands of the bin it calls; the skills and presets section of the tooling guide and the content guide link to it instead of listing the skills. A test in `pnpm check` fails when a shipped skill has no section, a section has no shipped skill or lacks one of its parts, or the commands a section lists differ from the registry commands the skill's files call. The build from the packed core fails when a guide of the core's documentation is missing from the package.
 
-## [1.7.2] - 2026-12-11
+## [0.7.2] - 2026-12-11
 
 ### Added
 
@@ -111,7 +119,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `check:api-breaking` requires a `CHANGELOG.md` entry for every change of the public API, compatible ones included: when the snapshot differs from the merge base, `## [Unreleased]` (or the section of the repository version the branch bumps to) must hold an entry the merge base does not have, and one entry covers every change of the branch; a breaking change must still be named in a `**Breaking:**` entry and in `UPGRADING.md`.
 
-## [1.7.1] - 2026-12-10
+## [0.7.1] - 2026-12-10
 
 ### Added
 
@@ -137,7 +145,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - `astro dev` restarts the integration's setup when a file is added to or removed from `src/overrides/`, the content of the core or of an enabled module, the taxonomy files of `src/content/config/`, or `theme.favicon.file`, so a new replacement point, page or favicon is picked up and a wrong one reported without a manual restart; an edit of an existing file restarts nothing.
 - A missing optional site file (`featured/home.yaml`, the image sets, the GPS zones of the places, the fact-check ledger) still means none, while a broken one now names its file, and every schema error of a site file, a content entry, the props of a Gallery or a Wrap Around, the masters registry and the publication ledger has one format, `<file>: <path>: <message>`.
 
-## [1.6.19] - 2026-12-04
+## [0.6.19] - 2026-12-04
 
 ### Added
 
@@ -152,7 +160,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The shared safety rules of the skills and `/factcheck` agree: `content factcheck extract`, `merge`, `researched` and `review` are service writes of `data/factcheck/` that need no separate "yes" of the owner, since they never touch `src/content` and never accept a finding (`merge` only returns a changed one to `open`).
 - An edit of `site.lock.yaml`, `src/generated/images-public.json` or a site dictionary in a running `astro dev` restarts the integration's setup, so the origin, the locales, the favicon check and the titles of the `note` and `links` blocks follow it without a manual restart; an invalid lock reports its schema error and the server keeps the previous configuration until the next edit.
 
-## [1.6.18] - 2026-12-03
+## [0.6.18] - 2026-12-03
 
 ### Added
 
@@ -171,7 +179,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The mosaic beside an album description hides whenever the header leaves the text less than 320px beside it, by a threshold computed for each album, so tablet and narrow desktop widths no longer squeeze the text. A mosaic that would stand more than one row of its tiles above the text, even narrowed to 320px, is not shown, and a header without a mosaic keeps its text in a column of at least three lines instead of one long line across the header.
 - The more-documents block under a course is headed and labelled "More Courses" / "Другие курсы", matching the courses section title, instead of "More Tours" / "Другие туры".
 
-## [1.6.17] - 2026-12-03
+## [0.6.17] - 2026-12-03
 
 ### Added
 
@@ -188,7 +196,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** The `configDigest` of the image manifest hashes version 2 of the core's projection of the `images` section of `site.yaml` (`IMAGE_DIGEST_VERSION` 2), which holds only the fields encoding reads, so changing `publicOrigin`, `publicPath` or `archive.ignoreDirs` no longer makes a release stale. Every site's digest changes once and its descriptor moves with `images activate --redigest`.
 - The publication ledger records a sync of the same release to another `publicOrigin` as a new publication.
 
-## [1.6.16] - 2026-12-02
+## [0.6.16] - 2026-12-02
 
 ### Added
 
@@ -201,7 +209,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The npm release runs only after CI on `main` passes (`workflow_run`), builds the commit CI checked, and queues consecutive releases without cancelling any. Pull requests and manual runs only do a dry run. Every CI job has a timeout.
 - Any change to a file the core ships (its `files`, plus `package.json`, `README.md` and `LICENSE`) needs a new core version: `check:api-breaking` fails such a change without one, even outside a story, and lists up to 10 of the changed files. Core tests and fixtures are exempt. The ruleset of `main` and its required checks are described in `docs/publication.md`.
 
-## [1.6.15] - 2026-11-30
+## [0.6.15] - 2026-11-30
 
 ### Added
 
@@ -211,19 +219,19 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The contact form and ClientRouter navigations no longer raise CSP violations under the site's `_headers`. zod's jitless mode is now set before any schema of the form's client graph is built, so no schema probes `Function` (blocked as `eval`). Processed scripts are always built as files instead of being inlined, so ClientRouter no longer appends its `data:` module script after the inline script of the sticky header. Scripts with an `.mjs` name stay files too. The packed demo build in CI now fails, naming every page, if the core's own output still has an inline `<script type="module">`. Site builds are not checked.
 
-## [1.6.14] - 2026-11-30
+## [0.6.14] - 2026-11-30
 
 ### Added
 
 - The entry point `@picasso-ai/astrum-scena/contact` exports the contact form's handler `handleContact(request, env)`, the host guard `guardApiHost(request, next)` and the type `ContactEnv` of the form's public Cloudflare variables, so a site's Pages Functions `functions/api/contact.ts` and `functions/api/_middleware.ts` wrap them without a deep import; its graph reaches neither the integration nor Node modules. The core's README shows both wrappers, which the demo carries, and the packed demo build type-checks them with `tsc` against the tarball's declarations and bundles them with esbuild for the Workers runtime, failing on any Node module in the graph.
 
-## [1.6.13] - 2026-11-30
+## [0.6.13] - 2026-11-30
 
 ### Fixed
 
 - `prettier --write .` of a site on the core's Prettier preset no longer breaks the gates `config-lock`, `images-public-config` and `skills`: the preset formats `site.lock.yaml`, `pnpm-lock.yaml` and the core's installed skills and Claude Code agents only with a `@format` pragma, and prints `src/generated/images-public.json` with the `json-stringify` parser as its writer does, so the files the core writes keep their bytes while a skill of the site is still formatted. The packed demo build proves it: after the writers it runs `prettier --check .`, `prettier --write .` and `astrum-scena check`, failing on any core file the formatter changed, and checks that the site's Prettier ignores the built `dist/`.
 
-## [1.6.12] - 2026-11-29
+## [0.6.12] - 2026-11-29
 
 ### Added
 
@@ -245,7 +253,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The description mosaic of an album page keeps its tiles at 56px or more: when they tower over the text, the text narrows to the mosaic's height down to 320px, and a text under three lines at that width shows without a mosaic.
 - The dimension chips of the photo page show their colour at full strength: the fade of plain tags moved from `opacity` into their colour.
 
-## [1.6.11] - 2026-11-26
+## [0.6.11] - 2026-11-26
 
 ### Added
 
@@ -256,7 +264,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** The taxonomy enumerations come from the config: `site.yaml` `content.taxonomy` declares the album `categories`, the `placeKinds` from the root of the hierarchy down and the `tagKinds`, each a non-empty list of distinct kebab-case ids, with the core's former lists as defaults (`series`, `places`; `country`, `region`, `locality`; `subject`, `condition`, `motif`, `moment`, `technique`), and `site.lock.yaml` holds the effective lists. The album, category, place and tag schemas, `astrum-scena check content` and the place and tag proposals of the authoring helpers are built from them: a value outside a list fails with the file, the field and the list (`places.0.kind: "country" is not one of content.taxonomy.placeKinds [land, spot]`), the rank of a place kind is its position in `placeKinds` with the first kind as the root, which `src/content/config/places.yaml` follows (a root place has no `parentId`, any other has one of a lower rank), and `src/content/config/categories.yaml` labels exactly the declared categories, a missing or undeclared one failing with its id. A lint rule bans the default values as literals in the core outside the config layer and tests. The API snapshot changes: `site.content.taxonomy`, `src/content/config/categories.yaml`, `places` of `src/content/config/places.yaml`; `content.taxonomy` is added to `site.yaml`.
 - `check:api-breaking` fails a pull request that bumps the repository version and changes the core without a new npm version of the core, since the merge to `main` publishes only a version npm does not have yet.
 
-## [1.6.10] - 2026-11-25
+## [0.6.10] - 2026-11-25
 
 ### Added
 
@@ -272,7 +280,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The place and tag proposals of the authoring helpers take the site's locales: a name needs a text in each, and the id comes from the reference locale's text, or from the first other locale whose text has Latin letters or digits.
 - A one-locale site renders no bilingual leftovers: no `<link rel="alternate" hreflang>` (neither the locale nor `x-default`), no language block in the menu overlay, and one plain privacy link without a locale suffix in the footer of the language-neutral `/rights/` page; a two-locale site is unchanged.
 
-## [1.6.9] - 2026-11-22
+## [0.6.9] - 2026-11-22
 
 ### Added
 
@@ -289,7 +297,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - Outside CI (`CI` unset) `check:identity` and the `commit-msg` hook without the owner's list check only the generic patterns and warn on stderr instead of failing, so a contributor can run `pnpm check` and commit; in CI the list is still required.
 - The npm version of the core is `0.<epic>.<story>` of the story that releases it until the first site adopts it: the core's `package.json` moves to `0.6.9`, the first release, any higher `0.y.z` may be breaking when `UPGRADING.md` has a section for it, a site pins the exact version, and `check:upgrading` and `check:api-breaking` follow that rule; from `1.0.0` semver applies as before. The READMEs install the core from npm.
 
-## [1.6.8] - 2026-11-18
+## [0.6.8] - 2026-11-18
 
 ### Added
 
@@ -307,7 +315,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The courses transition of `UPGRADING.md` also moves the fact-check ledger entries of the moved courses to `targetCollection: courses`, without which `astrum-scena check factcheck` fails on every course.
 
-## [1.6.7] - 2026-11-17
+## [0.6.7] - 2026-11-17
 
 ### Added
 
@@ -335,7 +343,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** The fact-check review packet `data/factcheck/review.md` shows the id of each finding, which `astrum-scena content factcheck decide --set` takes; a packet written before fails `check factcheck` until `astrum-scena content factcheck review` writes it again.
 - A draft document missing a locale no longer fails the `content translation-marker` commands: its missing locales have no pair, as the content gate requires every locale only of a published document.
 
-## [1.6.6] - 2026-11-14
+## [0.6.6] - 2026-11-14
 
 ### Added
 
@@ -349,7 +357,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** A generic page of `src/content/pages` whose `slug` is the route segment of the core (`portfolio`, `articles`, `contacts`) or of an enabled module (`courses`), published or unlisted, fails the build (`page "<translationKey>": slug "courses" is the route segment of module "courses"`) instead of being silently hidden by that route; a site renames the slug.
 - **Breaking:** The course texts are the courses module's `courses.*` keys: `course.status.archive`, `course.status.current`, `moreDocuments.course.heading` and `moreDocuments.course.label` become `courses.status.archive`, `courses.status.current`, `courses.moreDocuments.heading` and `courses.moreDocuments.label` (`courses.title` keeps its name), a locale of `content.locales` missing one fails the build while the module is enabled, and a site dictionary may override them only then.
 
-## [1.6.5] - 2026-11-13
+## [0.6.5] - 2026-11-13
 
 ### Added
 
@@ -364,7 +372,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** The build and `astro dev` check the site's `src/theme/theme.css` against the token list the core ships in `api-snapshot/tokens.json`: an unknown token, a `--container-*` layout token (generated from `layout.*` of `site.yaml`) and a missing required token each fail with the file and the names. The Tailwind tokens the core reads (`--font-sans`, `--font-weight-*`, `--ease-out`, `--text-base` and others) are listed as `optional`, so a theme may override them; `pnpm check:api-snapshot` no longer checks the demo's theme, and the demo's theme drops the tokens nothing read.
 - **Breaking:** The two colors of the placeholder favicon come from `theme.favicon.background` and `theme.favicon.foreground` of `site.yaml`, which default to the previous colors, so `site.theme.favicon` is a new required branch of `site.lock.yaml` and a site reruns `pnpm config:resolve`; the dark layer of the banner shade takes `--color-shade` from the theme, and `pnpm check:color-literals` now also finds hex colors and color functions in the frontmatter, markup and scripts of `.astro` files.
 
-## [1.6.4] - 2026-11-12
+## [0.6.4] - 2026-11-12
 
 ### Added
 
@@ -378,7 +386,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** `images.rights.source` and `images.rights.webStatement` of `site.yaml` are derived from `origin` when the site leaves them out (its host and the URL of its `/rights/` page), so the domain is written once instead of three times; a written value still wins, and resolve writes the derived values into `site.lock.yaml`, where `site.images.rights.source` and `site.images.rights.webStatement` stay required. A site whose values equal the derived ones may drop both lines with no other change: its lock and `configDigest` stay the same, so no derivative is re-encoded.
 - The CI gate on breaking API changes also accepts a `**Breaking:**` entry in the `CHANGELOG.md` section of the repository version the pull request bumps to, so a story release that moves `[Unreleased]` into its version passes.
 
-## [1.6.3] - 2026-11-07
+## [0.6.3] - 2026-11-07
 
 ### Added
 
@@ -394,7 +402,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - **Breaking:** Every site file the core reads declares the shape it is written in with a required `schemaVersion`, checked before its schema: `src/config/site.yaml`, `src/config/seo.yaml`, the taxonomy files, `src/content/config/image-sets.yaml` and `src/content/featured/home.yaml` start at `1`, `config/images.yaml` renames its `version` to `schemaVersion: 2`, and the generated `images-public.json` and `images-release.json` carry `schemaVersion: 1`. A missing or unsupported version, as in a release manifest of another version, fails with the file and the versions the core reads; `configDigest` keeps its bytes, so no derivative is re-encoded.
 - Every environment variable the core reads is declared public or internal in one list of the core, and the Markdown directives (with the attributes each parser accepts), the MDX components and the content collection paths are declared in one list each, which the code and the API snapshot share.
 
-## [1.6.2] - 2026-11-02
+## [0.6.2] - 2026-11-02
 
 ### Added
 
@@ -415,14 +423,14 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The underline of the MoreDocuments heading stops at the block's edge instead of running toward the viewport edge on narrow screens.
 
-## [1.6.1] - 2026-10-25
+## [0.6.1] - 2026-10-25
 
 ### Changed
 
 - Choose public npm as the delivery channel for the core package (ADR-0016). A spike installed and updated trial packages from git tags, GitHub Packages and npm on the project's pnpm and Astro versions; npm lets sites install the core without accounts or tokens, and CI will publish releases through trusted publishing with provenance. `core` and `migrate-wp` share one version.
 - Record what a packaged core integration needs: routes, content collections, MDX components, virtual modules and Tailwind `@source` work from an installed tarball; `@astrojs/react` stays a site dependency and the build's working directory must contain the output directory. The places where `variantCssPlugin` mixes package and site roots are listed for the extraction.
 
-## [1.5.13] - 2026-10-24
+## [0.5.13] - 2026-10-24
 
 ### Fixed
 
@@ -435,7 +443,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Define practical contracts for extracting the core, customizing it and upgrading sites.
 
-## [1.5.12] - 2026-10-23
+## [0.5.12] - 2026-10-23
 
 ### Changed
 
@@ -450,7 +458,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Unused Ubuntu `.woff` files; supported browsers use `.woff2`.
 
-## [1.5.11] - 2026-10-21
+## [0.5.11] - 2026-10-21
 
 ### Security
 
@@ -462,7 +470,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Hashed `/_astro/*` files and fonts are served with `Cache-Control: public, max-age=31536000, immutable`.
 
-## [1.5.10] - 2026-10-20
+## [0.5.10] - 2026-10-20
 
 ### Added
 
@@ -472,7 +480,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Code comments in `src`, `scripts`, `functions`, `migration`, `e2e`, `config`, `.github` and the root configs are short English explanations of why, with stage and audit references dropped and stale claims corrected rather than translated; test names and CLI messages are in English too.
 
-## [1.5.9] - 2026-10-19
+## [0.5.9] - 2026-10-19
 
 ### Added
 
@@ -489,7 +497,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - `commit-msg` rejects an unlisted type, a malformed header and AI attribution in any trailer or "made/generated with" phrase; `check:local-paths` catches home, Windows, escaped, Homebrew and temp-folder paths in files of any size; the production build scan covers every text file and checks the image host on every page.
 - e2e tests take the viewer copyright from the image config instead of a literal.
 
-## [1.5.8] - 2026-10-18
+## [0.5.8] - 2026-10-18
 
 ### Changed
 
@@ -505,7 +513,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - With reduced motion requested, hovered or focused menu labels and the sticky header's logo swap no longer move.
 - A hovered home slider arrow now reaches full opacity instead of staying at 0.55.
 
-## [1.5.7] - 2026-10-16
+## [0.5.7] - 2026-10-16
 
 ### Changed
 
@@ -513,7 +521,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - Every CSS comment is a short English note on why, or is gone: stage labels, audit references and legacy theme file paths are removed, as are the Russian header of the generated layout tokens file and the legacy names in the menu animation comments.
 - The CSS rework is complete: against the measurement before it, CSS per page is down 52 % raw on the home page, 36 % on an album, 37 % on a photo and 30 % on an article.
 
-## [1.5.6] - 2026-10-16
+## [0.5.6] - 2026-10-16
 
 ### Changed
 
@@ -521,7 +529,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - CSS per page drops further on pages with these components: an album from 18.2 to 17.0 KB gzip, a photo from 17.6 to 16.6 KB and an article from 20.7 to 19.5 KB; the home page, which renders none of them, is unchanged.
 - E2E harness builds (`PORTFOLIO_E2E`, `MORE_DOCS_E2E`) load every variant, because the harness renders unselected ones; production builds are unaffected.
 
-## [1.5.5] - 2026-10-16
+## [0.5.5] - 2026-10-16
 
 ### Changed
 
@@ -531,7 +539,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - Social link items carry a `social-icon--<id>` modifier instead of the bare id as a class, so a link id no longer collides with page classes such as the contacts layout's `.contacts`; the icons stay in place.
 - These stylesheets also bypass Tailwind's lightningcss step, so the course badge's `-webkit-backdrop-filter` (Safari before 18) is written by hand, and `color-mix()` fallbacks are dropped there as in 1.5.4.
 
-## [1.5.4] - 2026-10-16
+## [0.5.4] - 2026-10-16
 
 ### Changed
 
@@ -542,7 +550,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - A new push to a PR cancels that PR's stale CI run; runs on `main` are never cancelled.
 - The contact-form and MoreDocuments E2E suites run in one CI job, `contact-more-docs-e2e`, to share one container start.
 
-## [1.5.3] - 2026-10-15
+## [0.5.3] - 2026-10-15
 
 ### Changed
 
@@ -551,7 +559,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - Component rules sit below Tailwind utilities, so a utility class in markup now overrides a component rule; the published site renders unchanged.
 - `pnpm css:coverage` counts unlayered rules and the `components` layer as own CSS; Tailwind's `theme`, `base` and `utilities` layers and the `vendor` layer are not counted.
 
-## [1.5.2] - 2026-10-14
+## [0.5.2] - 2026-10-14
 
 ### Added
 
@@ -567,7 +575,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The header logo scroll-fade and the top-section parallax work again in production builds: the CSS minifier no longer merges `animation-timeline` into the `animation` shorthand, which Chrome rejected.
 
-## [1.5.1] - 2026-10-14
+## [0.5.1] - 2026-10-14
 
 ### Added
 
@@ -583,7 +591,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Five `/status/` tone classes (`fg`, `note`, `heading`, `published`, `review`) that no markup emitted.
 
-## [1.4.5] - 2026-10-14
+## [0.4.5] - 2026-10-14
 
 ### Added
 
@@ -603,7 +611,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - Per-network host pinning for social links; external links must be https.
 - Owner name and site title from the i18n dictionaries, and the temporary locale-literal ESLint exemption for `rights.astro` and `site-footer.astro`.
 
-## [1.4.4] - 2026-10-14
+## [0.4.4] - 2026-10-14
 
 ### Added
 
@@ -619,7 +627,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The hardcoded `SITE_ORIGIN` constant and the fact-check own-domain list.
 
-## [1.4.3] - 2026-10-14
+## [0.4.3] - 2026-10-14
 
 ### Added
 
@@ -633,7 +641,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - The language switcher renders nothing on a one-locale site.
 - The ESLint ban on `'en'`/`'ru'` literals now covers the page tree. Only `rights.astro` and `site-footer.astro` stay exempt until 1.4.5.
 
-## [1.4.2] - 2026-10-13
+## [0.4.2] - 2026-10-13
 
 ### Added
 
@@ -647,7 +655,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - Translation pairs are built from the reference locale and each other active locale. `content:translation-marker` labels each line with the translation locale.
 - `translatedFromDigest` is forbidden on the reference locale instead of being allowed only on `en`. The rule moved from the content schema to `content:validate` (code `reference-marker`), and `locale-gap` now requires every active locale.
 
-## [1.4.1] - 2026-10-13
+## [0.4.1] - 2026-10-13
 
 ### Changed
 
@@ -660,7 +668,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `src/lib/cards/presentation.ts`; the card presentation list now lives in `src/config/variants.ts`.
 
-## [1.3.3] - 2026-10-13
+## [0.3.3] - 2026-10-13
 
 ### Changed
 
@@ -671,7 +679,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The one-off `content:translation-marker:stamp` backfill and its mode.
 
-## [1.3.2] - 2026-10-12
+## [0.3.2] - 2026-10-12
 
 ### Changed
 
@@ -679,7 +687,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - A pre-v3 release manifest gets the same "not renderable by the v3 site runtime" error wherever it is read. Other manifest read errors name the file. Activation reports why the current descriptor could not be loaded.
 - The sha256 format is declared once, in `src/lib/sha256-schema.ts`, and imported by the content, image, fact-check and migration schemas.
 
-## [1.3.1] - 2026-10-12
+## [0.3.1] - 2026-10-12
 
 ### Changed
 
@@ -691,13 +699,13 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `scripts/lib/site-content.ts` and `scripts/lib/site-layout.ts`; their callers load the section they need through the shared loader.
 
-## [1.2.6] - 2026-10-12
+## [0.2.6] - 2026-10-12
 
 ### Fixed
 
 - Fact-check end notes (`:::note{claim=…}`) may sit before or after an article's trailing `:::links` blocks: `/factcheck-apply` edits them in place instead of stopping, a new note block goes before the links, and translation freshness ignores the notes in both layouts.
 
-## [1.2.5] - 2026-10-12
+## [0.2.5] - 2026-10-12
 
 ### Changed
 
@@ -708,7 +716,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - `fixture-drift.test.ts`, which only re-ran `content:fixture:check`.
 
-## [1.2.4] - 2026-10-12
+## [0.2.4] - 2026-10-12
 
 ### Changed
 
@@ -724,7 +732,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The empty translation drafts folder under `docs/` and its `.gitignore`, `.prettierignore` and `lint:md` exclusions.
 
-## [1.2.3] - 2026-10-12
+## [0.2.3] - 2026-10-12
 
 ### Changed
 
@@ -735,14 +743,14 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The `src/generated/photo-colormode.json` sidecar and the `check:colormode` gate in `pnpm check`.
 
-## [1.2.2] - 2026-10-10
+## [0.2.2] - 2026-10-10
 
 ### Changed
 
 - Live data now sits in folders named by its reader: the master registry moved to `data/images/masters.jsonl` (the fixture registry follows as `tests/fixtures/images/masters.jsonl`), and the fact-check ledger to `data/factcheck/ledger.yaml`; `/add-album`, `/process-images`, `/factcheck` and `/factcheck-apply` use the new paths.
 - The registry and the ledger are each read through one loader with the path defined in one place; `content:factcheck:extract` recreates the ledger folder when it is missing.
 
-## [1.2.1] - 2026-10-10
+## [0.2.1] - 2026-10-10
 
 ### Changed
 
@@ -755,27 +763,27 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - The unused `appliedAt`/`appliedDigest` markers and the `applied` count in the fact-check ledger and review packet.
 
-## [1.1.8] - 2026-10-09
+## [0.1.8] - 2026-10-09
 
 ### Changed
 
 - CI skips a Playwright job (`e2e`, `contact-e2e`, `images-e2e`, `portfolio-e2e`, `more-docs-e2e`) when the same build with the same test inputs already passed it, so commits that touch only documentation run no Playwright at all; a skipped job stays green and states the reason in the run summary, and the live image and portfolio checks always run.
 - The five Playwright jobs share one reusable workflow, and their reports are now named `<job>-playwright-report`.
 
-## [1.1.7] - 2026-10-09
+## [0.1.7] - 2026-10-09
 
 ### Changed
 
 - Content-ops skills no longer forbid `pnpm build`: after a run that changed files they build the site before reporting done, like any other change; `/validate` keeps its own build order after owner confirmation.
 - PR labels follow one documented scheme: at least one type label and every matching risk label.
 
-## [1.1.6] - 2026-10-09
+## [0.1.6] - 2026-10-09
 
 ### Added
 
 - A `commit-msg` hook rejects AI attribution (a `Co-authored-by` trailer naming Claude, Codex, Cursor, Copilot, Gemini or another AI tool, and "Generated with…" lines) and scopes outside the list in `AGENTS.md`, which it reads as the single source; commits without a scope, merges, reverts and fixups pass.
 
-## [1.1.5] - 2026-10-09
+## [0.1.5] - 2026-10-09
 
 ### Changed
 
@@ -783,7 +791,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 - `@ts-ignore` and `@ts-expect-error` without an explanation are lint errors, and an unused `eslint-disable` directive is now an error instead of a warning.
 - Agent style instructions drop every rule the linter or Prettier now checks.
 
-## [1.1.4] - 2026-10-09
+## [0.1.4] - 2026-10-09
 
 ### Changed
 
@@ -795,7 +803,7 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Builds are reproducible: the gallery script loads from one fixed place instead of following whichever gallery finishes rendering first.
 
-## [1.1.3] - 2026-10-09
+## [0.1.3] - 2026-10-09
 
 ### Changed
 
@@ -805,14 +813,14 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Tests that duplicated a gate or pinned the current corpus: the repository content snapshot test and the layout-token check against the real `site.yaml`.
 
-## [1.1.2] - 2026-10-09
+## [0.1.2] - 2026-10-09
 
 ### Fixed
 
 - Script headers, the content-model doc and ADR-0011 no longer claim that the on-demand migration checks run in `pnpm check` or CI, or that `/factcheck-apply` writes applied markers or refreshes the fact-check digest.
 - Code comments no longer name the retired image domain or the site domain.
 
-## [1.1.1] - 2026-10-08
+## [0.1.1] - 2026-10-08
 
 ### Removed
 
@@ -822,9 +830,9 @@ The versions below are the repository's `1.<epic>.<story>` versions; the npm pac
 
 - Image descriptor checks now suggest commands that exist, and docs and agent skills no longer point at removed tools.
 
-## Before 1.1.1 (2026-07-19 to 2026-09-29)
+## Before [0.1.1], the former 1.1.1 (2026-07-19 to 2026-09-29)
 
-The `0.x` line built the engine as a single photography site, migrated from WordPress, before the cleanup that started at 1.1.1. In summary:
+The site's earlier numbering, the versions before the former 1.1.1 (now [0.1.1]), built the engine as a single photography site, migrated from WordPress, before the cleanup that started there. In summary:
 
 - Astro with React islands, strict TypeScript and Tailwind v4; ESLint, Prettier, Vitest, markdownlint and Husky; a CI workflow for typecheck, lint, format, markdown, tests and build.
 - A bilingual site shell: header, desktop navigation, a fullscreen menu overlay, footer, a route-aware language switcher, a no-flash theme toggle with a dark default, and design tokens with self-hosted Ubuntu and fluid typography.

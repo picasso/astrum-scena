@@ -72,8 +72,8 @@ The [documentation](docs/README.md) ships in the package, for the version instal
 
 ## Versions and upgrades
 
-Until the first site adopts the core, its version is `0.<epic>.<story>` and any higher version may be
-breaking, so a site pins the exact version; from `1.0.0` it follows semver. Every breaking release
+Until the first site adopts the core, its version is `0.y.z`, where a breaking release raises `y` and
+any other `z`, and a site pins the exact version; from `1.0.0` it follows semver. Every breaking release
 has a section in [`UPGRADING.md`](https://github.com/picasso/astrum-scena/blob/main/UPGRADING.md), which a site applies one release at a time;
 the [version policy](docs/versions.md#versions) and [upgrading](docs/upgrading.md) describe both.
 

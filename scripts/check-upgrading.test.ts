@@ -23,7 +23,9 @@ const run = () =>
 
 beforeEach(() => {
 	root = mkdtempSync(path.join(tmpdir(), 'upgrading-'))
-	write('packages/core/package.json', '{ "version": "0.4.0" }\n')
+	write('package.json', '{ "version": "0.4.0" }\n')
+	write('packages/core/package.json', '{ "name": "fixture-core", "version": "0.4.0" }\n')
+	write('UPGRADING.md', '# Upgrading\n\n## [Unreleased]\n')
 })
 
 afterEach(() => {
@@ -68,7 +70,23 @@ it('passes complete entries and fails one without a part, with its number and th
 	expect(failed.stderr).toContain('lacks **Verify:**')
 })
 
+it('fails when the repository, the core and migrate-wp differ in version, naming each', () => {
+	write('packages/migrate-wp/package.json', '{ "name": "fixture-wp", "version": "0.4.0" }\n')
+	const passed = run()
+	expect(passed.status, passed.stderr).toBe(0)
+
+	write('package.json', '{ "version": "0.3.9" }\n')
+	const repoBehind = run()
+	expect(repoBehind.status).toBe(1)
+	expect(repoBehind.stderr).toContain('repository 0.3.9, fixture-core@0.4.0, fixture-wp@0.4.0')
+
+	write('package.json', '{ "version": "0.4.0" }\n')
+	write('packages/migrate-wp/package.json', '{ "name": "fixture-wp", "version": "0.4.1" }\n')
+	expect(run().stderr).toContain('repository 0.4.0, fixture-core@0.4.0, fixture-wp@0.4.1')
+})
+
 it('fails without UPGRADING.md', () => {
+	rmSync(path.join(root, 'UPGRADING.md'))
 	const result = run()
 	expect(result.status).toBe(1)
 	expect(result.stderr).toContain('check:upgrading FAILED: UPGRADING.md')

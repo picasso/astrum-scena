@@ -3,8 +3,8 @@
 A site that starts from a WordPress export moves its content over with a second package,
 `@picasso-ai/astrum-scena-migrate-wp`, and its bin `astrum-scena-migrate-wp`. The core never imports
 it: the package reaches the core only through the entry point `@picasso-ai/astrum-scena/migration`,
-and a site without a migration never installs it. Its README describes each file it reads and
-writes: <https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md>. Every
+and a site without a migration never installs it. Its reference describes each file it reads and
+writes: <https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md>. Every
 command and option is in the [reference](reference/migrate-wp-cli.md).
 
 ## When to install it
@@ -112,18 +112,18 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
    also prepares the catalog and previews for matching the masters.
 2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
    becomes, its publication intent and translation
-   ([keys and example](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#content-decisionsyaml)). `decisions:review` renders the review packet and
+   ([keys and example](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#content-decisionsyaml)). `decisions:review` renders the review packet and
    `decisions:check` fails on a structural error, an open blocking item or a stale packet. The editorial
    the import also needs is written the same way: the albums' categories in
-   [`album-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#album-editorialyaml), the photos' capture dates and places in
-   [`photo-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#photo-editorialyaml), the legacy terms' mapping in
-   [`taxonomy-aliases.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#taxonomy-aliasesyaml) and the published album's text in
-   [`publication-input.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#publication-inputyaml).
+   [`album-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#album-editorialyaml), the photos' capture dates and places in
+   [`photo-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#photo-editorialyaml), the legacy terms' mapping in
+   [`taxonomy-aliases.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#taxonomy-aliasesyaml) and the published album's text in
+   [`publication-input.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#publication-inputyaml).
 3. **Translate and correct.** The translations the import applies from the reference locale live in
-   [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#import-translationsyaml), each with the digest of its reference
+   [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#import-translationsyaml), each with the digest of its reference
    source; `translations:review` and `translations:check` keep them and their packet current. The
    `import-wp` skill runs the errata loop: a correction to the corpus, made with the owner's consent,
-   is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/README.md#erratayaml) (`errata:check`); `translations:review` still renders
+   is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#erratayaml) (`errata:check`); `translations:review` still renders
    a translation whose digest went stale, marked `stale`, and the owner corrects it in
    `import-translations.yaml`; then `translations:refresh-digest --key <key>`, `translations:check`
    and `import --check` run. The import and `translations:check` reject a stale digest and name its

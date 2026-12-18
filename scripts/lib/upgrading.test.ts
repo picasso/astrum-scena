@@ -8,12 +8,14 @@ import {
 	nextBreaking,
 	parseUpgrading,
 	parseVersion,
+	publishedVersions,
 	removedEntries,
 	sectionHeadings,
 	sharedVersionErrors,
 	shippedFiles,
 	unreleasedPackageErrors,
 	versionBumpErrors,
+	versionErrors,
 } from './upgrading.ts'
 
 const v = (text: string) => parseVersion(text)!
@@ -65,6 +67,23 @@ describe('version policy', () => {
 		expect(isCompatibleBump(v('1.2.3'), v('1.2.4'))).toBe(true)
 		expect(isCompatibleBump(v('1.2.3'), v('2.0.0'))).toBe(false)
 		expect(isCompatibleBump(v('1.2.3'), v('1.2.3'))).toBe(false)
+	})
+
+	it('takes 0.(y+1).0 or 1.0.0 as breaking from the last story release 0.8.5 on', () => {
+		expect(nextBreaking(v('0.8.5'))).toEqual(v('0.9.0'))
+		expect(nextBreaking(v('0.8.6'))).toEqual(v('0.9.0'))
+		for (const to of ['0.9.0', '1.0.0'])
+			expect(isBreakingBump(v('0.8.6'), v(to)), to).toBe(true)
+		for (const to of ['0.8.7', '0.9.1', '0.10.0', '1.0.1'])
+			expect(isBreakingBump(v('0.8.6'), v(to)), to).toBe(false)
+	})
+
+	it('takes only a higher patch as compatible from the last story release on', () => {
+		expect(isCompatibleBump(v('0.8.4'), v('0.8.5'))).toBe(true)
+		expect(isCompatibleBump(v('0.8.5'), v('0.8.6'))).toBe(true)
+		expect(isCompatibleBump(v('0.8.6'), v('0.8.12'))).toBe(true)
+		for (const to of ['0.9.0', '0.10.0', '1.0.0', '0.8.6'])
+			expect(isCompatibleBump(v('0.8.6'), v(to)), to).toBe(false)
 	})
 
 	it('reads only x.y.z', () => {
@@ -167,13 +186,11 @@ describe('checkUpgrading', () => {
 			),
 		).toEqual([])
 		const errors = checkUpgrading(
-			upgrading(['Unreleased'], ['2.0.0', entry('`b`')], ['0.6.9', entry('`a`')]),
-			'2.0.0',
+			upgrading(['Unreleased'], ['3.0.0', entry('`b`')], ['0.6.9', entry('`a`')]),
+			'3.0.0',
 		)
 		expect(errors).toHaveLength(1)
-		expect(errors[0]).toMatch(
-			/\[2\.0\.0\] does not follow \[0\.6\.9\].*expected a higher 0\.y\.z or 1\.0\.0/,
-		)
+		expect(errors[0]).toMatch(/\[3\.0\.0\] does not follow \[0\.6\.9\]/)
 		expect(
 			checkUpgrading(
 				upgrading(['Unreleased'], ['0.6.9', entry('`a`')], ['0.7.0', entry('`b`')]),
@@ -184,7 +201,9 @@ describe('checkUpgrading', () => {
 
 	it('requires every release section from 1.0.0 on, the oldest too, to be a major', () => {
 		expect(checkUpgrading(upgrading(['Unreleased'], ['1.1.0', entry('`a`')]), '1.1.0')).toEqual(
-			['line 11: [1.1.0] is not the version of a breaking release (x.0.0 from 1.0.0 on)'],
+			[
+				'line 11: [1.1.0] is not the version of a breaking release (0.y.0 after 0.8.5, x.0.0 from 1.0.0 on)',
+			],
 		)
 		expect(checkUpgrading(upgrading(['Unreleased'], ['0.6.9', entry('`a`')]), '0.6.9')).toEqual(
 			[],
@@ -192,6 +211,60 @@ describe('checkUpgrading', () => {
 		expect(checkUpgrading(upgrading(['Unreleased'], ['1.0.0', entry('`a`')]), '1.0.2')).toEqual(
 			[],
 		)
+	})
+
+	it('requires a section after the last story release to be a 0.y.0, the old ones as they are', () => {
+		const old = [
+			['0.7.4', entry('`d`')],
+			['0.7.1', entry('`c`')],
+			['0.6.10', entry('`b`')],
+			['0.6.9', entry('`a`')],
+		] as [string, string][]
+		expect(checkUpgrading(upgrading(['Unreleased'], ...old), '0.8.5')).toEqual([])
+		expect(
+			checkUpgrading(
+				upgrading(
+					['Unreleased'],
+					['0.10.0', entry('`f`')],
+					['0.9.0', entry('`e`')],
+					...old,
+				),
+				'0.10.0',
+			),
+		).toEqual([])
+		expect(
+			checkUpgrading(upgrading(['Unreleased'], ['0.9.1', entry('`e`')], ...old), '0.9.1'),
+		).toEqual([
+			'line 11: [0.9.1] is not the version of a breaking release (0.y.0 after 0.8.5, x.0.0 from 1.0.0 on)',
+		])
+		expect(
+			checkUpgrading(
+				upgrading(['Unreleased'], ['0.10.0', entry('`f`')], ['0.8.5', entry('`e`')]),
+				'0.10.0',
+			),
+		).toEqual([])
+		const skipped = checkUpgrading(
+			upgrading(['Unreleased'], ['0.11.0', entry('`f`')], ['0.9.0', entry('`e`')], ...old),
+			'0.11.0',
+		)
+		expect(skipped).toEqual([
+			expect.stringMatching(
+				/\[0\.11\.0\] does not follow \[0\.9\.0\].*expected 0\.10\.0 or 1\.0\.0/,
+			),
+		])
+	})
+
+	it('takes 2.0.0 right after a 0.x section, since 1.0.0 may ship without one', () => {
+		const zero = ['0.9.0', entry('`a`')] as [string, string]
+		expect(
+			checkUpgrading(upgrading(['Unreleased'], ['2.0.0', entry('`b`')], zero), '2.0.0'),
+		).toEqual([])
+		expect(
+			checkUpgrading(upgrading(['Unreleased'], ['1.0.0', entry('`b`')], zero), '1.0.0'),
+		).toEqual([])
+		expect(
+			checkUpgrading(upgrading(['Unreleased'], ['3.0.0', entry('`b`')], zero), '3.0.0'),
+		).toEqual([expect.stringMatching(/\[3\.0\.0\] does not follow \[0\.9\.0\]/)])
 	})
 
 	it('rejects a section above the core version', () => {
@@ -234,11 +307,42 @@ describe('versionBumpErrors', () => {
 		])
 	})
 
-	it('requires a section for 1.0.0 and for each major after it', () => {
-		expect(versionBumpErrors('0.6.9', '1.0.0', empty)).toEqual([
-			'the breaking release 0.6.9 → 1.0.0 needs a `## [1.0.0]` section in UPGRADING.md',
+	it('passes 1.0.0 without transitions as a declaration of stability, a section with them', () => {
+		expect(versionBumpErrors('0.6.9', '1.0.0', empty)).toEqual([])
+		expect(versionBumpErrors('0.9.3', '1.0.0', empty)).toEqual([])
+		expect(versionBumpErrors('0.9.3', '1.0.0', pending)).toEqual([
+			'the breaking release 0.9.3 → 1.0.0 needs a `## [1.0.0]` section in UPGRADING.md',
+			'move the [Unreleased] entries of UPGRADING.md into [1.0.0], the release they ship in',
+		])
+		expect(
+			versionBumpErrors('0.9.3', '1.0.0', upgrading(['Unreleased'], ['1.0.0', entry('`a`')])),
+		).toEqual([])
+	})
+
+	it('requires a section for each major from 1.0.0 on', () => {
+		expect(versionBumpErrors('1.2.3', '2.0.0', empty)).toEqual([
+			'the breaking release 1.2.3 → 2.0.0 needs a `## [2.0.0]` section in UPGRADING.md',
 		])
 		expect(versionBumpErrors('1.2.3', '2.0.0', major)).toEqual([])
+	})
+
+	it('releases this story as a compatible 0.8.4 → 0.8.5', () => {
+		expect(versionBumpErrors('0.8.4', '0.8.5', empty)).toEqual([])
+	})
+
+	it('takes a patch as a fix and the next minor as the breaking release after 0.8.5', () => {
+		const minor = upgrading(['Unreleased'], ['0.9.0', entry('`a`')])
+		expect(versionBumpErrors('0.8.5', '0.8.6', empty)).toEqual([])
+		expect(versionBumpErrors('0.8.6', '0.9.0', minor)).toEqual([])
+		expect(versionBumpErrors('0.8.6', '0.9.0', empty)).toEqual([
+			'the breaking release 0.8.6 → 0.9.0 needs a `## [0.9.0]` section in UPGRADING.md',
+		])
+		expect(versionBumpErrors('0.8.6', '0.8.7', pending)).toEqual([
+			'UPGRADING.md has transitions for 0.8.7, so 0.8.6 → 0.8.7 must be the breaking release 0.9.0 or 1.0.0',
+		])
+		expect(versionBumpErrors('0.8.6', '0.10.0', empty)).toEqual([
+			'0.8.6 → 0.10.0 is neither a fix or compatible release nor the breaking release 0.9.0 or 1.0.0',
+		])
 	})
 
 	it('fails a compatible bump from 1.0.0 on when transitions are pending', () => {
@@ -348,7 +452,7 @@ describe('unreleasedPackageErrors', () => {
 		expect(
 			unreleasedPackageErrors('core', '0.6.10', '0.6.10', ['src/a.ts', 'README.md']),
 		).toEqual([
-			"the shipped files of the core change (src/a.ts, README.md) but its npm version stays 0.6.10; bump it to the story's 0.<epic>.<story> in the same pull request",
+			'the shipped files of the core change (src/a.ts, README.md) but its npm version stays 0.6.10; bump it in the same pull request (packages/core/docs/versions.md)',
 		])
 	})
 
@@ -371,8 +475,37 @@ describe('unreleasedPackageErrors', () => {
 describe('unreleasedPackageErrors of migrate-wp', () => {
 	it('names the package whose shipped files change without a new version', () => {
 		expect(unreleasedPackageErrors('migrate-wp', '0.8.1', '0.8.1', ['README.md'])).toEqual([
-			"the shipped files of the migrate-wp change (README.md) but its npm version stays 0.8.1; bump it to the story's 0.<epic>.<story> in the same pull request",
+			'the shipped files of the migrate-wp change (README.md) but its npm version stays 0.8.1; bump it in the same pull request (packages/core/docs/versions.md)',
 		])
+	})
+})
+
+describe('versionErrors', () => {
+	const core = { name: '@scope/core', version: '0.8.4' }
+	const migrateWp = { name: '@scope/migrate-wp', version: '0.8.4' }
+
+	it('passes a repository at the version of every published package', () => {
+		expect(versionErrors('0.8.4', [core, migrateWp])).toEqual([])
+		expect(versionErrors('0.8.4', [])).toEqual([])
+	})
+
+	it('names the repository and each package when one differs', () => {
+		expect(versionErrors('0.8.4', [{ ...core, version: '0.8.5' }, migrateWp])).toEqual([
+			'the repository and the published packages must share one version: repository 0.8.4, @scope/core@0.8.5, @scope/migrate-wp@0.8.4',
+		])
+		expect(versionErrors('0.8.5', [core, migrateWp])).toHaveLength(1)
+	})
+})
+
+describe('publishedVersions', () => {
+	it('reads the core and migrate-wp, skipping a missing or private one', () => {
+		const files: Record<string, string> = {
+			'packages/core/package.json': '{ "name": "c", "version": "0.8.4" }',
+			'packages/migrate-wp/package.json':
+				'{ "name": "w", "version": "0.0.0", "private": true }',
+		}
+		expect(publishedVersions((file) => files[file])).toEqual([{ name: 'c', version: '0.8.4' }])
+		expect(publishedVersions(() => undefined)).toEqual([])
 	})
 })
 

@@ -80,7 +80,7 @@ export function openEntryErrors(
 			continue
 		}
 		const target = targets[0]!
-		if (target === 'triage' || /^epic \d+$/.test(target)) continue
+		if (target === 'triage' || target === 'backlog' || /^epic \d+$/.test(target)) continue
 		if (/^wontfix:/.test(target)) {
 			errors.push(
 				`${at(entry)}: target wontfix in the open file — move the entry to the history`,
@@ -90,7 +90,7 @@ export function openEntryErrors(
 		const key = /^story (\S+)$/.exec(target)?.[1]
 		if (key === undefined) {
 			errors.push(
-				`${at(entry)}: target "${target}" is not story <key>, epic <N>, triage or wontfix: <reason>`,
+				`${at(entry)}: target "${target}" is not story <key>, epic <N>, backlog, triage or wontfix: <reason>`,
 			)
 			continue
 		}
