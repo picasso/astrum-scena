@@ -222,9 +222,11 @@ jobs:
               env:
                   LIVE_CHECKS: ${{ inputs.live-checks }}
                   DEPLOY: ${{ inputs.deploy && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+                  SITE_ARTIFACT: ${{ inputs.site-artifact }}
               run: |
                   [[ "$LIVE_CHECKS" == true ]] || echo "::notice::live: skipped — live-checks is false"
                   [[ "$DEPLOY" == true ]] || echo "::notice::deploy: skipped — it runs only on a push to main with deploy: true"
+                  [[ -z "$SITE_ARTIFACT" ]] || echo "::notice::commits: skipped — the site comes from the artifact ${SITE_ARTIFACT}, which has no git history"
 
             # the tree this run tested (the merge with main of that moment), for `reuse` on main
             - name: Record the tested tree
@@ -244,6 +246,35 @@ jobs:
                   path: ${{ runner.temp }}/tested-tree/
                   if-no-files-found: error
                   retention-days: 30
+
+    # Every commit of the pull request (base..head) against the types and scopes of the "Commits"
+    # section of the site's AGENTS.md, by the rule of the commit-msg hook `install` writes, which runs
+    # only where husky set it up. A site taken from an artifact has no history: `gates` says so.
+    commits:
+        if: github.event_name == 'pull_request' && inputs.site-artifact == ''
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: ${{ inputs.node-version-file }}
+                  cache: pnpm
+
+            - run: pnpm install --frozen-lockfile
+
+            - name: Commit messages (astrum-scena commit-msg)
+              run: pnpm exec astrum-scena commit-msg --range "$BASE_SHA..$HEAD_SHA"
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
     # Read-only: `images check-live` compares the bucket and the public origin with the release
     # descriptor; nothing here syncs, prunes or activates a release. The explicit result of gates, since

@@ -29,6 +29,7 @@ import {
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS, stampVersion } from '../packages/core/src/cli/install/bundle.ts'
+import { HOOK_FILE } from '../packages/core/src/cli/install/commit-msg-hook.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { writeSiteFiles } from '../packages/core/src/config/__fixtures__/site-files.ts'
 import {
@@ -1767,6 +1768,8 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 		if (!text.includes(marker)) problems.push(`AGENTS.md lacks ${marker}`)
 	for (const file of INSTALLED_CONFIGS)
 		if (!existsSync(join(site, file))) problems.push(`${BIN} install wrote no ${file}`)
+	if (stampVersion(readIfFile(join(site, HOOK_FILE))) === undefined)
+		problems.push(`${BIN} install wrote no stamped ${HOOK_FILE}`)
 	if (problems.length > 0)
 		throw new Error(`${BIN} install in the packed demo:\n  ${problems.join('\n  ')}`)
 }

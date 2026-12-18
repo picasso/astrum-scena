@@ -585,6 +585,48 @@ describe('site.yml', () => {
 			expect(step.if, step.name ?? step.uses).toMatch(/^steps\.|^always\(\)/)
 	})
 
+	describe('commits', () => {
+		const commits = site.jobs.commits!
+
+		it('checks every commit of a pull request of a site repository with the full history', () => {
+			expect(commits.if).toBe(
+				"github.event_name == 'pull_request' && inputs.site-artifact == ''",
+			)
+			expect(commits.permissions).toEqual({ contents: 'read' })
+			expect(commits.needs).toBeUndefined()
+			const checkout = commits.steps!.find((step) =>
+				step.uses?.startsWith('actions/checkout@'),
+			)
+			expect(checkout?.with?.['fetch-depth']).toBe(0)
+			const runs = commits.steps!.map((step) => step.run ?? '')
+			const install = runs.indexOf('pnpm install --frozen-lockfile')
+			const check = runs.indexOf(
+				'pnpm exec astrum-scena commit-msg --range "$BASE_SHA..$HEAD_SHA"',
+			)
+			expect(install).toBeGreaterThan(-1)
+			expect(check).toBeGreaterThan(install)
+			expect(commits.steps![check]!.env).toEqual({
+				BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+				HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+			})
+			expect(JSON.stringify(commits)).not.toMatch(/secrets\./)
+		})
+
+		it('is named in a notice of gates when the site comes from an artifact', () => {
+			const skipped = steps('gates').find((step) => step.name === 'Skipped jobs')!
+			expect(skipped.env!.SITE_ARTIFACT).toBe('${{ inputs.site-artifact }}')
+			const env = { ...skipped.env, LIVE_CHECKS: 'true', DEPLOY: 'true' }
+			const demo = runScript(skipped.run!, { ...env, SITE_ARTIFACT: 'demo-site' })
+			expect(demo.status).toBe(0)
+			expect(demo.stdout).toBe(
+				'::notice::commits: skipped — the site comes from the artifact demo-site, which has no git history\n',
+			)
+			const repository = runScript(skipped.run!, { ...env, SITE_ARTIFACT: '' })
+			expect(repository.status).toBe(0)
+			expect(repository.stdout).toBe('')
+		})
+	})
+
 	it('checks the bucket only with the read-only check-live', () => {
 		const runs = steps('live')
 			.map((step) => step.run ?? '')

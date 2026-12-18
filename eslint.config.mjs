@@ -162,6 +162,7 @@ const ADAPTERS = [
 	'blocks/gallery/image-sets',
 ]
 const COMPUTATIONS = [
+	'commit-message',
 	'banner/select',
 	'cards/select',
 	...[

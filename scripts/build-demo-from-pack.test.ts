@@ -24,6 +24,8 @@ import {
 	TEMPLATE_DIR,
 	WORKSPACE_FILE,
 } from '../packages/core/src/cli/commands/init.ts'
+import { stampText } from '../packages/core/src/cli/install/bundle.ts'
+import { HOOK_COMMAND, HOOK_FILE } from '../packages/core/src/cli/install/commit-msg-hook.ts'
 import { GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { loadSiteConfig, loadSiteSection } from '../packages/core/src/config/loader.ts'
 import { SERVICE_COPY_LOCALE } from '../packages/core/src/config/locale-schema.ts'
@@ -1622,6 +1624,8 @@ describe('assertInstall', () => {
 		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-install-'))
 		writeFileSync(join(site, 'AGENTS.md'), `${AGENTS_BLOCK_MARKERS.join('\nrules\n')}\n`)
 		for (const file of INSTALLED_CONFIGS) writeFileSync(join(site, file), '\n')
+		mkdirSync(join(site, dirname(HOOK_FILE)))
+		writeFileSync(join(site, HOOK_FILE), `# ${stampText('1.0.0')}\n${HOOK_COMMAND}\n`)
 		return site
 	}
 
@@ -1667,6 +1671,13 @@ describe('assertInstall', () => {
 					output: OUTPUT[args.join(' ')]!,
 				})),
 			).toThrow(`wrote no ${INSTALLED_CONFIGS[0]}`)
+			writeFileSync(join(site, HOOK_FILE), `${HOOK_COMMAND}\n`)
+			expect(() =>
+				assertInstall(site, (_cwd, args) => ({
+					status: 0,
+					output: OUTPUT[args.join(' ')]!,
+				})),
+			).toThrow(`wrote no stamped ${HOOK_FILE}`)
 		} finally {
 			rmSync(site, { recursive: true, force: true })
 		}
