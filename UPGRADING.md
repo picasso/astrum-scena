@@ -38,6 +38,46 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `actions: read`, `reuse`
+
+**Before:** The site's workflow grants the caller job of `site.yml` `contents: read` and
+`deployments: write`, and every push to `main` runs all the checks of `gates` again:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        permissions:
+            contents: read
+            deployments: write
+```
+
+**After:** `site.yml` has a `reuse` job that reads the artifacts of pull request runs, so the caller
+job also grants `actions: read`; without it GitHub rejects the whole workflow, even with
+`reuse: false`. On a push to `main` that merges a pull request whose passed run tested the same tree,
+`gates` skips the lint, typecheck, `astrum-scena check` and the ledger check; the build,
+`dist check`, `live` and the deploy run as before. The new input `reuse` (default `true`) turns it
+off, and the output `verified` lets the site's own jobs skip on the same tree:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        permissions:
+            contents: read
+            actions: read
+            deployments: write
+```
+
+**Order:** In the same commit as the bump of the core and of the `site.yml` reference.
+
+**Writers:** none.
+
+**Verify:** The next pull request run passes and its `gates` job uploads an artifact
+`tested-tree-<tree sha>`; after its merge commit lands on `main`, the `reuse` job reports
+`reuse: verified` with a link to that run, and `gates` shows the four checks skipped; a site that
+merges by squash or rebase sees `reuse: not a two-parent merge` instead, and every check runs.
+
 ### `content factcheck extract --check`, `dist check`
 
 **Before:** The `gates` job of the core's `site.yml` runs `astrum-scena check` and `astro build`. A

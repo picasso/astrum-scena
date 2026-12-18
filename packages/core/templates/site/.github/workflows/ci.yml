@@ -14,6 +14,7 @@ jobs:
         uses: __SITE_WORKFLOW__
         permissions:
             contents: read
+            actions: read
             deployments: write
         # `deploy: true` needs wrangler (`pnpm add -D wrangler`) and a wrangler.toml; `public-env`
         # passes the PUBLIC_* build variables, e.g. PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}

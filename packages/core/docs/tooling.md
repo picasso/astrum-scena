@@ -164,6 +164,7 @@ jobs:
         uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
         permissions:
             contents: read
+            actions: read
             deployments: write
         with:
             deploy: true
@@ -181,9 +182,19 @@ jobs:
 `astrum-scena check core-version` fails when the reference is not a 40-hex SHA or its comment names
 another version than the installed core, so a site bumps the core and the reference together. The
 workflow takes `secrets: inherit` nowhere: every secret is declared by name and optional. The caller
-grants `deployments: write` even without deploying, since GitHub checks the permissions of every job
-of the called workflow.
+grants `deployments: write` even without deploying and `actions: read` even with `reuse: false`,
+since GitHub checks the permissions of every job of the called workflow.
 
+- `reuse` runs only on a push to `main` (with the input `reuse`, on by default) and decides whether
+  the push may skip the checks a pull request already proved
+  ([ADR-0015](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0015-ci-reuse-policy.md)).
+  The pull request run of `gates` records the tree it tested as the artifact
+  `tested-tree-<tree sha>`, kept 30 days; `reuse` takes the second parent of the merge commit, finds
+  the passed pull request runs of the site's workflow for it in the same repository and looks for an
+  unexpired artifact named by the tree of the merge commit. Only then it sets `verified` to `true`;
+  a squash merge, no passed run, an artifact of another tree or an expired one, or an API error
+  leave it empty and every check runs, with the reason in a notice and the step summary. A site
+  taken from an artifact (`site-artifact`) has no git tree of its own, so reuse is off for it.
 - `gates` reads `public-env`, `KEY=value` lines of the `PUBLIC_*` build variables the core reads
   (`PUBLIC_TURNSTILE_SITE_KEY`); another name or an empty value fails the job before the install.
   It then runs `pnpm install --frozen-lockfile`, the site's `lint` and `typecheck` scripts if it has
@@ -191,6 +202,9 @@ of the called workflow.
   `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
   fact-check ledger fails the job; a site without a ledger passes), `astro build` and
   `astrum-scena dist check` on what it built, and keeps `dist` as an artifact. It needs no secret.
+  When `reuse` verified the push, the lint, typecheck, `astrum-scena check` and the ledger check are
+  skipped; the build, `dist check` and the `dist` artifact always run, and a pull request run ends
+  by recording its tree.
 - `live` runs the read-only `astrum-scena images check-live` with the `R2_IMAGES_*` secrets, which
   should be a read-only token of the bucket; nothing in the workflow syncs, prunes or activates a
   release. `live-checks: false` turns it off.
@@ -207,6 +221,29 @@ workflow needs the site's `package.json` to name pnpm in `packageManager`, and i
 `.nvmrc` (`node-version-file` names another file). Every action it uses is pinned to a commit SHA.
 What each secret and variable holds and where to create it is in
 [site infrastructure](infrastructure.md#ci-secrets-and-variables).
+
+The workflow gives the output `verified` of `reuse` to the caller, so a job of the site (its e2e
+specs on the `dist` of `gates`, say) skips its checks on a tree a pull request already proved. The
+output exists once the whole called workflow has finished, so the job needs the caller job of
+`site.yml`; the deploy does not wait for it. A job may skip on `verified` only if it runs, not
+skipped, in every pull request run: a job skipped on the pull request proved nothing, and main would
+skip it too:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        # …permissions, with and secrets as above
+
+    e2e:
+        needs: site
+        if: needs.site.outputs.verified != 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@<40-hex SHA> # v<version>
+            # …download the `dist` artifact and run the specs
+```
 
 ## Imports and the ESLint preset
 

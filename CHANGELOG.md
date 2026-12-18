@@ -13,6 +13,7 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ### Changed
 
+- **Breaking:** `site.yml` skips, on a push to `main`, the lint, typecheck, `astrum-scena check` and the ledger check of `gates` that a passed pull request run proved on the same tree (ADR-0015): the pull request run records the artifact `tested-tree-<tree sha>`, and the new `reuse` job verifies a two-parent merge commit against it, running every check on any doubt; the build and `dist check` always run, and `live` and the deploy keep their own conditions regardless of reuse. The job needs `actions: read`, which the caller job of the site's workflow must grant, and `astrum-scena init` writes it. The input `reuse` (default `true`) turns it off, the output `verified` lets the site's own jobs skip on the same tree, and the core's demo runs with `reuse: false`.
 - **Breaking:** `astrum-scena content factcheck extract --check` fails when a document or a body URL has no entry in the fact-check ledger; a stale digest only warns, and a site without a ledger passes. The `gates` job of `site.yml` runs it after `astrum-scena check`.
 
 ## [0.8.5] - 2026-12-17

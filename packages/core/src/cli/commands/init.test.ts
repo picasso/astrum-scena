@@ -155,7 +155,11 @@ describe('astrum-scena init', () => {
 		expect(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')).toContain(
 			`site.yml@${COMMIT} # v${core.version}\n`,
 		)
-		expect(site.permissions).toEqual({ contents: 'read', deployments: 'write' })
+		expect(site.permissions).toEqual({
+			contents: 'read',
+			actions: 'read',
+			deployments: 'write',
+		})
 		const { inputs, secrets } = siteWorkflow.on.workflow_call
 		for (const key of Object.keys(site.with ?? {})) expect(Object.keys(inputs)).toContain(key)
 		for (const key of Object.keys(site.secrets ?? {}))

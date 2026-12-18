@@ -213,6 +213,8 @@ jobs:
         uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
         permissions:
             contents: read
+            # the reuse job reads the artifacts of pull request runs
+            actions: read
             deployments: write
         with:
             deploy: true
@@ -239,6 +241,13 @@ The `gates` job also fails on a fact-check ledger that lags the content and chec
 deploys with `astrum-scena dist check` ([CI](tooling.md#ci)); both need no secret or input. A site
 with `data/factcheck/ledger.yaml` runs `astrum-scena content factcheck extract` after adding a
 document or a link, and a site without a ledger passes.
+
+On a push to `main` the `reuse` job skips the checks of `gates` that the pull request run already
+passed on the same tree, from the artifact `tested-tree-<tree sha>` that run recorded
+([CI](tooling.md#ci)); it needs `actions: read` and no secret. The build and `dist check` run on
+every push, and `live` and the deploy keep their own conditions regardless of reuse. Only a merge commit can be reused: a squash or rebase merge has no
+second parent and runs every check. The output `verified` of the workflow lets
+the site's own jobs skip on the same tree.
 
 ## Deploying an album
 
