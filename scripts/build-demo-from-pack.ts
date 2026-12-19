@@ -1854,9 +1854,11 @@ const BUDGET_WRITE = BUDGET_WRITE_ARGS.join(' ')
 
 // a new site as its owner starts it: a directory with a package.json and nothing else, `pnpm add` of
 // the core and its peers, `pnpm exec astrum-scena --help` before the approval of esbuild, as the
-// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with CI=true,
-// which fails only on the page budget no build has measured yet, `astro build`, `astrum-scena dist
-// budget --write` and `pnpm check:site` again, with no edit between them. The installed core records
+// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, which updates the lockfile for the
+// devDependencies init adds as on the owner's machine, not frozen as pnpm installs under CI, then
+// `pnpm check:site` with CI=true, which fails only on the page budget no build has measured yet,
+// `astro build`, `astrum-scena dist budget --write` and `pnpm check:site` again, with no edit
+// between them. The installed core records
 // `commit`, the commit it was built from; init writes the site's packageManager, a workflow that runs
 // site.yml of that commit and the contact wrappers, and the build serves the service pages, the
 // not-found pages of the site's locales and the skeleton's fonts
@@ -1915,7 +1917,7 @@ export function assertInitSite(
 	const wrappers = CONTACT_WRAPPERS.filter((file) => !existsSync(join(site, file)))
 	if (wrappers.length > 0)
 		throw new Error(`${BIN} init wrote no contact wrapper ${wrappers.join(', ')}`)
-	step('pnpm install', runners.pnpm(site, ['install']))
+	step('pnpm install', runners.pnpm(site, ['install', '--no-frozen-lockfile']))
 	const unbuilt = runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' })
 	const early = GATES.filter(
 		(gate) => gate !== BUDGET_GATE && !unbuilt.output.includes(`check ${gate} OK`),

@@ -2932,7 +2932,7 @@ describe('assertInitSite', () => {
 				`pnpm ${EXEC_BEFORE_APPROVAL_ARGS.join(' ')}`,
 				`pnpm ${APPROVE_BUILDS_ARGS.join(' ')}`,
 				'pnpm exec astrum-scena init',
-				'pnpm install',
+				'pnpm install --no-frozen-lockfile',
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				'build',
 				'pnpm exec astrum-scena dist budget --write',
