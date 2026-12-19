@@ -53,7 +53,10 @@ import {
 	loadDictionaries,
 } from '../packages/core/src/i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../packages/core/src/i18n/site-dictionary-path.ts'
-import { PAGE_BUDGET_PATH } from '../packages/core/src/lib/built-site/page-budget.ts'
+import {
+	DEFAULT_BUDGET_TOLERANCE,
+	PAGE_BUDGET_PATH,
+} from '../packages/core/src/lib/built-site/page-budget.ts'
 import { everyVariantCss } from '../packages/core/src/lib/built-site/variants.ts'
 import {
 	collectPublishedDocuments,
@@ -700,9 +703,10 @@ export function assertDistCheck(site: string, runBin: BinRunner, dist?: string):
 	process.stdout.write(result.output)
 }
 
-// a build that passes every other check fails `dist check` on one byte over its page budget alone,
-// measured by `dist budget`, since the demo's budget may sit above the packed build; the budget file
-// is restored afterwards
+// one byte over its page budget, measured by `dist budget` since the demo's budget may sit above the
+// packed build, a build that passes every other check passes `dist check` within the default
+// tolerance, naming the page as heavier, and with `tolerance: 0` fails on that byte alone; the budget
+// file is restored afterwards
 export function assertBudgetOverrunFails(site: string, runBin: BinRunner): void {
 	const file = join(site, PAGE_BUDGET_PATH)
 	const text = readFileSync(file, 'utf8')
@@ -722,6 +726,17 @@ export function assertBudgetOverrunFails(site: string, runBin: BinRunner): void 
 	document.setIn(['pages', 0, 'js', 'gzip'], gzip - 1)
 	writeFileSync(file, document.toString())
 	try {
+		const within = runBin(site, ['dist', 'check'], {})
+		const heavier = new RegExp(
+			`^ {2}budget: .*; heavier than recorded within the ${DEFAULT_BUDGET_TOLERANCE}% tolerance: ${String(document.getIn(['pages', 0, 'name']))}(?:[;,]|$)`,
+			'm',
+		)
+		if (within.status !== 0 || !heavier.test(within.output))
+			throw new Error(
+				`${BIN} dist check on the packed demo one byte over its budget must pass within the default tolerance and name the page as heavier:\n${within.output.slice(-2000)}`,
+			)
+		document.set('tolerance', 0)
+		writeFileSync(file, document.toString())
 		const result = runBin(site, ['dist', 'check'], {})
 		const expected = `  - budget: ${page} js gzip: ${gzip} / ${gzip - 1}`
 		if (
@@ -730,7 +745,7 @@ export function assertBudgetOverrunFails(site: string, runBin: BinRunner): void 
 			!result.output.split('\n').includes(expected)
 		)
 			throw new Error(
-				`${BIN} dist check on the packed demo one byte over its budget must fail on that alone with "${expected}":\n${result.output.slice(-2000)}`,
+				`${BIN} dist check on the packed demo one byte over its budget with tolerance 0 must fail on that alone with "${expected}":\n${result.output.slice(-2000)}`,
 			)
 	} finally {
 		writeFileSync(file, text)

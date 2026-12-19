@@ -36,6 +36,7 @@ import { CORE_ROOT } from '../packages/core/src/core-root.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
+import { DEFAULT_BUDGET_TOLERANCE } from '../packages/core/src/lib/built-site/page-budget.ts'
 import { everyVariantCss } from '../packages/core/src/lib/built-site/variants.ts'
 import { readAlbumLayouts, selectVariantCss } from '../packages/core/src/lib/variant-css.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
@@ -396,6 +397,15 @@ describe('assertBudgetOverrunFails', () => {
 	const MEASURED =
 		'  home /en/: css raw 10, gzip 5; js raw 800, gzip 300\ndist budget OK (dist)\n'
 	const OVER = '  - budget: home /en/ js gzip: 300 / 299'
+	const WITHIN = `dist check OK (dist)\n  budget: 1 pages within page-budget.yaml; heavier than recorded within the ${DEFAULT_BUDGET_TOLERANCE}% tolerance: home\n`
+	const FAILED = { status: 1, output: `dist check FAIL (dist, 1):\n${OVER}\n` }
+	// the first dist check runs within the default tolerance, the second with tolerance 0
+	const checks =
+		(first: BuildResult, second: BuildResult = FAILED): BinRunner =>
+		(site) =>
+			readFileSync(join(site, 'page-budget.yaml'), 'utf8').includes('tolerance: 0')
+				? second
+				: first
 	const withSite = (check: BinRunner) => {
 		const runBin: BinRunner = (site, args, env) =>
 			args[1] === 'budget' ? { status: 0, output: MEASURED } : check(site, args, env)
@@ -414,26 +424,47 @@ describe('assertBudgetOverrunFails', () => {
 		}
 	}
 
-	it('runs dist check one byte under the measure and restores the budget', () => {
+	it('runs dist check one byte under the measure, within the tolerance and at 0, and restores the budget', () => {
 		const seen: string[] = []
-		const { thrown, after } = withSite((site, args) => {
+		const passing = checks({ status: 0, output: WITHIN })
+		const { thrown, after } = withSite((site, args, env) => {
 			seen.push(args.join(' '), readFileSync(join(site, 'page-budget.yaml'), 'utf8'))
-			return { status: 1, output: `dist check FAIL (dist, 1):\n${OVER}\n` }
+			return passing(site, args, env)
 		})
 		expect(thrown).toBeUndefined()
 		expect(seen[0]).toBe('dist check')
 		expect(seen[1]).toContain('gzip: 299')
+		expect(seen[1]).not.toContain('tolerance')
+		expect(seen[2]).toBe('dist check')
+		expect(seen[3]).toContain('gzip: 299')
+		expect(seen[3]).toContain('tolerance: 0')
 		expect(after).toBe(BUDGET)
 	})
 
-	it('fails when the check passes, or fails on more than the budget, and restores the budget', () => {
+	it('fails when the check within the tolerance fails or names no heavier page, and restores the budget', () => {
+		for (const first of [
+			FAILED,
+			{
+				status: 0,
+				output: 'dist check OK (dist)\n  budget: 1 pages within page-budget.yaml\n',
+			},
+		]) {
+			const { thrown, after } = withSite(checks(first))
+			expect(String(thrown)).toContain('must pass within the default tolerance')
+			expect(after).toBe(BUDGET)
+		}
+	})
+
+	it('fails when the check at tolerance 0 passes, or fails on more than the budget, and restores the budget', () => {
 		for (const output of [
 			'dist check OK (dist)\n',
 			`dist check FAIL (dist, 2):\n  - headers: x\n${OVER}\n`,
 		]) {
 			const status = output.includes('FAIL') ? 1 : 0
-			const { thrown, after } = withSite(() => ({ status, output }))
-			expect(String(thrown)).toContain('one byte over its budget must fail on that alone')
+			const { thrown, after } = withSite(
+				checks({ status: 0, output: WITHIN }, { status, output }),
+			)
+			expect(String(thrown)).toContain('with tolerance 0 must fail on that alone')
 			expect(after).toBe(BUDGET)
 		}
 	})
