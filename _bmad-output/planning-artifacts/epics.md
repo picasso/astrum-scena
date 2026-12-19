@@ -924,7 +924,7 @@ Objective:
       устарел после 6.2-D3. Решение 6.20b: источник картинок, CSP `_headers` и граница Tailwind
       перенесены в `astrum-scena dist check`; проверка утечек e2e устарела после 6.2-D3 (обоснование —
       в spec-6-20b-dist-and-ledger-gates.md).
-- [ ] На PR из того же репо сборка из `gates` деплоится `wrangler pages deploy --branch=<ветка PR>` в
+- [x] На PR из того же репо сборка из `gates` деплоится `wrangler pages deploy --branch=<ветка PR>` в
       проект из `wrangler.toml` сайта, адрес preview виден в PR; без секретов (PR из форка) джоб
       пропускается с причиной в логе. Production — по-прежнему только push в `main` с `deploy: true`;
       ADR-0004 описывает preview.
