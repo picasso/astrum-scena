@@ -1,8 +1,8 @@
 # the CSS and JS weight of the typical pages of the site: `astrum-scena dist check` fails when a
-# built page outgrows any number. After a change that should change them, build and record the new
-# weights with `astrum-scena dist budget --write`. The demo builds both in the workspace and from the
-# packed core, whose fresh install may resolve other versions of astro, vite and tailwind; each number
-# is the larger of the two builds
+# built page outgrows any number by more than the default 2%. After a change that should change
+# them, build and record the new weights with `astrum-scena dist budget --write`. The demo builds
+# both in the workspace and from the packed core, whose fresh install may resolve other versions of
+# astro, vite and tailwind; each number is the larger of the two builds
 schemaVersion: 1
 pages:
     - name: home

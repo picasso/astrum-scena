@@ -55,9 +55,11 @@ is never edited by hand; `pnpm check:config-lock` (part of `pnpm check`) fails w
 a fresh resolve.
 
 `page-budget.yaml` holds the CSS and JS weight of six typical pages of the demo, which
-`astrum-scena dist check` compares with the packed build in CI (`pnpm demo:packed`). The packed demo
-installs without a lockfile, so its dependencies, and the bytes of its pages, may differ from the
-workspace build's, and each number is the larger of the two, so `dist check` passes on either.
+`astrum-scena dist check` compares in CI with the packed build (`pnpm demo:packed`) and with the
+build of the `gates` job of `site.yml`, which runs `astro build` from the site root rather than from
+its parent and so may name chunks, and weigh pages, a few bytes apart; the default 2% tolerance
+absorbs that. The packed demo installs without a lockfile, so its dependencies, and the bytes of its
+pages, may differ from the workspace build's, and each number is the larger of the two.
 After a change of the core that should change the weights, measure both builds with
 `astrum-scena dist budget` (the workspace one in `demo/dist` after `pnpm build`, the packed one with
 `--dist` in the directory of `pnpm demo:packed --out <dir>`) and write each number as the larger.

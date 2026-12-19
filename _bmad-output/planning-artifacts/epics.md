@@ -908,8 +908,8 @@ Objective:
       production-деплой, а на push, который подтвердил `reuse`, пропускается. Без файла джоб и гейт
       `lighthouse-config` падают и называют файл (spec-6-20d-lighthouse-and-page-budget.md).
 - [x] Бюджет страниц: `astrum-scena dist check` в `gates` сравнивает вес CSS и JS (raw и gzip)
-      страниц `page-budget.yaml` сайта в `dist` с их числами без допуска; любой рост сверх бюджета валит
-      прогон и называет страницу, маршрут, вид и метрику. Числа пишет `astrum-scena dist budget
+      страниц `page-budget.yaml` сайта в `dist` с их числами и допуском `tolerance` файла (процент, 2 по
+      умолчанию); рост сверх допуска валит прогон и называет страницу, маршрут, вид, метрику и предел. Числа пишет `astrum-scena dist budget
       --write`, CI их не поднимает; гейт `page-budget` до сборки ловит отсутствие файла и страницу без
       чисел (spec-6-20d-lighthouse-and-page-budget.md).
 - [x] `astrum-scena install` ставит сайту хук `commit-msg`, а джоб `site.yml` проверяет каждый коммит PR
