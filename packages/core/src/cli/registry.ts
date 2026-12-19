@@ -22,6 +22,8 @@ export const GATES = [
 	'factcheck',
 	'skills',
 	'core-version',
+	'page-budget',
+	'lighthouse-config',
 ] as const
 export type Gate = (typeof GATES)[number]
 
@@ -92,6 +94,15 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 			"the site's workflows run site.yml of the installed core, which CI installs from the lockfile, and its extensions are at its version",
 		writer: OWNER,
 	},
+	// the weights themselves need a build, so `dist check` compares them
+	'page-budget': {
+		contract: 'page-budget.yaml parses and records the CSS and JS weight of each of its pages',
+		writer: 'dist budget',
+	},
+	'lighthouse-config': {
+		contract: 'lighthouse.yaml parses: the URL groups and thresholds of Lighthouse CI',
+		writer: OWNER,
+	},
 }
 
 // an option is `--name` (a flag), `--name <value>` or `--name <value>…` (given any number of times);
@@ -99,6 +110,8 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 export type CommandSpec = { name: string; summary: string; options: readonly string[] }
 
 const SITE_OPTIONS = [ROOT_OPTION]
+
+const DIST_OPTION = '--dist <dir>'
 
 const MASTERS_OPTION = '--masters <dir>'
 const ARCHIVE_OPTION = '--archive <dir>'
@@ -245,8 +258,27 @@ export const COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'dist check',
 		summary:
-			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host and the core classes in its CSS',
-		options: [...SITE_OPTIONS, '--dist <dir>'],
+			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host, the core classes in its CSS and the page budget',
+		options: [...SITE_OPTIONS, DIST_OPTION],
+	},
+	{
+		name: 'dist budget',
+		summary:
+			'measure the CSS and JS weight of the pages of page-budget.yaml in the built site; with --write record it there',
+		options: [...SITE_OPTIONS, DIST_OPTION, '--write'],
+	},
+	// not gates: they measure the built site in the browser, in the lighthouse job of the site's CI
+	{
+		name: 'lighthouse shards',
+		summary:
+			'print the shard numbers of lighthouse.yaml as the JSON array of the CI matrix, also into GITHUB_OUTPUT when it is set',
+		options: SITE_OPTIONS,
+	},
+	{
+		name: 'lighthouse run',
+		summary:
+			"run Lighthouse CI on the URLs of one shard of lighthouse.yaml against the built site, with the core's assertions",
+		options: [...SITE_OPTIONS, '--shard <n>', DIST_OPTION],
 	},
 	// not a gate either: a commit message exists only in the hook and in the history
 	{
@@ -290,12 +322,14 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'One translation to confirm, as `<collection>/<translation-key>`; may be given more than once.',
 	'--all': 'Selects every translation that needs a marker.',
 	'--write':
-		"Inserts or refreshes the markers and formats the files with the site's Prettier config; without it the command only plans.",
+		"Writes what the command otherwise only plans: `content translation-marker confirm` inserts or refreshes the markers and formats the files with the site's Prettier config; `dist budget` records the measured weights in `page-budget.yaml`, changing only the numbers.",
 	'--key': 'The translation key of one document of the fact-check ledger or of a collection.',
 	'--check':
 		'Writes nothing and fails when a document or a body URL has no entry in the ledger; a stale digest only warns, and a site without a ledger passes.',
 	'--dist':
 		'The directory of the built site, from the site root; `dist` by default. A missing directory fails.',
+	'--shard':
+		'The number of a group of `lighthouse.yaml`, from 1, as `lighthouse shards` lists them; required.',
 	'--file':
 		'The file of the commit message, as a path from the current directory: the one argument git gives the `commit-msg` hook. Comment lines and everything below the scissors line are ignored, as git drops them. Takes the place of `--range`.',
 	'--range':

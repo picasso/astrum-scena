@@ -91,6 +91,11 @@ export const CONSUMER_ENV = {
 		scope: 'internal',
 		description: 'set by GitHub Actions: the fact-check warnings become annotations of the run',
 	},
+	GITHUB_OUTPUT: {
+		scope: 'internal',
+		description:
+			'set by GitHub Actions: `lighthouse shards` also writes the matrix of the site workflow there',
+	},
 	CI: {
 		scope: 'internal',
 		description:

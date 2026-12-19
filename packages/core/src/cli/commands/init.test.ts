@@ -17,9 +17,15 @@ import { parse } from 'yaml'
 import { SITE_CONFIG_PATH } from '../../config/lock.ts'
 import { CONSUMER_ENV } from '../../consumer-env.ts'
 import { CORE_ROOT } from '../../core-root.ts'
+import {
+	PAGE_BUDGET_PATH,
+	parsePageBudget,
+	unwrittenPages,
+} from '../../lib/built-site/page-budget.ts'
 import { parseCommitRules } from '../../lib/commit-message.ts'
 import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
 import { loadReleaseDescriptor } from '../../lib/images/release.ts'
+import { LIGHTHOUSE_PATH, parseLighthouseConfig } from '../../lib/lighthouse.ts'
 import {
 	declaredTokens,
 	layoutTokens,
@@ -88,6 +94,19 @@ const init = (
 	env: Record<string, string> = { npm_config_user_agent: PNPM_AGENT },
 ) => runAstrumScena(root, ['init'], { coreRoot, env })
 const check = (root: string) => runAstrumScena(root, ['check'], { coreRoot: builtCore })
+
+// the step after the build: a stand-in build of the skeleton's pages, measured into its page budget
+async function recordBudget(root: string): Promise<void> {
+	const budget = parsePageBudget(parse(readFileSync(path.join(root, PAGE_BUDGET_PATH), 'utf8')))
+	for (const { route } of budget.pages) {
+		mkdirSync(path.join(root, 'dist', route), { recursive: true })
+		writeFileSync(path.join(root, 'dist', route, 'index.html'), '<style>p{}</style><p>page</p>')
+	}
+	const written = await runAstrumScena(root, ['dist', 'budget', '--write'], {
+		coreRoot: builtCore,
+	})
+	expect(written.status, written.stderr).toBe(0)
+}
 
 // the reusable workflow the skeleton's ci.yml calls, as this repository ships it
 const siteWorkflow = parse(
@@ -158,6 +177,18 @@ describe('astrum-scena init', () => {
 			expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
 		}
 
+		expect(result.stdout).toContain('then astrum-scena dist budget --write records the weights')
+
+		// before a build has measured its pages only the page budget fails, and names its writer
+		const unbuilt = await check(root)
+		expect(unbuilt.status).toBe(1)
+		for (const gate of GATES.filter((name) => name !== 'page-budget'))
+			expect(unbuilt.stdout).toContain(`check ${gate} OK`)
+		expect(unbuilt.stderr).toBe(
+			`check page-budget FAIL: ${PAGE_BUDGET_PATH} records no budget for home /en/, contacts /en/contacts/; build the site, then run astrum-scena dist budget --write\n`,
+		)
+
+		await recordBudget(root)
 		const gates = await check(root)
 		expect(gates.status, `${gates.stdout}${gates.stderr}`).toBe(0)
 		for (const gate of GATES) expect(gates.stdout).toContain(`check ${gate} OK`)
@@ -206,6 +237,7 @@ describe('astrum-scena init', () => {
 		)
 		const resolved = await runAstrumScena(root, ['config', 'resolve'], { coreRoot: builtCore })
 		expect(resolved.status, resolved.stderr).toBe(0)
+		await recordBudget(root)
 		expect(loadReleaseDescriptor(root).descriptor.configDigest).not.toBe(
 			computeConfigDigest(loadImageConfig(root)),
 		)
@@ -473,6 +505,15 @@ describe('the site templates', () => {
 			.filter(([, { scope }]) => scope === 'public')
 			.map(([name]) => name)
 		expect(names.sort()).toEqual(publicNames.sort())
+	})
+
+	it("write a Lighthouse config and a page budget the core's schemas accept, the budget unrecorded", () => {
+		const lighthouse = parseLighthouseConfig(parse(template(LIGHTHOUSE_PATH)))
+		const budget = parsePageBudget(parse(template(PAGE_BUDGET_PATH)))
+		expect(lighthouse.groups.flat()).toEqual(budget.pages.map(({ route }) => route))
+		expect(unwrittenPages(budget)).toEqual(budget.pages)
+		for (const file of [LIGHTHOUSE_PATH, PAGE_BUDGET_PATH])
+			expect(templateFiles(CORE_ROOT).map(({ target }) => target)).toContain(file)
 	})
 
 	it('are named apart from the generated files', () => {

@@ -1,0 +1,9 @@
+# the CSS and JS weight of the typical pages of the site: `astrum-scena dist check` fails when a
+# built page outgrows any number. Add the typical pages as the site grows (an album, a photo, an
+# article), then build and record their weights with `astrum-scena dist budget --write`
+schemaVersion: 1
+pages:
+    - name: home
+      route: /en/
+    - name: contacts
+      route: /en/contacts/

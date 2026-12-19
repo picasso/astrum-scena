@@ -4,6 +4,7 @@ import path from 'node:path'
 import { parse, parseDocument } from 'yaml'
 
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../../config/lock.ts'
+import { PAGE_BUDGET_PATH } from '../../lib/built-site/page-budget.ts'
 import { COMMITS_SECTION } from '../../lib/commit-message.ts'
 import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
 import { buildEmptyManifest } from '../../lib/images/manifest.ts'
@@ -28,8 +29,10 @@ import { layoutTokens } from './layout-tokens.ts'
 
 // writes the skeleton of a new site into a root without site.yaml: the templates the core ships, the
 // missing keys of the site's package.json, then the files the other commands generate from the
-// templates and the "Commits" section of AGENTS.md when it has none, so `check` and `astro build`
-// pass right after it. Every check runs before the first write; an existing file of the skeleton stops the run with nothing written. pnpm-workspace.yaml is
+// templates and the "Commits" section of AGENTS.md when it has none, so `astro build` passes right
+// after it, and `check` once `dist budget --write` has recorded the weights of the pages the skeleton's
+// page-budget.yaml names, which only a build can measure. Every check runs before the first write; an
+// existing file of the skeleton stops the run with nothing written. pnpm-workspace.yaml is
 // the exception: the `pnpm add` that installs the core writes it with the build scripts it ignored
 // left undecided, so init merges the template's `allowBuilds` into it
 
@@ -344,9 +347,12 @@ export async function init(context: CliContext): Promise<number> {
 		`  replace the example values of ${SITE_CONFIG_PATH}, then run ${command(context, 'config resolve')};`,
 	)
 	context.out(
+		`  astro build passes on the skeleton as it is; then ${command(context, 'dist budget --write')} records the weights of the pages of ${PAGE_BUDGET_PATH},`,
+	)
+	context.out(
 		commit === undefined
-			? `  astro build passes on the skeleton as it is, and ${command(context, 'check')} once ${SHA_PLACEHOLDER} in ${CI_WORKFLOW} is replaced`
-			: `  ${command(context, 'check')} and astro build pass on the skeleton as it is`,
+			? `  and ${command(context, 'check')} passes once ${SHA_PLACEHOLDER} in ${CI_WORKFLOW} is replaced`
+			: `  and ${command(context, 'check')} passes`,
 	)
 	return 0
 }
