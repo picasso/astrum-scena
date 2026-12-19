@@ -249,6 +249,14 @@ since GitHub checks the permissions of every job of the called workflow.
   registers a GitHub deployment and runs `wrangler pages deploy --branch=main` on the `dist` of the
   gates job. Wrangler comes from the site's lockfile (`pnpm add -D wrangler`), and the Pages project
   and `pages_build_output_dir = "dist"` from its `wrangler.toml`.
+- `preview` runs only on a pull request, after the gates, the live check (success or skipped) and
+  `lighthouse` (success: a skipped Lighthouse does not let it through). It does not wait for
+  `deploy`, which is production on `main`. It deploys the same `dist` of `gates` with the Wrangler
+  of the site's lockfile and `wrangler pages deploy --branch=<pull request branch>` into the Pages
+  project of `wrangler.toml`, then registers a GitHub Deployment of the `preview` environment with
+  the URL Wrangler printed, so the address shows on the pull request. Without
+  `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` (a fork, the core's demo) the job skips with a
+  notice naming the secret. A push to `main` does not start it, and `gates` says so in a notice.
 
 A job whose secret is not available, as on a pull request from a fork, skips its work with a notice
 naming the secret; a job the inputs or the event leave out is named in a notice of `gates`. The
