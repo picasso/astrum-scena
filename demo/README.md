@@ -54,6 +54,16 @@ and `check:<gate>` one of them; the repository root has the same scripts, which 
 is never edited by hand; `pnpm check:config-lock` (part of `pnpm check`) fails when it differs from
 a fresh resolve.
 
+`page-budget.yaml` holds the CSS and JS weight of six typical pages of the demo, which
+`astrum-scena dist check` compares with the packed build in CI (`pnpm demo:packed`). The packed demo
+installs without a lockfile, so its dependencies, and the bytes of its pages, may differ from the
+workspace build's, and each number is the larger of the two, so `dist check` passes on either.
+After a change of the core that should change the weights, measure both builds with
+`astrum-scena dist budget` (the workspace one in `demo/dist` after `pnpm build`, the packed one with
+`--dist` in the directory of `pnpm demo:packed --out <dir>`) and write each number as the larger.
+`lighthouse.yaml` holds the pages and thresholds of the `lighthouse` jobs the demo runs through
+`site.yml`.
+
 ## Photos
 
 Thirty-two generated photos in `src/content/photos/` fill six albums in `src/content/albums/`: one

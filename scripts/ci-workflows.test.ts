@@ -82,6 +82,20 @@ function runScript(script: string, env: Record<string, string>, cwd?: string) {
 	}
 }
 
+// a job condition of the workflow over the contexts it reads, as the runner evaluates it: the
+// expression language shares its operators, literals and property access with JavaScript, and the run
+// is never cancelled here
+function evaluate(condition: string, scope: Record<string, unknown>): boolean {
+	const expression = condition
+		.trim()
+		.replace(/^\$\{\{([\s\S]*)\}\}$/, '$1')
+		.replaceAll('cancelled()', 'false')
+	if (/[a-z]\(/i.test(expression)) throw new Error(`a function the test cannot run: ${condition}`)
+	return Boolean(
+		new Function(...Object.keys(scope), `return (${expression})`)(...Object.values(scope)),
+	)
+}
+
 // runs a github-script body as the action does: an async function of its globals
 async function runGithubScript(script: string, github: unknown, env: Record<string, string> = {}) {
 	const outputs: Record<string, unknown> = {}
@@ -280,7 +294,10 @@ describe('site.yml', () => {
 			expect(gates.if).toBe('${{ !cancelled() }}')
 			for (const run of SKIPPABLE)
 				expect(steps('gates').find((step) => step.run === run)?.if, run).toBe(NOT_VERIFIED)
-			const rest = steps('gates').filter((step) => !SKIPPABLE.includes(step.run ?? ''))
+			// the notice of the skipped jobs reads the verdict without being skipped by it
+			const rest = steps('gates').filter(
+				(step) => !SKIPPABLE.includes(step.run ?? '') && step.name !== 'Skipped jobs',
+			)
 			expect(rest.length).toBeGreaterThan(0)
 			for (const step of rest)
 				expect(JSON.stringify(step), step.name ?? step.uses).not.toContain('verified')
@@ -624,6 +641,124 @@ describe('site.yml', () => {
 			const repository = runScript(skipped.run!, { ...env, SITE_ARTIFACT: '' })
 			expect(repository.status).toBe(0)
 			expect(repository.stdout).toBe('')
+		})
+	})
+
+	describe('lighthouse', () => {
+		const list = site.jobs['lighthouse-shards']!
+		const shard = site.jobs['lighthouse-shard']!
+		const gate = site.jobs.lighthouse!
+		const deploy = site.jobs.deploy!
+		const NOT_VERIFIED = "needs.reuse.outputs.verified != 'true'"
+		const results = ['success', 'failure', 'skipped', 'cancelled'] as const
+		const deployScope = (lighthouse: string, verified?: string) => ({
+			inputs: { deploy: true },
+			github: { event_name: 'push', ref: 'refs/heads/main' },
+			needs: {
+				reuse: { outputs: verified === undefined ? {} : { verified } },
+				gates: { result: 'success' },
+				live: { result: 'success' },
+				lighthouse: { result: lighthouse },
+			},
+		})
+
+		it('lists the shards of the site file after gates passed, unless reuse verified the run', () => {
+			expect(list.needs).toEqual(['reuse', 'gates'])
+			expect(list.if).toBe(
+				`\${{ !cancelled() && needs.gates.result == 'success' && ${NOT_VERIFIED} }}`,
+			)
+			const read = list.steps!.find((step) => step.id === 'shards')!
+			expect(read.run).toBe('pnpm exec astrum-scena lighthouse shards')
+			expect(list).toMatchObject({
+				outputs: { shards: '${{ steps.shards.outputs.shards }}' },
+			})
+		})
+
+		it('runs one job per shard of the site file on the dist of gates, none stopping the others', () => {
+			expect(shard.needs).toBe('lighthouse-shards')
+			expect(shard.strategy).toEqual({
+				'fail-fast': false,
+				matrix: { shard: '${{ fromJSON(needs.lighthouse-shards.outputs.shards) }}' },
+			})
+			const runs = shard.steps!.map((step) => step.run ?? '')
+			const install = runs.indexOf('pnpm install --frozen-lockfile')
+			const download = stepIndex('lighthouse-shard', (step) => step.with?.name === 'dist')
+			const measure = runs.indexOf('pnpm exec astrum-scena lighthouse run --shard "$SHARD"')
+			expect(install).toBeGreaterThan(-1)
+			expect(download).toBeGreaterThan(install)
+			expect(measure).toBeGreaterThan(download)
+			expect(shard.steps![measure]!.env).toEqual({ SHARD: '${{ matrix.shard }}' })
+			const reports = shard.steps!.find((step) =>
+				String(step.with?.name ?? '').startsWith('lighthouse-'),
+			)!
+			expect(reports.if).toBe('always()')
+			expect(reports.with).toMatchObject({ path: '.lighthouseci/' })
+			expect(text('site.yml')).not.toContain('temporary-public-storage')
+			expect(JSON.stringify([list, shard, gate])).not.toMatch(/secrets\./)
+		})
+
+		it('takes the site from its repository, or from site-artifact when the caller gives one', () => {
+			for (const job of ['lighthouse-shards', 'lighthouse-shard']) {
+				const all = steps(job)
+				const checkout = all.find((step) => step.uses?.startsWith('actions/checkout@'))
+				expect(checkout?.if, job).toBe("inputs.site-artifact == ''")
+				const fetched = all.find(
+					(step) => step.with?.name === '${{ inputs.site-artifact }}',
+				)
+				expect(fetched?.uses, job).toMatch(/^actions\/download-artifact@/)
+				expect(fetched?.if, job).toBe("inputs.site-artifact != ''")
+				expect(all.indexOf(fetched!), job).toBeLessThan(
+					all.findIndex((step) => step.run?.includes('astrum-scena lighthouse')),
+				)
+			}
+		})
+
+		it('fails its one result unless the shards were read and every shard passed', () => {
+			expect(gate.needs).toEqual(['reuse', 'lighthouse-shards', 'lighthouse-shard'])
+			expect(gate.if).toBe(`\${{ !cancelled() && ${NOT_VERIFIED} }}`)
+			expect(gate.steps).toHaveLength(1)
+			const [step] = gate.steps!
+			// the script's exit is the job's result
+			expect(step).not.toHaveProperty('if')
+			expect(step).not.toHaveProperty('continue-on-error')
+			expect(gate).not.toHaveProperty('continue-on-error')
+			expect(step!.env).toEqual({
+				LIST: '${{ needs.lighthouse-shards.result }}',
+				SHARDS: '${{ needs.lighthouse-shard.result }}',
+			})
+			for (const listed of results)
+				for (const shards of results)
+					expect(
+						runScript(step!.run!, { LIST: listed, SHARDS: shards }).status === 0,
+						`${listed} ${shards}`,
+					).toBe(listed === 'success' && shards === 'success')
+		})
+
+		it('is skipped, with a notice, only on a push that reuse verified', () => {
+			for (const job of [list, gate]) {
+				expect(evaluate(job.if!, deployScope('success', 'true'))).toBe(false)
+				expect(evaluate(job.if!, deployScope('success'))).toBe(true)
+			}
+			const skipped = steps('gates').find((step) => step.name === 'Skipped jobs')!
+			// the notice runs on the verified push it reports
+			expect(skipped).not.toHaveProperty('if')
+			expect(skipped.env!.VERIFIED).toBe('${{ needs.reuse.outputs.verified }}')
+			const env = { ...skipped.env, LIVE_CHECKS: 'true', DEPLOY: 'true', SITE_ARTIFACT: '' }
+			expect(runScript(skipped.run!, { ...env, VERIFIED: 'true' }).stdout).toBe(
+				'::notice::lighthouse: skipped — reuse verified a passed pull request run of this tree\n',
+			)
+			expect(runScript(skipped.run!, { ...env, VERIFIED: '' }).stdout).toBe('')
+		})
+
+		it('blocks the deploy unless it passed, or reuse verified the push it skipped', () => {
+			expect(deploy.needs).toEqual(expect.arrayContaining(['reuse', 'lighthouse']))
+			for (const result of results) {
+				expect(evaluate(deploy.if!, deployScope(result)), result).toBe(result === 'success')
+				expect(
+					evaluate(deploy.if!, deployScope(result, 'true')),
+					`${result} verified`,
+				).toBe(result === 'success' || result === 'skipped')
+			}
 		})
 	})
 

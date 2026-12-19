@@ -39,6 +39,10 @@ import {
 	imageSetsFileSchema,
 } from '../../packages/core/src/lib/blocks/gallery/image-sets.ts'
 import {
+	PAGE_BUDGET_PATH,
+	pageBudgetSchema,
+} from '../../packages/core/src/lib/built-site/page-budget.ts'
+import {
 	FACTCHECK_RELATIVE_PATH,
 	factcheckSchema,
 } from '../../packages/core/src/lib/content/factcheck.ts'
@@ -73,6 +77,7 @@ import {
 	RELEASE_DESCRIPTOR_RELATIVE_PATH,
 	releaseDescriptorSchema,
 } from '../../packages/core/src/lib/images/release.ts'
+import { LIGHTHOUSE_PATH, lighthouseConfigSchema } from '../../packages/core/src/lib/lighthouse.ts'
 import { MODULES } from '../../packages/core/src/modules/registry.ts'
 import { REPLACEMENT_POINTS } from '../../packages/core/src/overrides/points.ts'
 import {
@@ -197,6 +202,9 @@ export const SITE_FILE_SCHEMAS: Record<string, Schema> = {
 	[PUBLICATION_LEDGER_PATH]: publicationLedgerFileSchema,
 	// optional, read and written by the fact-check commands and gate
 	[FACTCHECK_RELATIVE_PATH]: factcheckSchema,
+	// read by the gates of the same names, `dist check`, `dist budget` and the lighthouse commands
+	[PAGE_BUDGET_PATH]: pageBudgetSchema,
+	[LIGHTHOUSE_PATH]: lighthouseConfigSchema,
 	// one partial dictionary per active locale, over the core's (the `i18n` surface)
 	[SITE_DICTIONARY_PATH]: siteDictionarySchema,
 	// the collections of the modules, which a site has while it enables the module

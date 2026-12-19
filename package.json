@@ -39,6 +39,8 @@
 		"check:factcheck": "pnpm --filter astrum-scena-demo check:factcheck",
 		"check:skills": "pnpm --filter astrum-scena-demo check:skills",
 		"check:core-version": "pnpm --filter astrum-scena-demo check:core-version",
+		"check:page-budget": "pnpm --filter astrum-scena-demo check:page-budget",
+		"check:lighthouse-config": "pnpm --filter astrum-scena-demo check:lighthouse-config",
 		"check:code-comments": "node --experimental-strip-types scripts/check-code-comments.ts",
 		"check:taxonomy-readers": "node --experimental-strip-types scripts/check-taxonomy-readers.ts",
 		"api:snapshot": "node --experimental-strip-types scripts/api-snapshot.ts --update",

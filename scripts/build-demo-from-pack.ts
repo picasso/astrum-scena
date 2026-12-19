@@ -53,6 +53,7 @@ import {
 	loadDictionaries,
 } from '../packages/core/src/i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../packages/core/src/i18n/site-dictionary-path.ts'
+import { PAGE_BUDGET_PATH } from '../packages/core/src/lib/built-site/page-budget.ts'
 import { everyVariantCss } from '../packages/core/src/lib/built-site/variants.ts'
 import {
 	collectPublishedDocuments,
@@ -692,7 +693,48 @@ export function assertDistCheck(site: string, runBin: BinRunner, dist?: string):
 		throw new Error(
 			`${BIN} dist check failed on the packed demo:\n${result.output.slice(-4000)}`,
 		)
+	if (!new RegExp(`^ {2}budget: \\d+ pages within ${PAGE_BUDGET_PATH}`, 'm').test(result.output))
+		throw new Error(
+			`${BIN} dist check on the packed demo reported no page budget:\n${result.output.slice(-2000)}`,
+		)
 	process.stdout.write(result.output)
+}
+
+// a build that passes every other check fails `dist check` on one byte over its page budget alone,
+// measured by `dist budget`, since the demo's budget may sit above the packed build; the budget file
+// is restored afterwards
+export function assertBudgetOverrunFails(site: string, runBin: BinRunner): void {
+	const file = join(site, PAGE_BUDGET_PATH)
+	const text = readFileSync(file, 'utf8')
+	const document = parseDocument(text)
+	const page = `${String(document.getIn(['pages', 0, 'name']))} ${String(document.getIn(['pages', 0, 'route']))}`
+	const measured = runBin(site, ['dist', 'budget'], {})
+	const gzip = Number(
+		measured.output
+			.split('\n')
+			.find((line) => line.startsWith(`  ${page}: `))
+			?.match(/\bjs raw \d+, gzip (\d+)/)?.[1],
+	)
+	if (measured.status !== 0 || !Number.isInteger(gzip))
+		throw new Error(
+			`${BIN} dist budget on the packed demo measured no js gzip for ${page}:\n${measured.output.slice(-2000)}`,
+		)
+	document.setIn(['pages', 0, 'js', 'gzip'], gzip - 1)
+	writeFileSync(file, document.toString())
+	try {
+		const result = runBin(site, ['dist', 'check'], {})
+		const expected = `  - budget: ${page} js gzip: ${gzip} / ${gzip - 1}`
+		if (
+			result.status !== 1 ||
+			!/^dist check FAIL \([^)]*, 1\):$/m.test(result.output) ||
+			!result.output.split('\n').includes(expected)
+		)
+			throw new Error(
+				`${BIN} dist check on the packed demo one byte over its budget must fail on that alone with "${expected}":\n${result.output.slice(-2000)}`,
+			)
+	} finally {
+		writeFileSync(file, text)
+	}
 }
 
 async function assertBuiltFromTarball(site: string, runBin: BinRunner): Promise<void> {
@@ -706,6 +748,7 @@ async function assertBuiltFromTarball(site: string, runBin: BinRunner): Promise<
 	assertDraftPages(dist, locales, drafts)
 	assertUnlistedCoverage(locales, await unlistedRoutes(site, loadSiteConfig(site)))
 	assertDistCheck(site, runBin)
+	assertBudgetOverrunFails(site, runBin)
 }
 
 export const UNLISTED_KINDS = ['article', 'album', 'photo'] as const
@@ -1803,13 +1846,20 @@ export const EXEC_BEFORE_APPROVAL_ARGS = ['exec', BIN, '--help']
 const FONT_FILE = /\.woff2$/
 const TEMPLATE_FONTS = join('templates', 'site', 'public', 'fonts', 'ubuntu')
 
+// the gate a site from init fails until a build has measured its pages, and the command that records
+// them
+export const BUDGET_GATE = 'page-budget'
+export const BUDGET_WRITE_ARGS = [BIN, 'dist', 'budget', '--write'] as const
+const BUDGET_WRITE = BUDGET_WRITE_ARGS.join(' ')
+
 // a new site as its owner starts it: a directory with a package.json and nothing else, `pnpm add` of
 // the core and its peers, `pnpm exec astrum-scena --help` before the approval of esbuild, as the
-// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with
-// CI=true and `astro build`, with no edit between them. The installed core records `commit`, the
-// commit it was built from; init writes the site's packageManager, a workflow that runs site.yml of
-// that commit and the contact wrappers, and the build serves the service pages, the not-found pages
-// of the site's locales and the skeleton's fonts
+// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with CI=true,
+// which fails only on the page budget no build has measured yet, `astro build`, `astrum-scena dist
+// budget --write` and `pnpm check:site` again, with no edit between them. The installed core records
+// `commit`, the commit it was built from; init writes the site's packageManager, a workflow that runs
+// site.yml of that commit and the contact wrappers, and the build serves the service pages, the
+// not-found pages of the site's locales and the skeleton's fonts
 export function assertInitSite(
 	site: string,
 	tarball: string,
@@ -1866,6 +1916,21 @@ export function assertInitSite(
 	if (wrappers.length > 0)
 		throw new Error(`${BIN} init wrote no contact wrapper ${wrappers.join(', ')}`)
 	step('pnpm install', runners.pnpm(site, ['install']))
+	const unbuilt = runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' })
+	const early = GATES.filter(
+		(gate) => gate !== BUDGET_GATE && !unbuilt.output.includes(`check ${gate} OK`),
+	)
+	if (
+		unbuilt.status === 0 ||
+		early.length > 0 ||
+		!unbuilt.output.includes(`check ${BUDGET_GATE} FAIL`) ||
+		!unbuilt.output.includes(BUDGET_WRITE)
+	)
+		throw new Error(
+			`pnpm ${SITE_GATES_SCRIPT} in the site from init, before its page budget is recorded, must fail on ${BUDGET_GATE} alone and name ${BUDGET_WRITE}:\n${unbuilt.output.slice(-2000)}`,
+		)
+	step('astro build', runners.build(site))
+	step(BUDGET_WRITE, runners.pnpm(site, ['exec', ...BUDGET_WRITE_ARGS]))
 	const check = step(
 		`pnpm ${SITE_GATES_SCRIPT}`,
 		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
@@ -1875,7 +1940,6 @@ export function assertInitSite(
 		throw new Error(
 			`${BIN} check in the site from init reported no OK for ${silent.join(', ')}`,
 		)
-	step('astro build', runners.build(site))
 	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
 		FONT_FILE.test(file),
 	)
@@ -2872,6 +2936,13 @@ export async function buildPackedDemo({
 					.join(', ')}`,
 			)
 			expectBuilt(build(), 'the packed demo with switched variants')
+			// other stylesheets weigh otherwise: this build is measured against its own budget, which
+			// the restore of the site's files drops again
+			const budget = runSiteBin(site, ['dist', 'budget', '--write', '--dist', outDir], {})
+			if (budget.status !== 0)
+				throw new Error(
+					`${BIN} dist budget --write failed on the packed demo with switched variants:\n${budget.output.slice(-2000)}`,
+				)
 			assertDistCheck(site, runSiteBin, outDir)
 		}),
 	)

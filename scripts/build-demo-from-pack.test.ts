@@ -47,6 +47,7 @@ import {
 	AGENTS_BLOCK_MARKERS,
 	allowBuildsSection,
 	asReferenceDocument,
+	assertBudgetOverrunFails,
 	assertBuildIgnoredByFormatter,
 	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
@@ -84,6 +85,8 @@ import {
 	BAD_THEME_ERROR,
 	BAD_THEME_TOKEN,
 	type BinRunner,
+	BUDGET_GATE,
+	BUDGET_WRITE_ARGS,
 	type BuildResult,
 	BUILT_PROBE,
 	closedMigrationConfig,
@@ -360,11 +363,13 @@ describe('assertUnlistedCoverage', () => {
 })
 
 describe('assertDistCheck', () => {
+	const BUDGET_LINE = 'dist check OK (dist)\n  budget: 6 pages within page-budget.yaml\n'
+
 	it("runs the installed core's dist check, on another build by --dist", () => {
 		const calls: string[] = []
 		const ok: BinRunner = (site, args) => {
 			calls.push(`${site} ${args.join(' ')}`)
-			return { status: 0, output: '' }
+			return { status: 0, output: BUDGET_LINE }
 		}
 		assertDistCheck('site', ok)
 		assertDistCheck('site', ok, '/work/site/scratch')
@@ -375,6 +380,75 @@ describe('assertDistCheck', () => {
 		expect(() =>
 			assertDistCheck('site', () => ({ status: 1, output: 'dist check FAIL (dist, 1)' })),
 		).toThrow('dist check failed on the packed demo:\ndist check FAIL (dist, 1)')
+	})
+
+	it('fails when the check measured no page budget', () => {
+		expect(() =>
+			assertDistCheck('site', () => ({ status: 0, output: 'dist check OK (dist)\n' })),
+		).toThrow('dist check on the packed demo reported no page budget')
+	})
+})
+
+describe('assertBudgetOverrunFails', () => {
+	const BUDGET =
+		'# kept\nschemaVersion: 1\npages:\n    - name: home\n      route: /en/\n      js: { raw: 900, gzip: 400 }\n'
+	// the build is lighter than its budget, as the packed demo may be
+	const MEASURED =
+		'  home /en/: css raw 10, gzip 5; js raw 800, gzip 300\ndist budget OK (dist)\n'
+	const OVER = '  - budget: home /en/ js gzip: 300 / 299'
+	const withSite = (check: BinRunner) => {
+		const runBin: BinRunner = (site, args, env) =>
+			args[1] === 'budget' ? { status: 0, output: MEASURED } : check(site, args, env)
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-budget-overrun-'))
+		try {
+			writeFileSync(join(site, 'page-budget.yaml'), BUDGET)
+			let thrown: unknown
+			try {
+				assertBudgetOverrunFails(site, runBin)
+			} catch (error) {
+				thrown = error
+			}
+			return { thrown, after: readFileSync(join(site, 'page-budget.yaml'), 'utf8') }
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+
+	it('runs dist check one byte under the measure and restores the budget', () => {
+		const seen: string[] = []
+		const { thrown, after } = withSite((site, args) => {
+			seen.push(args.join(' '), readFileSync(join(site, 'page-budget.yaml'), 'utf8'))
+			return { status: 1, output: `dist check FAIL (dist, 1):\n${OVER}\n` }
+		})
+		expect(thrown).toBeUndefined()
+		expect(seen[0]).toBe('dist check')
+		expect(seen[1]).toContain('gzip: 299')
+		expect(after).toBe(BUDGET)
+	})
+
+	it('fails when the check passes, or fails on more than the budget, and restores the budget', () => {
+		for (const output of [
+			'dist check OK (dist)\n',
+			`dist check FAIL (dist, 2):\n  - headers: x\n${OVER}\n`,
+		]) {
+			const status = output.includes('FAIL') ? 1 : 0
+			const { thrown, after } = withSite(() => ({ status, output }))
+			expect(String(thrown)).toContain('one byte over its budget must fail on that alone')
+			expect(after).toBe(BUDGET)
+		}
+	})
+
+	it('fails when dist budget measures nothing for the page', () => {
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-budget-overrun-'))
+		try {
+			writeFileSync(join(site, 'page-budget.yaml'), BUDGET)
+			expect(() =>
+				assertBudgetOverrunFails(site, () => ({ status: 0, output: 'dist budget OK\n' })),
+			).toThrow('dist budget on the packed demo measured no js gzip for home /en/')
+			expect(readFileSync(join(site, 'page-budget.yaml'), 'utf8')).toBe(BUDGET)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
 	})
 })
 
@@ -2748,6 +2822,10 @@ describe('assertInitSite', () => {
 		fonts?: readonly string[]
 		notFound?: readonly string[]
 		lost?: InitEdit
+		// the gates pass before the budget is recorded, or the failure names another command
+		budgetPasses?: boolean
+		budgetHint?: string
+		failEarlyGate?: string
 	}
 	const write = (file: string, text = '') => {
 		mkdirSync(dirname(file), { recursive: true })
@@ -2762,6 +2840,7 @@ describe('assertInitSite', () => {
 		const site = mkdtempSync(join(tmpdir(), `${INIT_SITE}-`))
 		write(join(site, 'package.json'), '{}')
 		const calls: string[] = []
+		let recorded = false
 		const runners: InitSiteRunners = {
 			pnpm: (_cwd, args, env) => {
 				calls.push(`pnpm ${args.join(' ')}${env ? ` ${JSON.stringify(env)}` : ''}`)
@@ -2794,12 +2873,22 @@ describe('assertInitSite', () => {
 					for (const file of fake.wrappers ?? CONTACT_WRAPPERS) write(join(site, file))
 					return ok(fake.initOutput ?? 'init OK')
 				}
-				if (args[0] === 'run')
-					return ok(
-						GATES.filter((gate) => gate !== fake.failGate)
-							.map((gate) => `check ${gate} OK`)
-							.join('\n'),
-					)
+				if (args.join(' ') === `exec ${BUDGET_WRITE_ARGS.join(' ')}`) recorded = true
+				if (args[0] === 'run') {
+					const unbuilt = !recorded && !fake.budgetPasses
+					const failGate = unbuilt ? fake.failEarlyGate : fake.failGate
+					const lines = GATES.filter(
+						(gate) => gate !== failGate && (gate !== BUDGET_GATE || !unbuilt),
+					).map((gate) => `check ${gate} OK`)
+					if (!unbuilt) return ok(lines.join('\n'))
+					return {
+						status: 1,
+						output: [
+							...lines,
+							`check ${BUDGET_GATE} FAIL: page-budget.yaml records no budget for home /en/; build the site, then run ${fake.budgetHint ?? BUDGET_WRITE_ARGS.join(' ')}`,
+						].join('\n'),
+					}
+				}
 				return ok()
 			},
 			build: () => {
@@ -2835,7 +2924,7 @@ describe('assertInitSite', () => {
 		)
 	})
 
-	it('runs add, approve-builds, init, install, check:site in CI and the build, then the edits', () =>
+	it('runs add, approve-builds, init, install, check:site in CI, the build, the budget and check:site, then the edits', () =>
 		runFake({ recorded: COMMIT }, (site, runners, calls) => {
 			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
 			expect(calls).toEqual([
@@ -2846,6 +2935,8 @@ describe('assertInitSite', () => {
 				'pnpm install',
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				'build',
+				'pnpm exec astrum-scena dist budget --write',
+				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				'pnpm exec astrum-scena config resolve',
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				'build',
@@ -2915,6 +3006,13 @@ describe('assertInitSite', () => {
 		rejects({ wrappers: CONTACT_WRAPPERS.slice(1) }, CONTACT_WRAPPERS[0]))
 
 	it('fails when a gate reports no OK', () => rejects({ failGate: 'content' }, 'content'))
+
+	it('fails unless check:site before the budget is recorded fails on page-budget alone, naming its writer', () => {
+		const message = `must fail on ${BUDGET_GATE} alone and name astrum-scena dist budget --write`
+		rejects({ budgetPasses: true }, message)
+		rejects({ budgetHint: 'astrum-scena dist check' }, message)
+		rejects({ failEarlyGate: 'content' }, message)
+	})
 
 	it('fails when the build serves no font of the skeleton', () =>
 		rejects({ fonts: FONTS.slice(1) }, FONTS[0]!))

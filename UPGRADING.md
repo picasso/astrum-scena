@@ -144,6 +144,63 @@ own message already follows the new lists.
 `commits` job of the next pull request passes, naming each commit it checked in
 `commit-msg OK (AGENTS.md, <n> commits of <base>..<head>)`.
 
+### `page-budget.yaml`, `lighthouse.yaml`
+
+**Before:** The site has neither file. `astrum-scena check` has no gate `page-budget` or
+`lighthouse-config`, `astrum-scena dist check` does not weigh the pages, and `site.yml` runs no
+Lighthouse: `deploy` waits only for `gates` and `live`.
+
+**After:** Two files at the site root. `page-budget.yaml` names the typical pages of the site (an
+album, a photo, an article, the home page…) and records what each downloads, which
+`astrum-scena dist budget --write` writes after a build; `dist check` fails when a page outgrows any
+number. `lighthouse.yaml` names the URL paths Lighthouse CI measures, in groups (one CI job each),
+and its six thresholds; the levels, the median and the three runs are the core's. The new gates
+`page-budget` and `lighthouse-config` of `astrum-scena check` fail without them, and the new
+`lighthouse` jobs of `site.yml` run on the `dist` of `gates`, with the Chrome of the runner and no
+secret or permission beyond what the caller job grants; `deploy` waits for them, and a push `reuse`
+verified skips them:
+
+```yaml
+# page-budget.yaml: the names and routes by hand, the numbers from `dist budget --write`
+schemaVersion: 1
+pages:
+    - name: home
+      route: /en/
+    - name: article
+      route: /en/articles/first/
+```
+
+```yaml
+# lighthouse.yaml
+schemaVersion: 1
+groups:
+    - - /en/
+      - /en/articles/first/
+thresholds:
+    performance: 0.92
+    accessibility: 0.9
+    cls: 0.1
+    tbt: 300
+    lcp: 3000
+    fcp: 2000
+```
+
+Each assertion reads the median of three runs. Set each threshold with a little room past what the
+site measures on the CI runner: the scores a little below it, `cls`, `tbt`, `lcp` and `fcp` a little
+above it; the first pull request run shows the measures in the reports of its `lighthouse` jobs.
+
+**Order:** After the bump of the core: write both files, `astro build`, then
+`astrum-scena dist budget --write`, all in the commit of the bump.
+
+**Writers:** `astrum-scena dist budget --write` of the new core, for the numbers of
+`page-budget.yaml`.
+
+**Verify:** `pnpm exec astrum-scena check page-budget` and
+`pnpm exec astrum-scena check lighthouse-config` pass;
+`pnpm exec astrum-scena dist check` reports `budget: <n> pages within page-budget.yaml`; and the
+`lighthouse` job of the next pull request passes, its shards keeping their reports as the artifacts
+`lighthouse-<n>`.
+
 ## [0.7.4]
 
 ### `--color-foreground`, `--color-link`, `--color-footer-text`
