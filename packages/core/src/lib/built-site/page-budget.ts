@@ -11,9 +11,13 @@ import { isFile } from './files.ts'
 
 // the CSS and JS byte budget of the site's typical pages: the site names its pages in
 // `page-budget.yaml`, `astrum-scena dist budget --write` records what each downloads, and a built page
-// heavier than its budget by one byte, in any kind and metric, fails `dist check`
+// heavier than its budget by more than the tolerance, in any kind and metric, fails `dist check`. The
+// tolerance absorbs the few bytes builds of the same code differ by: chunk hashes follow the
+// directory astro build runs from, and a fresh install may resolve other bundler versions
 
 export const PAGE_BUDGET_PATH = 'page-budget.yaml'
+// percent of each recorded number
+export const DEFAULT_BUDGET_TOLERANCE = 2
 export const BUDGET_KINDS = ['css', 'js'] as const
 export const BUDGET_METRICS = ['raw', 'gzip'] as const
 
@@ -72,6 +76,14 @@ export const pageBudgetSchema = z
 			description:
 				'The version of the file format; the core rejects a missing or unsupported one.',
 		}),
+		tolerance: z
+			.number()
+			.min(0)
+			.max(100)
+			.optional()
+			.meta({
+				description: `The percent a built page may exceed each recorded number by before \`astrum-scena dist check\` fails; ${DEFAULT_BUDGET_TOLERANCE} by default, 0 fails on one byte over.`,
+			}),
 		pages: z
 			.array(pageSchema)
 			.min(1)
@@ -82,7 +94,7 @@ export const pageBudgetSchema = z
 	.strict()
 	.meta({
 		description:
-			'The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number, and `astrum-scena check page-budget` when a page has none recorded.',
+			'The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number by more than the tolerance, and `astrum-scena check page-budget` when a page has none recorded.',
 	})
 
 export type PageBudget = z.infer<typeof pageBudgetSchema>
@@ -202,28 +214,44 @@ export const measurePage = (dist: string, route: string): Record<BudgetKind, Wei
 export type BudgetComparison = {
 	page: BudgetPage
 	actual: Record<BudgetKind, Weight>
-	// `<name> <route> <kind> <metric>: <actual> / <budget>` of each number the page exceeds
+	// `<name> <route> <kind> <metric>: <actual> / <budget>` of each number the page exceeds beyond the
+	// tolerance, with `(<tolerance>%: <allowed>)` when the tolerance is not 0
 	over: string[]
 	// whether any number is below its budget
 	lighter: boolean
+	// whether any number is above its budget but within the tolerance
+	heavier: boolean
 }
 
-// every recorded page of the budget against the build, without tolerance; the caller reports the
-// routes the build lacks and the pages without a budget first
+export const budgetTolerance = (budget: PageBudget): number =>
+	budget.tolerance ?? DEFAULT_BUDGET_TOLERANCE
+
+// the most bytes a recorded number admits
+export const allowedBytes = (limit: number, tolerance: number): number =>
+	Math.floor((limit * (100 + tolerance)) / 100)
+
+// every recorded page of the budget against the build; the caller reports the routes the build lacks
+// and the pages without a budget first
 export function compareBudget(dist: string, budget: PageBudget): BudgetComparison[] {
+	const tolerance = budgetTolerance(budget)
 	return budget.pages.map((page) => {
 		const actual = measurePage(dist, page.route)
 		const over: string[] = []
 		let lighter = false
+		let heavier = false
 		for (const kind of BUDGET_KINDS)
 			for (const metric of BUDGET_METRICS) {
 				const limit = page[kind]?.[metric]
 				if (limit === undefined) continue
 				const found = actual[kind][metric]
-				if (found > limit)
-					over.push(`${page.name} ${page.route} ${kind} ${metric}: ${found} / ${limit}`)
+				const allowed = allowedBytes(limit, tolerance)
+				if (found > allowed)
+					over.push(
+						`${page.name} ${page.route} ${kind} ${metric}: ${found} / ${limit}${tolerance === 0 ? '' : ` (${tolerance}%: ${allowed})`}`,
+					)
+				else if (found > limit) heavier = true
 				if (found < limit) lighter = true
 			}
-		return { page, actual, over, lighter }
+		return { page, actual, over, lighter, heavier }
 	})
 }

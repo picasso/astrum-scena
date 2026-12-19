@@ -7,6 +7,7 @@ import { loadSiteConfig } from '../../config/loader.ts'
 import { headersViolations } from '../../lib/built-site/headers.ts'
 import { imageViolations } from '../../lib/built-site/images.ts'
 import {
+	budgetTolerance,
 	compareBudget,
 	missingRoutes,
 	PAGE_BUDGET_PATH,
@@ -116,12 +117,19 @@ function budgetReport(context: CliContext, dist: string): { problems: string[]; 
 	} catch (error) {
 		return { problems: [(error as Error).message] }
 	}
-	const lighter = compared.filter((page) => page.lighter && page.over.length === 0)
+	const passed = compared.filter((page) => page.over.length === 0)
+	const names = (pages: typeof compared) => pages.map(({ page }) => page.name).join(', ')
+	const heavier = passed.filter((page) => page.heavier)
+	const lighter = passed.filter((page) => page.lighter && !page.heavier)
 	return {
 		problems: compared.flatMap(({ over }) => over),
 		summary: `budget: ${budget.pages.length} pages within ${PAGE_BUDGET_PATH}${
+			heavier.length > 0
+				? `; heavier than recorded within the ${budgetTolerance(budget)}% tolerance: ${names(heavier)}`
+				: ''
+		}${
 			lighter.length > 0
-				? `; lighter than recorded: ${lighter.map(({ page }) => page.name).join(', ')} (${write} keeps it tight)`
+				? `; lighter than recorded: ${names(lighter)} (${write} keeps it tight)`
 				: ''
 		}`,
 	}

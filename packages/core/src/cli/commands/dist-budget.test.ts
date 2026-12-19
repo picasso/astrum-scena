@@ -15,6 +15,8 @@ import { parse, parseDocument } from 'yaml'
 
 import { siteRoot as demoRoot } from '../../config/site-root.ts'
 import {
+	allowedBytes,
+	DEFAULT_BUDGET_TOLERANCE,
 	measurePage,
 	PAGE_BUDGET_PATH,
 	pageFile,
@@ -145,10 +147,11 @@ describe('dist check on the page budget', () => {
 		expect(budgetProblems(result.stderr)).toEqual([])
 	})
 
-	it('fails a page one byte over in js gzip, naming page, route, kind and metric', async () => {
+	it('fails a page one byte over in js gzip with tolerance 0, naming page, route, kind and metric', async () => {
 		await record()
 		const document = parseDocument(readFileSync(budgetFile, 'utf8'))
 		const gzip = Number(document.getIn(['pages', 0, 'js', 'gzip']))
+		document.set('tolerance', 0)
 		document.setIn(['pages', 0, 'js', 'gzip'], gzip - 1)
 		writeFileSync(budgetFile, document.toString({ indent: 4 }))
 		const result = await run('dist', 'check', '--dist', dist)
@@ -157,6 +160,34 @@ describe('dist check on the page budget', () => {
 		expect(budgetProblems(result.stderr)).toEqual([
 			`${page!.name} ${page!.route} js gzip: ${gzip} / ${gzip - 1}`,
 		])
+	})
+
+	it('admits a page within the default tolerance and fails it beyond, naming the allowed bytes', async () => {
+		writeFileSync(path.join(dist, '_astro', 'page.js'), 'export const page = 1;\n'.repeat(40))
+		await record()
+		const document = parseDocument(readFileSync(budgetFile, 'utf8'))
+		const raw = Number(document.getIn(['pages', 0, 'js', 'raw']))
+		const setRaw = async (budget: number) => {
+			document.setIn(['pages', 0, 'js', 'raw'], budget)
+			writeFileSync(budgetFile, document.toString({ indent: 4 }))
+			return budgetProblems((await run('dist', 'check', '--dist', dist)).stderr)
+		}
+		let within = raw
+		while (allowedBytes(within - 1, DEFAULT_BUDGET_TOLERANCE) >= raw) within -= 1
+		expect(within).toBeLessThan(raw)
+		expect(await setRaw(within)).toEqual([])
+		const [page] = parsePageBudget(parse(DEMO_BUDGET)).pages
+		expect(await setRaw(within - 1)).toEqual([
+			`${page!.name} ${page!.route} js raw: ${raw} / ${within - 1} (${DEFAULT_BUDGET_TOLERANCE}%: ${allowedBytes(within - 1, DEFAULT_BUDGET_TOLERANCE)})`,
+		])
+	})
+
+	it('keeps the tolerance of the file when --write records the numbers', async () => {
+		const document = parseDocument(unrecorded())
+		document.set('tolerance', 5)
+		writeFileSync(budgetFile, document.toString({ indent: 4 }))
+		await record()
+		expect(parsePageBudget(parse(readFileSync(budgetFile, 'utf8'))).tolerance).toBe(5)
 	})
 
 	it('fails on a route the build lacks, naming it', async () => {

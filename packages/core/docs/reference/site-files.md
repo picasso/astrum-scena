@@ -370,13 +370,14 @@ The core writes this file; only its top-level fields are part of what a site rea
 
 ## `page-budget.yaml`
 
-The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number, and `astrum-scena check page-budget` when a page has none recorded.
+The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number by more than the tolerance, and `astrum-scena check page-budget` when a page has none recorded.
 
 The site writes this file.
 
 | Field                                                        | Type       | Default  | Values | Description                                                                                                                                              |
 | ------------------------------------------------------------ | ---------- | -------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="page-budget-yaml-schemaversion"></a>`schemaVersion`   | `1`        | required |        | The version of the file format; the core rejects a missing or unsupported one.                                                                           |
+| <a id="page-budget-yaml-tolerance"></a>`tolerance`           | `number`   |          |        | The percent a built page may exceed each recorded number by before `astrum-scena dist check` fails; 2 by default, 0 fails on one byte over.              |
 | <a id="page-budget-yaml-pages"></a>`pages`                   | `object[]` | required |        | The typical pages of the site, at least one.                                                                                                             |
 | <a id="page-budget-yaml-pages-name"></a>`pages.name`         | `string`   | required |        | The name of the page in the report, kebab-case, each once.                                                                                               |
 | <a id="page-budget-yaml-pages-route"></a>`pages.route`       | `string`   | required |        | The route of the page in the build, `/<segment>/…/`, each once.                                                                                          |

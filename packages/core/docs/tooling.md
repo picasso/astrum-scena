@@ -77,7 +77,7 @@ sources from the installed package:
   config and the inline scripts of the pages; every absolute image URL is on the image host of
   `src/generated/images-public.json` or the origin; a class only the core's markup uses is in the
   CSS, so the core's sources reached Tailwind; and every page of `page-budget.yaml` is built and
-  weighs no more than its budget, in each kind and metric, without tolerance
+  weighs no more than its budget plus the file's tolerance, in each kind and metric
   ([page budget](#page-budget));
 - `astrum-scena dist budget [--dist <dir>] [--write]` measures the pages of `page-budget.yaml` in
   the built site and prints their weights; with `--write` it records them there, changing only the
@@ -297,8 +297,13 @@ pages:
 ```
 
 The site writes the names and routes, each once; `astrum-scena dist budget --write` writes the
-numbers after a build. `dist check` fails when a page is one byte over any number and lists every
-excess (`budget: home /en/ js gzip: 111162 / 111161`); a lighter page passes with a note. CI never
+numbers after a build and keeps the rest of the file. `dist check` fails when a page exceeds any
+number by more than `tolerance`, a percent of that number (2 when the file sets none), and lists
+every excess with the bytes the tolerance allows (`budget: home /en/ js gzip: 113400 / 111161 (2%:
+113384)`); a page above its numbers within the tolerance, or below them, passes with a note. The
+tolerance absorbs the few bytes builds of the same code differ by: chunk hashes, and so the import
+statements that name them, follow the directory `astro build` runs from, and a fresh install may
+resolve other versions of the bundler. `tolerance: 0` fails a page one byte over. CI never
 raises a budget: a change that should make a page heavier records the new weights in the same pull
 request. `init` writes the file with the home and contacts pages of the skeleton and no numbers, so
 the gate `page-budget` fails until the first build: run `astro build`, then

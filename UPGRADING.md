@@ -153,7 +153,7 @@ Lighthouse: `deploy` waits only for `gates` and `live`.
 **After:** Two files at the site root. `page-budget.yaml` names the typical pages of the site (an
 album, a photo, an article, the home page…) and records what each downloads, which
 `astrum-scena dist budget --write` writes after a build; `dist check` fails when a page outgrows any
-number. `lighthouse.yaml` names the URL paths Lighthouse CI measures, in groups (one CI job each),
+number by more than its tolerance, 2% unless the file sets `tolerance`. `lighthouse.yaml` names the URL paths Lighthouse CI measures, in groups (one CI job each),
 and its six thresholds; the levels, the median and the three runs are the core's. The new gates
 `page-budget` and `lighthouse-config` of `astrum-scena check` fail without them, and the new
 `lighthouse` jobs of `site.yml` run on the `dist` of `gates`, with the Chrome of the runner and no

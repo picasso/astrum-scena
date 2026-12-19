@@ -433,7 +433,7 @@
 	},
 	"page-budget.yaml": {
 		"additionalProperties": false,
-		"description": "The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number, and `astrum-scena check page-budget` when a page has none recorded.",
+		"description": "The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number by more than the tolerance, and `astrum-scena check page-budget` when a page has none recorded.",
 		"properties": {
 			"pages": {
 				"description": "The typical pages of the site, at least one.",
@@ -513,6 +513,12 @@
 			"schemaVersion": {
 				"const": 1,
 				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			},
+			"tolerance": {
+				"description": "The percent a built page may exceed each recorded number by before `astrum-scena dist check` fails; 2 by default, 0 fails on one byte over.",
+				"maximum": 100,
+				"minimum": 0,
 				"type": "number"
 			}
 		},
