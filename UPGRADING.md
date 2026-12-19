@@ -38,6 +38,35 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `preview`
+
+**Before:** `site.yml` deploys only production: a push to `main` with `deploy: true`. A pull request
+build stays in the `dist` artifact of `gates`. A site that has not yet written `wrangler.toml` can
+still pass the Cloudflare secrets, because `deploy: false` never runs Wrangler.
+
+**After:** On a pull request of the same repository, the new `preview` job deploys that `dist` with
+`wrangler pages deploy --branch=<pull request branch>` into the Pages project of `wrangler.toml`,
+after `gates`, `live` (success or skipped) and `lighthouse` (success). It does not wait for
+`deploy: true`. The caller job already grants `deployments: write`; the preview URL shows on the
+pull request as a GitHub Deployment of the `preview` environment. Without the Cloudflare secrets the
+job skips with a notice. A site that passes those secrets needs `wrangler` in its lockfile
+(`pnpm add -D wrangler`) and a `wrangler.toml` with the project `name` and
+`pages_build_output_dir = "dist"`, even while `deploy` stays `false`. No new secret, input or
+workflow permission is required. Preview URLs on `*.pages.dev` are public unless the Pages
+project enables an Access policy for previews; a hash URL of an older deployment stays reachable
+until Cloudflare deletes that deployment.
+
+**Order:** After the bump of the core and of the `site.yml` reference: add `wrangler` and
+`wrangler.toml` before the first pull request that should publish a preview.
+
+**Writers:** none.
+
+**Verify:** A pull request of the same repository with the Cloudflare secrets set shows a green
+`preview` job and a GitHub Deployment `preview` with the Pages URL; a pull request from a fork, or
+the core's demo, shows `preview: skipped — CLOUDFLARE_API_TOKEN is not available` (or
+`CLOUDFLARE_ACCOUNT_ID`); a push to `main` does not start `preview`, and `gates` notices that
+preview runs only on a pull request.
+
 ### `actions: read`, `reuse`
 
 **Before:** The site's workflow grants the caller job of `site.yml` `contents: read` and

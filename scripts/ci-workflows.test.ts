@@ -83,17 +83,21 @@ function runScript(script: string, env: Record<string, string>, cwd?: string) {
 }
 
 // a job condition of the workflow over the contexts it reads, as the runner evaluates it: the
-// expression language shares its operators, literals and property access with JavaScript, and the run
-// is never cancelled here
+// expression language shares its operators, literals and property access with JavaScript, the run
+// is never cancelled here, and a condition without a status function still needs every needed job
+// to have succeeded (GitHub's implicit success())
 function evaluate(condition: string, scope: Record<string, unknown>): boolean {
-	const expression = condition
-		.trim()
-		.replace(/^\$\{\{([\s\S]*)\}\}$/, '$1')
-		.replaceAll('cancelled()', 'false')
+	const raw = condition.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, '$1')
+	const hasStatusCheck = /(?:success|always|cancelled|failure)\s*\(/.test(raw)
+	const expression = raw.replaceAll('cancelled()', 'false')
 	if (/[a-z]\(/i.test(expression)) throw new Error(`a function the test cannot run: ${condition}`)
-	return Boolean(
+	const matched = Boolean(
 		new Function(...Object.keys(scope), `return (${expression})`)(...Object.values(scope)),
 	)
+	if (!matched || hasStatusCheck) return matched
+	const needs = scope.needs as Record<string, { result?: string }> | undefined
+	if (!needs) return true
+	return Object.values(needs).every((need) => need.result === 'success')
 }
 
 // runs a github-script body as the action does: an async function of its globals
@@ -585,21 +589,36 @@ describe('site.yml', () => {
 	it.each([
 		['live', R2_ENV_VARS],
 		['deploy', CLOUDFLARE_SECRETS],
+		['preview', CLOUDFLARE_SECRETS],
 	] as const)('%s skips its work with a notice without a secret', (job, secrets) => {
 		const [gate, ...rest] = steps(job)
 		expect(gate!.id).toBe('secrets')
 		expect(Object.keys(gate!.env!).sort()).toEqual([...secrets].sort())
-		const missing = runScript(gate!.run!, {})
-		expect(missing.status).toBe(0)
-		expect(missing.stdout).toBe(`::notice::${job}: skipped — ${secrets[0]} is not available\n`)
-		expect(missing.output).toBe('available=false\n')
+		for (const missingName of secrets) {
+			const missing = runScript(
+				gate!.run!,
+				Object.fromEntries(
+					secrets.filter((name) => name !== missingName).map((name) => [name, 'x']),
+				),
+			)
+			expect(missing.status).toBe(0)
+			expect(missing.stdout).toBe(
+				`::notice::${job}: skipped — ${missingName} is not available\n`,
+			)
+			expect(missing.output).toBe('available=false\n')
+		}
 		const present = runScript(
 			gate!.run!,
 			Object.fromEntries(secrets.map((name) => [name, 'x'])),
 		)
 		expect(present.output).toBe('available=true\n')
-		for (const step of rest)
+		for (const step of rest) {
 			expect(step.if, step.name ?? step.uses).toMatch(/^steps\.|^always\(\)/)
+			if (step.if?.includes('steps.secrets.outputs.available'))
+				expect(step.if, step.name ?? step.uses).toContain(
+					"steps.secrets.outputs.available == 'true'",
+				)
+		}
 	})
 
 	describe('commits', () => {
@@ -632,7 +651,7 @@ describe('site.yml', () => {
 		it('is named in a notice of gates when the site comes from an artifact', () => {
 			const skipped = steps('gates').find((step) => step.name === 'Skipped jobs')!
 			expect(skipped.env!.SITE_ARTIFACT).toBe('${{ inputs.site-artifact }}')
-			const env = { ...skipped.env, LIVE_CHECKS: 'true', DEPLOY: 'true' }
+			const env = { ...skipped.env, LIVE_CHECKS: 'true', DEPLOY: 'true', PREVIEW: 'true' }
 			const demo = runScript(skipped.run!, { ...env, SITE_ARTIFACT: 'demo-site' })
 			expect(demo.status).toBe(0)
 			expect(demo.stdout).toBe(
@@ -743,11 +762,20 @@ describe('site.yml', () => {
 			// the notice runs on the verified push it reports
 			expect(skipped).not.toHaveProperty('if')
 			expect(skipped.env!.VERIFIED).toBe('${{ needs.reuse.outputs.verified }}')
-			const env = { ...skipped.env, LIVE_CHECKS: 'true', DEPLOY: 'true', SITE_ARTIFACT: '' }
+			const env = {
+				...skipped.env,
+				LIVE_CHECKS: 'true',
+				DEPLOY: 'true',
+				PREVIEW: 'false',
+				SITE_ARTIFACT: '',
+			}
 			expect(runScript(skipped.run!, { ...env, VERIFIED: 'true' }).stdout).toBe(
-				'::notice::lighthouse: skipped — reuse verified a passed pull request run of this tree\n',
+				'::notice::lighthouse: skipped — reuse verified a passed pull request run of this tree\n' +
+					'::notice::preview: skipped — it runs only on a pull request\n',
 			)
-			expect(runScript(skipped.run!, { ...env, VERIFIED: '' }).stdout).toBe('')
+			expect(runScript(skipped.run!, { ...env, VERIFIED: '' }).stdout).toBe(
+				'::notice::preview: skipped — it runs only on a pull request\n',
+			)
 		})
 
 		it('blocks the deploy unless it passed, or reuse verified the push it skipped', () => {
@@ -780,6 +808,8 @@ describe('site.yml', () => {
 				"needs.gates.result == 'success'",
 			])
 				expect(deploy.if).toContain(condition)
+			expect(deploy.needs).toEqual(['reuse', 'gates', 'live', 'lighthouse'])
+			expect(deploy.needs).not.toContain('preview')
 		})
 
 		it('queues in production-deploy and is never cancelled', () => {
@@ -866,6 +896,206 @@ describe('site.yml', () => {
 			const runs = steps('deploy').map((step) => step.run ?? '')
 			expect(runs.some((run) => run.includes('pnpm exec wrangler --version'))).toBe(true)
 			expect(JSON.stringify(steps('deploy'))).not.toContain('wranglerVersion')
+			const wrangler = steps('deploy').find((step) =>
+				step.uses?.startsWith('cloudflare/wrangler-action@'),
+			)
+			expect(wrangler?.with?.command).toBe('pages deploy --branch=main')
+		})
+	})
+
+	describe('preview', () => {
+		const preview = site.jobs.preview!
+		const deploy = site.jobs.deploy!
+		const results = ['success', 'failure', 'skipped', 'cancelled'] as const
+		const previewScope = (
+			event: string,
+			gates: string,
+			live: string,
+			lighthouse: string,
+			deployInput = true,
+		) => ({
+			inputs: { deploy: deployInput },
+			github: { event_name: event, ref: 'refs/heads/feature', head_ref: 'feature' },
+			needs: {
+				gates: { result: gates },
+				live: { result: live },
+				lighthouse: { result: lighthouse },
+			},
+		})
+
+		it('runs only on a pull request after gates, live and lighthouse, independent of deploy', () => {
+			expect(preview.needs).toEqual(['gates', 'live', 'lighthouse'])
+			expect(preview.if).toContain('!cancelled()')
+			expect(preview.if).not.toContain('inputs.deploy')
+			expect(preview.permissions).toEqual({ contents: 'read', deployments: 'write' })
+			expect(preview.concurrency).toEqual({
+				group: 'preview-${{ github.head_ref }}',
+				'cancel-in-progress': true,
+			})
+			expect(
+				evaluate(
+					preview.if!,
+					previewScope('pull_request', 'success', 'success', 'success'),
+				),
+			).toBe(true)
+			expect(
+				evaluate(
+					preview.if!,
+					previewScope('pull_request', 'success', 'skipped', 'success'),
+				),
+			).toBe(true)
+			expect(
+				evaluate(
+					preview.if!,
+					previewScope('pull_request', 'success', 'success', 'success', false),
+				),
+			).toBe(true)
+			expect(
+				evaluate(preview.if!, previewScope('push', 'success', 'success', 'success')),
+			).toBe(false)
+			for (const result of results) {
+				expect(
+					evaluate(
+						preview.if!,
+						previewScope('pull_request', result, 'success', 'success'),
+					),
+					`gates ${result}`,
+				).toBe(result === 'success')
+				expect(
+					evaluate(
+						preview.if!,
+						previewScope('pull_request', 'success', result, 'success'),
+					),
+					`live ${result}`,
+				).toBe(result === 'success' || result === 'skipped')
+				expect(
+					evaluate(
+						preview.if!,
+						previewScope('pull_request', 'success', 'success', result),
+					),
+					`lighthouse ${result}`,
+				).toBe(result === 'success')
+			}
+		})
+
+		it('is named in a notice of gates when the run is not a pull request', () => {
+			const skipped = steps('gates').find((step) => step.name === 'Skipped jobs')!
+			expect(skipped.env!.PREVIEW).toBe("${{ github.event_name == 'pull_request' }}")
+			const env = {
+				...skipped.env,
+				LIVE_CHECKS: 'true',
+				DEPLOY: 'true',
+				SITE_ARTIFACT: '',
+				VERIFIED: '',
+			}
+			expect(runScript(skipped.run!, { ...env, PREVIEW: 'false' }).stdout).toBe(
+				'::notice::preview: skipped — it runs only on a pull request\n',
+			)
+			expect(runScript(skipped.run!, { ...env, PREVIEW: 'true' }).stdout).toBe('')
+		})
+
+		it("ships the dist of the gates job with the Wrangler of the site's lockfile", () => {
+			const download = steps('preview').find((step) => step.with?.name === 'dist')
+			expect(download?.uses).toMatch(/^actions\/download-artifact@/)
+			expect(download?.with?.path).toBe('dist')
+			const runs = steps('preview').map((step) => step.run ?? '')
+			expect(runs.some((run) => run.includes('pnpm exec wrangler --version'))).toBe(true)
+			expect(JSON.stringify(steps('preview'))).not.toContain('wranglerVersion')
+			const wrangler = steps('preview').find((step) =>
+				step.uses?.startsWith('cloudflare/wrangler-action@'),
+			)
+			expect(wrangler?.uses).toBe(
+				steps('deploy').find((step) => step.uses?.startsWith('cloudflare/wrangler-action@'))
+					?.uses,
+			)
+			expect(wrangler?.with?.command).toBe('pages deploy --branch=${{ github.head_ref }}')
+			expect(wrangler?.with?.command).not.toContain('--branch=main')
+			expect(stepIndex('preview', (step) => step.with?.name === 'dist')).toBeLessThan(
+				stepIndex(
+					'preview',
+					(step) => step.uses?.startsWith('cloudflare/wrangler-action@') ?? false,
+				),
+			)
+		})
+
+		it('registers a GitHub Deployment of the preview environment with the Wrangler URL', async () => {
+			const start = steps('preview').find((step) => step.id === 'gh_deploy')!
+			const created: Record<string, unknown>[] = []
+			const github = {
+				rest: {
+					repos: {
+						createDeployment: async (params: Record<string, unknown>) => {
+							created.push(params)
+							return { data: { id: 9 } }
+						},
+					},
+				},
+			}
+			const started = await runGithubScript(String(start.with!.script), github)
+			expect(started.outputs).toEqual({ deployment_id: 9 })
+			expect(created).toHaveLength(1)
+			expect(created[0]).toMatchObject({
+				environment: 'preview',
+				production_environment: false,
+				transient_environment: true,
+			})
+
+			const finish = steps('preview').find(
+				(step) => step.name === 'Finish GitHub deployment',
+			)!
+			expect(finish.if).toBe('always() && steps.gh_deploy.outputs.deployment_id')
+			expect(finish.env!.WRANGLER_OUTPUT).toBe('${{ steps.deploy.outputs.command-output }}')
+			expect(finish.env!.JOB_STATUS).toBe('${{ job.status }}')
+			expect(finish.env!.DEPLOY_ID).toBe('${{ steps.gh_deploy.outputs.deployment_id }}')
+			const script = String(finish.with!.script)
+			for (const [status, state] of [
+				['success', 'success'],
+				['failure', 'failure'],
+				['cancelled', 'failure'],
+			]) {
+				const sent: Record<string, unknown>[] = []
+				const statusGithub = {
+					rest: {
+						repos: {
+							createDeploymentStatus: async (params: Record<string, unknown>) => {
+								sent.push(params)
+							},
+						},
+					},
+				}
+				await runGithubScript(script, statusGithub, {
+					JOB_STATUS: status!,
+					DEPLOY_ID: '9',
+					WRANGLER_OUTPUT:
+						status === 'success'
+							? 'Deployment complete! https://feature.astrum-scena-demo.pages.dev'
+							: '',
+				})
+				expect(sent).toHaveLength(1)
+				expect(sent[0]).toMatchObject({
+					deployment_id: 9,
+					state,
+					...(status === 'success'
+						? { environment_url: 'https://feature.astrum-scena-demo.pages.dev' }
+						: {}),
+				})
+			}
+		})
+
+		it('does not change the production deploy condition, queue or branch', () => {
+			expect(deploy.needs).toEqual(['reuse', 'gates', 'live', 'lighthouse'])
+			expect(deploy.if).toContain('inputs.deploy')
+			expect(deploy.if).toContain("github.event_name == 'push'")
+			expect(deploy.if).toContain("github.ref == 'refs/heads/main'")
+			expect(deploy.concurrency).toEqual({
+				group: 'production-deploy',
+				queue: 'max',
+				'cancel-in-progress': false,
+			})
+			const wrangler = steps('deploy').find((step) =>
+				step.uses?.startsWith('cloudflare/wrangler-action@'),
+			)
+			expect(wrangler?.with?.command).toBe('pages deploy --branch=main')
 		})
 	})
 })
@@ -879,6 +1109,7 @@ describe('ci.yml', () => {
 		expect(demo?.with?.['site-artifact']).toBeTruthy()
 		expect(demo?.with?.deploy).toBe(false)
 		expect(demo?.secrets).toBeUndefined()
+		// preview uses the same Cloudflare secrets as deploy; the demo passes none, so it skips
 		// main checks the core in full, and the site artifact has no git tree to record
 		expect(demo?.with?.reuse).toBe(false)
 		expect(demo?.permissions).toEqual({
