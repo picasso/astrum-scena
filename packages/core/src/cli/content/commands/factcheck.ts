@@ -28,6 +28,7 @@ import {
 } from '../../context.ts'
 import { loadDocumentFiles } from '../documents.ts'
 import {
+	ledgerPath,
 	loadFactcheckLedger,
 	loadFactcheckSources,
 	printFactcheckWarnings,
@@ -43,8 +44,9 @@ import { loadPrettier } from '../prettier.ts'
 // and replaces the file atomically; any error leaves the file untouched.
 //
 //   extract [--check]                        seed every reference-locale document and body URL
-//                                            (additive); `--check` writes nothing and lists a
-//                                            document or URL without an entry as a warning
+//                                            (additive); `--check` writes nothing and fails on a
+//                                            document or URL without an entry, warns on a stale
+//                                            digest and passes a site without a ledger
 //   merge --key <k> --findings <file>        merge the researcher's JSON array into one document
 //         [--date <yyyy-mm-dd>]
 //   researched --key <k> [--date …]          stamp `researchedAt` and the current `sourceDigest`
@@ -93,6 +95,12 @@ export async function factcheckExtract(context: CliContext): Promise<number> {
 		loadFactcheckSources(context.root),
 		readFactcheckLedger(context.root),
 	])
+	if (checkOnly && existing === undefined) {
+		context.out(
+			`${NAME} extract --check OK (no ${label(context, ledgerPath(context.root))}; nothing to check)`,
+		)
+		return 0
+	}
 	const expected = expectedFactcheckTargets(sources)
 	const ownHosts = ownHostSet(
 		loadSiteSection(context.root, 'origin'),
@@ -101,6 +109,7 @@ export async function factcheckExtract(context: CliContext): Promise<number> {
 	const existingDocuments = existing?.documents ?? []
 	const existingByKey = new Map(existingDocuments.map((document) => [document.key, document]))
 	const missing: string[] = []
+	const stale: string[] = []
 	const documents: FactcheckDocument[] = []
 
 	for (const [key, source] of [...expected.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -108,6 +117,8 @@ export async function factcheckExtract(context: CliContext): Promise<number> {
 		const current = existingByKey.get(key)
 		if (!prettier) {
 			if (!current) missing.push(`document "${key}" is missing from the ledger`)
+			else if (current.sourceDigest !== factcheckSourceDigest(source))
+				stale.push(`document "${key}" has a stale sourceDigest; re-run /factcheck ${key}`)
 			for (const url of missingUrlFindings(current?.findings ?? [], urls))
 				missing.push(`document "${key}" is missing a finding for URL ${url}`)
 			continue
@@ -127,7 +138,14 @@ export async function factcheckExtract(context: CliContext): Promise<number> {
 	}
 
 	if (!prettier) {
-		printFactcheckWarnings(context, `${NAME} extract --check`, missing)
+		printFactcheckWarnings(context, `${NAME} extract --check`, stale)
+		if (missing.length > 0) {
+			context.err(
+				`${NAME} extract --check FAIL: the ledger lags the content (${missing.length}); run ${command(context, `${NAME} extract`)}:`,
+			)
+			for (const gap of missing) context.err(`  - ${gap}`)
+			return 1
+		}
 		context.out(`${NAME} extract --check OK`)
 		context.out(`  documents: ${expected.size}`)
 		return 0

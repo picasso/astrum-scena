@@ -5,10 +5,11 @@ import type { CoreItem } from '../bundle.ts'
 import type { ItemState } from '../site-items.ts'
 import { extensionSummary, readSiteSkills } from '../site-skills.ts'
 
-// the skills and agents of the core and of its extensions in the site are the copies of the installed
-// packages: once any of them, or a site file under one of their names, is present, every one must
-// equal its package's copy with its version stamp, and no stamped skill may stay behind once no
-// installed package ships it. A site without any passes, so the gate holds before the first install
+// the skills, agents and commit-msg hook of the core and the skills of its extensions in the site are
+// the copies of the installed packages: once any of them, or a site file under one of their names, is
+// present, every one must equal its package's copy with its version stamp, and no stamped skill may
+// stay behind once no installed package ships it. A site without any passes, so the gate holds
+// before the first install
 export function checkSkills(context: CliContext): number {
 	const { core, extensions, items, orphans } = readSiteSkills(context)
 	if (orphans.length === 0 && items.every(({ state }) => state.state === 'missing')) {
@@ -23,7 +24,7 @@ export function checkSkills(context: CliContext): number {
 			case 'missing':
 				return 'missing'
 			case 'foreign':
-				return `not the copy of ${copy}: a site skill or agent may not take a name of ${owner.name}`
+				return `not the copy of ${copy}: a file of the site may not take a name of ${owner.name}`
 			case 'stale':
 				return state.version === owner.version
 					? `differs from the copy of ${copy}`
@@ -41,7 +42,7 @@ export function checkSkills(context: CliContext): number {
 	)
 	if (problems.length + leftovers.length > 0) {
 		context.err(
-			'check skills FAIL: the skills and agents in the site are not the copies of the installed packages:',
+			'check skills FAIL: the skills, agents and commit-msg hook in the site are not the copies of the installed packages:',
 		)
 		for (const line of [...problems, ...leftovers]) context.err(`  ${line}`)
 		if (problems.length > 0) context.err(`Reinstall them: ${command(context, 'install')}`)

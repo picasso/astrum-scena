@@ -9,19 +9,27 @@ sources from the installed package:
 
 - `astrum-scena init`, the one command whose root needs no `site.yaml`, only to exist, writes the
   skeleton of a new site after `pnpm add` of the core and its peers ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)): one `en`
-  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, `.env.example`,
-  `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and `.github/workflows/ci.yml` pinned to the commit
-  the installed core was built from (`<sha>` and a warning when it records none), then runs
-  `config resolve`, `layout-tokens`, `images public-init`, writes the empty release descriptor and
-  runs `install`; after `pnpm install`, `astrum-scena check` and `astro build` pass (`check` once a
-  `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it,
-  or a warning) and scripts to `package.json`, merges the build scripts it allows into the
+  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, `lighthouse.yaml`
+  and `page-budget.yaml`, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and
+  `.github/workflows/ci.yml` pinned to the commit the installed core was built from (`<sha>` and a
+  warning when it records none), then runs `config resolve`, `layout-tokens`, `images public-init`,
+  writes the empty release descriptor and the "Commits" section of `AGENTS.md`
+  ([commit messages](#commit-messages)) and runs `install`; after `pnpm install`, `astro build`
+  passes, and `astrum-scena check` once `astrum-scena dist budget --write` has recorded the page
+  budget after that build (and a `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it, or a
+  warning), scripts (`"prepare": "husky"` among them) and the devDependency `husky` to
+  `package.json`, merges the build scripts it allows into the
   `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every other file of the
   skeleton that already exists, writing nothing;
 - `astrum-scena config resolve` writes `site.lock.yaml` from `site.yaml` ([the lock](customization.md#the-lock));
 - `astrum-scena install` puts the core's content skills into `.agents/skills/` and `.claude/skills/`
   (once when one links to the other), their agents into `.claude/agents/` and `.codex/agents/`, the
-  managed block of `AGENTS.md` and the configs that extend the presets ([skills and presets](#skills-and-presets));
+  `commit-msg` hook into `.husky/`, the managed block of `AGENTS.md` and the configs that extend the
+  presets ([skills and presets](#skills-and-presets));
+- `astrum-scena commit-msg (--file <path> | --range <base>..<head>)` checks a commit message, or
+  every commit of a range, against the "Commits" section of the site's `AGENTS.md`
+  ([commit messages](#commit-messages)); it is not a gate, since a message exists only in the hook and
+  in the history;
 - `astrum-scena layout-tokens` writes `src/generated/layout-tokens.css` from `layout.*`;
 - `astrum-scena check` runs every gate of the site files in turn and fails if any fails, and
   `astrum-scena check <gate>` runs one: `config-lock` (the lock is a fresh resolve of `site.yaml`),
@@ -38,19 +46,48 @@ sources from the installed package:
   disabled; an integrity failure names its error code and the entry, the others name the file) and
   `factcheck` (the optional fact-check ledger parses, has an entry only for a reference-locale
   document and no blocking issue, and `data/factcheck/review.md` is its projection; a stale digest
-  or a document without an entry only warns), `skills` (the core's skills and agents in the site,
-  and the skills of the packages that extend the core, are the copies of the installed packages with
-  their version stamps, and no stamped skill stays once no installed package ships it; a site without
-  any passes) and
+  or a document without an entry only warns), `skills` (the core's skills, agents and `commit-msg`
+  hook in the site, and the skills of the packages that extend the core, are the copies of the
+  installed packages with their version stamps, and no stamped skill stays once no installed package
+  ships it; a site without any passes) and
   `core-version` (every `uses:` of the site's `.github/workflows/*.yml` that runs the core's
   `site.yml` is pinned to a 40-hex commit SHA with a `# v<version>` comment naming the installed
   core, and with `CI=true` the core is installed under the site's `node_modules`, not linked from
   outside it by `pnpm link`, unless `package.json` takes it from a `workspace:`; a site without
   such a reference passes the first half; each package that extends the core is at the core's
   version, and once `migration.closed` is `true` a package of the migration phase is not installed
-  at all). The SHA is not matched against the tag, and the skills
+  at all), `page-budget` (`page-budget.yaml` parses and records the CSS and JS weight of each of its
+  pages; a page without numbers, as `init` writes it, names `astrum-scena dist budget --write`) and
+  `lighthouse-config` (`lighthouse.yaml` parses). The SHA is not matched against the tag, and the skills
   stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
   pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
+- `astrum-scena dist check [--dist <dir>]` checks the built site, which the gates cannot, since they
+  run before the build; `--dist` is the build directory from the site root, `dist` by default. It
+  reports every problem at once, each named by its file or route: the sitemap index lists sitemaps
+  on the origin whose routes are each listed once with a trailing slash; every built route but
+  `/status/` and the unlisted ones is in the sitemap, every published route of the content is, and
+  no unlisted one; HTML is a route's `index.html` or a not-found page where Cloudflare Pages looks for
+  it; every page has one title and description, a self-canonical, the `lang` of its locale, an
+  alternate per locale plus `x-default` (none on `/rights/` and `/status/`) and `noindex` exactly on
+  `/status/` and the unlisted routes; every internal link, alternate and redirect lands on a built
+  page; `robots.txt` and the root rule of `_redirects` are what the core writes;
+  `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
+  build; no source map, analytics, preview or local host is in a text file; the CSS ships the
+  variant stylesheets the config selects and none other; `_headers` is what the core writes for the
+  config and the inline scripts of the pages; every absolute image URL is on the image host of
+  `src/generated/images-public.json` or the origin; a class only the core's markup uses is in the
+  CSS, so the core's sources reached Tailwind; and every page of `page-budget.yaml` is built and
+  weighs no more than its budget plus the file's tolerance, in each kind and metric
+  ([page budget](#page-budget));
+- `astrum-scena dist budget [--dist <dir>] [--write]` measures the pages of `page-budget.yaml` in
+  the built site and prints their weights; with `--write` it records them there, changing only the
+  numbers, so the pages, their order and the comments stay. A route the build lacks fails it with
+  nothing written;
+- `astrum-scena lighthouse shards` prints the shard numbers of `lighthouse.yaml` as a JSON array, and
+  also writes it as `shards=` into the file `GITHUB_OUTPUT` names; `astrum-scena lighthouse run
+--shard <n> [--dist <dir>]` runs Lighthouse CI on the URLs of that group against the built site
+  ([Lighthouse](#lighthouse)). Both are for the site's CI, which runs them in the jobs
+  `lighthouse-shards` and `lighthouse <n>`;
 - `astrum-scena content translation-marker check` reports each translation of `articles`, `pages`
   and the document collections of the enabled modules as `current` or `needs-review` against the
   `translatedFromDigest` it carries; it is advisory and always exits 0 once the documents parse;
@@ -63,7 +100,8 @@ sources from the installed package:
 - `astrum-scena content factcheck extract` seeds the fact-check ledger `data/factcheck/ledger.yaml`
   with every reference-locale document of `articles`, `pages` and the enabled modules and every URL
   of its body, keeping what the ledger holds (a link to the origin or to a host of
-  `factcheck.ownHosts` is a self-link); `--check` writes nothing and lists the gaps as warnings;
+  `factcheck.ownHosts` is a self-link); `--check` writes nothing and fails on a document or body URL
+  without an entry, only warns on a stale digest and passes a site without a ledger;
 - `astrum-scena content factcheck merge --key <key> --findings <file> [--date <yyyy-mm-dd>]` merges
   a researcher's JSON array of findings (a path from the current directory) into one document,
   reopening a finding whose recommendation changed; `--date` is today by default;
@@ -147,6 +185,7 @@ jobs:
         uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
         permissions:
             contents: read
+            actions: read
             deployments: write
         with:
             deploy: true
@@ -164,23 +203,60 @@ jobs:
 `astrum-scena check core-version` fails when the reference is not a 40-hex SHA or its comment names
 another version than the installed core, so a site bumps the core and the reference together. The
 workflow takes `secrets: inherit` nowhere: every secret is declared by name and optional. The caller
-grants `deployments: write` even without deploying, since GitHub checks the permissions of every job
-of the called workflow.
+grants `deployments: write` even without deploying and `actions: read` even with `reuse: false`,
+since GitHub checks the permissions of every job of the called workflow.
 
+- `reuse` runs only on a push to `main` (with the input `reuse`, on by default) and decides whether
+  the push may skip the checks a pull request already proved
+  ([ADR-0015](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0015-ci-reuse-policy.md)).
+  The pull request run of `gates` records the tree it tested as the artifact
+  `tested-tree-<tree sha>`, kept 30 days; `reuse` takes the second parent of the merge commit, finds
+  the passed pull request runs of the site's workflow for it in the same repository and looks for an
+  unexpired artifact named by the tree of the merge commit. Only then it sets `verified` to `true`;
+  a squash merge, no passed run, an artifact of another tree or an expired one, or an API error
+  leave it empty and every check runs, with the reason in a notice and the step summary. A site
+  taken from an artifact (`site-artifact`) has no git tree of its own, so reuse is off for it.
 - `gates` reads `public-env`, `KEY=value` lines of the `PUBLIC_*` build variables the core reads
   (`PUBLIC_TURNSTILE_SITE_KEY`); another name or an empty value fails the job before the install.
   It then runs `pnpm install --frozen-lockfile`, the site's `lint` and `typecheck` scripts if it has
-  them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails) and
-  `astro build`, and keeps `dist` as an artifact. It needs no secret.
+  them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
+  `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
+  fact-check ledger fails the job; a site without a ledger passes), `astro build` and
+  `astrum-scena dist check` on what it built, the page budget included, and keeps `dist` as an
+  artifact. It needs no secret.
+  When `reuse` verified the push, the lint, typecheck, `astrum-scena check` and the ledger check are
+  skipped; the build, `dist check` and the `dist` artifact always run, and a pull request run ends
+  by recording its tree.
+- `commits` runs on a pull request and checks every commit of `base..head` with
+  `astrum-scena commit-msg --range` against the "Commits" section of the site's `AGENTS.md`
+  ([commit messages](#commit-messages)), so a commit made where the hook is not set up fails here; a
+  merge of `main` into the branch passes. It needs only `contents: read` and the full history, which
+  it fetches itself. A site taken from an artifact (`site-artifact`) has no history, so the job is
+  skipped and `gates` says so in a notice.
 - `live` runs the read-only `astrum-scena images check-live` with the `R2_IMAGES_*` secrets, which
   should be a read-only token of the bucket; nothing in the workflow syncs, prunes or activates a
   release. `live-checks: false` turns it off.
-- `deploy` runs only on a push to `main` with `deploy: true`, after the gates and the live check, one
-  at a time in the `production-deploy` queue and never cancelled. It first checks that the run's
+- `lighthouse-shards`, `lighthouse <n>` and `lighthouse` run Lighthouse CI on the `dist` of `gates`
+  ([Lighthouse](#lighthouse)): the first reads the groups of the site's `lighthouse.yaml`, each group
+  gets a job of its own that runs `astrum-scena lighthouse run --shard <n>` with the Chrome of the
+  runner and keeps `.lighthouseci/` as the artifact `lighthouse-<n>`, and `lighthouse` fails unless
+  every shard passed. A missing or broken `lighthouse.yaml` fails it. When `reuse` verified the push,
+  the three are skipped and `gates` says so in a notice. It needs no secret.
+- `deploy` runs only on a push to `main` with `deploy: true`, after the gates, the live check and
+  `lighthouse` (which only a push `reuse` verified may skip), one at a time in the
+  `production-deploy` queue and never cancelled. It first checks that the run's
   commit is still the head of `main` (a stale run publishes nothing; an API error fails it), then
   registers a GitHub deployment and runs `wrangler pages deploy --branch=main` on the `dist` of the
   gates job. Wrangler comes from the site's lockfile (`pnpm add -D wrangler`), and the Pages project
   and `pages_build_output_dir = "dist"` from its `wrangler.toml`.
+- `preview` runs only on a pull request, after the gates, the live check (success or skipped) and
+  `lighthouse` (success: a skipped Lighthouse does not let it through). It does not wait for
+  `deploy`, which is production on `main`. It deploys the same `dist` of `gates` with the Wrangler
+  of the site's lockfile and `wrangler pages deploy --branch=<pull request branch>` into the Pages
+  project of `wrangler.toml`, then registers a GitHub Deployment of the `preview` environment with
+  the URL Wrangler printed, so the address shows on the pull request. Without
+  `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` (a fork, the core's demo) the job skips with a
+  notice naming the secret. A push to `main` does not start it, and `gates` says so in a notice.
 
 A job whose secret is not available, as on a pull request from a fork, skips its work with a notice
 naming the secret; a job the inputs or the event leave out is named in a notice of `gates`. The
@@ -188,6 +264,89 @@ workflow needs the site's `package.json` to name pnpm in `packageManager`, and i
 `.nvmrc` (`node-version-file` names another file). Every action it uses is pinned to a commit SHA.
 What each secret and variable holds and where to create it is in
 [site infrastructure](infrastructure.md#ci-secrets-and-variables).
+
+The workflow gives the output `verified` of `reuse` to the caller, so a job of the site (its e2e
+specs on the `dist` of `gates`, say) skips its checks on a tree a pull request already proved. The
+output exists once the whole called workflow has finished, so the job needs the caller job of
+`site.yml`; the deploy does not wait for it. A job may skip on `verified` only if it runs, not
+skipped, in every pull request run: a job skipped on the pull request proved nothing, and main would
+skip it too:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        # …permissions, with and secrets as above
+
+    e2e:
+        needs: site
+        if: needs.site.outputs.verified != 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@<40-hex SHA> # v<version>
+            # …download the `dist` artifact and run the specs
+```
+
+### Page budget
+
+`page-budget.yaml` at the site root names the typical pages of the site and records what each
+downloads: its stylesheets (linked and inline `<style>`) and its scripts before any interaction
+(`<script>` tags, the modules of its islands and every file they import statically, each file once).
+Each kind has a raw and a gzip size, each file gzipped on its own:
+
+```yaml
+schemaVersion: 1
+pages:
+    - name: home
+      route: /en/
+      css: { raw: 57331, gzip: 12343 }
+      js: { raw: 353865, gzip: 111161 }
+```
+
+The site writes the names and routes, each once; `astrum-scena dist budget --write` writes the
+numbers after a build and keeps the rest of the file. `dist check` fails when a page exceeds any
+number by more than `tolerance`, a percent of that number (2 when the file sets none), and lists
+every excess with the bytes the tolerance allows (`budget: home /en/ js gzip: 113400 / 111161 (2%:
+113384)`); a page above its numbers within the tolerance, or below them, passes with a note. The
+tolerance absorbs the few bytes builds of the same code differ by: chunk hashes, and so the import
+statements that name them, follow the directory `astro build` runs from, and a fresh install may
+resolve other versions of the bundler. `tolerance: 0` fails a page one byte over. CI never
+raises a budget: a change that should make a page heavier records the new weights in the same pull
+request. `init` writes the file with the home and contacts pages of the skeleton and no numbers, so
+the gate `page-budget` fails until the first build: run `astro build`, then
+`astrum-scena dist budget --write`, then `astrum-scena check`.
+
+### Lighthouse
+
+`lighthouse.yaml` at the site root names the URL paths Lighthouse CI measures, in groups, and six
+thresholds:
+
+```yaml
+schemaVersion: 1
+groups:
+    - - /en/
+      - /en/articles/first/
+    - - /en/contacts/
+thresholds:
+    performance: 0.92
+    accessibility: 0.9
+    cls: 0.1
+    tbt: 300
+    lcp: 3000
+    fcp: 2000
+```
+
+Each group is one job of the site's CI, so a slow page pairs with a fast one; a path appears once,
+and a path the build has no page for fails its job before Lighthouse starts.
+The core sets the rest, which the file cannot change: each URL runs three times and every assertion
+reads the median of its own value over the three runs, so one bad run neither fails nor passes a
+page; the performance and accessibility scores, CLS and TBT fail the job, and LCP and FCP only warn. lhci serves the `dist` of `gates` itself, with the Chrome of the runner, and its
+reports stay the artifact `lighthouse-<n>` of the run, never uploaded elsewhere. A red median blocks
+the deploy. Set each threshold with a little room past what the site measures on the runner: a score
+(`performance`, `accessibility`) a little below it, a metric (`cls`, `tbt`, `lcp`, `fcp`) a little
+above it. CI checks that the site did not slow down, not how fast it is. `init` writes the home and contacts pages of the
+skeleton in one group, with the thresholds above.
 
 ## Imports and the ESLint preset
 
@@ -232,6 +391,8 @@ in a site's MDX and fails on an internal path.
 - the agents `factcheck-researcher` and `factcheck-reviewer` of `/factcheck`, and `translator` and
   `translation-reviewer` of `/translate` and `/factcheck-apply`, into `.claude/agents/` and
   `.codex/agents/`;
+- the `commit-msg` hook `.husky/commit-msg`, which runs
+  `pnpm exec astrum-scena commit-msg --file "$1"` ([commit messages](#commit-messages));
 - the block of `AGENTS.md` between `<!-- astrum-scena:begin -->` and `<!-- astrum-scena:end -->`,
   the rules every site of the core shares; the text outside the markers is never touched, and a site
   without `AGENTS.md` gets one with the block;
@@ -241,11 +402,38 @@ in a site's MDX and fails on an internal path.
 - the Pages Function wrappers of the contact form the site has none of, `functions/api/contact.ts` and
   `functions/api/_middleware.ts` ([contact form](contact-form.md)), on the same terms.
 
-The names of the core's skills and agents are reserved: install stops, writing nothing, on a site
-file under one of them without the stamp, and the gate `skills` fails on any of them that is not the
-installed core's copy (edited, of another core version, or the site's own). A skill of the site takes
-a name of its own. After upgrading the core, run `astrum-scena install` again: a run with the same
-version changes nothing.
+The names of the core's skills, agents and hook are reserved: install stops, writing nothing, on a
+site file under one of them without the stamp, and the gate `skills` fails on any of them that is not
+the installed core's copy (edited, removed, of another core version, or the site's own). A skill of
+the site takes a name of its own. After upgrading the core, run `astrum-scena install` again: a run
+with the same version changes nothing.
+
+### Commit messages
+
+A commit message is `type(scope)?!?: subject` with a type and a scope from the "Commits" section of
+the site's `AGENTS.md`, outside the core's block, and no line attributes the commit to an AI tool
+(`Co-authored-by: …`, `Generated with …`). The lists are backtick tokens in kebab-case between
+`types:` (or `scopes:`) and the next `—`:
+
+```md
+## Commits
+
+- Commit messages are `type(scope)?!?: subject`; the `commit-msg` hook and the site's CI check them
+  with `astrum-scena commit-msg` against the lists below. The types:
+  `feat` · `fix` · `docs` · `style` · `refactor` · `test` · `chore` · `perf` · `build` · `ci` ·
+  `revert` — the Conventional Commits set; and the scopes:
+  `content` — domain scopes in kebab-case, the site adds its own.
+```
+
+`astrum-scena init` writes this section when `AGENTS.md` has none and never touches one it has. A
+missing section or a list it cannot read fails the check, naming the file, rather than lets every
+message through. The merges, reverts and fixups git writes itself pass.
+
+The same rule runs in two places: the hook, on every commit where it is set up, and the `commits`
+job of `site.yml`, on every commit of a pull request ([CI](#ci)). Git runs the hook through husky,
+whose `prepare` script points `core.hooksPath` at `.husky/_` on `pnpm install`: `init` adds `husky`
+to the devDependencies and `"prepare": "husky"` to the scripts, and `install` warns when the site
+has either missing. `HUSKY=0` skips the hook for one commit; CI still checks it.
 
 A package the site depends on extends the core when its `package.json` has the field
 `astrum-scena`, `{ "skills": "<dir>", "phase"?: "<phase>" }`: install puts the skills of that

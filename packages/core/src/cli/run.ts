@@ -9,10 +9,16 @@ import { checkCoreVersion } from './commands/check-core-version.ts'
 import { checkCssLayers } from './commands/check-css-layers.ts'
 import { checkImageFiles } from './commands/check-image-files.ts'
 import { checkLayoutTokens } from './commands/check-layout-tokens.ts'
+import { checkLighthouseConfig } from './commands/check-lighthouse-config.ts'
+import { checkPageBudget } from './commands/check-page-budget.ts'
 import { checkPages } from './commands/check-pages.ts'
+import { commitMsg } from './commands/commit-msg.ts'
 import { configResolve } from './commands/config-resolve.ts'
+import { distBudget } from './commands/dist-budget.ts'
+import { distCheck } from './commands/dist-check.ts'
 import { init } from './commands/init.ts'
 import { layoutTokens } from './commands/layout-tokens.ts'
+import { lighthouseRun, lighthouseShardsCommand } from './commands/lighthouse.ts'
 import { checkContent } from './content/commands/check-content.ts'
 import { checkFactcheck } from './content/commands/check-factcheck.ts'
 import {
@@ -81,6 +87,8 @@ const GATE_RUNNERS: Record<Gate, Runner> = {
 	factcheck: checkFactcheck,
 	skills: checkSkills,
 	'core-version': checkCoreVersion,
+	'page-budget': checkPageBudget,
+	'lighthouse-config': checkLighthouseConfig,
 }
 
 // every gate, in order, even after one fails or throws
@@ -103,6 +111,11 @@ const RUNNERS: Record<string, Runner> = {
 	'layout-tokens': layoutTokens,
 	install,
 	check: checkAll,
+	'dist check': distCheck,
+	'dist budget': distBudget,
+	'lighthouse shards': lighthouseShardsCommand,
+	'lighthouse run': lighthouseRun,
+	'commit-msg': commitMsg,
 	...Object.fromEntries(GATES.map((gate) => [`check ${gate}`, GATE_RUNNERS[gate]])),
 	'images build': imagesBuild,
 	'images activate': imagesActivate,

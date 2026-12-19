@@ -15,10 +15,10 @@ which a deploying site installs with `pnpm add -D wrangler` and signs in with
 
 A site deploys in two tracks that never write to each other's origin:
 
-| Track  | What                                                                      | From                                      | To                                                   |
-| ------ | ------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| Site   | code, content, the release descriptor `src/generated/images-release.json` | a push to `main`, through the CI workflow | the Cloudflare Pages project, at the site's `origin` |
-| Images | the derivatives of the photos                                             | the owner's machine                       | the R2 bucket, at `images.publicOrigin`              |
+| Track  | What                                                                      | From                                                        | To                                                                                        |
+| ------ | ------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Site   | code, content, the release descriptor `src/generated/images-release.json` | a push to `main` or a pull request, through the CI workflow | the Cloudflare Pages project, at the site's `origin` (preview on the pull request branch) |
+| Images | the derivatives of the photos                                             | the owner's machine                                         | the R2 bucket, at `images.publicOrigin`                                                   |
 
 A Pages deploy replaces the whole snapshot of `dist/`, so images deployed into the same project would
 vanish with the next code deploy; they live in a bucket instead, under keys that carry the hash of
@@ -48,8 +48,9 @@ The site's domain, the host of `origin` in `site.yaml`, is attached to the proje
 domain, in a Cloudflare zone of the same account. The contact Functions answer 403 on the project's
 `*.pages.dev` host ([contact form](contact-form.md)), so the form works only on the custom domain.
 
-The deploy reads the project and the output directory from the site's `wrangler.toml`, which the site
-writes itself when it turns on `deploy: true` (neither `astrum-scena init` nor the demo has one):
+The deploy and the preview read the project and the output directory from the site's `wrangler.toml`,
+which the site writes itself when it turns on Pages deploys (neither `astrum-scena init` nor the demo
+has one):
 
 ```toml
 # wrangler.toml
@@ -57,9 +58,14 @@ name = "astrum-scena-demo"
 pages_build_output_dir = "dist"
 ```
 
-The `deploy` job of the [CI workflow](tooling.md#ci) runs the Wrangler of the site's lockfile with two
-GitHub secrets: `CLOUDFLARE_API_TOKEN`, an API token with the account permission
+The `deploy` and `preview` jobs of the [CI workflow](tooling.md#ci) run the Wrangler of the site's
+lockfile with two GitHub secrets: `CLOUDFLARE_API_TOKEN`, an API token with the account permission
 **Cloudflare Pages: Edit**, and `CLOUDFLARE_ACCOUNT_ID`, the id of the account that holds the project.
+Production (`deploy`) runs only on a push to `main` with `deploy: true`. Preview runs on a pull
+request of the same repository with `--branch` set to the pull request branch, even when
+`deploy: false`; without those secrets the job skips with a notice. Preview URLs on `*.pages.dev`
+are public unless the Pages project turns on an Access policy for previews; a hash URL of an older
+deployment stays reachable until Cloudflare deletes that deployment.
 
 ## The image bucket
 
@@ -213,6 +219,8 @@ jobs:
         uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
         permissions:
             contents: read
+            # the reuse job reads the artifacts of pull request runs
+            actions: read
             deployments: write
         with:
             deploy: true
@@ -231,9 +239,28 @@ jobs:
 ```
 
 The workflow written by `astrum-scena init` passes the same secrets with `deploy: false`; a site turns
-the deploy on once the Pages project, its token and `wrangler.toml` exist. A job whose secrets are
-missing skips with a notice instead of failing, so a site that has a bucket keeps the `R2_IMAGES_*`
-secrets set and `live-checks` on: without them the deploy goes out unchecked.
+the production deploy on once the Pages project, its token and `wrangler.toml` exist. Preview on a
+pull request uses the same secrets and `wrangler.toml`, and does not wait for `deploy: true`. A job
+whose secrets are missing skips with a notice instead of failing, so a site that has a bucket keeps
+the `R2_IMAGES_*` secrets set and `live-checks` on: without them the deploy goes out unchecked.
+
+The `gates` job also fails on a fact-check ledger that lags the content and checks the build it
+deploys with `astrum-scena dist check`, the weight of the pages of `page-budget.yaml` included
+([CI](tooling.md#ci)); both need no secret or input. A site
+with `data/factcheck/ledger.yaml` runs `astrum-scena content factcheck extract` after adding a
+document or a link, and a site without a ledger passes.
+
+The `lighthouse` jobs run Lighthouse CI on that build with the URL groups and thresholds of the
+site's `lighthouse.yaml` ([Lighthouse](tooling.md#lighthouse)); they need no secret, use the Chrome
+of the runner, and a red result blocks the deploy.
+
+On a push to `main` the `reuse` job skips the checks of `gates` that the pull request run already
+passed on the same tree, from the artifact `tested-tree-<tree sha>` that run recorded, and the
+`lighthouse` jobs ([CI](tooling.md#ci)); it needs `actions: read` and no secret. The build and
+`dist check` run on every push, and `live` and the deploy keep their own conditions regardless of
+reuse. Only a merge commit can be reused: a squash or rebase merge has no
+second parent and runs every check. The output `verified` of the workflow lets
+the site's own jobs skip on the same tree.
 
 ## Deploying an album
 
@@ -270,8 +297,8 @@ deletes nothing.
 
 | Value                                                                 | Kept in                                                                       | Read by                                                     |
 | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN` (Pages: Edit)                                  | GitHub secret                                                                 | the `deploy` job (Wrangler)                                 |
-| `CLOUDFLARE_ACCOUNT_ID`                                               | GitHub secret                                                                 | the `deploy` job (Wrangler)                                 |
+| `CLOUDFLARE_API_TOKEN` (Pages: Edit)                                  | GitHub secret                                                                 | the `deploy` and `preview` jobs (Wrangler)                  |
+| `CLOUDFLARE_ACCOUNT_ID`                                               | GitHub secret                                                                 | the `deploy` and `preview` jobs (Wrangler)                  |
 | `R2_IMAGES_ACCOUNT_ID`, `R2_IMAGES_BUCKET`                            | `.env` of the site and GitHub secrets                                         | the bucket commands; the `live` job                         |
 | `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (write)      | `.env` of the site only                                                       | `images sync`, `prune`, `check-live` on the owner's machine |
 | `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (read-only)  | GitHub secrets                                                                | `images check-live` in the `live` job                       |

@@ -1,0 +1,15 @@
+# the pages Lighthouse CI measures in the site's CI, one group per job: pair a heavier page with a
+# lighter one, and add the typical pages of the site (an album, a photo, an article) as it grows.
+# Each threshold reads the median of three runs; move it only to what the site measures on the CI
+# runner, with a little headroom: a score a little below, cls, tbt, lcp and fcp a little above
+schemaVersion: 1
+groups:
+    - - /en/
+      - /en/contacts/
+thresholds:
+    performance: 0.92
+    accessibility: 0.9
+    cls: 0.1
+    tbt: 300
+    lcp: 3000
+    fcp: 2000

@@ -27,7 +27,16 @@ export type CliContext = {
 	fetch?: FetchLike
 	// the import of the optional prettier peer: the bin leaves it unset, tests simulate its absence
 	importPrettier?: PrettierImport
+	// the child process of a command that hands over to another tool, such as lhci: the bin runs it
+	// with the output inherited, tests record the call
+	spawn?: ProcessRunner
 }
+
+export type ProcessRunner = (
+	command: string,
+	args: readonly string[],
+	options: { cwd: string; env: Readonly<Record<string, string | undefined>> },
+) => number
 
 export const toLabel = (cwd: string, file: string): string =>
 	path.relative(cwd, file).split(path.sep).join('/') || '.'

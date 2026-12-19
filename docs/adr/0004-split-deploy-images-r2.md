@@ -20,10 +20,10 @@ Cloudflare Pages деплоит атомарный снимок всей пап�
 
 Два независимых трека деплоя с разными originّ ами и разделением полномочий:
 
-| Трек        | Что                                                              | Откуда           | Куда                             |
-| ----------- | ---------------------------------------------------------------- | ---------------- | -------------------------------- |
-| 1. Сайт     | код + тексты + метаданные + `src/generated/images-manifest.json` | GitHub push → CI | Cloudflare Pages (`example.com`) |
-| 2. Картинки | веб-деривативы                                                   | локальная машина | R2-бакет (`media.example.com`)   |
+| Трек        | Что                                                              | Откуда                | Куда                             |
+| ----------- | ---------------------------------------------------------------- | --------------------- | -------------------------------- |
+| 1. Сайт     | код + тексты + метаданные + `src/generated/images-manifest.json` | GitHub push и PR → CI | Cloudflare Pages (`example.com`) |
+| 2. Картинки | веб-деривативы                                                   | локальная машина      | R2-бакет (`media.example.com`)   |
 
 **Хранилища и роли:**
 
@@ -59,11 +59,21 @@ Cloudflare Pages деплоит атомарный снимок всей пап�
 **Видимость деплоя в GitHub:** Wrangler заливает через CLI и не создаёт объектов GitHub
 Deployments, поэтому панель Deployments/Environments в репозитории остаётся пустой. Чтобы
 вернуть видимость, **не меняя механизм**, CI сам регистрирует деплой через GitHub Deployments API
-(`actions/github-script` на `GITHUB_TOKEN`, `permissions: deployments: write` у job'а `deploy`):
-статус `in_progress` до заливки, `success`/`failure` и `environment_url` — после (URL извлекается
-из вывода Wrangler; при неудаче извлечения статус ставится без URL). Это **не** нативная
-Git-интеграция Cloudflare: сборка и деплой остаются в CI под контролем гейтов, регистрация деплоя
-чисто информационная. Per-PR preview-деплои сюда не входят — регистрируется только production.
+(`actions/github-script` на `GITHUB_TOKEN`, `permissions: deployments: write` у job'ов `deploy` и
+`preview`): запись deployment до заливки (GitHub ставит ей pending), `success`/`failure` и
+`environment_url` — после (URL извлекается из вывода Wrangler; при неудаче извлечения статус
+ставится без URL). Это **не**
+нативная Git-интеграция Cloudflare: сборка и деплой остаются в CI под контролем гейтов,
+регистрация деплоя чисто информационная.
+
+**Preview на pull request:** тот же Pages-проект, что и production (`wrangler.toml` сайта:
+`name`, `pages_build_output_dir`). На PR из того же репозитория job `preview` деплоит `dist` из
+`gates` командой `wrangler pages deploy --branch=<ветка PR>` после успешных `gates` и
+`lighthouse` и после `live` (успех или skip). Вход `deploy` на preview не влияет: он про
+production на `main`. Без секретов Cloudflare (форк, демо ядра) job пропускается с notice
+`preview: skipped — <имя> is not available`. Адрес preview виден в PR как GitHub Deployment
+окружения `preview` (`transient_environment: true`) с URL из вывода Wrangler. Production
+по-прежнему только push в `main` с `deploy: true` и `--branch=main`.
 
 ## Альтернативы
 
@@ -80,8 +90,9 @@ Git-интеграция Cloudflare: сборка и деплой остаютс
 - (+) git лёгкий; безопасные деплои и иммутабельное кэширование за счёт контент-хешей.
 - (−) Четыре места хранения (pCloud/git/R2/Pages), но у каждого чёткая роль.
 - (−) CI получает read-only доступ к R2 (приемлемо — только проверка, не запись).
-- (+) Панель GitHub Deployments отражает production-деплои, при этом контроль над деплоем
-  остаётся в CI (Wrangler) — видимость добавлена без перехода на нативную Git-интеграцию.
+- (+) Панель GitHub Deployments отражает production-деплои и preview pull request, при этом
+  контроль над деплоем остаётся в CI (Wrangler) — видимость добавлена без перехода на нативную
+  Git-интеграцию.
 - Порядок при добавлении альбома: сначала деплой картинок в R2, потом push кода.
 
 ## Обновление (S10 Block A) — единый release-дескриптор

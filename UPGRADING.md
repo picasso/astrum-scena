@@ -38,6 +38,198 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `preview`
+
+**Before:** `site.yml` deploys only production: a push to `main` with `deploy: true`. A pull request
+build stays in the `dist` artifact of `gates`. A site that has not yet written `wrangler.toml` can
+still pass the Cloudflare secrets, because `deploy: false` never runs Wrangler.
+
+**After:** On a pull request of the same repository, the new `preview` job deploys that `dist` with
+`wrangler pages deploy --branch=<pull request branch>` into the Pages project of `wrangler.toml`,
+after `gates`, `live` (success or skipped) and `lighthouse` (success). It does not wait for
+`deploy: true`. The caller job already grants `deployments: write`; the preview URL shows on the
+pull request as a GitHub Deployment of the `preview` environment. Without the Cloudflare secrets the
+job skips with a notice. A site that passes those secrets needs `wrangler` in its lockfile
+(`pnpm add -D wrangler`) and a `wrangler.toml` with the project `name` and
+`pages_build_output_dir = "dist"`, even while `deploy` stays `false`. No new secret, input or
+workflow permission is required. Preview URLs on `*.pages.dev` are public unless the Pages
+project enables an Access policy for previews; a hash URL of an older deployment stays reachable
+until Cloudflare deletes that deployment.
+
+**Order:** After the bump of the core and of the `site.yml` reference: add `wrangler` and
+`wrangler.toml` before the first pull request that should publish a preview.
+
+**Writers:** none.
+
+**Verify:** A pull request of the same repository with the Cloudflare secrets set shows a green
+`preview` job and a GitHub Deployment `preview` with the Pages URL; a pull request from a fork, or
+the core's demo, shows `preview: skipped — CLOUDFLARE_API_TOKEN is not available` (or
+`CLOUDFLARE_ACCOUNT_ID`); a push to `main` does not start `preview`, and `gates` notices that
+preview runs only on a pull request.
+
+### `actions: read`, `reuse`
+
+**Before:** The site's workflow grants the caller job of `site.yml` `contents: read` and
+`deployments: write`, and every push to `main` runs all the checks of `gates` again:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        permissions:
+            contents: read
+            deployments: write
+```
+
+**After:** `site.yml` has a `reuse` job that reads the artifacts of pull request runs, so the caller
+job also grants `actions: read`; without it GitHub rejects the whole workflow, even with
+`reuse: false`. On a push to `main` that merges a pull request whose passed run tested the same tree,
+`gates` skips the lint, typecheck, `astrum-scena check` and the ledger check; the build,
+`dist check`, `live` and the deploy run as before. The new input `reuse` (default `true`) turns it
+off, and the output `verified` lets the site's own jobs skip on the same tree:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        permissions:
+            contents: read
+            actions: read
+            deployments: write
+```
+
+**Order:** In the same commit as the bump of the core and of the `site.yml` reference.
+
+**Writers:** none.
+
+**Verify:** The next pull request run passes and its `gates` job uploads an artifact
+`tested-tree-<tree sha>`; after its merge commit lands on `main`, the `reuse` job reports
+`reuse: verified` with a link to that run, and `gates` shows the four checks skipped; a site that
+merges by squash or rebase sees `reuse: not a two-parent merge` instead, and every check runs.
+
+### `content factcheck extract --check`, `dist check`
+
+**Before:** The `gates` job of the core's `site.yml` runs `astrum-scena check` and `astro build`. A
+document or a body URL without an entry in `data/factcheck/ledger.yaml` only warns, in the gate
+`factcheck` and in `astrum-scena content factcheck extract --check`, which always exits 0.
+
+**After:** `gates` runs `astrum-scena content factcheck extract --check` after the gates and
+`astrum-scena dist check` after the build. The first fails when the ledger lags the content: a
+document or a body URL without an entry, each named; a stale digest still only warns, and a site
+without a ledger passes. The second fails on a problem of the built site, each named by its file or
+route and the rule. A site needs no new input, secret or file; a site with a ledger brings it up to
+date, and a site that edits its build after Astro (its `_headers`, `robots.txt` or sitemap) drops
+the edit, since the core writes those files.
+
+**Order:** After the bump of the core and before the push: the writer first, then the checks below.
+
+**Writers:** `astrum-scena content factcheck extract` of the new core, for a site with a ledger.
+
+**Verify:** `pnpm exec astrum-scena content factcheck extract --check`, then `pnpm exec astro build`
+and `pnpm exec astrum-scena dist check`, each exiting 0; the gates job of the next pull request
+shows both steps green.
+
+### `commits`, `.husky/commit-msg`
+
+**Before:** The site's commit messages are checked nowhere: `site.yml` has no job that reads them,
+`astrum-scena install` writes no hook, and the site's `AGENTS.md` holds only the core's block (and
+the site's own rules) with no list of commit types and scopes.
+
+**After:** On a pull request, the new `commits` job of `site.yml` runs
+`astrum-scena commit-msg --range` on every commit of `base..head`, and `install` writes the stamped
+hook `.husky/commit-msg`, which the gate `skills` holds like the skills. Both read the types and
+scopes of a "Commits" section of `AGENTS.md` outside the core's block, and fail without it, naming
+the file. The site adds the section, `husky` and its `prepare` script; the job needs only
+`contents: read`, which the caller job already grants:
+
+```md
+## Commits
+
+- Commit messages are `type(scope)?!?: subject`; the `commit-msg` hook and the site's CI check them
+  with `astrum-scena commit-msg` against the lists below. The types:
+  `feat` · `fix` · `docs` · `style` · `refactor` · `test` · `chore` · `perf` · `build` · `ci` ·
+  `revert` — the Conventional Commits set; and the scopes:
+  `content` · `ui` — domain scopes in kebab-case.
+```
+
+```json
+{
+	"scripts": { "prepare": "husky" },
+	"devDependencies": { "husky": "^9.1.7" }
+}
+```
+
+A site with its own `.husky/commit-msg` removes it first: the name is the core's, and `install`
+refuses to run over it.
+
+**Order:** After the bump of the core: the section in `AGENTS.md`, `pnpm add -D husky` and the
+`prepare` script, `pnpm install`, then `astrum-scena install`, all in the commit of the bump, whose
+own message already follows the new lists.
+
+**Writers:** `astrum-scena install` of the new core, for `.husky/commit-msg`.
+
+**Verify:** `pnpm exec astrum-scena check skills` passes; `git config core.hooksPath` prints
+`.husky/_`; a commit with the message `wip: x` stops with `commit-msg FAIL` naming the type; and the
+`commits` job of the next pull request passes, naming each commit it checked in
+`commit-msg OK (AGENTS.md, <n> commits of <base>..<head>)`.
+
+### `page-budget.yaml`, `lighthouse.yaml`
+
+**Before:** The site has neither file. `astrum-scena check` has no gate `page-budget` or
+`lighthouse-config`, `astrum-scena dist check` does not weigh the pages, and `site.yml` runs no
+Lighthouse: `deploy` waits only for `gates` and `live`.
+
+**After:** Two files at the site root. `page-budget.yaml` names the typical pages of the site (an
+album, a photo, an article, the home page…) and records what each downloads, which
+`astrum-scena dist budget --write` writes after a build; `dist check` fails when a page outgrows any
+number by more than its tolerance, 2% unless the file sets `tolerance`. `lighthouse.yaml` names the URL paths Lighthouse CI measures, in groups (one CI job each),
+and its six thresholds; the levels, the median and the three runs are the core's. The new gates
+`page-budget` and `lighthouse-config` of `astrum-scena check` fail without them, and the new
+`lighthouse` jobs of `site.yml` run on the `dist` of `gates`, with the Chrome of the runner and no
+secret or permission beyond what the caller job grants; `deploy` waits for them, and a push `reuse`
+verified skips them:
+
+```yaml
+# page-budget.yaml: the names and routes by hand, the numbers from `dist budget --write`
+schemaVersion: 1
+pages:
+    - name: home
+      route: /en/
+    - name: article
+      route: /en/articles/first/
+```
+
+```yaml
+# lighthouse.yaml
+schemaVersion: 1
+groups:
+    - - /en/
+      - /en/articles/first/
+thresholds:
+    performance: 0.92
+    accessibility: 0.9
+    cls: 0.1
+    tbt: 300
+    lcp: 3000
+    fcp: 2000
+```
+
+Each assertion reads the median of three runs. Set each threshold with a little room past what the
+site measures on the CI runner: the scores a little below it, `cls`, `tbt`, `lcp` and `fcp` a little
+above it; the first pull request run shows the measures in the reports of its `lighthouse` jobs.
+
+**Order:** After the bump of the core: write both files, `astro build`, then
+`astrum-scena dist budget --write`, all in the commit of the bump.
+
+**Writers:** `astrum-scena dist budget --write` of the new core, for the numbers of
+`page-budget.yaml`.
+
+**Verify:** `pnpm exec astrum-scena check page-budget` and
+`pnpm exec astrum-scena check lighthouse-config` pass;
+`pnpm exec astrum-scena dist check` reports `budget: <n> pages within page-budget.yaml`; and the
+`lighthouse` job of the next pull request passes, its shards keeping their reports as the artifacts
+`lighthouse-<n>`.
+
 ## [0.7.4]
 
 ### `--color-foreground`, `--color-link`, `--color-footer-text`

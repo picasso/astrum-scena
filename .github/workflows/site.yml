@@ -35,6 +35,19 @@ on:
                 description: Run the read-only `images check-live` against the bucket.
                 type: boolean
                 default: true
+            reuse:
+                description: >-
+                    On a push to main, skip the checks of `gates` that a passed pull request run proved
+                    on the same tree (ADR-0015); a pull request run records its tree. Off with
+                    `site-artifact`, whose downloaded site has no git tree of its own.
+                type: boolean
+                default: true
+        outputs:
+            verified:
+                description: >-
+                    `true` when a passed pull request run tested the tree of this push to main, empty
+                    otherwise; a job of the site that needs this workflow skips its checks on it.
+                value: ${{ jobs.reuse.outputs.verified }}
         secrets:
             CLOUDFLARE_API_TOKEN:
                 required: false
@@ -54,8 +67,74 @@ permissions:
 
 # a site's build and its bucket checks outgrow the demo's few minutes, so each job gets 15
 jobs:
-    # The single build of the run: the gates need no secret, and deploy ships the `dist` built here.
+    # ADR-0015: a push to main may skip the checks a pull request run already proved, only when that run
+    # recorded the `tested-tree-<tree sha>` artifact of the exact tree the merge commit landed. The tree
+    # holds the site's workflow, its pin of this file and the lockfile, so a pull request runs the same
+    # policy main does. Anything unproven (squash merge, no passed run of this repository, a moved base,
+    # an expired artifact, an API error) leaves `verified` empty and runs every check.
+    reuse:
+        if: inputs.reuse && inputs.site-artifact == '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read
+        outputs:
+            verified: ${{ steps.check.outputs.verified }}
+        steps:
+            - name: Find the pull request run that tested this tree
+              id: check
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              with:
+                  script: |
+                      const { owner, repo } = context.repo
+                      const decide = async () => {
+                          // the caller's workflow file: the runs of the site's CI, not of this file
+                          const workflow = (process.env.GITHUB_WORKFLOW_REF ?? '').split('@')[0].split('/').pop()
+                          if (!workflow) throw new Error('GITHUB_WORKFLOW_REF names no workflow file')
+                          const { data: merge } = await github.rest.git.getCommit({ owner, repo, commit_sha: context.sha })
+                          if (merge.parents.length !== 2)
+                              return { message: `reuse: not a two-parent merge (${context.sha}) — every check runs` }
+                          const head = merge.parents[1].sha
+                          const tree = merge.tree.sha
+                          const { data: runs } = await github.rest.actions.listWorkflowRuns({
+                              owner,
+                              repo,
+                              workflow_id: workflow,
+                              event: 'pull_request',
+                              head_sha: head,
+                              status: 'success',
+                          })
+                          const passed = runs.workflow_runs.filter(
+                              (run) => run.conclusion === 'success' && run.head_repository?.full_name === `${owner}/${repo}`,
+                          )
+                          if (passed.length === 0)
+                              return { message: `reuse: no passed pull request run of ${workflow} for ${head} in this repository — every check runs` }
+                          // the name filter of the API is a prefix match, and an expired artifact proves nothing
+                          const name = `tested-tree-${tree}`
+                          for (const run of passed) {
+                              const { data } = await github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: run.id, name })
+                              if (data.artifacts.some((artifact) => artifact.name === name && artifact.expired === false))
+                                  return { verified: true, message: `reuse: verified — pull request run ${run.html_url} tested tree ${tree}` }
+                          }
+                          return { message: `reuse: no passed pull request run for ${head} tested tree ${tree} (the base moved or the artifact expired) — every check runs` }
+                      }
+                      let verdict
+                      try {
+                          verdict = await decide()
+                      } catch (error) {
+                          verdict = { message: `reuse: the lookup failed (${error.message}) — every check runs` }
+                      }
+                      core.notice(verdict.message)
+                      await core.summary.addRaw(`${verdict.message}\n`).write()
+                      if (verdict.verified) core.setOutput('verified', 'true')
+
+    # The single build of the run: the gates need no secret, and deploy ships the `dist` built here. On a
+    # push to main that `reuse` verified, only the checks the pull request run proved are skipped: the
+    # build, `dist check` on the `dist` that deploy ships and its upload always run.
     gates:
+        needs: reuse
+        if: ${{ !cancelled() }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -102,19 +181,33 @@ jobs:
             - run: pnpm install --frozen-lockfile
 
             - name: Lint
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm run --if-present lint
 
             - name: Typecheck
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm run --if-present typecheck
 
             # CI=true: the gate core-version fails on a core linked with `pnpm link`
             - name: Gates (astrum-scena check)
+              if: needs.reuse.outputs.verified != 'true'
               run: pnpm exec astrum-scena check
               env:
                   CI: 'true'
 
+            # the gate factcheck only warns on gaps; here a document or body URL without an entry in the
+            # ledger fails the run, and a site without a ledger passes
+            - name: Fact-check ledger
+              if: needs.reuse.outputs.verified != 'true'
+              run: pnpm exec astrum-scena content factcheck extract --check
+
             - name: Build
               run: pnpm exec astro build
+
+            # what the build wrote: sitemap and page metadata, the selected CSS variants, _headers, the
+            # image host, the core's classes in the CSS and the weight of the pages of page-budget.yaml
+            - name: Built site (astrum-scena dist check)
+              run: pnpm exec astrum-scena dist check
 
             - name: Upload dist
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -129,15 +222,70 @@ jobs:
               env:
                   LIVE_CHECKS: ${{ inputs.live-checks }}
                   DEPLOY: ${{ inputs.deploy && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+                  PREVIEW: ${{ github.event_name == 'pull_request' }}
+                  SITE_ARTIFACT: ${{ inputs.site-artifact }}
+                  VERIFIED: ${{ needs.reuse.outputs.verified }}
               run: |
+                  [[ "$VERIFIED" != true ]] || echo "::notice::lighthouse: skipped — reuse verified a passed pull request run of this tree"
                   [[ "$LIVE_CHECKS" == true ]] || echo "::notice::live: skipped — live-checks is false"
                   [[ "$DEPLOY" == true ]] || echo "::notice::deploy: skipped — it runs only on a push to main with deploy: true"
+                  [[ "$PREVIEW" == true ]] || echo "::notice::preview: skipped — it runs only on a pull request"
+                  [[ -z "$SITE_ARTIFACT" ]] || echo "::notice::commits: skipped — the site comes from the artifact ${SITE_ARTIFACT}, which has no git history"
+
+            # the tree this run tested (the merge with main of that moment), for `reuse` on main
+            - name: Record the tested tree
+              id: tree
+              if: inputs.reuse && inputs.site-artifact == '' && github.event_name == 'pull_request'
+              run: |
+                  tree=$(git rev-parse 'HEAD^{tree}')
+                  mkdir -p "$RUNNER_TEMP/tested-tree"
+                  echo "$tree" > "$RUNNER_TEMP/tested-tree/tree"
+                  echo "sha=$tree" >> "$GITHUB_OUTPUT"
+
+            - name: Upload the tested tree
+              if: inputs.reuse && inputs.site-artifact == '' && github.event_name == 'pull_request'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: tested-tree-${{ steps.tree.outputs.sha }}
+                  path: ${{ runner.temp }}/tested-tree/
+                  if-no-files-found: error
+                  retention-days: 30
+
+    # Every commit of the pull request (base..head) against the types and scopes of the "Commits"
+    # section of the site's AGENTS.md, by the rule of the commit-msg hook `install` writes, which runs
+    # only where husky set it up. A site taken from an artifact has no history: `gates` says so.
+    commits:
+        if: github.event_name == 'pull_request' && inputs.site-artifact == ''
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: ${{ inputs.node-version-file }}
+                  cache: pnpm
+
+            - run: pnpm install --frozen-lockfile
+
+            - name: Commit messages (astrum-scena commit-msg)
+              run: pnpm exec astrum-scena commit-msg --range "$BASE_SHA..$HEAD_SHA"
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
     # Read-only: `images check-live` compares the bucket and the public origin with the release
-    # descriptor; nothing here syncs, prunes or activates a release.
+    # descriptor; nothing here syncs, prunes or activates a release. The explicit result of gates, since
+    # a skipped `reuse` before it fails the implicit success().
     live:
         needs: gates
-        if: inputs.live-checks
+        if: ${{ !cancelled() && inputs.live-checks && needs.gates.result == 'success' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
         # the secrets reach only the steps that need them, never the site's install scripts
@@ -190,17 +338,120 @@ jobs:
                   R2_IMAGES_SECRET_ACCESS_KEY: ${{ secrets.R2_IMAGES_SECRET_ACCESS_KEY }}
                   R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
 
-    # Production: a push to main with `deploy: true`, after the gates and the live check (or with live
-    # checks turned off). One deploy at a time and none cancelled; a run whose commit is no longer the
-    # head of main publishes nothing.
+    # Lighthouse CI on the `dist` of gates, the build deploy ships: one job per group of the site's
+    # lighthouse.yaml, with the assertions of the core (the performance and accessibility scores, CLS and
+    # TBT fail, LCP and FCP warn, each on the median of three runs) and the Chrome of the runner. The
+    # reports stay artifacts of the run. Like the checks of gates, a push to main that `reuse` verified
+    # skips it (ADR-0015); a missing or broken lighthouse.yaml fails it.
+    lighthouse-shards:
+        needs: [reuse, gates]
+        if: ${{ !cancelled() && needs.gates.result == 'success' && needs.reuse.outputs.verified != 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        outputs:
+            shards: ${{ steps.shards.outputs.shards }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              if: inputs.site-artifact == ''
+
+            - name: Download the site
+              if: inputs.site-artifact != ''
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: ${{ inputs.site-artifact }}
+                  path: .
+
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: ${{ inputs.node-version-file }}
+                  cache: pnpm
+
+            - run: pnpm install --frozen-lockfile
+
+            - name: Shards of lighthouse.yaml
+              id: shards
+              run: pnpm exec astrum-scena lighthouse shards
+
+    lighthouse-shard:
+        name: lighthouse ${{ matrix.shard }}
+        needs: lighthouse-shards
+        if: ${{ !cancelled() && needs.lighthouse-shards.result == 'success' }}
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: ${{ fromJSON(needs.lighthouse-shards.outputs.shards) }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              if: inputs.site-artifact == ''
+
+            - name: Download the site
+              if: inputs.site-artifact != ''
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: ${{ inputs.site-artifact }}
+                  path: .
+
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version-file: ${{ inputs.node-version-file }}
+                  cache: pnpm
+
+            - run: pnpm install --frozen-lockfile
+
+            - name: Download dist (built and checked in gates)
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: dist
+                  path: dist
+
+            - name: Lighthouse CI (blocks the deploy)
+              run: pnpm exec astrum-scena lighthouse run --shard "$SHARD"
+              env:
+                  SHARD: ${{ matrix.shard }}
+
+            - name: Upload the Lighthouse reports
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: lighthouse-${{ matrix.shard }}
+                  path: .lighthouseci/
+                  include-hidden-files: true
+                  if-no-files-found: warn
+                  retention-days: 7
+
+    # the one result of Lighthouse deploy reads: a skipped matrix reports success, so this job runs
+    # whenever the run is not verified and fails unless the shards were read and every one passed
+    lighthouse:
+        needs: [reuse, lighthouse-shards, lighthouse-shard]
+        if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Require every Lighthouse shard to pass
+              run: test "$LIST" = success && test "$SHARDS" = success
+              env:
+                  LIST: ${{ needs.lighthouse-shards.result }}
+                  SHARDS: ${{ needs.lighthouse-shard.result }}
+
+    # Production: a push to main with `deploy: true`, after the gates, the live check (or with live
+    # checks turned off) and Lighthouse, which only a push `reuse` verified skips. One deploy at a time
+    # and none cancelled; a run whose commit is no longer the head of main publishes nothing.
     deploy:
-        needs: [gates, live]
+        needs: [reuse, gates, live, lighthouse]
         if: >-
             ${{
                 !cancelled() && inputs.deploy &&
                 github.event_name == 'push' && github.ref == 'refs/heads/main' &&
                 needs.gates.result == 'success' &&
-                (needs.live.result == 'success' || needs.live.result == 'skipped')
+                (needs.live.result == 'success' || needs.live.result == 'skipped') &&
+                (needs.lighthouse.result == 'success' ||
+                    (needs.lighthouse.result == 'skipped' && needs.reuse.outputs.verified == 'true'))
             }}
         concurrency:
             group: production-deploy
@@ -324,6 +575,134 @@ jobs:
                       const state = JOB_STATUS === 'success' ? 'success' : 'failure'
                       const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
                       const match = WRANGLER_OUTPUT.match(/https:\/\/[a-z0-9-]+\.pages\.dev/i)
+                      const params = {
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          deployment_id: Number(DEPLOY_ID),
+                          state,
+                          log_url: runUrl,
+                          description: state === 'success' ? 'Deployed to Cloudflare Pages' : 'Deploy failed',
+                      }
+                      if (match) params.environment_url = match[0]
+                      await github.rest.repos.createDeploymentStatus(params)
+
+    # Preview: a pull request of this repository, after the gates, the live check (or with live
+    # checks turned off) and Lighthouse. Independent of `deploy`, which is production on main.
+    # Without the Cloudflare secrets the job skips with a notice, as a fork pull request does.
+    preview:
+        needs: [gates, live, lighthouse]
+        if: >-
+            ${{
+                !cancelled() &&
+                github.event_name == 'pull_request' &&
+                needs.gates.result == 'success' &&
+                (needs.live.result == 'success' || needs.live.result == 'skipped') &&
+                needs.lighthouse.result == 'success'
+            }}
+        concurrency:
+            group: preview-${{ github.head_ref }}
+            cancel-in-progress: true
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        # GitHub Deployments of the panel; the caller grants it
+        permissions:
+            contents: read
+            deployments: write
+        steps:
+            - name: Secrets
+              id: secrets
+              env:
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+              run: |
+                  for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+                      if [[ -z "${!name}" ]]; then
+                          echo "::notice::preview: skipped — ${name} is not available"
+                          echo "available=false" >> "$GITHUB_OUTPUT"
+                          exit 0
+                      fi
+                  done
+                  echo "available=true" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              if: steps.secrets.outputs.available == 'true' && inputs.site-artifact == ''
+
+            - name: Download the site
+              if: steps.secrets.outputs.available == 'true' && inputs.site-artifact != ''
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: ${{ inputs.site-artifact }}
+                  path: .
+
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+              if: steps.secrets.outputs.available == 'true'
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              if: steps.secrets.outputs.available == 'true'
+              with:
+                  node-version-file: ${{ inputs.node-version-file }}
+                  cache: pnpm
+
+            # wrangler-action installs a Wrangler of its own when the site has none; the deploy runs only
+            # the one of the site's lockfile
+            - name: Wrangler from the site's lockfile
+              if: steps.secrets.outputs.available == 'true'
+              run: |
+                  pnpm install --frozen-lockfile
+                  pnpm exec wrangler --version
+
+            - name: Download dist (built and checked in gates)
+              if: steps.secrets.outputs.available == 'true'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: dist
+                  path: dist
+
+            # registered before the upload so the panel shows the deploy in progress
+            - name: Start GitHub deployment
+              id: gh_deploy
+              if: steps.secrets.outputs.available == 'true'
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              with:
+                  script: |
+                      const deployment = await github.rest.repos.createDeployment({
+                          owner: context.repo.owner,
+                          repo: context.repo.repo,
+                          ref: context.sha,
+                          environment: 'preview',
+                          production_environment: false,
+                          transient_environment: true,
+                          auto_merge: false,
+                          required_contexts: [],
+                          description: 'Cloudflare Pages via Wrangler',
+                      })
+                      core.setOutput('deployment_id', deployment.data.id)
+
+            # the project and the output directory come from the site's wrangler.toml
+            - name: Deploy to Cloudflare Pages
+              id: deploy
+              if: steps.secrets.outputs.available == 'true'
+              uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+              with:
+                  apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  packageManager: pnpm
+                  command: pages deploy --branch=${{ github.head_ref }}
+
+            # always(), so a failed upload shows as failed in the panel instead of staying in progress
+            - name: Finish GitHub deployment
+              if: always() && steps.gh_deploy.outputs.deployment_id
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              env:
+                  JOB_STATUS: ${{ job.status }}
+                  DEPLOY_ID: ${{ steps.gh_deploy.outputs.deployment_id }}
+                  WRANGLER_OUTPUT: ${{ steps.deploy.outputs.command-output }}
+              with:
+                  script: |
+                      const { JOB_STATUS, DEPLOY_ID, WRANGLER_OUTPUT = '' } = process.env
+                      const state = JOB_STATUS === 'success' ? 'success' : 'failure'
+                      const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+                      const match = WRANGLER_OUTPUT.match(/https:\/\/[a-z0-9.-]+\.pages\.dev/i)
                       const params = {
                           owner: context.repo.owner,
                           repo: context.repo.repo,

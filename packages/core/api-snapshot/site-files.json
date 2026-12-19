@@ -349,6 +349,185 @@
 		],
 		"type": "object"
 	},
+	"lighthouse.yaml": {
+		"additionalProperties": false,
+		"description": "The pages and thresholds of Lighthouse CI, which the `lighthouse` job of the site workflow runs on the build of `gates` before a deploy.",
+		"properties": {
+			"groups": {
+				"description": "The URL paths Lighthouse measures, in groups: each group is one job of the CI, so a slow page pairs with a fast one. A path appears once.",
+				"items": {
+					"description": "The URL paths of one shard, at least one.",
+					"items": {
+						"description": "A URL path of the build, `/<segment>/…/`.",
+						"pattern": "^\\/(?:(?!\\.{1,2}\\/)[^/\\s?#]+\\/)*$",
+						"type": "string"
+					},
+					"minItems": 1,
+					"type": "array"
+				},
+				"minItems": 1,
+				"type": "array",
+				"x-refinements": [
+					"9223a67d76b1"
+				]
+			},
+			"schemaVersion": {
+				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			},
+			"thresholds": {
+				"additionalProperties": false,
+				"description": "The numbers of the assertions; their levels, the median and the three runs are set by the core.",
+				"properties": {
+					"accessibility": {
+						"description": "The lowest median accessibility score of three runs, in (0, 1]; fails.",
+						"exclusiveMinimum": 0,
+						"maximum": 1,
+						"type": "number"
+					},
+					"cls": {
+						"description": "The highest median Cumulative Layout Shift of three runs; fails.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					},
+					"fcp": {
+						"description": "The highest median First Contentful Paint of three runs, in ms; only warns.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					},
+					"lcp": {
+						"description": "The highest median Largest Contentful Paint of three runs, in ms; only warns.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					},
+					"performance": {
+						"description": "The lowest median performance score of three runs, in (0, 1]; fails.",
+						"exclusiveMinimum": 0,
+						"maximum": 1,
+						"type": "number"
+					},
+					"tbt": {
+						"description": "The highest median Total Blocking Time of three runs, in ms; fails.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"accessibility",
+					"cls",
+					"fcp",
+					"lcp",
+					"performance",
+					"tbt"
+				],
+				"type": "object"
+			}
+		},
+		"required": [
+			"groups",
+			"schemaVersion",
+			"thresholds"
+		],
+		"type": "object"
+	},
+	"page-budget.yaml": {
+		"additionalProperties": false,
+		"description": "The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number by more than the tolerance, and `astrum-scena check page-budget` when a page has none recorded.",
+		"properties": {
+			"pages": {
+				"description": "The typical pages of the site, at least one.",
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"css": {
+							"additionalProperties": false,
+							"description": "The budget of its stylesheets, linked and inline; `astrum-scena dist budget --write` records it.",
+							"properties": {
+								"gzip": {
+									"description": "The same files gzipped one by one, summed.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								},
+								"raw": {
+									"description": "The bytes of every file the page downloads of this kind, as served.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								}
+							},
+							"required": [
+								"gzip",
+								"raw"
+							],
+							"type": "object"
+						},
+						"js": {
+							"additionalProperties": false,
+							"description": "The budget of the scripts it loads before any interaction: script tags, islands and their static imports; `astrum-scena dist budget --write` records it.",
+							"properties": {
+								"gzip": {
+									"description": "The same files gzipped one by one, summed.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								},
+								"raw": {
+									"description": "The bytes of every file the page downloads of this kind, as served.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								}
+							},
+							"required": [
+								"gzip",
+								"raw"
+							],
+							"type": "object"
+						},
+						"name": {
+							"description": "The name of the page in the report, kebab-case, each once.",
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"route": {
+							"description": "The route of the page in the build, `/<segment>/…/`, each once.",
+							"pattern": "^\\/(?:(?!\\.{1,2}\\/)[^/\\s?#]+\\/)*$",
+							"type": "string"
+						}
+					},
+					"required": [
+						"name",
+						"route"
+					],
+					"type": "object"
+				},
+				"minItems": 1,
+				"type": "array",
+				"x-refinements": [
+					"1d899c8e3b82",
+					"955662d57aa5"
+				]
+			},
+			"schemaVersion": {
+				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			},
+			"tolerance": {
+				"description": "The percent a built page may exceed each recorded number by before `astrum-scena dist check` fails; 2 by default, 0 fails on one byte over.",
+				"maximum": 100,
+				"minimum": 0,
+				"type": "number"
+			}
+		},
+		"required": [
+			"pages",
+			"schemaVersion"
+		],
+		"type": "object"
+	},
 	"site.lock.yaml": {
 		"additionalProperties": false,
 		"description": "The effective config `astrum-scena config resolve` writes from `site.yaml` and the core defaults, which the site commits and the build reads; `astrum-scena check config-lock` fails when it is stale.",

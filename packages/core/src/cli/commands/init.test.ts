@@ -17,8 +17,15 @@ import { parse } from 'yaml'
 import { SITE_CONFIG_PATH } from '../../config/lock.ts'
 import { CONSUMER_ENV } from '../../consumer-env.ts'
 import { CORE_ROOT } from '../../core-root.ts'
+import {
+	PAGE_BUDGET_PATH,
+	parsePageBudget,
+	unwrittenPages,
+} from '../../lib/built-site/page-budget.ts'
+import { parseCommitRules } from '../../lib/commit-message.ts'
 import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
 import { loadReleaseDescriptor } from '../../lib/images/release.ts'
+import { LIGHTHOUSE_PATH, parseLighthouseConfig } from '../../lib/lighthouse.ts'
 import {
 	declaredTokens,
 	layoutTokens,
@@ -28,11 +35,14 @@ import {
 } from '../../theme/tokens.ts'
 import { CORE_TOKENS_FILE } from '../../theme/tokens-plugin.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
+import { AGENTS_FILE, BLOCK_BEGIN } from '../install/agents-md.ts'
+import { HOOK_COMMAND, HOOK_FILE } from '../install/commit-msg-hook.ts'
 import { GATES } from '../registry.ts'
 import { type CoreManifest, coreRepository } from './check-core-version.ts'
 import {
 	BUILD_COMMIT_FILE,
 	CI_WORKFLOW,
+	COMMITS_SECTION_TEXT,
 	GENERATED_FILES,
 	mergeManifest,
 	mergeWorkspace,
@@ -44,6 +54,7 @@ import {
 	skeletonFiles,
 	TEMPLATE_DIR,
 	templateFiles,
+	withCommitsSection,
 	WORKSPACE_FILE,
 } from './init.ts'
 
@@ -84,6 +95,19 @@ const init = (
 ) => runAstrumScena(root, ['init'], { coreRoot, env })
 const check = (root: string) => runAstrumScena(root, ['check'], { coreRoot: builtCore })
 
+// the step after the build: a stand-in build of the skeleton's pages, measured into its page budget
+async function recordBudget(root: string): Promise<void> {
+	const budget = parsePageBudget(parse(readFileSync(path.join(root, PAGE_BUDGET_PATH), 'utf8')))
+	for (const { route } of budget.pages) {
+		mkdirSync(path.join(root, 'dist', route), { recursive: true })
+		writeFileSync(path.join(root, 'dist', route, 'index.html'), '<style>p{}</style><p>page</p>')
+	}
+	const written = await runAstrumScena(root, ['dist', 'budget', '--write'], {
+		coreRoot: builtCore,
+	})
+	expect(written.status, written.stderr).toBe(0)
+}
+
 // the reusable workflow the skeleton's ci.yml calls, as this repository ships it
 const siteWorkflow = parse(
 	readFileSync(path.join(CORE_ROOT, '..', '..', '.github', 'workflows', 'site.yml'), 'utf8'),
@@ -122,8 +146,30 @@ describe('astrum-scena init', () => {
 				'check:site': 'astrum-scena check',
 				'config:resolve': 'astrum-scena config resolve',
 				'layout:tokens': 'astrum-scena layout-tokens',
+				prepare: 'husky',
 			},
+			devDependencies: { husky: '^9.1.7' },
 		})
+		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
+		expect(agents.startsWith(COMMITS_SECTION_TEXT)).toBe(true)
+		expect(agents.indexOf(BLOCK_BEGIN)).toBeGreaterThan(COMMITS_SECTION_TEXT.length - 1)
+		expect(parseCommitRules(agents)).toEqual({
+			types: [
+				'feat',
+				'fix',
+				'docs',
+				'style',
+				'refactor',
+				'test',
+				'chore',
+				'perf',
+				'build',
+				'ci',
+				'revert',
+			],
+			scopes: ['content'],
+		})
+		expect(readFileSync(path.join(root, HOOK_FILE), 'utf8')).toContain(HOOK_COMMAND)
 
 		const config = parse(readFileSync(path.join(root, SITE_CONFIG_PATH), 'utf8')) as Watermarked
 		for (const asset of config.images.watermark.assets) {
@@ -131,6 +177,18 @@ describe('astrum-scena init', () => {
 			expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
 		}
 
+		expect(result.stdout).toContain('then astrum-scena dist budget --write records the weights')
+
+		// before a build has measured its pages only the page budget fails, and names its writer
+		const unbuilt = await check(root)
+		expect(unbuilt.status).toBe(1)
+		for (const gate of GATES.filter((name) => name !== 'page-budget'))
+			expect(unbuilt.stdout).toContain(`check ${gate} OK`)
+		expect(unbuilt.stderr).toBe(
+			`check page-budget FAIL: ${PAGE_BUDGET_PATH} records no budget for home /en/, contacts /en/contacts/; build the site, then run astrum-scena dist budget --write\n`,
+		)
+
+		await recordBudget(root)
 		const gates = await check(root)
 		expect(gates.status, `${gates.stdout}${gates.stderr}`).toBe(0)
 		for (const gate of GATES) expect(gates.stdout).toContain(`check ${gate} OK`)
@@ -155,7 +213,11 @@ describe('astrum-scena init', () => {
 		expect(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')).toContain(
 			`site.yml@${COMMIT} # v${core.version}\n`,
 		)
-		expect(site.permissions).toEqual({ contents: 'read', deployments: 'write' })
+		expect(site.permissions).toEqual({
+			contents: 'read',
+			actions: 'read',
+			deployments: 'write',
+		})
 		const { inputs, secrets } = siteWorkflow.on.workflow_call
 		for (const key of Object.keys(site.with ?? {})) expect(Object.keys(inputs)).toContain(key)
 		for (const key of Object.keys(site.secrets ?? {}))
@@ -175,6 +237,7 @@ describe('astrum-scena init', () => {
 		)
 		const resolved = await runAstrumScena(root, ['config', 'resolve'], { coreRoot: builtCore })
 		expect(resolved.status, resolved.stderr).toBe(0)
+		await recordBudget(root)
 		expect(loadReleaseDescriptor(root).descriptor.configDigest).not.toBe(
 			computeConfigDigest(loadImageConfig(root)),
 		)
@@ -191,9 +254,44 @@ describe('astrum-scena init', () => {
 		const before = snapshot(root)
 		const result = await init(root)
 		expect(result.status).toBe(1)
-		expect(result.stderr).toContain("names of the core's skills and agents")
+		expect(result.stderr).toContain("names of the core's skills, agents and commit-msg hook")
 		expect(result.stderr).toContain('  .claude/skills/validate\n')
 		expect(snapshot(root)).toEqual(before)
+	})
+
+	it('keeps the "Commits" section of an AGENTS.md the site has, which commit-msg reads', async () => {
+		const root = makeRoot()
+		const own =
+			'# Site rules\n\n## Commits\n\n- the types: `feat` — and the scopes: `gallery` —\n'
+		writeFileSync(path.join(root, AGENTS_FILE), own)
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).not.toContain('"Commits" section')
+		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
+		expect(agents.startsWith(own)).toBe(true)
+		expect(agents).toContain(BLOCK_BEGIN)
+		writeFileSync(path.join(root, 'MSG'), 'feat(gallery): x\n')
+		const ok = await runAstrumScena(root, ['commit-msg', '--file', 'MSG'], {
+			coreRoot: builtCore,
+		})
+		expect(ok.status, ok.stderr).toBe(0)
+		writeFileSync(path.join(root, 'MSG'), 'fix(content): x\n')
+		const bad = await runAstrumScena(root, ['commit-msg', '--file', 'MSG'], {
+			coreRoot: builtCore,
+		})
+		expect(bad.status).toBe(1)
+	})
+
+	it('adds the "Commits" section to an AGENTS.md without one, before the block', async () => {
+		const root = makeRoot()
+		writeFileSync(path.join(root, AGENTS_FILE), '# Site rules\n')
+		const result = await init(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('  added the "Commits" section to AGENTS.md\n')
+		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
+		expect(agents.startsWith(`# Site rules\n\n${COMMITS_SECTION_TEXT}\n${BLOCK_BEGIN}`)).toBe(
+			true,
+		)
 	})
 
 	it('adds no packageManager and warns when init does not run under pnpm', async () => {
@@ -298,6 +396,8 @@ describe('mergeManifest', () => {
 			'script check:site',
 			'script config:resolve',
 			'script layout:tokens',
+			'script prepare',
+			'devDependency husky',
 		])
 		expect(merged).toMatch(/^\{\n {2}"name"/)
 		expect((JSON.parse(merged) as { scripts: object }).scripts).toMatchObject({ build: 'x' })
@@ -309,13 +409,56 @@ describe('mergeManifest', () => {
 			version: '1.0.0',
 			packageManager: 'pnpm@9.0.0',
 			scripts: SITE_SCRIPTS,
+			devDependencies: { husky: '9.0.0' },
 		})
 		expect(mergeManifest(text, 'pnpm@11.14.0')).toEqual({ text, added: [] })
 	})
 
-	it('adds no packageManager when the pnpm running init is unknown', () => {
-		const text = JSON.stringify({ type: 'module', version: '1.0.0', scripts: SITE_SCRIPTS })
+	it("keeps the site's own prepare script and its husky among the dependencies", () => {
+		const scripts = { ...SITE_SCRIPTS, prepare: 'pnpm build' }
+		const text = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			scripts,
+			dependencies: { husky: '9.0.0' },
+		})
 		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+		const devOnly = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			scripts,
+			devDependencies: { prettier: '3.0.0' },
+		})
+		const merged = mergeManifest(devOnly, undefined)
+		expect(merged.added).toEqual(['devDependency husky'])
+		expect(JSON.parse(merged.text)).toMatchObject({
+			scripts: { prepare: 'pnpm build' },
+			devDependencies: { prettier: '3.0.0', husky: '^9.1.7' },
+		})
+	})
+
+	it('adds no packageManager when the pnpm running init is unknown', () => {
+		const text = JSON.stringify({
+			type: 'module',
+			version: '1.0.0',
+			scripts: SITE_SCRIPTS,
+			devDependencies: { husky: '9.0.0' },
+		})
+		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+	})
+})
+
+describe('withCommitsSection', () => {
+	it('appends the section after a blank line, or makes it the whole file', () => {
+		expect(withCommitsSection(undefined)).toBe(COMMITS_SECTION_TEXT)
+		expect(withCommitsSection('')).toBe(COMMITS_SECTION_TEXT)
+		expect(withCommitsSection('# Rules')).toBe(`# Rules\n\n${COMMITS_SECTION_TEXT}`)
+		expect(withCommitsSection('# Rules\n')).toBe(`# Rules\n\n${COMMITS_SECTION_TEXT}`)
+	})
+
+	it('leaves a file with a "Commits" section as it is', () => {
+		expect(withCommitsSection('# Rules\n\n## Commits\n\nOur own.\n')).toBeUndefined()
+		expect(withCommitsSection('# Rules\n\n## Commits and more\n')).toContain('## Commits\n')
 	})
 })
 
@@ -362,6 +505,15 @@ describe('the site templates', () => {
 			.filter(([, { scope }]) => scope === 'public')
 			.map(([name]) => name)
 		expect(names.sort()).toEqual(publicNames.sort())
+	})
+
+	it("write a Lighthouse config and a page budget the core's schemas accept, the budget unrecorded", () => {
+		const lighthouse = parseLighthouseConfig(parse(template(LIGHTHOUSE_PATH)))
+		const budget = parsePageBudget(parse(template(PAGE_BUDGET_PATH)))
+		expect(lighthouse.groups.flat()).toEqual(budget.pages.map(({ route }) => route))
+		expect(unwrittenPages(budget)).toEqual(budget.pages)
+		for (const file of [LIGHTHOUSE_PATH, PAGE_BUDGET_PATH])
+			expect(templateFiles(CORE_ROOT).map(({ target }) => target)).toContain(file)
 	})
 
 	it('are named apart from the generated files', () => {
