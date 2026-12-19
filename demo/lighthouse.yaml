@@ -1,7 +1,8 @@
 # the pages Lighthouse CI measures in the site's CI, one group per job: a heavier page pairs with a
-# lighter one. The scores sit a little below what a local lhci run of the demo measured (the worst
-# page: performance 0.98, accessibility 0.95), to be tuned on the CI runner's first run, so they
-# catch a regression of the core without failing on the runner's noise
+# lighter one. The thresholds come from two runs on the CI runner (the worst page, contacts:
+# performance 0.94, accessibility 0.93, LCP 2953 ms, FCP 1813 ms; performance moved by 0.01 and LCP
+# and FCP by up to 90 ms between runs): the scores sit about 0.03 below the worst page and the
+# metrics above it, so they catch a regression of the core without failing on the runner's noise
 schemaVersion: 1
 groups:
     - - /en/
@@ -11,9 +12,9 @@ groups:
     - - /en/portfolio/coastal-light/
       - /en/portfolio/coastal-light/boulder-beach-dusk/
 thresholds:
-    performance: 0.9
+    performance: 0.91
     accessibility: 0.9
     cls: 0.1
     tbt: 300
-    lcp: 3000
+    lcp: 3200
     fcp: 2000
