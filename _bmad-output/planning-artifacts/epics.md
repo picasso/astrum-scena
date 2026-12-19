@@ -901,11 +901,17 @@ Objective:
       неопределённость запускает всё); сборка, `live` и деплой идут всегда. Workflow отдаёт выход, по
       которому собственные джобы сайта (будущие e2e) пропускаются на том же дереве. Демо ядра на `main`
       проверяется целиком; ADR-0015 описывает реализацию в ядре.
-- [ ] Джоб Lighthouse CI проверяет `dist` из `gates` по файлу конфига сайта (URL, пороги, шарды):
-      perf-score, CLS, TBT и accessibility — ошибки по медиане 3 прогонов, LCP и FCP — предупреждения;
-      красный Lighthouse блокирует production-деплой. Без файла джоб падает и называет файл.
-- [ ] Гейт бюджета страниц сравнивает вес CSS и JS (raw и gzip) типичных страниц `dist` с бюджетом
-      сайта; любой рост сверх бюджета валит прогон и называет страницу и метрику.
+- [x] Джоб Lighthouse CI проверяет `dist` из `gates` по `lighthouse.yaml` сайта (группы URL-путей —
+      шарды, шесть чисел порогов; ядро строит конфиг lhci и матрицу командами `astrum-scena lighthouse
+      shards` и `lighthouse run --shard <n>`): perf-score, CLS, TBT и accessibility — ошибки по медиане
+      3 прогонов, LCP и FCP — предупреждения, и сайт их не меняет; красный Lighthouse блокирует
+      production-деплой, а на push, который подтвердил `reuse`, пропускается. Без файла джоб и гейт
+      `lighthouse-config` падают и называют файл (spec-6-20d-lighthouse-and-page-budget.md).
+- [x] Бюджет страниц: `astrum-scena dist check` в `gates` сравнивает вес CSS и JS (raw и gzip)
+      страниц `page-budget.yaml` сайта в `dist` с их числами без допуска; любой рост сверх бюджета валит
+      прогон и называет страницу, маршрут, вид и метрику. Числа пишет `astrum-scena dist budget
+      --write`, CI их не поднимает; гейт `page-budget` до сборки ловит отсутствие файла и страницу без
+      чисел (spec-6-20d-lighthouse-and-page-budget.md).
 - [x] `astrum-scena install` ставит сайту хук `commit-msg`, а джоб `site.yml` проверяет каждый коммит PR
       (`base..head`) тем же правилом: формат Conventional Commits, типы и области из файла сайта,
       запрет AI-атрибуции.
