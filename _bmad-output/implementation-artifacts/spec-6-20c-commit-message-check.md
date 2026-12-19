@@ -166,6 +166,12 @@ Git вызывается только из команды CLI (адаптер), 
 
 ## Spec Change Log
 
+- 2026-12-19, после закрытия: первый прогон CI ветки (PR #23) уронил `demo-site` на сайте из `init`.
+  `init` добавляет `husky` в devDependencies после `pnpm add`, а `pnpm install` под `CI` по умолчанию
+  ставит с frozen-lockfile и падает на `ERR_PNPM_OUTDATED_LOCKFILE`; локально без `CI` шаг проходил.
+  `assertInitSite` ставит сайт с `--no-frozen-lockfile`, как владелец на своей машине; ядро и критерии
+  не меняются.
+
 ## Review Triage Log
 
 Итерация 1. Слои Codex не запустились (лимит); по решению владельца ревью вели субагенты Grok 4.7 High:
