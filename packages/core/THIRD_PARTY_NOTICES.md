@@ -42,9 +42,15 @@ the Ubuntu Font Licence 1.0, whose text is `templates/site/public/fonts/ubuntu/U
 with them into the site:
 
 - `templates/site/public/fonts/ubuntu/UFL.txt`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-500.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-500italic.woff2`
 - `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-700.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-italic.woff2`
 - `templates/site/public/fonts/ubuntu/ubuntu-v9-cyrillic_latin-regular.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-500.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-500italic.woff2`
 - `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-700.woff2`
+- `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-italic.woff2`
 - `templates/site/public/fonts/ubuntu/ubuntu-v9-latin-regular.woff2`
 
 ## Lucide

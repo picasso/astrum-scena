@@ -5,12 +5,16 @@ import { describe, expect, it } from 'vitest'
 
 import { LOCALE_SCRIPTS, type LocaleScript } from '../config/locale-schema.ts'
 import { siteRoot } from '../config/site-root.ts'
+import { CORE_ROOT } from '../core-root.ts'
 import { fontPreloads } from './fonts.ts'
 
-// the core preloads font files by name, so the site's theme.css and public/fonts must declare and
-// serve exactly those; the families and file names are read from the site, not pinned
-const css = readFileSync(path.join(siteRoot, 'src/theme/theme.css'), 'utf8')
-const publicDir = path.join(siteRoot, 'public')
+// the core preloads font files by name, so a site's theme.css and public/fonts must declare and
+// serve exactly those; the families and file names are read from the site, not pinned. The demo and
+// the `init` template are both checked, and the template's files must be the demo's bytes
+const ROOTS = {
+	demo: siteRoot,
+	'init template': path.join(CORE_ROOT, 'templates/site'),
+}
 
 type FontFace = {
 	family: string
@@ -37,20 +41,6 @@ function descriptor(block: string, name: string): string | undefined {
 	return new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim()
 }
 
-const faces: FontFace[] = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, block]) => {
-	const range = descriptor(block!, 'unicode-range')
-	return {
-		family: descriptor(block!, 'font-family')!.replace(/['"]/g, ''),
-		style: descriptor(block!, 'font-style')!,
-		weight: descriptor(block!, 'font-weight')!,
-		urls: [...block!.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]!),
-		formats: [...block!.matchAll(/format\((['"])([^'"]+)\1\)/g)].map((m) => m[2]!),
-		range: range ? parseRange(range) : new Set(),
-	}
-})
-
-const declaredFiles = faces.flatMap((face) => face.urls)
-
 // file-name suffix of each face → the style and weight it must be declared with
 const FACE_FILES: Record<string, string> = {
 	regular: 'normal 400',
@@ -68,27 +58,50 @@ const splitFileName = (url: string): { prefix: string; suffix: string } => {
 	return { prefix: name.slice(0, at), suffix: name.slice(at + 1) }
 }
 
-// the family a script renders with is the one declaring the files the core preloads for it
-const familyOf = (script: LocaleScript): string => {
-	const families = new Set(
-		fontPreloads(script).map((href) => faces.find((face) => face.urls.includes(href))?.family),
-	)
-	expect([...families], script).toHaveLength(1)
-	const [family] = families
-	if (family === undefined) throw new Error(`no face declares the ${script} preloads`)
-	return family
+function readFonts(root: string) {
+	const css = readFileSync(path.join(root, 'src/theme/theme.css'), 'utf8')
+	const publicDir = path.join(root, 'public')
+	const faces: FontFace[] = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, block]) => {
+		const range = descriptor(block!, 'unicode-range')
+		return {
+			family: descriptor(block!, 'font-family')!.replace(/['"]/g, ''),
+			style: descriptor(block!, 'font-style')!,
+			weight: descriptor(block!, 'font-weight')!,
+			urls: [...block!.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]!),
+			formats: [...block!.matchAll(/format\((['"])([^'"]+)\1\)/g)].map((m) => m[2]!),
+			range: range ? parseRange(range) : new Set(),
+		}
+	})
+
+	const declaredFiles = faces.flatMap((face) => face.urls)
+
+	// the family a script renders with is the one declaring the files the core preloads for it
+	const familyOf = (script: LocaleScript): string => {
+		const families = new Set(
+			fontPreloads(script).map(
+				(href) => faces.find((face) => face.urls.includes(href))?.family,
+			),
+		)
+		expect([...families], script).toHaveLength(1)
+		const [family] = families
+		if (family === undefined) throw new Error(`no face declares the ${script} preloads`)
+		return family
+	}
+
+	const familyRange = (family: string): Set<number> =>
+		faces.find((face) => face.family === family)!.range
+
+	const listFiles = (dir: string, extension: string): string[] =>
+		readdirSync(dir, { recursive: true, withFileTypes: true })
+			.filter((entry) => entry.isFile() && entry.name.endsWith(extension))
+			.map((entry) => path.join(entry.parentPath, entry.name).slice(publicDir.length))
+
+	return { css, publicDir, faces, declaredFiles, familyOf, familyRange, listFiles }
 }
 
-const familyRange = (family: string): Set<number> =>
-	faces.find((face) => face.family === family)!.range
+describe.each(Object.entries(ROOTS))('%s @font-face declarations', (_name, root) => {
+	const { css, faces, familyOf, familyRange } = readFonts(root)
 
-function listFiles(dir: string, extension: string): string[] {
-	return readdirSync(dir, { recursive: true, withFileTypes: true })
-		.filter((entry) => entry.isFile() && entry.name.endsWith(extension))
-		.map((entry) => path.join(entry.parentPath, entry.name).slice(publicDir.length))
-}
-
-describe('site @font-face declarations', () => {
 	it('declares every face as woff2 only, with a unicode-range', () => {
 		expect(faces.length).toBeGreaterThan(0)
 		expect(css).not.toMatch(/\.woff['"]/)
@@ -105,7 +118,7 @@ describe('site @font-face declarations', () => {
 		expect(new Set(faces.map((face) => face.family))).toEqual(new Set(families))
 		for (const family of families) {
 			const ofFamily = faces.filter((face) => face.family === family)
-			expect(ofFamily.map((face) => `${face.style} ${face.weight}`).sort()).toEqual(
+			expect(ofFamily.map((face) => `${face.style} ${face.weight}`).sort(), family).toEqual(
 				[...FACES].sort(),
 			)
 			const range = familyRange(family)
@@ -145,7 +158,9 @@ describe('site @font-face declarations', () => {
 	})
 })
 
-describe('site font files', () => {
+describe.each(Object.entries(ROOTS))('%s font files', (_name, root) => {
+	const { publicDir, faces, declaredFiles, familyOf, listFiles } = readFonts(root)
+
 	it('serves exactly the declared woff2 files', () => {
 		expect(listFiles(path.join(publicDir, 'fonts'), '.woff2').sort()).toEqual(
 			[...new Set(declaredFiles)].sort(),
@@ -160,6 +175,25 @@ describe('site font files', () => {
 				.flatMap((face) => face.urls)
 			expect(fontPreloads(script)).toHaveLength(2)
 			for (const href of fontPreloads(script)) expect(files).toContain(href)
+		}
+	})
+
+	it('declares ten faces, five per family', () => {
+		expect(faces).toHaveLength(10)
+		expect(declaredFiles).toHaveLength(10)
+	})
+})
+
+describe('init template font files', () => {
+	const demoDir = path.join(siteRoot, 'public/fonts/ubuntu')
+	const templateDir = path.join(ROOTS['init template'], 'public/fonts/ubuntu')
+
+	it('carries the demo woff2 files byte for byte', () => {
+		const names = readdirSync(demoDir).filter((name) => name.endsWith('.woff2'))
+		expect(names.length).toBeGreaterThan(0)
+		for (const name of names) {
+			const template = readFileSync(path.join(templateDir, name))
+			expect(template.equals(readFileSync(path.join(demoDir, name))), name).toBe(true)
 		}
 	})
 })
