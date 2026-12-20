@@ -33,15 +33,44 @@ const article = firstDocument('article', (document) =>
 	),
 )
 
+// a photo with a place, whose page draws the place separator ring and the accented end of its title
+const placedPhoto = listedAlbums
+	.flatMap((entry) => entry.photos)
+	.find((entry) => entry.data.placeId)
+if (!placedPhoto) throw new Error('the demo has no listed photo with a place')
+
+type ThemedPage = {
+	name: string
+	path: string
+	drawn?: (page: Page, theme: Theme) => Promise<void>
+}
+
 // pages whose look is pinned in both themes, full page; every listed album, since each shows
-// another grid layout
-const THEMED_PAGES = [
+// another grid layout. `drawn` proves the parts a baseline exists for are on the page and pins
+// small ones close up, with no pixel allowance: a full page lets 1% of its pixels differ, more than
+// a title's accent or the place ring covers
+const THEMED_PAGES: ThemedPage[] = [
 	...listedAlbums.map((entry) => ({
 		name: `album-${entry.id}`,
 		path: entry.href(referenceLocale),
 	})),
 	{ name: 'article', path: article.href(referenceLocale) },
 	{ name: 'privacy', path: privacy.href(referenceLocale) },
+	{
+		name: 'photo',
+		path: placedPhoto.href(referenceLocale),
+		drawn: async (page, theme) => {
+			await expect(page.locator('.photo__title-accent')).toBeVisible()
+			await expect(
+				page.locator('.photo__place-part + .photo__place-part').first(),
+			).toBeVisible()
+			for (const part of ['title', 'place'])
+				await expect(page.locator(`.photo__${part}`)).toHaveScreenshot(
+					`photo-${part}-${theme}.png`,
+					{ maxDiffPixelRatio: 0 },
+				)
+		},
+	},
 ]
 
 test.beforeEach(async ({ page }) => {
@@ -105,6 +134,7 @@ for (const surface of THEMED_PAGES) {
 			await page.goto(surface.path)
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 			await settle(page)
+			await surface.drawn?.(page, theme)
 			await expect(page).toHaveScreenshot(`${surface.name}-${theme}.png`, {
 				fullPage: true,
 				mask: copyright(page),

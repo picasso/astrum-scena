@@ -41,6 +41,7 @@ beforeEach(() => {
 	root = mkdtempSync(path.join(tmpdir(), 'contrast-'))
 	for (const site of ['site', 'other']) write(`${site}/site.yaml`, 'schemaVersion: 4\n')
 	mkdirSync(path.join(root, 'core/src'), { recursive: true })
+	write('core/src/accepted-findings.yaml', 'schemaVersion: 1\nfindings: []\n')
 })
 
 afterEach(() => {
@@ -69,6 +70,65 @@ it('fails a site without a theme file', async () => {
 	const result = await run()
 	expect(result.status).toBe(1)
 	expect(result.stderr).toContain('no theme file src/theme/theme.css')
+})
+
+it('passes a pair below 4.5:1 that the site accepted and names it', async () => {
+	write('site/src/theme/theme.css', theme('#e59254'))
+	write(
+		'site/accepted-findings.yaml',
+		`schemaVersion: 1
+findings:
+    - check: contrast
+      theme: light
+      text: --color-link
+      background: --color-background
+      reason: the light link of this fixture is an owner decision
+`,
+	)
+	const result = await run()
+	expect(result.status, result.stderr).toBe(0)
+	expect(result.stdout).toContain('accepted: light --color-link on --color-background')
+})
+
+it('fails a pair below 4.5:1 that the site accepted only in the other theme', async () => {
+	write('site/src/theme/theme.css', theme('#e59254'))
+	write(
+		'site/accepted-findings.yaml',
+		`schemaVersion: 1
+findings:
+    - check: contrast
+      theme: dark
+      text: --color-link
+      background: --color-background
+      reason: a dark-only decision
+`,
+	)
+	const result = await run()
+	expect(result.status).toBe(1)
+	expect(result.stderr).toContain(
+		'  - src/theme/theme.css: light --color-link on --color-background: 2.45:1, below 4.5:1',
+	)
+})
+
+it('warns about a contrast record whose pair now passes', async () => {
+	write('site/src/theme/theme.css', theme('#9f5a26'))
+	write(
+		'site/accepted-findings.yaml',
+		`schemaVersion: 1
+findings:
+    - check: contrast
+      theme: light
+      text: --color-link
+      background: --color-background
+      reason: leftover record
+`,
+	)
+	const result = await run()
+	expect(result.status, result.stderr).toBe(0)
+	expect(result.stderr).toContain(
+		'accepted-findings.yaml contrast light --color-link on --color-background',
+	)
+	expect(result.stderr).toContain('matched a pair that now passes')
 })
 
 it('reads the theme of the site --root names', async () => {

@@ -17,6 +17,7 @@ import {
 } from '../../lib/images/public-config.ts'
 import { loadDrafts } from '../../modules/drafts.ts'
 import { AGENT_ROOTS, readCoreBundle, SKILL_ROOTS } from './bundle.ts'
+import { HOOK_FILE } from './commit-msg-hook.ts'
 
 // a site's Prettier on the core's preset leaves the files the core's commands write as they are
 
@@ -89,13 +90,13 @@ describe('the Prettier preset on the files the core writes', () => {
 			])
 	})
 
-	it('leaves every skill and agent install writes, the Codex TOML unformatted', async () => {
+	it('leaves every skill and agent install writes, the Codex TOML and the hook unformatted', async () => {
 		for (const root of [site, workspaceSite])
 			for (const { file, text } of bundleFiles)
 				expect([root, file, await survives(file, text, root)]).toEqual([
 					root,
 					file,
-					file.endsWith('.toml') ? undefined : true,
+					file.endsWith('.toml') || file === HOOK_FILE ? undefined : true,
 				])
 	})
 

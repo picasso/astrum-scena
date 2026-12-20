@@ -106,19 +106,23 @@ jobs:
                   if-no-files-found: error
                   retention-days: 7
 
-    # The demo through the core's own site.yml, as a site runs it: the gates and the build pass, and
-    # live and deploy are skipped with a notice.
+    # The demo through the core's own site.yml, as a site runs it: the gates, the build and its page
+    # budget and the Lighthouse jobs pass, and live and deploy are skipped with a notice. No reuse:
+    # main checks the core in full (ADR-0015), and the site artifact has no git tree to record.
     demo:
         needs: demo-site
         uses: ./.github/workflows/site.yml
-        # deploy asks for deployments: write, which the caller must grant even when it never deploys
+        # deploy asks for deployments: write and reuse for actions: read, which the caller must grant
+        # even when neither runs
         permissions:
             contents: read
+            actions: read
             deployments: write
         with:
             site-artifact: demo-site
             deploy: false
             live-checks: false
+            reuse: false
 
     # Functional e2e and the visual baselines of the core on the demo built from the packed core, in the
     # Playwright image whose version matches @playwright/test (scripts/run-e2e.test.ts checks the tag).

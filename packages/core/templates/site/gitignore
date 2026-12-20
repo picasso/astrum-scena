@@ -5,6 +5,9 @@ node_modules/
 dist/
 .astro/
 
+# the runs and reports of `astrum-scena lighthouse run`
+.lighthouseci/
+
 # image releases and the locks of the image commands
 .cache/
 

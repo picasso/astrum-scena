@@ -235,25 +235,55 @@ describe('content factcheck extract', () => {
 		expect(readRaw(site)).toBe(once)
 	})
 
-	it('--check lists the gaps as warnings and exits 0, writing nothing, without prettier', async () => {
+	it('--check passes a site without a ledger, writing nothing, without prettier', async () => {
 		const site = makeSite()
+		const result = await runAstrumScena(
+			site.root,
+			['content', 'factcheck', 'extract', '--check'],
+			{ importPrettier: missingPrettier },
+		)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('nothing to check')
+		expect(existsSync(ledgerFile(site))).toBe(false)
+	})
+
+	it('--check fails on a document or URL without an entry and passes once extracted', async () => {
+		const site = await extracted()
+		const ledger = readLedger(site)
+		writeLedger(site, {
+			...ledger,
+			documents: ledger.documents.filter((document) => document.key !== 'alpha'),
+		})
+		writeDocument(site, 'pages', 'selfie', 'Now https://added.example.com/y.')
+		const before = readRaw(site)
 		const gaps = await runAstrumScena(
 			site.root,
 			['content', 'factcheck', 'extract', '--check'],
-			{
-				importPrettier: missingPrettier,
-			},
+			{ importPrettier: missingPrettier },
 		)
-		expect(gaps.status, gaps.stderr).toBe(0)
+		expect(gaps.status, gaps.stdout).toBe(1)
+		expect(gaps.stderr).toContain('extract --check FAIL: the ledger lags the content')
 		expect(gaps.stderr).toContain('document "alpha" is missing from the ledger')
 		expect(gaps.stderr).toContain(
-			'document "alpha" is missing a finding for URL https://fresh.example.com/x',
+			'document "selfie" is missing a finding for URL https://added.example.com/y',
 		)
-		expect(existsSync(ledgerFile(site))).toBe(false)
+		expect(readRaw(site)).toBe(before)
 		expect((await factcheck(site, 'extract')).status).toBe(0)
 		const covered = await factcheck(site, 'extract', '--check')
-		expect(covered.status).toBe(0)
-		expect(covered.stderr).not.toContain('WARN')
+		expect(covered.status, covered.stderr).toBe(0)
+	})
+
+	it('--check only warns on a stale digest', async () => {
+		const site = await extracted()
+		writeDocument(
+			site,
+			'articles',
+			'alpha',
+			'Edited: https://new.example.com/page and https://fresh.example.com/x.',
+		)
+		const result = await factcheck(site, 'extract', '--check')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).toContain('document "alpha" has a stale sourceDigest')
 	})
 
 	it('--check still fails on a broken ledger', async () => {

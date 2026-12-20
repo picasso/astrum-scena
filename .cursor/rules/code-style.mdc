@@ -69,4 +69,5 @@ Two source trees: the core engine in `packages/core/src/` and the site's files u
 - `pnpm check:code-comments`: English comments without planning ids in every tracked code file except the site's content, `docs/` and agent tooling.
 - `pnpm check:pages`: no test files under `src/pages/`.
 - `pnpm check:taxonomy-readers`: `categories.yaml`, `places.yaml` and `tags.yaml` are named only by their loaders in the core's `lib/content/files.ts` (`loadCategoriesConfig`, `loadPlacesConfig`, `loadTagsConfig`); the core's sources and `scripts/` read them through those, tests and fixtures excepted.
+- A finding listed in the core's accepted findings or in the site's `accepted-findings.yaml` is an owner decision: do not fix it and do not report it. Report a new finding; only the owner writes a record into the registry.
 - Not checked by any gate: functional style, naming of identifiers and handlers, early returns, accessibility, islands and client directives, Zod and ExifTool API choices, semantic tokens over utility colors, `cn()` and inline styles, `/* */` outside JSDoc.

@@ -4,6 +4,8 @@ import path from 'node:path'
 import { parse, parseDocument } from 'yaml'
 
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../../config/lock.ts'
+import { PAGE_BUDGET_PATH } from '../../lib/built-site/page-budget.ts'
+import { COMMITS_SECTION } from '../../lib/commit-message.ts'
 import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
 import { buildEmptyManifest } from '../../lib/images/manifest.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../../lib/images/public-config.ts'
@@ -15,8 +17,10 @@ import {
 import { LAYOUT_TOKENS_RELATIVE_PATH } from '../../lib/layout-tokens.ts'
 import { type CliContext, command, label } from '../context.ts'
 import { imagesPublicInit } from '../images/commands/images-public-init.ts'
+import { AGENTS_FILE } from '../install/agents-md.ts'
 import { readCoreBundle } from '../install/bundle.ts'
 import { install } from '../install/commands/install.ts'
+import { HUSKY, HUSKY_RANGE } from '../install/commit-msg-hook.ts'
 import { inspect, siteItems } from '../install/site-items.ts'
 import { BIN } from '../registry.ts'
 import { type CoreManifest, coreRepository } from './check-core-version.ts'
@@ -25,8 +29,10 @@ import { layoutTokens } from './layout-tokens.ts'
 
 // writes the skeleton of a new site into a root without site.yaml: the templates the core ships, the
 // missing keys of the site's package.json, then the files the other commands generate from the
-// templates, so `check` and `astro build` pass right after it. Every check runs before the first
-// write; an existing file of the skeleton stops the run with nothing written. pnpm-workspace.yaml is
+// templates and the "Commits" section of AGENTS.md when it has none, so `astro build` passes right
+// after it, and `check` once `dist budget --write` has recorded the weights of the pages the skeleton's
+// page-budget.yaml names, which only a build can measure. Every check runs before the first write; an
+// existing file of the skeleton stops the run with nothing written. pnpm-workspace.yaml is
 // the exception: the `pnpm add` that installs the core writes it with the build scripts it ignored
 // left undecided, so init merges the template's `allowBuilds` into it
 
@@ -62,6 +68,30 @@ export const SITE_SCRIPTS: Readonly<Record<string, string>> = {
 	'check:site': `${BIN} check`,
 	'config:resolve': `${BIN} config resolve`,
 	'layout:tokens': `${BIN} layout-tokens`,
+	prepare: HUSKY,
+}
+
+// the commit types and an example scope a new site starts from, in the format
+// `astrum-scena commit-msg` reads: the site edits the lists, and init never touches a "Commits"
+// section it already has
+export const COMMITS_SECTION_TEXT = [
+	COMMITS_SECTION,
+	'',
+	`- Commit messages are \`type(scope)?!?: subject\`; the \`commit-msg\` hook and the site's CI check them`,
+	`  with \`${BIN} commit-msg\` against the lists below. The types:`,
+	'  `feat` · `fix` · `docs` · `style` · `refactor` · `test` · `chore` · `perf` · `build` · `ci` ·',
+	'  `revert` — the Conventional Commits set; and the scopes:',
+	'  `content` — domain scopes in kebab-case, the site adds its own.',
+	'',
+].join('\n')
+
+// AGENTS.md with the "Commits" section appended, or undefined when it has one
+export function withCommitsSection(current: string | undefined): string | undefined {
+	if (current !== undefined && new RegExp(`^${COMMITS_SECTION}\\s*$`, 'm').test(current))
+		return undefined
+	if (current === undefined || current === '') return COMMITS_SECTION_TEXT
+	const separator = current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n'
+	return `${current}${separator}${COMMITS_SECTION_TEXT}`
 }
 
 // the peers of the core a site installs with it
@@ -92,6 +122,8 @@ type SiteManifest = {
 	version?: unknown
 	packageManager?: unknown
 	scripts?: Record<string, string>
+	dependencies?: Record<string, string>
+	devDependencies?: Record<string, string>
 }
 
 // `pnpm@<version>` of the pnpm that runs init, from the user agent it gives its scripts and bins
@@ -134,8 +166,9 @@ export const siteWorkflowRef = (core: CoreManifest, commit: string | undefined):
 // the indentation of the first indented line, so the merged file keeps the site's style
 const indentOf = (text: string): string => /^([ \t]+)\S/m.exec(text)?.[1] ?? '\t'
 
-// the keys init adds to the site's package.json, none of which it overwrites; `packageManager` only
-// when the pnpm running init is known
+// the keys init adds to the site's package.json, none of which it overwrites: husky among the
+// devDependencies, which runs the commit-msg hook install writes; `packageManager` only when the pnpm
+// running init is known
 export function mergeManifest(
 	text: string,
 	packageManager: string | undefined,
@@ -162,6 +195,13 @@ export function mergeManifest(
 			added.push(`script ${name}`)
 		}
 	next.scripts = scripts
+	if (
+		manifest.dependencies?.[HUSKY] === undefined &&
+		manifest.devDependencies?.[HUSKY] === undefined
+	) {
+		next.devDependencies = { ...manifest.devDependencies, [HUSKY]: HUSKY_RANGE }
+		added.push(`devDependency ${HUSKY}`)
+	}
 	if (added.length === 0) return { text, added }
 	return { text: `${JSON.stringify(next, null, indentOf(text))}\n`, added }
 }
@@ -231,7 +271,7 @@ export async function init(context: CliContext): Promise<number> {
 	)
 	if (foreign.length > 0) {
 		context.err(
-			`${NAME} FAIL: the site has its own files under the names of the core's skills and agents:`,
+			`${NAME} FAIL: the site has its own files under the names of the core's skills, agents and commit-msg hook:`,
 		)
 		for (const item of foreign)
 			context.err(`  ${label(context, path.join(context.root, item.sitePath))}`)
@@ -278,6 +318,15 @@ export async function init(context: CliContext): Promise<number> {
 		if (code !== 0) return code
 	}
 	writeDescriptor(context)
+	// before install, so the block of the core lands after the site's own section
+	const agentsFile = path.join(context.root, AGENTS_FILE)
+	const agents = withCommitsSection(
+		existsSync(agentsFile) ? readFileSync(agentsFile, 'utf8') : undefined,
+	)
+	if (agents !== undefined) {
+		writeFileSync(agentsFile, agents)
+		context.out(`  added the "Commits" section to ${label(context, agentsFile)}`)
+	}
 	const installed = install(context)
 	if (installed !== 0) return installed
 
@@ -298,9 +347,12 @@ export async function init(context: CliContext): Promise<number> {
 		`  replace the example values of ${SITE_CONFIG_PATH}, then run ${command(context, 'config resolve')};`,
 	)
 	context.out(
+		`  astro build passes on the skeleton as it is; then ${command(context, 'dist budget --write')} records the weights of the pages of ${PAGE_BUDGET_PATH},`,
+	)
+	context.out(
 		commit === undefined
-			? `  astro build passes on the skeleton as it is, and ${command(context, 'check')} once ${SHA_PLACEHOLDER} in ${CI_WORKFLOW} is replaced`
-			: `  ${command(context, 'check')} and astro build pass on the skeleton as it is`,
+			? `  and ${command(context, 'check')} passes once ${SHA_PLACEHOLDER} in ${CI_WORKFLOW} is replaced`
+			: `  and ${command(context, 'check')} passes`,
 	)
 	return 0
 }

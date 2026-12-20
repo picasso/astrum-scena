@@ -2,13 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { BIN } from '../registry.ts'
+import { HOOK_COMMAND, HOOK_FILE } from './commit-msg-hook.ts'
 
 // what `astrum-scena install` puts into a site, read from the installed core: the skills under
 // `skills/` (a directory each, the directory of shared rules among them), the agents of each host under
-// `agents/<host>/` and the text of the managed AGENTS.md block. Every installed file but the block
-// carries the version stamp of the core, so the site's copy is the core's copy byte for byte. A
-// package the site depends on extends the core when its package.json has the field `astrum-scena`:
-// its skills are installed and stamped the same way, at its own version
+// `agents/<host>/`, the `commit-msg` hook and the text of the managed AGENTS.md block. Every installed
+// file but the block carries the version stamp of the core, so the site's copy is the core's copy
+// byte for byte. A package the site depends on extends the core when its package.json has the field
+// `astrum-scena`: its skills are installed and stamped the same way, at its own version
 
 export const SKILLS_DIR = 'skills'
 export const AGENTS_DIR = 'agents'
@@ -37,7 +38,7 @@ export type CoreBundle = {
 	version: string
 	skills: readonly string[]
 	agents: readonly string[]
-	// one per skill root and skill, then one per agent
+	// one per skill root and skill, one per agent, then the hook
 	items: readonly CoreItem[]
 	block: string
 }
@@ -139,12 +140,19 @@ export function readCoreBundle(coreRoot: string): CoreBundle {
 			stampFile: '',
 		})),
 	)
+	const hook: CoreItem = {
+		owner,
+		sitePath: HOOK_FILE,
+		kind: 'file',
+		files: new Map([['', `# ${stampText(version)}\n${HOOK_COMMAND}\n`]]),
+		stampFile: '',
+	}
 	return {
 		name,
 		version,
 		skills,
 		agents: [...new Set(agentItems.map((item) => path.posix.parse(item.sitePath).name))],
-		items: [...items, ...agentItems],
+		items: [...items, ...agentItems, hook],
 		block: readFileSync(path.join(coreRoot, BLOCK_FILE), 'utf8'),
 	}
 }

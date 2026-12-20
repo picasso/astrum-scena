@@ -1,6 +1,6 @@
 {
 	"name": "@picasso-ai/astrum-scena",
-	"version": "0.8.5",
+	"version": "0.9.0",
 	"description": "Astrum Scena: an Astro integration for photography sites",
 	"license": "MIT",
 	"type": "module",
@@ -78,6 +78,7 @@
 		"@astrojs/markdown-satteri": "0.3.4",
 		"@astrojs/mdx": "^7.0.3",
 		"@astrojs/sitemap": "^3.7.3",
+		"@lhci/cli": "0.15.1",
 		"@tailwindcss/vite": "^4.3.3",
 		"esbuild": "^0.28.1",
 		"exiftool-vendored": "37.0.0",

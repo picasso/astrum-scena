@@ -1,0 +1,31 @@
+# the CSS and JS weight of the typical pages of the site: `astrum-scena dist check` fails when a
+# built page outgrows any number by more than the default 2%. After a change that should change
+# them, build and record the new weights with `astrum-scena dist budget --write`. The demo builds
+# both in the workspace and from the packed core, whose fresh install may resolve other versions of
+# astro, vite and tailwind; each number is the larger of the two builds
+schemaVersion: 1
+pages:
+    - name: home
+      route: /en/
+      css: { raw: 57489, gzip: 12371 }
+      js: { raw: 353865, gzip: 111161 }
+    - name: home-ru
+      route: /ru/
+      css: { raw: 57489, gzip: 12371 }
+      js: { raw: 353865, gzip: 111161 }
+    - name: album
+      route: /en/portfolio/coastal-light/
+      css: { raw: 74217, gzip: 17213 }
+      js: { raw: 46464, gzip: 16938 }
+    - name: photo
+      route: /en/portfolio/coastal-light/boulder-beach-dusk/
+      css: { raw: 70731, gzip: 16504 }
+      js: { raw: 45517, gzip: 16431 }
+    - name: article
+      route: /en/articles/waiting-for-the-tide/
+      css: { raw: 81944, gzip: 19453 }
+      js: { raw: 51971, gzip: 18861 }
+    - name: contacts
+      route: /en/contacts/
+      css: { raw: 56340, gzip: 13035 }
+      js: { raw: 339961, gzip: 106387 }

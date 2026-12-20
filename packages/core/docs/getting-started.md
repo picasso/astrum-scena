@@ -35,6 +35,10 @@ files resolve from the Astro root (`config.root`), never from the working direct
 - `data/images/` (the master registry and the publication ledger, read by the image commands);
 - `src/generated/` (image release, public image config, layout tokens);
 - `src/theme/theme.css`, `src/assets/brand/*.svg`, `public/` (fonts, social image);
+- `page-budget.yaml` and `lighthouse.yaml` (the page budget and the Lighthouse CI pages and
+  thresholds; [page budget](tooling.md#page-budget), [Lighthouse](tooling.md#lighthouse));
+- `accepted-findings.yaml` (optional: the site's accepted findings,
+  [Lighthouse](tooling.md#lighthouse));
 - `package.json` (the version on `/status/`).
 
 A site keeps only these files; everything else comes from the core and changes with its version.
@@ -62,12 +66,26 @@ list the core under `Packages awaiting approval` with `skills`; nothing needs ap
 
 [`astrum-scena init`](reference/cli.md#init), the one command whose root needs no `site.yaml`, only to
 exist, writes the skeleton of a new site: one `en` locale, example values in `site.yaml`, the theme,
-the taxonomy and legal files, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and
-`.github/workflows/ci.yml` pinned to the commit the installed core was built from (`<sha>` and a
-warning when it records none), then runs `config resolve`, `layout-tokens`, `images public-init`,
-writes the empty release descriptor and runs `install`; after `pnpm install`, `astrum-scena check`
-and `astro build` pass (`check` once a `<sha>` is replaced). It adds the missing `type`, `version`,
-`packageManager` (the pnpm running it, or a warning) and scripts to `package.json`, merges the build
+the taxonomy and legal files, `lighthouse.yaml` ([Lighthouse](tooling.md#lighthouse)) and
+`page-budget.yaml` ([page budget](tooling.md#page-budget)), `.env.example`, `.gitignore`, `.nvmrc`,
+`pnpm-workspace.yaml` and `.github/workflows/ci.yml` pinned to the commit the installed core was
+built from (`<sha>` and a warning when it records none), then runs `config resolve`, `layout-tokens`,
+`images public-init`, writes the empty release descriptor and the "Commits" section of `AGENTS.md`
+with the commit types and scopes ([commit messages](tooling.md#commit-messages)) and runs `install`.
+After `pnpm install`, `astro build` passes; `astrum-scena check` passes once
+`pnpm exec astrum-scena dist budget --write` has recorded the weights of the pages the budget names
+(until then it fails on the gate `page-budget` alone, naming that command), and once a `<sha>` is
+replaced:
+
+```sh
+pnpm exec astro build
+pnpm exec astrum-scena dist budget --write
+pnpm exec astrum-scena check
+```
+
+It adds the missing
+`type`, `version`, `packageManager` (the pnpm running it, or a warning), scripts and the
+devDependency `husky`, which runs the `commit-msg` hook, to `package.json`, merges the build
 scripts it allows into the `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every
 other file of the skeleton that already exists, writing nothing.
 
@@ -120,9 +138,11 @@ in a `package.json` with `"type": "module"`:
     pnpm exec astrum-scena config resolve
     ```
 
-4. Install the core's content skills, their agents, the managed block of `AGENTS.md`, the configs
-   that extend the presets and the contact form's Pages Function wrappers
-   ([skills and presets](tooling.md#skills-and-presets)); rerun it after every upgrade of the core:
+4. Install the core's content skills, their agents, the `commit-msg` hook, the managed block of
+   `AGENTS.md`, the configs that extend the presets and the contact form's Pages Function wrappers
+   ([skills and presets](tooling.md#skills-and-presets)); rerun it after every upgrade of the core.
+   The hook needs `husky` (`pnpm add -D husky`, `"prepare": "husky"` in the scripts) and a "Commits"
+   section in `AGENTS.md` ([commit messages](tooling.md#commit-messages)):
 
     ```sh
     pnpm exec astrum-scena install
@@ -152,6 +172,16 @@ in a `package.json` with `"type": "module"`:
 7. Alias the commands the site uses in its package scripts (`"check:site": "astrum-scena check"`),
    then build with `astro build`. The optional peers (`prettier`, `@aws-sdk/client-s3` and the ESLint
    plugins) are added only by a site that runs the commands needing them.
+
+8. Name the typical pages of the site in `page-budget.yaml` and record their weights after the build,
+   and name the pages and thresholds of Lighthouse CI in `lighthouse.yaml`
+   ([page budget](tooling.md#page-budget), [Lighthouse](tooling.md#lighthouse) show both files); the
+   gates and the site's CI fail without them. Add `.lighthouseci/`, where a local Lighthouse run
+   writes its reports, to `.gitignore`:
+
+    ```sh
+    pnpm exec astrum-scena dist budget --write
+    ```
 
 ## Next
 

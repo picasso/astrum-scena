@@ -1,4 +1,116 @@
 {
+	"accepted-findings.yaml": {
+		"additionalProperties": false,
+		"description": "Findings the owner accepts as intentional. The core ships `src/accepted-findings.yaml`; a site may add `accepted-findings.yaml` at its root. A missing site file is an empty list. A site never removes a core record.",
+		"properties": {
+			"findings": {
+				"description": "The accepted findings of this file. Each record names its check and the keys that check matches on.",
+				"items": {
+					"oneOf": [
+						{
+							"additionalProperties": false,
+							"properties": {
+								"audit": {
+									"description": "A `lighthouse` record only: the audit id, such as `color-contrast`.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"check": {
+									"const": "lighthouse",
+									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.",
+									"type": "string"
+								},
+								"reason": {
+									"description": "Why this result is an intentional decision of the owner.",
+									"minLength": 1,
+									"type": "string",
+									"x-transforms": [
+										"da06e05e67eb"
+									]
+								},
+								"selector": {
+									"description": "A `lighthouse` record only: compounds (`tag`, `.class`, `#id`) separated by spaces; they match when they appear in that order in the Lighthouse node selector. Omit only for an audit that reports no elements.",
+									"type": "string",
+									"x-refinements": [
+										"21eaed72a296"
+									]
+								},
+								"theme": {
+									"description": "The theme the record matches in: required in a `contrast` record; a `lighthouse` record without it matches in both.",
+									"enum": [
+										"dark",
+										"light"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"audit",
+								"check",
+								"reason"
+							],
+							"type": "object"
+						},
+						{
+							"additionalProperties": false,
+							"properties": {
+								"background": {
+									"description": "A `contrast` record only: the background token of the pair, such as `--color-background`.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"check": {
+									"const": "contrast",
+									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.",
+									"type": "string"
+								},
+								"reason": {
+									"description": "Why this result is an intentional decision of the owner.",
+									"minLength": 1,
+									"type": "string",
+									"x-transforms": [
+										"da06e05e67eb"
+									]
+								},
+								"text": {
+									"description": "A `contrast` record only: the text token of the pair, such as `--color-foreground`.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"theme": {
+									"description": "The theme the record matches in: required in a `contrast` record; a `lighthouse` record without it matches in both.",
+									"enum": [
+										"dark",
+										"light"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"background",
+								"check",
+								"reason",
+								"text",
+								"theme"
+							],
+							"type": "object"
+						}
+					]
+				},
+				"type": "array"
+			},
+			"schemaVersion": {
+				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			}
+		},
+		"required": [
+			"findings",
+			"schemaVersion"
+		],
+		"type": "object"
+	},
 	"data/factcheck/ledger.yaml": {
 		"additionalProperties": false,
 		"description": "The fact-check ledger: the external claims of each reference-locale document, the findings of the research and the decisions of the owner. Optional; the `content factcheck` commands write it.",
@@ -345,6 +457,185 @@
 		},
 		"required": [
 			"rows",
+			"schemaVersion"
+		],
+		"type": "object"
+	},
+	"lighthouse.yaml": {
+		"additionalProperties": false,
+		"description": "The pages and thresholds of Lighthouse CI, which the `lighthouse` job of the site workflow runs on the build of `gates` before a deploy.",
+		"properties": {
+			"groups": {
+				"description": "The URL paths Lighthouse measures, in groups: each group is one job of the CI, so a slow page pairs with a fast one. A path appears once.",
+				"items": {
+					"description": "The URL paths of one shard, at least one.",
+					"items": {
+						"description": "A URL path of the build, `/<segment>/…/`.",
+						"pattern": "^\\/(?:(?!\\.{1,2}\\/)[^/\\s?#]+\\/)*$",
+						"type": "string"
+					},
+					"minItems": 1,
+					"type": "array"
+				},
+				"minItems": 1,
+				"type": "array",
+				"x-refinements": [
+					"9223a67d76b1"
+				]
+			},
+			"schemaVersion": {
+				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			},
+			"thresholds": {
+				"additionalProperties": false,
+				"description": "The numbers of the assertions; their levels, the median and the three runs are set by the core.",
+				"properties": {
+					"accessibility": {
+						"description": "The lowest median accessibility score of three runs, in (0, 1]; fails.",
+						"exclusiveMinimum": 0,
+						"maximum": 1,
+						"type": "number"
+					},
+					"cls": {
+						"description": "The highest median Cumulative Layout Shift of three runs; fails.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					},
+					"fcp": {
+						"description": "The highest median First Contentful Paint of three runs, in ms; only warns.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					},
+					"lcp": {
+						"description": "The highest median Largest Contentful Paint of three runs, in ms; only warns.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					},
+					"performance": {
+						"description": "The lowest median performance score of three runs, in (0, 1]; fails.",
+						"exclusiveMinimum": 0,
+						"maximum": 1,
+						"type": "number"
+					},
+					"tbt": {
+						"description": "The highest median Total Blocking Time of three runs, in ms; fails.",
+						"exclusiveMinimum": 0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"accessibility",
+					"cls",
+					"fcp",
+					"lcp",
+					"performance",
+					"tbt"
+				],
+				"type": "object"
+			}
+		},
+		"required": [
+			"groups",
+			"schemaVersion",
+			"thresholds"
+		],
+		"type": "object"
+	},
+	"page-budget.yaml": {
+		"additionalProperties": false,
+		"description": "The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number by more than the tolerance, and `astrum-scena check page-budget` when a page has none recorded.",
+		"properties": {
+			"pages": {
+				"description": "The typical pages of the site, at least one.",
+				"items": {
+					"additionalProperties": false,
+					"properties": {
+						"css": {
+							"additionalProperties": false,
+							"description": "The budget of its stylesheets, linked and inline; `astrum-scena dist budget --write` records it.",
+							"properties": {
+								"gzip": {
+									"description": "The same files gzipped one by one, summed.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								},
+								"raw": {
+									"description": "The bytes of every file the page downloads of this kind, as served.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								}
+							},
+							"required": [
+								"gzip",
+								"raw"
+							],
+							"type": "object"
+						},
+						"js": {
+							"additionalProperties": false,
+							"description": "The budget of the scripts it loads before any interaction: script tags, islands and their static imports; `astrum-scena dist budget --write` records it.",
+							"properties": {
+								"gzip": {
+									"description": "The same files gzipped one by one, summed.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								},
+								"raw": {
+									"description": "The bytes of every file the page downloads of this kind, as served.",
+									"maximum": 9007199254740991,
+									"minimum": 0,
+									"type": "integer"
+								}
+							},
+							"required": [
+								"gzip",
+								"raw"
+							],
+							"type": "object"
+						},
+						"name": {
+							"description": "The name of the page in the report, kebab-case, each once.",
+							"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+							"type": "string"
+						},
+						"route": {
+							"description": "The route of the page in the build, `/<segment>/…/`, each once.",
+							"pattern": "^\\/(?:(?!\\.{1,2}\\/)[^/\\s?#]+\\/)*$",
+							"type": "string"
+						}
+					},
+					"required": [
+						"name",
+						"route"
+					],
+					"type": "object"
+				},
+				"minItems": 1,
+				"type": "array",
+				"x-refinements": [
+					"1d899c8e3b82",
+					"955662d57aa5"
+				]
+			},
+			"schemaVersion": {
+				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			},
+			"tolerance": {
+				"description": "The percent a built page may exceed each recorded number by before `astrum-scena dist check` fails; 2 by default, 0 fails on one byte over.",
+				"maximum": 100,
+				"minimum": 0,
+				"type": "number"
+			}
+		},
+		"required": [
+			"pages",
 			"schemaVersion"
 		],
 		"type": "object"

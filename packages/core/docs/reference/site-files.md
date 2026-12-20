@@ -368,6 +368,62 @@ The core writes this file; only its top-level fields are part of what a site rea
 | <a id="data-factcheck-ledger-yaml-documents-findings-decision-status"></a>`documents.findings.decision.status`                       | `string`   | required | `open`, `accepted`, `rejected`, `deferred`                                 |                                                                                                             |
 | <a id="data-factcheck-ledger-yaml-documents-findings-decision-reviewedbyowner"></a>`documents.findings.decision.reviewedByOwner`     | `boolean`  | required |                                                                            |                                                                                                             |
 
+## `page-budget.yaml`
+
+The CSS and JS byte budget of the typical pages of the site: `astrum-scena dist check` fails when a built page outgrows any number by more than the tolerance, and `astrum-scena check page-budget` when a page has none recorded.
+
+The site writes this file.
+
+| Field                                                        | Type       | Default  | Values | Description                                                                                                                                              |
+| ------------------------------------------------------------ | ---------- | -------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="page-budget-yaml-schemaversion"></a>`schemaVersion`   | `1`        | required |        | The version of the file format; the core rejects a missing or unsupported one.                                                                           |
+| <a id="page-budget-yaml-tolerance"></a>`tolerance`           | `number`   |          |        | The percent a built page may exceed each recorded number by before `astrum-scena dist check` fails; 2 by default, 0 fails on one byte over.              |
+| <a id="page-budget-yaml-pages"></a>`pages`                   | `object[]` | required |        | The typical pages of the site, at least one.                                                                                                             |
+| <a id="page-budget-yaml-pages-name"></a>`pages.name`         | `string`   | required |        | The name of the page in the report, kebab-case, each once.                                                                                               |
+| <a id="page-budget-yaml-pages-route"></a>`pages.route`       | `string`   | required |        | The route of the page in the build, `/<segment>/…/`, each once.                                                                                          |
+| <a id="page-budget-yaml-pages-css"></a>`pages.css`           | `object`   |          |        | The budget of its stylesheets, linked and inline; `astrum-scena dist budget --write` records it.                                                         |
+| <a id="page-budget-yaml-pages-css-raw"></a>`pages.css.raw`   | `integer`  | required |        | The bytes of every file the page downloads of this kind, as served.                                                                                      |
+| <a id="page-budget-yaml-pages-css-gzip"></a>`pages.css.gzip` | `integer`  | required |        | The same files gzipped one by one, summed.                                                                                                               |
+| <a id="page-budget-yaml-pages-js"></a>`pages.js`             | `object`   |          |        | The budget of the scripts it loads before any interaction: script tags, islands and their static imports; `astrum-scena dist budget --write` records it. |
+| <a id="page-budget-yaml-pages-js-raw"></a>`pages.js.raw`     | `integer`  | required |        | The bytes of every file the page downloads of this kind, as served.                                                                                      |
+| <a id="page-budget-yaml-pages-js-gzip"></a>`pages.js.gzip`   | `integer`  | required |        | The same files gzipped one by one, summed.                                                                                                               |
+
+## `lighthouse.yaml`
+
+The pages and thresholds of Lighthouse CI, which the `lighthouse` job of the site workflow runs on the build of `gates` before a deploy.
+
+The site writes this file.
+
+| Field                                                                           | Type         | Default  | Values | Description                                                                                                                               |
+| ------------------------------------------------------------------------------- | ------------ | -------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="lighthouse-yaml-schemaversion"></a>`schemaVersion`                       | `1`          | required |        | The version of the file format; the core rejects a missing or unsupported one.                                                            |
+| <a id="lighthouse-yaml-groups"></a>`groups`                                     | `string[][]` | required |        | The URL paths Lighthouse measures, in groups: each group is one job of the CI, so a slow page pairs with a fast one. A path appears once. |
+| <a id="lighthouse-yaml-thresholds"></a>`thresholds`                             | `object`     | required |        | The numbers of the assertions; their levels, the median and the three runs are set by the core.                                           |
+| <a id="lighthouse-yaml-thresholds-performance"></a>`thresholds.performance`     | `number`     | required |        | The lowest median performance score of three runs, in (0, 1]; fails.                                                                      |
+| <a id="lighthouse-yaml-thresholds-accessibility"></a>`thresholds.accessibility` | `number`     | required |        | The lowest median accessibility score of three runs, in (0, 1]; fails.                                                                    |
+| <a id="lighthouse-yaml-thresholds-cls"></a>`thresholds.cls`                     | `number`     | required |        | The highest median Cumulative Layout Shift of three runs; fails.                                                                          |
+| <a id="lighthouse-yaml-thresholds-tbt"></a>`thresholds.tbt`                     | `number`     | required |        | The highest median Total Blocking Time of three runs, in ms; fails.                                                                       |
+| <a id="lighthouse-yaml-thresholds-lcp"></a>`thresholds.lcp`                     | `number`     | required |        | The highest median Largest Contentful Paint of three runs, in ms; only warns.                                                             |
+| <a id="lighthouse-yaml-thresholds-fcp"></a>`thresholds.fcp`                     | `number`     | required |        | The highest median First Contentful Paint of three runs, in ms; only warns.                                                               |
+
+## `accepted-findings.yaml`
+
+Findings the owner accepts as intentional. The core ships `src/accepted-findings.yaml`; a site may add `accepted-findings.yaml` at its root. A missing site file is an empty list. A site never removes a core record.
+
+The site writes this file.
+
+| Field                                                                        | Type                         | Default  | Values          | Description                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | ---------------------------- | -------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="accepted-findings-yaml-schemaversion"></a>`schemaVersion`             | `1`                          | required |                 | The version of the file format; the core rejects a missing or unsupported one.                                                                                                                                  |
+| <a id="accepted-findings-yaml-findings"></a>`findings`                       | `object[]`                   | required |                 | The accepted findings of this file. Each record names its check and the keys that check matches on.                                                                                                             |
+| <a id="accepted-findings-yaml-findings-check"></a>`findings.check`           | `"lighthouse" \| "contrast"` | required |                 | The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.                                                                          |
+| <a id="accepted-findings-yaml-findings-audit"></a>`findings.audit`           | `string`                     | required |                 | A `lighthouse` record only: the audit id, such as `color-contrast`.                                                                                                                                             |
+| <a id="accepted-findings-yaml-findings-selector"></a>`findings.selector`     | `string`                     |          |                 | A `lighthouse` record only: compounds (`tag`, `.class`, `#id`) separated by spaces; they match when they appear in that order in the Lighthouse node selector. Omit only for an audit that reports no elements. |
+| <a id="accepted-findings-yaml-findings-theme"></a>`findings.theme`           | `string`                     | required | `dark`, `light` | The theme the record matches in: required in a `contrast` record; a `lighthouse` record without it matches in both.                                                                                             |
+| <a id="accepted-findings-yaml-findings-reason"></a>`findings.reason`         | `string`                     | required |                 | Why this result is an intentional decision of the owner.                                                                                                                                                        |
+| <a id="accepted-findings-yaml-findings-text"></a>`findings.text`             | `string`                     | required |                 | A `contrast` record only: the text token of the pair, such as `--color-foreground`.                                                                                                                             |
+| <a id="accepted-findings-yaml-findings-background"></a>`findings.background` | `string`                     | required |                 | A `contrast` record only: the background token of the pair, such as `--color-background`.                                                                                                                       |
+
 ## `src/i18n/<locale>.yaml`
 
 The site's texts of one locale of `content.locales`, laid over the core's dictionary: only the keys it changes. A key of a module only while the module is enabled. `language.<code>` names a locale of `content.locales` the core has no text for, in every dictionary of the site.

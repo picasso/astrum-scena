@@ -74,7 +74,7 @@
 		display: grid;
 		place-items: center;
 		padding-block: 1.5rem;
-		background-color: color-mix(in srgb, var(--color-surface) 80%, transparent);
+		background-color: var(--color-card-placeholder);
 		color: var(--color-accent);
 	}
 
@@ -84,7 +84,6 @@
 		max-width: 240px;
 		max-height: 240px;
 		fill: var(--color-accent);
-		opacity: 0.4;
 	}
 
 	.card__media--placeholder svg path {

@@ -73,7 +73,7 @@
 	}
 
 	.photo__title-accent {
-		color: var(--color-accent);
+		color: var(--color-accent-text);
 	}
 
 	@media (max-width: 767px) {
@@ -95,10 +95,17 @@
 	}
 
 	.photo__place-part + .photo__place-part::before {
-		content: '○';
+		content: '';
+		display: inline-block;
+		box-sizing: border-box;
+		width: 0.55em;
+		height: 0.55em;
 		margin: 0 0.5em;
+		border: 0.12em solid currentColor;
+		border-radius: 50%;
 		color: var(--color-accent);
-		font-size: 0.8em;
+		/* center the ring on the cap height of the surrounding capitals, not on the baseline */
+		vertical-align: calc(0.5cap - 0.275em);
 	}
 
 	/* Tags match the legacy chips. They are not links yet (no tag pages, owner decision), so the accent

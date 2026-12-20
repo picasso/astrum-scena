@@ -29,6 +29,7 @@ import {
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
 import { AGENTS_FILE } from '../packages/core/src/cli/install/agents-md.ts'
 import { AGENT_ROOTS, SKILL_ROOTS, stampVersion } from '../packages/core/src/cli/install/bundle.ts'
+import { HOOK_FILE } from '../packages/core/src/cli/install/commit-msg-hook.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { writeSiteFiles } from '../packages/core/src/config/__fixtures__/site-files.ts'
 import {
@@ -38,7 +39,12 @@ import {
 } from '../packages/core/src/config/loader.ts'
 import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { RESOLVE_HINT, SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
-import { defaultLocale, type SiteConfig } from '../packages/core/src/config/site-schema.ts'
+import {
+	defaultLocale,
+	type SiteConfig,
+	siteSchema,
+} from '../packages/core/src/config/site-schema.ts'
+import { type AlbumLayout, type CardPresentation } from '../packages/core/src/config/variants.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import {
@@ -47,6 +53,11 @@ import {
 	loadDictionaries,
 } from '../packages/core/src/i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../packages/core/src/i18n/site-dictionary-path.ts'
+import {
+	DEFAULT_BUDGET_TOLERANCE,
+	PAGE_BUDGET_PATH,
+} from '../packages/core/src/lib/built-site/page-budget.ts'
+import { everyVariantCss } from '../packages/core/src/lib/built-site/variants.ts'
 import {
 	collectPublishedDocuments,
 	documentIn,
@@ -59,7 +70,6 @@ import {
 	articleHref,
 	NOT_FOUND_SEGMENT,
 	photoHref,
-	STATUS_PATH,
 } from '../packages/core/src/lib/content/routes.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../packages/core/src/lib/images/public-config.ts'
 import {
@@ -68,9 +78,10 @@ import {
 	resolveAlbumPhotos,
 } from '../packages/core/src/lib/portfolio/publication.ts'
 import {
-	buildRedirectRouteSets,
-	type RedirectRouteSets,
-} from '../packages/core/src/lib/redirects/contract.ts'
+	readAlbumLayouts,
+	selectVariantCss,
+	type VariantCssFamily,
+} from '../packages/core/src/lib/variant-css.ts'
 import { draftFiles, loadDrafts } from '../packages/core/src/modules/drafts.ts'
 import type { ModuleManifest } from '../packages/core/src/modules/manifest.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
@@ -674,37 +685,101 @@ function assertPackageExports(site: string): void {
 	if (problems.length > 0) throw new Error(`packed ${CORE} exports:\n  ${problems.join('\n  ')}`)
 }
 
-async function assertBuiltFromTarball(site: string): Promise<void> {
+// the checks of a built site come from the installed core's `dist check`, the one a site's CI runs
+export function assertDistCheck(site: string, runBin: BinRunner, dist?: string): void {
+	const result = runBin(
+		site,
+		['dist', 'check', ...(dist === undefined ? [] : ['--dist', dist])],
+		{},
+	)
+	if (result.status !== 0)
+		throw new Error(
+			`${BIN} dist check failed on the packed demo:\n${result.output.slice(-4000)}`,
+		)
+	if (!new RegExp(`^ {2}budget: \\d+ pages within ${PAGE_BUDGET_PATH}`, 'm').test(result.output))
+		throw new Error(
+			`${BIN} dist check on the packed demo reported no page budget:\n${result.output.slice(-2000)}`,
+		)
+	process.stdout.write(result.output)
+}
+
+// one byte over its page budget, measured by `dist budget` since the demo's budget may sit above the
+// packed build, a build that passes every other check passes `dist check` within the default
+// tolerance, naming the page as heavier, and with `tolerance: 0` fails on that byte alone; the budget
+// file is restored afterwards
+export function assertBudgetOverrunFails(site: string, runBin: BinRunner): void {
+	const file = join(site, PAGE_BUDGET_PATH)
+	const text = readFileSync(file, 'utf8')
+	const document = parseDocument(text)
+	const page = `${String(document.getIn(['pages', 0, 'name']))} ${String(document.getIn(['pages', 0, 'route']))}`
+	const measured = runBin(site, ['dist', 'budget'], {})
+	const gzip = Number(
+		measured.output
+			.split('\n')
+			.find((line) => line.startsWith(`  ${page}: `))
+			?.match(/\bjs raw \d+, gzip (\d+)/)?.[1],
+	)
+	if (measured.status !== 0 || !Number.isInteger(gzip))
+		throw new Error(
+			`${BIN} dist budget on the packed demo measured no js gzip for ${page}:\n${measured.output.slice(-2000)}`,
+		)
+	document.setIn(['pages', 0, 'js', 'gzip'], gzip - 1)
+	writeFileSync(file, document.toString())
+	try {
+		const within = runBin(site, ['dist', 'check'], {})
+		const heavier = new RegExp(
+			`^ {2}budget: .*; heavier than recorded within the ${DEFAULT_BUDGET_TOLERANCE}% tolerance: ${String(document.getIn(['pages', 0, 'name']))}(?:[;,]|$)`,
+			'm',
+		)
+		if (within.status !== 0 || !heavier.test(within.output))
+			throw new Error(
+				`${BIN} dist check on the packed demo one byte over its budget must pass within the default tolerance and name the page as heavier:\n${within.output.slice(-2000)}`,
+			)
+		document.set('tolerance', 0)
+		writeFileSync(file, document.toString())
+		const result = runBin(site, ['dist', 'check'], {})
+		const expected = `  - budget: ${page} js gzip: ${gzip} / ${gzip - 1}`
+		if (
+			result.status !== 1 ||
+			!/^dist check FAIL \([^)]*, 1\):$/m.test(result.output) ||
+			!result.output.split('\n').includes(expected)
+		)
+			throw new Error(
+				`${BIN} dist check on the packed demo one byte over its budget with tolerance 0 must fail on that alone with "${expected}":\n${result.output.slice(-2000)}`,
+			)
+	} finally {
+		writeFileSync(file, text)
+	}
+}
+
+async function assertBuiltFromTarball(site: string, runBin: BinRunner): Promise<void> {
 	installedCore(site)
 	const dist = join(site, 'dist')
 	const { locales } = loadSiteSection(site, 'content')
 	const albums = loadDemoAlbums(site)
 	assertDemoPages(dist, locales, albums)
 	assertDemoImages(dist, locales, albums, loadFeaturedSlideCount(site))
-	assertCoreOnlyClass(dist)
 	const drafts = await loadDrafts(site)
 	assertDraftPages(dist, locales, drafts)
-	const config = loadSiteConfig(site)
-	assertSiteFiles(dist, config, await siteRouteSets(site, config, drafts))
+	assertUnlistedCoverage(locales, await unlistedRoutes(site, loadSiteConfig(site)))
+	assertDistCheck(site, runBin)
+	assertBudgetOverrunFails(site, runBin)
 }
 
 export const UNLISTED_KINDS = ['article', 'album', 'photo'] as const
 
-export type SiteRoutes = Pick<RedirectRouteSets, 'published' | 'unlisted'> & {
-	// the unlisted routes of each kind the content has, in every locale
-	unlistedByKind: Readonly<Record<(typeof UNLISTED_KINDS)[number], readonly string[]>>
-}
+// the unlisted routes of each kind the content has, in every locale
+export type UnlistedRoutes = Readonly<Record<(typeof UNLISTED_KINDS)[number], readonly string[]>>
 
-// the published and unlisted paths of the site's content, as the core splits them, and the routes of
-// its unlisted articles, albums and the photos in those albums
-export async function siteRouteSets(
-	site: string,
-	config: SiteConfig,
-	drafts: readonly ModuleManifest[],
-): Promise<SiteRoutes> {
-	const modules = enabledModules(config)
+// the routes of the site's unlisted articles, albums and the photos in those albums
+export async function unlistedRoutes(site: string, config: SiteConfig): Promise<UnlistedRoutes> {
 	const { content } = config
-	const snapshot = await loadContentSnapshot(site, modules, content.locales, content.taxonomy)
+	const snapshot = await loadContentSnapshot(
+		site,
+		enabledModules(config),
+		content.locales,
+		content.taxonomy,
+	)
 	const articles = collectPublishedDocuments(snapshot.articles, content).filter(
 		(document) => documentIn(document, content.referenceLocale).data.unlisted === true,
 	)
@@ -715,115 +790,174 @@ export async function siteRouteSets(
 	const inLocales = (paths: (locale: (typeof content.locales)[number]) => string[]) =>
 		content.locales.flatMap((locale) => paths(locale))
 	return {
-		...buildRedirectRouteSets(snapshot, content, [...modules, ...drafts]),
-		unlistedByKind: {
-			article: inLocales((locale) =>
-				articles.map((document) => articleHref(document.slug, locale)),
-			),
-			album: inLocales((locale) => albums.map((album) => albumHref(album.id, locale))),
-			photo: inLocales((locale) =>
-				albums.flatMap((album) =>
-					resolveAlbumPhotos(album, photosById).map((photo) =>
-						photoHref(album.id, photo.id, locale),
-					),
+		article: inLocales((locale) =>
+			articles.map((document) => articleHref(document.slug, locale)),
+		),
+		album: inLocales((locale) => albums.map((album) => albumHref(album.id, locale))),
+		photo: inLocales((locale) =>
+			albums.flatMap((album) =>
+				resolveAlbumPhotos(album, photosById).map((photo) =>
+					photoHref(album.id, photo.id, locale),
 				),
 			),
-		},
+		),
 	}
 }
-
-export const SITEMAP_INDEX = 'sitemap-index.xml'
-
-const locs = (xml: string): string[] =>
-	[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc!.trim())
 
 const readIfFile = (file: string): string | undefined =>
 	isFile(file) ? readFileSync(file, 'utf8') : undefined
 
-// with exactly one trailing slash, so a path left out of the sitemap is matched however it is spelled
-const slashed = (pathname: string): string => `${pathname.replace(/\/+$/, '')}/`
-
-// the files the core writes next to the pages: the sitemap lists every published path but /status/
-// and no unlisted one or not-found page, each not-found page is a `404.html` where Cloudflare Pages
-// looks for it (the root and every locale), robots.txt names the sitemap index on the site's origin,
-// and `_redirects` sends `/` to the first locale with one rule. The content must have an unlisted
-// article, album and photo in every locale, each built, for the sitemap filter to be checked. Every
-// mismatch is reported at once
-export function assertSiteFiles(
-	dist: string,
-	site: { origin: string; content: { locales: readonly string[] } },
-	routes: SiteRoutes,
-): void {
-	const problems: string[] = []
-	const absolute = (path: string) => new URL(path, site.origin).href
-	const { origin } = new URL(site.origin)
-
-	for (const kind of UNLISTED_KINDS)
-		for (const locale of site.content.locales)
-			if (!routes.unlistedByKind[kind].some((path) => path.startsWith(`/${locale}/`)))
-				problems.push(
+// `dist check` keeps every unlisted route out of the sitemap, which the demo proves only when its
+// content has an unlisted article, album and photo in every locale
+export function assertUnlistedCoverage(locales: readonly string[], routes: UnlistedRoutes): void {
+	const problems = UNLISTED_KINDS.flatMap((kind) =>
+		locales
+			.filter((locale) => !routes[kind].some((path) => path.startsWith(`/${locale}/`)))
+			.map(
+				(locale) =>
 					`the content has no unlisted ${kind} in ${locale}, so the sitemap filter goes unchecked`,
-				)
-	for (const path of [...routes.unlisted].sort())
-		if (!isFile(join(dist, path, 'index.html')))
-			problems.push(`dist lacks the unlisted page ${path}`)
-	const notFoundDirs = ['', ...site.content.locales.map((locale) => `${locale}/`)]
-	for (const dir of notFoundDirs)
-		if (!isFile(join(dist, `${dir}${NOT_FOUND_SEGMENT}.html`)))
-			problems.push(`dist lacks the not-found page /${dir}${NOT_FOUND_SEGMENT}.html`)
+			),
+	)
+	if (problems.length > 0) throw new Error(`the demo content:\n  ${problems.join('\n  ')}`)
+}
 
-	const index = readIfFile(join(dist, SITEMAP_INDEX))
-	const urls = new Set<string>()
-	if (index === undefined) problems.push(`dist lacks ${SITEMAP_INDEX}`)
-	else
-		for (const sitemap of locs(index)) {
-			if (new URL(sitemap).origin !== origin) {
-				problems.push(`${SITEMAP_INDEX} names ${sitemap}, not on ${origin}`)
-				continue
+type AlbumLayouts = readonly { layout?: AlbumLayout }[]
+
+// where each family is picked in the config; a compact card look also needs the excerpt off, in
+// `portfolio` and in every `moreDocs` block, which selects card looks too
+const VARIANT_SETTERS: Record<VariantCssFamily, (config: SiteConfig, value: string) => SiteConfig> =
+	{
+		'menu-effect': (config, value) => ({
+			...config,
+			menu: { ...config.menu, animate: value as SiteConfig['menu']['animate'] },
+		}),
+		'top-pattern': (config, value) => ({
+			...config,
+			topSection: {
+				...config.topSection,
+				pattern: value as SiteConfig['topSection']['pattern'],
+			},
+		}),
+		'album-layout': (config, value) => ({
+			...config,
+			album: { ...config.album, layout: value as AlbumLayout },
+		}),
+		'card-look': (config, value) => {
+			const card = value as CardPresentation
+			const excerpt = card === 'details' ? {} : { excerpt: 'off' as const }
+			return {
+				...config,
+				portfolio: { ...config.portfolio, card, ...excerpt },
+				moreDocs: Object.fromEntries(
+					Object.entries(config.moreDocs).map(([kind, block]) => [
+						kind,
+						{ ...block, card, ...excerpt },
+					]),
+				) as SiteConfig['moreDocs'],
 			}
-			const text = readIfFile(join(dist, new URL(sitemap).pathname))
-			if (text === undefined) problems.push(`${SITEMAP_INDEX} names ${sitemap}, not in dist`)
-			else for (const url of locs(text)) urls.add(url)
-		}
-	if (index !== undefined) {
-		const listed = new Set([...urls].map((url) => slashed(new URL(url).pathname)))
-		for (const path of [...routes.published].sort())
-			if (path !== STATUS_PATH && !urls.has(absolute(path)))
-				problems.push(`the sitemap lacks the published ${path}`)
-		if (listed.has(STATUS_PATH)) problems.push(`the sitemap lists ${STATUS_PATH}`)
-		for (const path of [...routes.unlisted].sort())
-			if (listed.has(slashed(path))) problems.push(`the sitemap lists the unlisted ${path}`)
-		for (const dir of notFoundDirs)
-			for (const path of [
-				`/${dir}${NOT_FOUND_SEGMENT}/`,
-				`/${dir}${NOT_FOUND_SEGMENT}.html/`,
-			])
-				if (listed.has(path)) problems.push(`the sitemap lists the not-found page ${path}`)
+		},
 	}
 
-	const robots = readIfFile(join(dist, 'robots.txt'))
-	const sitemapLine = `Sitemap: ${absolute(`/${SITEMAP_INDEX}`)}`
-	if (robots === undefined) problems.push('dist lacks robots.txt')
-	else if (!robots.split('\n').some((line) => line.trim() === sitemapLine))
-		problems.push(`robots.txt has no "${sitemapLine}"`)
+// the values of a family the config may hold: the name of each stylesheet and the value without one
+const NO_FILE_VALUES: Record<VariantCssFamily, readonly string[]> = {
+	'menu-effect': ['off'],
+	'top-pattern': ['off'],
+	'album-layout': [],
+	'card-look': ['details'],
+}
 
-	const redirects = readIfFile(join(dist, '_redirects')) ?? ''
-	const rootRules = redirects
-		.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => !line.startsWith('#') && line.split(/\s+/)[0] === '/')
-	const expected = ['/', `/${site.content.locales[0]}/`, '301']
-	const rootRule = rootRules[0]?.split(/\s+/)
-	if (
-		rootRules.length !== 1 ||
-		rootRule!.length !== expected.length ||
-		rootRule!.some((token, at) => token !== expected[at])
-	)
-		problems.push(
-			`_redirects needs one rule "${expected.join(' ')}" for /, has: ${rootRules.length > 0 ? rootRules.map((rule) => `"${rule}"`).join(', ') : 'none'}`,
+export type SwitchedVariants = {
+	config: SiteConfig
+	picks: Record<VariantCssFamily, string>
+	// the albums lose their own layouts when they hold every layout between them
+	dropAlbumLayouts: boolean
+}
+
+// the config with every family switched to a value that selects a stylesheet the config does not, so
+// a second build shows that each family ships what the config selects and drops what it used to. A
+// family whose every stylesheet is selected takes the value without one; the album layout has none,
+// so it drops the layouts of the albums and takes another site default. `isValid` is the site schema,
+// which rejects the names of the shared files (crop.css, compact.css)
+export function switchedVariantConfig({
+	config,
+	albums,
+	every,
+	isValid,
+}: {
+	config: SiteConfig
+	albums: AlbumLayouts
+	every: Record<VariantCssFamily, readonly string[]>
+	isValid: (config: SiteConfig) => boolean
+}): SwitchedVariants {
+	const selected = selectVariantCss(config, albums)
+	let switched = config
+	let dropAlbumLayouts = false
+	const picks = {} as Record<VariantCssFamily, string>
+	const pick = (
+		family: VariantCssFamily,
+		layouts: AlbumLayouts,
+		accepts: (files: readonly string[]) => boolean,
+	): string | undefined =>
+		[...every[family].map((file) => basename(file, '.css')), ...NO_FILE_VALUES[family]].find(
+			(value) => {
+				const candidate = VARIANT_SETTERS[family](switched, value)
+				return isValid(candidate) && accepts(selectVariantCss(candidate, layouts)[family])
+			},
 		)
+	for (const family of Object.keys(VARIANT_SETTERS) as VariantCssFamily[]) {
+		const before = new Set(selected[family])
+		let value = pick(
+			family,
+			albums,
+			(files) =>
+				files.some((file) => !before.has(file)) || (files.length === 0 && before.size > 0),
+		)
+		if (value === undefined && family === 'album-layout') {
+			dropAlbumLayouts = true
+			const own = selectVariantCss(config, [])[family]
+			value = pick(family, [], (files) => files.some((file) => !own.includes(file)))
+		}
+		if (value === undefined)
+			throw new Error(`${family}: no value the schema accepts selects other stylesheets`)
+		switched = VARIANT_SETTERS[family](switched, value)
+		picks[family] = value
+	}
+	return { config: switched, picks, dropAlbumLayouts }
+}
 
-	if (problems.length > 0) throw new Error(`the site files of dist:\n  ${problems.join('\n  ')}`)
+const ALBUMS_DIR = join('src', 'content', 'albums')
+
+// the site with every variant family switched (switchedVariantConfig): its config written from the
+// lock's effective config and resolved again, the albums without their layouts when the switch needs
+// it. Everything is restored whatever `action` does
+export function withSwitchedVariants<T>(
+	site: string,
+	every: Record<VariantCssFamily, readonly string[]>,
+	action: (switched: SwitchedVariants) => T,
+): T {
+	const rootFiles = readdirSync(site).filter((file) => YAML_FILE.test(file))
+	const albumFiles = filesUnder(site, ALBUMS_DIR).filter((file) => YAML_FILE.test(file))
+	const saved = new Map(
+		[...rootFiles, ...albumFiles].map((file) => [file, readFileSync(join(site, file), 'utf8')]),
+	)
+	try {
+		const switched = switchedVariantConfig({
+			config: loadSiteConfig(site),
+			albums: readAlbumLayouts(site),
+			every,
+			isValid: (config) => siteSchema.safeParse(config).success,
+		})
+		writeSiteFiles(site, switched.config)
+		if (switched.dropAlbumLayouts)
+			for (const file of albumFiles) {
+				const document = parseDocument(saved.get(file)!)
+				document.delete('layout')
+				writeFileSync(join(site, file), document.toString())
+			}
+		return action(switched)
+	} finally {
+		for (const [file, text] of saved) writeFileSync(join(site, file), text)
+	}
 }
 
 export function assertDemoPages(
@@ -958,30 +1092,6 @@ export function assertDemoImages(
 			if (!existsSync(join(dist, url))) missing.add(url)
 	if (missing.size > 0) problems.push(`dist lacks images: ${[...missing].sort().join(', ')}`)
 	if (problems.length > 0) throw new Error(`demo images:\n  ${problems.join('\n  ')}`)
-}
-
-// a utility class only the core's markup uses: the installed core must feed its own sources to
-// Tailwind, or the site's CSS lacks the core's classes while the site's own still build
-export const CORE_ONLY_CLASS = 'text-menulink'
-
-// comments and strings are not rules, so a class named in one does not count
-const CSS_NOT_RULES = /\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/g
-
-export function assertCoreOnlyClass(dist: string, className = CORE_ONLY_CLASS): void {
-	const directory = join(dist, '_astro')
-	const css = existsSync(directory)
-		? readdirSync(directory)
-				.filter((file) => file.endsWith('.css'))
-				.map((file) =>
-					readFileSync(join(directory, file), 'utf8').replace(CSS_NOT_RULES, ''),
-				)
-		: []
-	// a selector of a rule: the class, then the rest of its selector list up to `{`
-	const rule = new RegExp(`\\.${className}(?![\\w-])[^{};]*\\{`)
-	if (!css.some((text) => rule.test(text)))
-		throw new Error(
-			`the CSS of dist/_astro lacks .${className}, a class only the core's markup uses: the core's sources did not reach Tailwind`,
-		)
 }
 
 // an unknown token the theme check of the installed core must reject in a real build
@@ -1716,6 +1826,8 @@ export function assertInstall(site: string, runBin: BinRunner): void {
 		if (!text.includes(marker)) problems.push(`AGENTS.md lacks ${marker}`)
 	for (const file of INSTALLED_CONFIGS)
 		if (!existsSync(join(site, file))) problems.push(`${BIN} install wrote no ${file}`)
+	if (stampVersion(readIfFile(join(site, HOOK_FILE))) === undefined)
+		problems.push(`${BIN} install wrote no stamped ${HOOK_FILE}`)
 	if (problems.length > 0)
 		throw new Error(`${BIN} install in the packed demo:\n  ${problems.join('\n  ')}`)
 }
@@ -1749,13 +1861,22 @@ export const EXEC_BEFORE_APPROVAL_ARGS = ['exec', BIN, '--help']
 const FONT_FILE = /\.woff2$/
 const TEMPLATE_FONTS = join('templates', 'site', 'public', 'fonts', 'ubuntu')
 
+// the gate a site from init fails until a build has measured its pages, and the command that records
+// them
+export const BUDGET_GATE = 'page-budget'
+export const BUDGET_WRITE_ARGS = [BIN, 'dist', 'budget', '--write'] as const
+const BUDGET_WRITE = BUDGET_WRITE_ARGS.join(' ')
+
 // a new site as its owner starts it: a directory with a package.json and nothing else, `pnpm add` of
 // the core and its peers, `pnpm exec astrum-scena --help` before the approval of esbuild, as the
-// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, then `pnpm check:site` with
-// CI=true and `astro build`, with no edit between them. The installed core records `commit`, the
-// commit it was built from; init writes the site's packageManager, a workflow that runs site.yml of
-// that commit and the contact wrappers, and the build serves the service pages, the not-found pages
-// of the site's locales and the skeleton's fonts
+// guides promise, `pnpm exec astrum-scena init`, `pnpm install`, which updates the lockfile for the
+// devDependencies init adds as on the owner's machine, not frozen as pnpm installs under CI, then
+// `pnpm check:site` with CI=true, which fails only on the page budget no build has measured yet,
+// `astro build`, `astrum-scena dist budget --write` and `pnpm check:site` again, with no edit
+// between them. The installed core records
+// `commit`, the commit it was built from; init writes the site's packageManager, a workflow that runs
+// site.yml of that commit and the contact wrappers, and the build serves the service pages, the
+// not-found pages of the site's locales and the skeleton's fonts
 export function assertInitSite(
 	site: string,
 	tarball: string,
@@ -1811,7 +1932,22 @@ export function assertInitSite(
 	const wrappers = CONTACT_WRAPPERS.filter((file) => !existsSync(join(site, file)))
 	if (wrappers.length > 0)
 		throw new Error(`${BIN} init wrote no contact wrapper ${wrappers.join(', ')}`)
-	step('pnpm install', runners.pnpm(site, ['install']))
+	step('pnpm install', runners.pnpm(site, ['install', '--no-frozen-lockfile']))
+	const unbuilt = runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' })
+	const early = GATES.filter(
+		(gate) => gate !== BUDGET_GATE && !unbuilt.output.includes(`check ${gate} OK`),
+	)
+	if (
+		unbuilt.status === 0 ||
+		early.length > 0 ||
+		!unbuilt.output.includes(`check ${BUDGET_GATE} FAIL`) ||
+		!unbuilt.output.includes(BUDGET_WRITE)
+	)
+		throw new Error(
+			`pnpm ${SITE_GATES_SCRIPT} in the site from init, before its page budget is recorded, must fail on ${BUDGET_GATE} alone and name ${BUDGET_WRITE}:\n${unbuilt.output.slice(-2000)}`,
+		)
+	step('astro build', runners.build(site))
+	step(BUDGET_WRITE, runners.pnpm(site, ['exec', ...BUDGET_WRITE_ARGS]))
 	const check = step(
 		`pnpm ${SITE_GATES_SCRIPT}`,
 		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
@@ -1821,7 +1957,6 @@ export function assertInitSite(
 		throw new Error(
 			`${BIN} check in the site from init reported no OK for ${silent.join(', ')}`,
 		)
-	step('astro build', runners.build(site))
 	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
 		FONT_FILE.test(file),
 	)
@@ -2772,7 +2907,7 @@ export async function buildPackedDemo({
 	assertFactcheckCommands(site, runSiteBin)
 	assertCoreFilesSurviveFormatter(site, runSiteBin, runSiteTool)
 	execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
-	await assertBuiltFromTarball(site)
+	await assertBuiltFromTarball(site, runSiteBin)
 	assertBuildIgnoredByFormatter(site, runSiteTool)
 	const scratch = (
 		parent: string,
@@ -2810,6 +2945,24 @@ export async function buildPackedDemo({
 		expectBuilt(withOneLocale(site, drafts, build), 'the packed demo with one locale')
 		assertOneLocaleBuild(outDir, site, drafts)
 	})
+	scratch(site, 'switched-variants-dist', (build, outDir) =>
+		withSwitchedVariants(site, everyVariantCss(installedCore(site)), ({ picks }) => {
+			console.log(
+				`building the packed demo with switched variants: ${Object.entries(picks)
+					.map(([family, value]) => `${family} ${value}`)
+					.join(', ')}`,
+			)
+			expectBuilt(build(), 'the packed demo with switched variants')
+			// other stylesheets weigh otherwise: this build is measured against its own budget, which
+			// the restore of the site's files drops again
+			const budget = runSiteBin(site, ['dist', 'budget', '--write', '--dist', outDir], {})
+			if (budget.status !== 0)
+				throw new Error(
+					`${BIN} dist budget --write failed on the packed demo with switched variants:\n${budget.output.slice(-2000)}`,
+				)
+			assertDistCheck(site, runSiteBin, outDir)
+		}),
+	)
 	buildInitSite(site, initPnpm)
 	assertMigrateWpPacked(work, site)
 	await assertDevReloadsLock(site, startSiteDev, fetchSitePage)

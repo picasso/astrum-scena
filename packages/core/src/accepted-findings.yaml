@@ -1,0 +1,20 @@
+# findings of the core's own components that the owner accepts as intentional. A site never removes
+# these records; it adds its own in accepted-findings.yaml at the site root
+schemaVersion: 1
+findings:
+    - check: lighthouse
+      audit: color-contrast
+      selector: .site-footer__copyright span
+      reason: the footer copyright is faded on purpose (opacity 0.3 in the dark theme, 0.6 in the light)
+    - check: lighthouse
+      audit: color-contrast
+      selector: .wrap-around__caption
+      reason: the wrap-around caption is faded with opacity 0.5 of the core
+    - check: lighthouse
+      audit: color-contrast
+      selector: .photo__tag
+      reason: photo tags are faded on purpose; they are not links yet. Lighthouse names a dimension chip li.photo__tag as well, so the record covers the chips and their colors too
+    - check: lighthouse
+      audit: color-contrast
+      selector: .footer-quote
+      reason: the footer quote is faded with opacity 0.85 of the core

@@ -28,6 +28,7 @@ import {
 	stamped,
 	stampVersion,
 } from './bundle.ts'
+import { HOOK_COMMAND, HOOK_FILE, HUSKY, HUSKY_RANGE, huskyGaps } from './commit-msg-hook.ts'
 import { PRESET_CONFIGS } from './configs.ts'
 
 // `install` and the gate `skills` on temporary sites: neither reads the site config, so a site is a
@@ -36,10 +37,17 @@ import { PRESET_CONFIGS } from './configs.ts'
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-install-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
+// a site that runs husky from `prepare`, as init leaves it
+const HUSKY_MANIFEST = JSON.stringify({
+	scripts: { prepare: HUSKY },
+	devDependencies: { [HUSKY]: HUSKY_RANGE },
+})
+
 let sites = 0
-function makeSite(): string {
-	const root = path.join(scratch, `site-${++sites}`)
-	return writeSiteConfig(root, 'schemaVersion: 3\n')
+function makeSite(manifest: string | null = HUSKY_MANIFEST): string {
+	const root = writeSiteConfig(path.join(scratch, `site-${++sites}`), 'schemaVersion: 3\n')
+	if (manifest !== null) writeFileSync(path.join(root, 'package.json'), manifest)
+	return root
 }
 
 const bundle = readCoreBundle(CORE_ROOT)
@@ -139,6 +147,8 @@ describe('astrum-scena install', () => {
 		expect(agents.startsWith(`${BLOCK_BEGIN}\n`)).toBe(true)
 		expect(agents.endsWith(`${BLOCK_END}\n`)).toBe(true)
 		expect(stampVersion(agents)).toBe(bundle.version)
+		expect(agents).toContain('accepted-findings.yaml')
+		expect(agents).toContain('only the owner writes a')
 		for (const config of PRESET_CONFIGS)
 			expect(readFileSync(path.join(root, config.file), 'utf8')).toContain(
 				`${bundle.name}/${config.entry}`,
@@ -162,6 +172,49 @@ describe('astrum-scena install', () => {
 		expect(snapshot(root)).toEqual(before)
 	})
 
+	it('writes the stamped commit-msg hook that runs the commit-msg command', async () => {
+		const root = makeSite()
+		const result = await install(root)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(`  wrote ${HOOK_FILE}\n`)
+		const hook = readFileSync(path.join(root, HOOK_FILE), 'utf8')
+		expect(hook).toBe(
+			`# astrum-scena ${bundle.version}: installed by astrum-scena install; an edit fails astrum-scena check skills\n${HOOK_COMMAND}\n`,
+		)
+		expect(HOOK_COMMAND).toBe('pnpm exec astrum-scena commit-msg --file "$1"')
+		const again = await install(root)
+		expect(again.stdout).not.toContain(HOOK_FILE)
+		expect(again.stdout).toContain('; 0 written,')
+	})
+
+	it('warns, and still installs the hook, when the site does not run husky', async () => {
+		const NO_DEPENDENCY = 'no husky in devDependencies'
+		const NO_PREPARE = 'no "prepare" script that runs husky'
+		for (const [manifest, gaps] of [
+			[null, `${NO_DEPENDENCY} and ${NO_PREPARE}`],
+			[JSON.stringify({ scripts: { prepare: HUSKY } }), NO_DEPENDENCY],
+			[JSON.stringify({ devDependencies: { [HUSKY]: HUSKY_RANGE } }), NO_PREPARE],
+		] as const) {
+			const root = makeSite(manifest)
+			const result = await install(root)
+			expect(result.status, result.stderr).toBe(0)
+			expect(result.stderr, gaps).toContain(
+				`install WARN: package.json has ${gaps}, so git does not run ${HOOK_FILE}`,
+			)
+			expect(readFileSync(path.join(root, HOOK_FILE), 'utf8')).toContain(HOOK_COMMAND)
+		}
+	})
+
+	it("refuses the site's own commit-msg hook, naming it, and writes nothing", async () => {
+		const root = makeSite()
+		write(path.join(root, HOOK_FILE), 'pnpm lint-staged\n')
+		const before = snapshot(root)
+		const result = await install(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(`  ${HOOK_FILE}\n`)
+		expect(snapshot(root)).toEqual(before)
+	})
+
 	it('refuses a site directory under a core skill name, naming it, and writes nothing', async () => {
 		const root = makeSite()
 		const own = path.join(root, '.agents/skills/factcheck/SKILL.md')
@@ -169,7 +222,9 @@ describe('astrum-scena install', () => {
 		const before = snapshot(root)
 		const result = await install(root)
 		expect(result.status).toBe(1)
-		expect(result.stderr).toContain("the names of the core's skills and agents are reserved")
+		expect(result.stderr).toContain(
+			"the names of the core's skills, agents and commit-msg hook are reserved",
+		)
 		expect(result.stderr).toContain('  .agents/skills/factcheck\n')
 		expect(snapshot(root)).toEqual(before)
 		const check = await checkSkills(root)
@@ -543,6 +598,41 @@ describe('check skills', () => {
 		expect(result.stderr).toContain('.claude/skills/old-skill: installed at 0.0.1')
 	})
 
+	it('fails on a removed or edited commit-msg hook, naming it and the install command', async () => {
+		const root = makeSite()
+		expect((await install(root)).status).toBe(0)
+		const hook = path.join(root, HOOK_FILE)
+		const installed = readFileSync(hook, 'utf8')
+		writeFileSync(hook, `${installed}pnpm lint-staged\n`)
+		const edited = await checkSkills(root)
+		expect(edited.status).toBe(1)
+		expect(edited.stderr).toContain(
+			`  ${HOOK_FILE}: differs from the copy of ${bundle.name} ${bundle.version}\n`,
+		)
+		expect(edited.stderr).toContain('Reinstall them: astrum-scena install')
+		rmSync(hook)
+		const removed = await checkSkills(root)
+		expect(removed.status).toBe(1)
+		expect(removed.stderr).toContain(`  ${HOOK_FILE}: missing\n`)
+		expect((await install(root)).status).toBe(0)
+		expect(readFileSync(hook, 'utf8')).toBe(installed)
+		expect((await checkSkills(root)).status).toBe(0)
+	})
+
+	it('fails on the hook of another core version', async () => {
+		const root = makeSite()
+		expect((await install(root)).status).toBe(0)
+		const stale = readCoreBundle(coreAt('9.9.9')).items.find(
+			(item) => item.sitePath === HOOK_FILE,
+		)!
+		writeFileSync(path.join(root, HOOK_FILE), stale.files.get('')!)
+		const result = await checkSkills(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`  ${HOOK_FILE}: installed by ${bundle.name} 9.9.9, the installed core is ${bundle.version}\n`,
+		)
+	})
+
 	it('fails on a missing skill once any is installed', async () => {
 		const root = makeSite()
 		expect((await install(root)).status).toBe(0)
@@ -550,6 +640,26 @@ describe('check skills', () => {
 		const result = await checkSkills(root)
 		expect(result.status).toBe(1)
 		expect(result.stderr).toContain('.codex/agents/factcheck-researcher.toml: missing')
+	})
+})
+
+describe('huskyGaps', () => {
+	it('names a missing husky dependency and a prepare script that does not run it', () => {
+		expect(huskyGaps(HUSKY_MANIFEST)).toEqual([])
+		expect(
+			huskyGaps(
+				JSON.stringify({
+					dependencies: { husky: '9.1.7' },
+					scripts: { prepare: 'pnpm build && husky' },
+				}),
+			),
+		).toEqual([])
+		expect(huskyGaps(undefined)).toHaveLength(2)
+		expect(
+			huskyGaps(
+				JSON.stringify({ devDependencies: { husky: '9' }, scripts: { prepare: 'huskyx' } }),
+			),
+		).toEqual(['no "prepare" script that runs husky'])
 	})
 })
 

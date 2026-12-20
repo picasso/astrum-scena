@@ -1,0 +1,11 @@
+# findings of the demo that the owner accepts as intentional
+schemaVersion: 1
+findings:
+    - check: lighthouse
+      audit: color-contrast
+      selector: .contact-form__subheading-copy p
+      reason: the contact form subheading text on the note background is an owner decision of the demo
+    - check: lighthouse
+      audit: color-contrast
+      selector: .contact-form__submit
+      reason: the contact form submit button colors are an owner decision of the demo

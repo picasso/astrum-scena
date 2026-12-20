@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { CORE_ROOT } from '../../core-root.ts'
 import type { PrettierImport } from '../content/prettier.ts'
+import type { ProcessRunner } from '../context.ts'
 import type { FetchLike } from '../images/public-domain-check.ts'
 import type { BucketOpener } from '../images/r2-client.ts'
 import { runCli } from '../run.ts'
@@ -18,6 +19,8 @@ export type RunOptions = {
 	fetch?: FetchLike
 	// the import of prettier, so a test can run a writing command on a site without it
 	importPrettier?: PrettierImport
+	// the child process a command starts, so no test launches lhci and Chrome
+	spawn?: ProcessRunner
 }
 
 // the bin in-process: `argv` as typed after `astrum-scena`, run in `cwd`
@@ -35,6 +38,7 @@ export async function runAstrumScena(
 		...(options.openBucket === undefined ? {} : { openBucket: options.openBucket }),
 		...(options.fetch === undefined ? {} : { fetch: options.fetch }),
 		...(options.importPrettier === undefined ? {} : { importPrettier: options.importPrettier }),
+		...(options.spawn === undefined ? {} : { spawn: options.spawn }),
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})
