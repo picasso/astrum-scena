@@ -1,5 +1,10 @@
 import postcss, { type AtRule, type Container, type Rule } from 'postcss'
 
+import {
+	type ContrastFinding,
+	matchContrastFinding,
+	type ResolvedFinding,
+} from '../lib/accepted-findings.ts'
 import { blend, contrastRatio, parseColor, type Rgba, WCAG_AA_TEXT } from '../theme/contrast.ts'
 
 // pure part of `astrum-scena check contrast`: the text of the site's theme reads on its background in
@@ -69,7 +74,12 @@ function color(tokens: Tokens, name: string): Rgba | Error {
 }
 
 export type ContrastResult = { theme: Theme; text: string; background: string; ratio: number }
-export type ContrastReport = { results: ContrastResult[]; problems: string[] }
+export type ContrastAccepted = ContrastResult & { file: string; reason: string }
+export type ContrastReport = {
+	results: ContrastResult[]
+	problems: string[]
+	accepted: ContrastAccepted[]
+}
 
 // to two places, a failing ratio rounded down so it never reads as the threshold
 export const formatRatio = (ratio: number): string =>
@@ -77,10 +87,15 @@ export const formatRatio = (ratio: number): string =>
 
 // every pair in each theme: a translucent text is blended over its background first, a background
 // must be opaque; `problems` names the theme, the pair and the file of each failure
-export function checkThemeContrast(css: string, file: string): ContrastReport {
+export function checkThemeContrast(
+	css: string,
+	file: string,
+	acceptedPairs: readonly ResolvedFinding<ContrastFinding>[] = [],
+): ContrastReport {
 	const themes = themeTokens(css, file)
 	const results: ContrastResult[] = []
 	const problems: string[] = []
+	const accepted: ContrastAccepted[] = []
 	for (const theme of THEMES)
 		for (const { text, background } of CONTRAST_PAIRS) {
 			const pair = `${theme} ${text} on ${background}`
@@ -100,8 +115,22 @@ export function checkThemeContrast(css: string, file: string): ContrastReport {
 			}
 			const ratio = contrastRatio(blend(over as Rgba, ground), ground)
 			results.push({ theme, text, background, ratio })
-			if (ratio < WCAG_AA_TEXT)
-				problems.push(`${file}: ${pair}: ${formatRatio(ratio)}, below ${WCAG_AA_TEXT}:1`)
+			if (ratio < WCAG_AA_TEXT) {
+				const record = matchContrastFinding(acceptedPairs, theme, text, background)
+				if (record)
+					accepted.push({
+						theme,
+						text,
+						background,
+						ratio,
+						file: record.file,
+						reason: record.reason,
+					})
+				else
+					problems.push(
+						`${file}: ${pair}: ${formatRatio(ratio)}, below ${WCAG_AA_TEXT}:1`,
+					)
+			}
 		}
-	return { results, problems }
+	return { results, problems, accepted }
 }

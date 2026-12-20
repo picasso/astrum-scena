@@ -120,6 +120,7 @@
 	--color-foreground: #b5b5bf; /* body text */
 	--color-heading: #cfcfde; /* content headings */
 	--color-accent: var(--color-accent-fixed); /* current menu item, default image color */
+	--color-accent-text: var(--color-accent); /* current album, accented end of a photo title */
 	--color-alt: var(--color-alt-fixed); /* split heading, loader, scroll-top */
 	--color-link: rgba(255, 255, 255, 0.7);
 	--color-link-hover: #ffffff;
@@ -135,6 +136,8 @@
 	--color-card-border: rgba(0, 0, 0, 0.4);
 	--color-card-divider: rgba(0, 0, 0, 0.2);
 	--color-card-body: rgba(54, 54, 54, 0.3);
+	/* the image placeholder: dark enough for the accent icon to read on it */
+	--color-card-placeholder: #363636;
 
 	/* Typography. */
 	--font-sans: 'Ubuntu', 'Ubuntu Full', Arial, sans-serif;
@@ -220,8 +223,9 @@
 		--color-background: #ffffff;
 		--color-surface: #ededed; /* footer/header */
 		--color-foreground: #767676; /* body text, 4.5:1 on the background */
-		--color-heading: #696969; /* headings */
+		--color-heading: #666666; /* headings, 4.5:1 on the card body */
 		--color-accent: #ecae80;
+		--color-accent-text: #d0271b; /* a red that reads at 4.5:1: the pale accent reads at 1.9:1 */
 		--color-alt: #ef7674;
 		--color-link: #9f5a26; /* the accent's hue, dark enough for 4.5:1 */
 		--color-tag: color-mix(in srgb, var(--color-link) 70%, transparent);
@@ -236,6 +240,7 @@
 		--color-card-border: rgba(105, 105, 105, 0.4);
 		--color-card-divider: rgba(105, 105, 105, 0.25);
 		--color-card-body: rgba(105, 105, 105, 0.15);
+		--color-card-placeholder: #696969;
 		--shadow-card: 0 1px 6px rgba(105, 105, 105, 0.5);
 		--shadow-card-hover: 0 4px 12px rgba(105, 105, 105, 0.55);
 

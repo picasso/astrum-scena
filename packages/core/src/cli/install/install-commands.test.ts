@@ -147,6 +147,8 @@ describe('astrum-scena install', () => {
 		expect(agents.startsWith(`${BLOCK_BEGIN}\n`)).toBe(true)
 		expect(agents.endsWith(`${BLOCK_END}\n`)).toBe(true)
 		expect(stampVersion(agents)).toBe(bundle.version)
+		expect(agents).toContain('accepted-findings.yaml')
+		expect(agents).toContain('only the owner writes a')
 		for (const config of PRESET_CONFIGS)
 			expect(readFileSync(path.join(root, config.file), 'utf8')).toContain(
 				`${bundle.name}/${config.entry}`,

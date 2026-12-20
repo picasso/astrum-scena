@@ -37,6 +37,8 @@ files resolve from the Astro root (`config.root`), never from the working direct
 - `src/theme/theme.css`, `src/assets/brand/*.svg`, `public/` (fonts, social image);
 - `page-budget.yaml` and `lighthouse.yaml` (the page budget and the Lighthouse CI pages and
   thresholds; [page budget](tooling.md#page-budget), [Lighthouse](tooling.md#lighthouse));
+- `accepted-findings.yaml` (optional: the site's accepted findings,
+  [Lighthouse](tooling.md#lighthouse));
 - `package.json` (the version on `/status/`).
 
 A site keeps only these files; everything else comes from the core and changes with its version.

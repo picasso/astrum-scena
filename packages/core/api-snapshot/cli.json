@@ -2,6 +2,8 @@
 	"astrum-scena --help",
 	"astrum-scena check",
 	"astrum-scena check --root <dir>",
+	"astrum-scena check accepted-findings",
+	"astrum-scena check accepted-findings --root <dir>",
 	"astrum-scena check color-literals",
 	"astrum-scena check color-literals --root <dir>",
 	"astrum-scena check config-lock",
@@ -124,5 +126,8 @@
 	"astrum-scena lighthouse run --root <dir>",
 	"astrum-scena lighthouse run --shard <n>",
 	"astrum-scena lighthouse shards",
-	"astrum-scena lighthouse shards --root <dir>"
+	"astrum-scena lighthouse shards --root <dir>",
+	"astrum-scena lighthouse stale",
+	"astrum-scena lighthouse stale --reports <dir>",
+	"astrum-scena lighthouse stale --root <dir>"
 ]

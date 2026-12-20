@@ -1,4 +1,116 @@
 {
+	"accepted-findings.yaml": {
+		"additionalProperties": false,
+		"description": "Findings the owner accepts as intentional. The core ships `src/accepted-findings.yaml`; a site may add `accepted-findings.yaml` at its root. A missing site file is an empty list. A site never removes a core record.",
+		"properties": {
+			"findings": {
+				"description": "The accepted findings of this file. Each record names its check and the keys that check matches on.",
+				"items": {
+					"oneOf": [
+						{
+							"additionalProperties": false,
+							"properties": {
+								"audit": {
+									"description": "A `lighthouse` record only: the audit id, such as `color-contrast`.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"check": {
+									"const": "lighthouse",
+									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.",
+									"type": "string"
+								},
+								"reason": {
+									"description": "Why this result is an intentional decision of the owner.",
+									"minLength": 1,
+									"type": "string",
+									"x-transforms": [
+										"da06e05e67eb"
+									]
+								},
+								"selector": {
+									"description": "A `lighthouse` record only: compounds (`tag`, `.class`, `#id`) separated by spaces; they match when they appear in that order in the Lighthouse node selector. Omit only for an audit that reports no elements.",
+									"type": "string",
+									"x-refinements": [
+										"21eaed72a296"
+									]
+								},
+								"theme": {
+									"description": "The theme the record matches in: required in a `contrast` record; a `lighthouse` record without it matches in both.",
+									"enum": [
+										"dark",
+										"light"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"audit",
+								"check",
+								"reason"
+							],
+							"type": "object"
+						},
+						{
+							"additionalProperties": false,
+							"properties": {
+								"background": {
+									"description": "A `contrast` record only: the background token of the pair, such as `--color-background`.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"check": {
+									"const": "contrast",
+									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.",
+									"type": "string"
+								},
+								"reason": {
+									"description": "Why this result is an intentional decision of the owner.",
+									"minLength": 1,
+									"type": "string",
+									"x-transforms": [
+										"da06e05e67eb"
+									]
+								},
+								"text": {
+									"description": "A `contrast` record only: the text token of the pair, such as `--color-foreground`.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"theme": {
+									"description": "The theme the record matches in: required in a `contrast` record; a `lighthouse` record without it matches in both.",
+									"enum": [
+										"dark",
+										"light"
+									],
+									"type": "string"
+								}
+							},
+							"required": [
+								"background",
+								"check",
+								"reason",
+								"text",
+								"theme"
+							],
+							"type": "object"
+						}
+					]
+				},
+				"type": "array"
+			},
+			"schemaVersion": {
+				"const": 1,
+				"description": "The version of the file format; the core rejects a missing or unsupported one.",
+				"type": "number"
+			}
+		},
+		"required": [
+			"findings",
+			"schemaVersion"
+		],
+		"type": "object"
+	},
 	"data/factcheck/ledger.yaml": {
 		"additionalProperties": false,
 		"description": "The fact-check ledger: the external claims of each reference-locale document, the findings of the research and the decisions of the owner. Optional; the `content factcheck` commands write it.",

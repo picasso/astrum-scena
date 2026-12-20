@@ -58,7 +58,8 @@ sources from the installed package:
   version, and once `migration.closed` is `true` a package of the migration phase is not installed
   at all), `page-budget` (`page-budget.yaml` parses and records the CSS and JS weight of each of its
   pages; a page without numbers, as `init` writes it, names `astrum-scena dist budget --write`) and
-  `lighthouse-config` (`lighthouse.yaml` parses). The SHA is not matched against the tag, and the skills
+  `lighthouse-config` (`lighthouse.yaml` parses) and `accepted-findings` (the core list and the
+  optional `accepted-findings.yaml` of the site parse). The SHA is not matched against the tag, and the skills
   stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
   pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
 - `astrum-scena dist check [--dist <dir>]` checks the built site, which the gates cannot, since they
@@ -86,8 +87,9 @@ sources from the installed package:
 - `astrum-scena lighthouse shards` prints the shard numbers of `lighthouse.yaml` as a JSON array, and
   also writes it as `shards=` into the file `GITHUB_OUTPUT` names; `astrum-scena lighthouse run
 --shard <n> [--dist <dir>]` runs Lighthouse CI on the URLs of that group against the built site
-  ([Lighthouse](#lighthouse)). Both are for the site's CI, which runs them in the jobs
-  `lighthouse-shards` and `lighthouse <n>`;
+  ([Lighthouse](#lighthouse)); `astrum-scena lighthouse stale --reports <dir>` warns about an
+  accepted Lighthouse finding that matched no shard. They are for the site's CI, which runs them in
+  the jobs `lighthouse-shards`, `lighthouse <n>` and `lighthouse`;
 - `astrum-scena content translation-marker check` reports each translation of `articles`, `pages`
   and the document collections of the enabled modules as `current` or `needs-review` against the
   `translatedFromDigest` it carries; it is advisory and always exits 0 once the documents parse;
@@ -240,7 +242,8 @@ since GitHub checks the permissions of every job of the called workflow.
   ([Lighthouse](#lighthouse)): the first reads the groups of the site's `lighthouse.yaml`, each group
   gets a job of its own that runs `astrum-scena lighthouse run --shard <n>` with the Chrome of the
   runner and keeps `.lighthouseci/` as the artifact `lighthouse-<n>`, and `lighthouse` fails unless
-  every shard passed. A missing or broken `lighthouse.yaml` fails it. When `reuse` verified the push,
+  every shard passed, then runs `lighthouse stale` on the downloaded artifacts. A missing or broken
+  `lighthouse.yaml` fails it. When `reuse` verified the push,
   the three are skipped and `gates` says so in a notice. It needs no secret.
 - `deploy` runs only on a push to `main` with `deploy: true`, after the gates, the live check and
   `lighthouse` (which only a push `reuse` verified may skip), one at a time in the
@@ -347,6 +350,16 @@ the deploy. Set each threshold with a little room past what the site measures on
 (`performance`, `accessibility`) a little below it, a metric (`cls`, `tbt`, `lcp`, `fcp`) a little
 above it. CI checks that the site did not slow down, not how fast it is. `init` writes the home and contacts pages of the
 skeleton in one group, with the thresholds above.
+
+Each shard also measures accessibility once in the `light` theme and once in the `dark` theme: a
+puppeteer script writes `localStorage.theme`, the site is otherwise unchanged, and performance is
+not scored on those runs. A failed accessibility audit with weight above 0 is a finding. Records in
+the core's `src/accepted-findings.yaml` and in the site's optional `accepted-findings.yaml` accept a
+finding by audit and selector (and optionally theme). Accepted elements drop out of the score
+before `lhci assert`; the original reports stay in `.lighthouseci/original/`. A finding with no
+record fails the shard. A record that matched no shard only warns, in the final `lighthouse` job.
+`astrum-scena check contrast` likewise accepts a listed pair and warns about a stale record. Only
+the owner writes a record; agents report a new finding and leave a listed one alone.
 
 ## Imports and the ESLint preset
 

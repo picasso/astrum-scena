@@ -10,6 +10,8 @@ export const TOKEN_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'The main accent: the current menu item, the default image color and accent buttons; it may differ per theme.',
 	'--color-accent-fixed':
 		'The accent that keeps its color in both themes: over photos, in the viewer and on fixed calls to action.',
+	'--color-accent-text':
+		'The accent as text that must read: the current album in the album list and the accented end of a photo title; the accent where it reads at 4.5:1 on the page, another color that does where it does not.',
 	'--color-alt':
 		'The alternative accent: the split heading, the loader and the scroll-to-top button.',
 	'--color-alt-fixed': 'The alternative accent that keeps its color in both themes.',
@@ -22,6 +24,8 @@ export const TOKEN_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--color-card-body': 'The underlay of the text on a collection card.',
 	'--color-card-border': 'The border of a collection card.',
 	'--color-card-divider': 'The divider inside a collection card.',
+	'--color-card-placeholder':
+		'The fill of a card without an image, under the placeholder icon drawn in `--color-accent`; dark enough for that icon to read on it in each theme.',
 	'--color-contrast':
 		'A neutral that contrasts with the page, white on dark and black on light; the core mixes it with an alpha.',
 	'--color-cyan-500': 'Tailwind palette color of the assets badge on `/status/`.',

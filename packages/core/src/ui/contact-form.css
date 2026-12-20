@@ -3,6 +3,8 @@
 @layer components {
 	.contact-form__subheading-copy a {
 		color: var(--color-link);
+		text-decoration: underline dotted;
+		text-underline-offset: 0.15em;
 	}
 
 	.contact-form__subheading-copy a:hover,

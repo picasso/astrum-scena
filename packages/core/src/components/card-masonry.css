@@ -4,16 +4,22 @@
 	/* column-width is the minimum (preferred) card width and column-count caps the number of columns,
 	 * so maxColumns limits the count without JS. */
 	.card-masonry {
+		--card-masonry-shadow-room: 8px;
+
 		column-width: var(--portfolio-col-width, 300px);
 		column-count: var(--portfolio-max-columns, 5);
 		column-gap: var(--portfolio-gap, 16px);
-		margin: 0;
+		margin: calc(-1 * var(--card-masonry-shadow-room)) 0 0;
 		padding: 0;
 		list-style: none;
 	}
 
+	/* the card's shadow must stay inside its unbreakable item, so the gaps are padding, not margin:
+	 * webkit paints what overflows a column's end at the top of the next column and what overflows its
+	 * start at the bottom of the previous one. */
 	.card-masonry__item {
 		break-inside: avoid;
-		margin-bottom: var(--portfolio-gap, 16px);
+		padding-top: var(--card-masonry-shadow-room);
+		padding-bottom: var(--portfolio-gap, 16px);
 	}
 }

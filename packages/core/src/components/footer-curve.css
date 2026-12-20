@@ -17,6 +17,12 @@
 		display: block;
 		margin-bottom: -1px;
 	}
+	/* An inverse curve's fill starts at the band's top edge over the footer-colored band, so at a
+	 * fractional device pixel that edge blends into a light seam; overlapping the page by 1px hides it. */
+	.footer-curve--inverse svg {
+		position: relative;
+		top: -1px;
+	}
 	.footer-curve svg path {
 		fill: currentColor;
 		stroke: transparent;

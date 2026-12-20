@@ -24,6 +24,7 @@ export const GATES = [
 	'core-version',
 	'page-budget',
 	'lighthouse-config',
+	'accepted-findings',
 ] as const
 export type Gate = (typeof GATES)[number]
 
@@ -101,6 +102,11 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	},
 	'lighthouse-config': {
 		contract: 'lighthouse.yaml parses: the URL groups and thresholds of Lighthouse CI',
+		writer: OWNER,
+	},
+	'accepted-findings': {
+		contract:
+			'the core accepted-findings list and the optional site accepted-findings.yaml parse',
 		writer: OWNER,
 	},
 }
@@ -277,8 +283,14 @@ export const COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'lighthouse run',
 		summary:
-			"run Lighthouse CI on the URLs of one shard of lighthouse.yaml against the built site, with the core's assertions",
+			"run Lighthouse CI on the URLs of one shard of lighthouse.yaml against the built site, with the core's assertions, then accessibility once in each theme; accepted findings drop out of the score before assert",
 		options: [...SITE_OPTIONS, '--shard <n>', DIST_OPTION],
+	},
+	{
+		name: 'lighthouse stale',
+		summary:
+			'warn about accepted Lighthouse findings that matched no report of any shard; the reports directory holds the accepted-findings.json of each shard',
+		options: [...SITE_OPTIONS, '--reports <dir>'],
 	},
 	// not a gate either: a commit message exists only in the hook and in the history
 	{
@@ -330,6 +342,8 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'The directory of the built site, from the site root; `dist` by default. A missing directory fails.',
 	'--shard':
 		'The number of a group of `lighthouse.yaml`, from 1, as `lighthouse shards` lists them; required.',
+	'--reports':
+		'The directory of the Lighthouse shard artifacts, each holding `accepted-findings.json`; `lighthouse stale` reads every one.',
 	'--file':
 		'The file of the commit message, as a path from the current directory: the one argument git gives the `commit-msg` hook. Comment lines and everything below the scissors line are ignored, as git drops them. Takes the place of `--range`.',
 	'--range':

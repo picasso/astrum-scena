@@ -17,6 +17,9 @@ schemas and the `astrum-scena` command line. The rules below come with the core 
   of the core's CI check every message with `astrum-scena commit-msg`.
 - When something doesn't work, **don't fix silently**: describe the problem, propose 2–3 options with
   trade-offs, and say which you recommend.
+- A finding listed in the core's accepted findings or in the site's `accepted-findings.yaml` is an
+  owner decision: do not fix it and do not report it. Report a new finding; only the owner writes a
+  record into the registry.
 
 ### Running and verifying
 

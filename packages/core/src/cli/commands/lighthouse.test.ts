@@ -8,6 +8,7 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -50,6 +51,8 @@ const writeBudget = (value: unknown) =>
 
 beforeEach(() => {
 	rmSync(dist, { recursive: true, force: true })
+	rmSync(path.join(site, '.lighthouseci'), { recursive: true, force: true })
+	rmSync(path.join(site, 'accepted-findings.yaml'), { force: true })
 	for (const urlPath of LIGHTHOUSE.groups.flat()) {
 		mkdirSync(path.join(dist, urlPath), { recursive: true })
 		writeFileSync(path.join(dist, pageFile(urlPath)), '<html></html>')
@@ -141,33 +144,120 @@ describe('lighthouse shards', () => {
 	})
 })
 
-describe('lighthouse run', () => {
-	type Call = { command: string; args: readonly string[]; cwd: string; config: unknown }
-	const recorder = (status = 0) => {
-		const calls: Call[] = []
-		const spawn: ProcessRunner = (command, args, { cwd }) => {
-			const file = args.find((arg) => arg.startsWith('--config='))!.slice('--config='.length)
-			calls.push({ command, args, cwd, config: JSON.parse(readFileSync(file, 'utf8')) })
-			return status
-		}
-		return { calls, spawn }
-	}
+const passingReport = (selector = 'p.site-footer__copyright > span') => ({
+	finalUrl: 'http://localhost/ru/',
+	categories: {
+		performance: { id: 'performance', score: 1 },
+		accessibility: {
+			id: 'accessibility',
+			score: 0.9,
+			auditRefs: [
+				{ id: 'color-contrast', weight: 7 },
+				{ id: 'label-content-name-mismatch', weight: 0 },
+			],
+		},
+	},
+	audits: {
+		'color-contrast': {
+			id: 'color-contrast',
+			score: 0,
+			scoreDisplayMode: 'binary',
+			details: { items: [{ node: { selector } }] },
+		},
+		'label-content-name-mismatch': {
+			id: 'label-content-name-mismatch',
+			score: 0,
+			scoreDisplayMode: 'binary',
+			details: { items: [{ node: { selector: 'a.lang' } }] },
+		},
+		'cumulative-layout-shift': { id: 'cumulative-layout-shift', score: 1, numericValue: 0 },
+		'total-blocking-time': { id: 'total-blocking-time', score: 1, numericValue: 0 },
+		'largest-contentful-paint': { id: 'largest-contentful-paint', score: 1, numericValue: 0 },
+		'first-contentful-paint': { id: 'first-contentful-paint', score: 1, numericValue: 0 },
+	},
+})
 
-	it("runs the core's lhci autorun in the site root on the URLs of the shard", async () => {
+describe('check accepted-findings', () => {
+	it('passes the core list when the site has no file', async () => {
+		const result = await run(['check', 'accepted-findings'])
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('check accepted-findings OK')
+	})
+
+	it('fails on an extra key, a missing reason or a bad selector, naming the file and the field', async () => {
+		writeFileSync(
+			path.join(site, 'accepted-findings.yaml'),
+			stringify({ schemaVersion: 1, findings: [], extra: true }),
+		)
+		const extra = await run(['check', 'accepted-findings'])
+		expect(extra.status).toBe(1)
+		expect(extra.stderr).toContain('accepted-findings.yaml: extra: unrecognized key')
+		writeFileSync(
+			path.join(site, 'accepted-findings.yaml'),
+			stringify({
+				schemaVersion: 1,
+				findings: [{ check: 'lighthouse', audit: 'color-contrast', selector: '.x' }],
+			}),
+		)
+		const reason = await run(['check', 'accepted-findings'])
+		expect(reason.status).toBe(1)
+		expect(reason.stderr).toContain('accepted-findings.yaml: findings.0.reason:')
+		writeFileSync(
+			path.join(site, 'accepted-findings.yaml'),
+			stringify({
+				schemaVersion: 1,
+				findings: [
+					{
+						check: 'lighthouse',
+						audit: 'color-contrast',
+						selector: 'div > span',
+						reason: 'bad',
+					},
+				],
+			}),
+		)
+		const selector = await run(['check', 'accepted-findings'])
+		expect(selector.status).toBe(1)
+		expect(selector.stderr).toContain('accepted-findings.yaml: findings.0.selector:')
+	})
+})
+
+type Call = { command: string; args: readonly string[]; cwd: string; config: unknown }
+const recorder = (status = 0, report = passingReport()) => {
+	const calls: Call[] = []
+	const spawn: ProcessRunner = (command, args, { cwd }) => {
+		const file = args.find((arg) => arg.startsWith('--config='))!.slice('--config='.length)
+		calls.push({ command, args, cwd, config: JSON.parse(readFileSync(file, 'utf8')) })
+		if (args.includes('collect')) {
+			mkdirSync(path.join(cwd, '.lighthouseci'), { recursive: true })
+			writeFileSync(path.join(cwd, '.lighthouseci', 'lhr-1.json'), JSON.stringify(report))
+		}
+		if (args.includes('assert'))
+			writeFileSync(
+				path.join(cwd, '.lighthouseci', 'assertion-results.json'),
+				JSON.stringify([{ pass: args[2] }]),
+			)
+		return status
+	}
+	return { calls, spawn }
+}
+
+describe('lighthouse run', () => {
+	it("runs the core's lhci collect, assert and upload in the site root on the URLs of the shard", async () => {
 		const { calls, spawn } = recorder()
 		const result = await run(['lighthouse', 'run', '--shard', '2'], { spawn })
 		expect(result.status, result.stderr).toBe(0)
-		expect(calls).toHaveLength(1)
-		const [call] = calls
-		expect(call!.command).toBe(process.execPath)
-		expect(call!.args.slice(0, 2)).toEqual([lhciBin(CORE_ROOT), 'autorun'])
-		// a report that fails to reach the disk fails the shard, not only warns
-		expect(call!.args).toContain('--failOnUploadFailure')
+		expect(calls[0]!.command).toBe(process.execPath)
+		expect(calls[0]!.args.slice(0, 2)).toEqual([lhciBin(CORE_ROOT), 'collect'])
+		expect(calls.some((call) => call.args.includes('assert'))).toBe(true)
+		expect(calls.find((call) => call.args.includes('upload'))!.args.slice(1)).toEqual([
+			'upload',
+			calls[0]!.args[2],
+		])
 		expect(existsSync(lhciBin(CORE_ROOT))).toBe(true)
-		expect(call!.cwd).toBe(site)
-		// the file lhci reads is the core's config of the shard, assertions and upload included
-		expect(call!.config).toEqual(lhciConfig(LIGHTHOUSE, 2, dist))
-		expect(call!.config).toMatchObject({
+		expect(calls[0]!.cwd).toBe(site)
+		expect(calls[0]!.config).toEqual(lhciConfig(LIGHTHOUSE, 2, dist))
+		expect(calls[0]!.config).toMatchObject({
 			ci: {
 				collect: {
 					staticDistDir: dist,
@@ -176,9 +266,134 @@ describe('lighthouse run', () => {
 				},
 			},
 		})
-		// the config is written for the run only
-		const file = call!.args[2]!.slice('--config='.length)
+		expect(calls.filter((call) => call.args.includes('collect'))).toHaveLength(3)
+		const output = path.join(site, '.lighthouseci')
+		const lhr = (...parts: string[]) =>
+			JSON.parse(
+				readFileSync(path.join(output, ...parts, 'lhr-1.json'), 'utf8'),
+			) as ReturnType<typeof passingReport>
+		expect(lhr('original', 'main')).toEqual(passingReport())
+		expect(lhr('main').audits['color-contrast'].score).toBe(1)
+		expect(lhr('main').categories.accessibility.score).toBe(1)
+		for (const pass of ['main', 'dark', 'light'])
+			expect(existsSync(path.join(output, pass, 'assertion-results.json'))).toBe(true)
+		expect(
+			(
+				JSON.parse(readFileSync(path.join(output, 'accepted-findings.json'), 'utf8')) as {
+					matched: string[]
+				}
+			).matched,
+		).toEqual([
+			expect.stringContaining(':lighthouse:color-contrast:.site-footer__copyright span:'),
+		])
+		const file = calls[0]!.args[2]!.slice('--config='.length)
 		expect(existsSync(file)).toBe(false)
+	})
+
+	it('fails a new finding that no record matches', async () => {
+		const { spawn } = recorder(0, passingReport('div.unknown-contrast'))
+		const result = await run(['lighthouse', 'run', '--shard', '2'], { spawn })
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			'lighthouse: dark http://localhost/ru/ color-contrast div.unknown-contrast is not in the accepted findings',
+		)
+	})
+
+	it('fails a partly accepted audit and names the second selector', async () => {
+		const report = passingReport()
+		report.audits['color-contrast']!.details = {
+			items: [
+				{ node: { selector: 'p.site-footer__copyright > span' } },
+				{ node: { selector: 'div.unknown-contrast' } },
+			],
+		}
+		const { spawn } = recorder(0, report)
+		const result = await run(['lighthouse', 'run', '--shard', '2'], { spawn })
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('div.unknown-contrast is not in the accepted findings')
+		expect(result.stderr).not.toContain('site-footer__copyright > span is not')
+	})
+
+	it('labels a force-dark page dark in the light pass, so a dark-only record accepts it there', async () => {
+		writeFileSync(
+			path.join(site, 'accepted-findings.yaml'),
+			stringify({
+				schemaVersion: 1,
+				findings: [
+					{
+						check: 'lighthouse',
+						audit: 'color-contrast',
+						selector: '.dark-only',
+						theme: 'dark',
+						reason: 'a dark-only decision',
+					},
+				],
+			}),
+		)
+		const light = await run(['lighthouse', 'run', '--shard', '2'], {
+			spawn: recorder(0, passingReport('div.dark-only')).spawn,
+		})
+		expect(light.status).toBe(1)
+		expect(light.stderr).toContain(
+			'lighthouse: light http://localhost/ru/ color-contrast div.dark-only is not in the accepted findings',
+		)
+		writeFileSync(
+			path.join(dist, pageFile('/ru/')),
+			'<html lang="ru" data-theme-mode="force-dark"></html>',
+		)
+		const forced = await run(['lighthouse', 'run', '--shard', '2'], {
+			spawn: recorder(0, passingReport('div.dark-only')).spawn,
+		})
+		expect(forced.status, forced.stderr).toBe(0)
+	})
+
+	it('runs a theme script that fails when the page does not show the saved theme', async () => {
+		const { spawn } = recorder()
+		expect((await run(['lighthouse', 'run', '--shard', '2'], { spawn })).status).toBe(0)
+		const script = createRequire(import.meta.url)(
+			path.join(site, '.lighthouseci', 'theme-light.cjs'),
+		) as (browser: unknown, context: { url: string }) => Promise<void>
+		const browser = (shown: { mode: string; shown: string }) => {
+			const saved: string[] = []
+			return {
+				saved,
+				newPage: async () => ({
+					goto: async () => undefined,
+					reload: async () => undefined,
+					close: async () => undefined,
+					evaluate: async (
+						callback: (value?: string) => unknown,
+						value?: string,
+					): Promise<unknown> => {
+						if (value === undefined) return shown
+						saved.push(value)
+						return undefined
+					},
+				}),
+			}
+		}
+		const applied = browser({ mode: 'dark', shown: 'light' })
+		await script(applied, { url: 'http://localhost/ru/' })
+		expect(applied.saved).toEqual(['light'])
+		await expect(
+			script(browser({ mode: 'dark', shown: 'dark' }), { url: 'http://localhost/ru/' }),
+		).rejects.toThrow('http://localhost/ru/ shows the dark theme after saving light')
+		await script(browser({ mode: 'force-dark', shown: 'dark' }), {
+			url: 'http://localhost/en/',
+		})
+	})
+
+	it('drops the passes and the match log of an earlier run before it starts', async () => {
+		const output = path.join(site, '.lighthouseci')
+		mkdirSync(path.join(output, 'light'), { recursive: true })
+		writeFileSync(path.join(output, 'light', 'lhr-9.json'), '{}')
+		writeFileSync(path.join(output, 'accepted-findings.json'), '{"matched":[]}')
+		const result = await run(['lighthouse', 'run', '--shard', '1'], {
+			spawn: recorder(1).spawn,
+		})
+		expect(result.status).toBe(1)
+		expect(existsSync(path.join(output, 'light', 'lhr-9.json'))).toBe(false)
+		expect(existsSync(path.join(output, 'accepted-findings.json'))).toBe(false)
 	})
 
 	it('fails when lhci fails, so a red median fails the job', async () => {
@@ -222,6 +437,61 @@ describe('lighthouse run', () => {
 		expect(file.status).toBe(1)
 		expect(file.stderr).toContain(`lighthouse run FAIL: ${LIGHTHOUSE_PATH} missing`)
 		expect(calls).toEqual([])
+	})
+})
+
+describe('lighthouse stale', () => {
+	it('warns about a record that matched no shard and stays green', async () => {
+		const reports = path.join(scratch, 'reports')
+		mkdirSync(path.join(reports, 'lighthouse-1'), { recursive: true })
+		writeFileSync(
+			path.join(reports, 'lighthouse-1', 'accepted-findings.json'),
+			JSON.stringify({ matched: [] }),
+		)
+		const result = await run(['lighthouse', 'stale', '--reports', reports], {
+			env: { GITHUB_ACTIONS: 'true' },
+		})
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('::warning::')
+		expect(result.stderr).toContain('src/accepted-findings.yaml')
+		expect(result.stdout).toContain('lighthouse stale OK')
+	})
+
+	it('reads the match logs of every shard and warns only about records no shard matched', async () => {
+		writeFileSync(
+			path.join(site, 'accepted-findings.yaml'),
+			stringify({
+				schemaVersion: 1,
+				findings: [
+					{
+						check: 'lighthouse',
+						audit: 'color-contrast',
+						selector: '.site-footer__copyright',
+						reason: 'the site accepts the element the core accepts',
+					},
+				],
+			}),
+		)
+		const { spawn } = recorder()
+		expect((await run(['lighthouse', 'run', '--shard', '2'], { spawn })).status).toBe(0)
+		const reports = path.join(scratch, 'shard-reports')
+		rmSync(reports, { recursive: true, force: true })
+		mkdirSync(path.join(reports, 'lighthouse-1'), { recursive: true })
+		mkdirSync(path.join(reports, 'lighthouse-2'), { recursive: true })
+		writeFileSync(
+			path.join(reports, 'lighthouse-1', 'accepted-findings.json'),
+			JSON.stringify({ matched: [] }),
+		)
+		writeFileSync(
+			path.join(reports, 'lighthouse-2', 'accepted-findings.json'),
+			readFileSync(path.join(site, '.lighthouseci', 'accepted-findings.json')),
+		)
+		const result = await run(['lighthouse', 'stale', '--reports', reports])
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr).not.toContain('.site-footer__copyright span matched no')
+		expect(result.stderr).not.toContain('.site-footer__copyright matched no')
+		expect(result.stderr).toContain('.wrap-around__caption matched no Lighthouse report')
+		expect(result.stdout).toContain('2 shards')
 	})
 })
 

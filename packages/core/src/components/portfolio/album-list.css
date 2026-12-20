@@ -54,16 +54,19 @@
 		color: var(--color-link-hover);
 	}
 
+	/* the current album keeps the hover lines, so it is not told apart by color alone */
 	.album-list__link:hover::before,
 	.album-list__link:hover::after,
 	.album-list__link:focus-visible::before,
-	.album-list__link:focus-visible::after {
+	.album-list__link:focus-visible::after,
+	.album-list__link--current::before,
+	.album-list__link--current::after {
 		opacity: 1;
 		transform: translateY(0);
 	}
 
 	.album-list__link--current {
-		color: var(--color-accent);
+		color: var(--color-accent-text);
 	}
 
 	@media (max-width: 1023px) {
@@ -127,7 +130,7 @@
 			min-width: 0;
 			margin-left: auto;
 			overflow: hidden;
-			color: var(--color-accent);
+			color: var(--color-accent-text);
 			white-space: nowrap;
 			text-overflow: ellipsis;
 		}
