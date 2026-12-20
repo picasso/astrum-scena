@@ -31,6 +31,10 @@ import { CONSUMER_ENV } from '../../packages/core/src/consumer-env.ts'
 import { moduleKeys, siteDictionarySchema } from '../../packages/core/src/i18n/dictionaries.ts'
 import { SITE_DICTIONARY_PATH } from '../../packages/core/src/i18n/site-dictionary-path.ts'
 import {
+	ACCEPTED_FINDINGS_PATH,
+	acceptedFindingsSchema,
+} from '../../packages/core/src/lib/accepted-findings.ts'
+import {
 	DIRECTIVE_ATTRIBUTES,
 	type DirectiveAttribute,
 } from '../../packages/core/src/lib/blocks/directives.ts'
@@ -205,6 +209,8 @@ export const SITE_FILE_SCHEMAS: Record<string, Schema> = {
 	// read by the gates of the same names, `dist check`, `dist budget` and the lighthouse commands
 	[PAGE_BUDGET_PATH]: pageBudgetSchema,
 	[LIGHTHOUSE_PATH]: lighthouseConfigSchema,
+	// optional: a missing file is an empty list of the site's accepted findings
+	[ACCEPTED_FINDINGS_PATH]: acceptedFindingsSchema,
 	// one partial dictionary per active locale, over the core's (the `i18n` surface)
 	[SITE_DICTIONARY_PATH]: siteDictionarySchema,
 	// the collections of the modules, which a site has while it enables the module

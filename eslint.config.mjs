@@ -164,6 +164,7 @@ const ADAPTERS = [
 const COMPUTATIONS = [
 	'commit-message',
 	'lighthouse',
+	'accepted-findings',
 	'banner/select',
 	'cards/select',
 	...[
