@@ -7,6 +7,10 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The `astrum-scena init` template declares and serves all five Ubuntu faces of both families (regular, italic, 500, 500 italic and 700) as the demo does, so a new site draws real italic and medium text instead of a synthesized slant and weight. A site created earlier keeps building; to draw the real faces it copies the six new woff2 files and their `@font-face` declarations from the template by hand.
+
 ## [0.9.0] - 2026-12-20
 
 ### Added

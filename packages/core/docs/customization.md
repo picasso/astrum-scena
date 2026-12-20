@@ -128,8 +128,10 @@ accent. The favicon is not drawn from the theme: without a file of its own
 [`theme.favicon.foreground`](reference/site-yaml.md#theme-favicon-foreground) on
 [`theme.favicon.background`](reference/site-yaml.md#theme-favicon-background), set in `site.yaml`.
 
-**Fonts.** The theme declares the font faces and `--font-sans`. The core preloads the regular and
-bold faces of `/fonts/ubuntu/` for the script of each locale
+**Fonts.** The theme declares the font faces and `--font-sans`. The skeleton carries five faces of each Ubuntu
+family (regular, italic, 500, 500 italic and 700), the ones the core's CSS draws, and the browser
+loads italic and 500 on demand. The core preloads only the regular and 700 faces of `/fonts/ubuntu/`
+for the script of each locale
 ([`content.catalog.*.script`](reference/site-yaml.md#content-catalog-script)), so a site serves those
 files from `public/fonts/`, as the demo does.
 
