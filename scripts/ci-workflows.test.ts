@@ -717,7 +717,7 @@ describe('site.yml', () => {
 		})
 
 		it('takes the site from its repository, or from site-artifact when the caller gives one', () => {
-			for (const job of ['lighthouse-shards', 'lighthouse-shard']) {
+			for (const job of ['lighthouse-shards', 'lighthouse-shard', 'lighthouse']) {
 				const all = steps(job)
 				const checkout = all.find((step) => step.uses?.startsWith('actions/checkout@'))
 				expect(checkout?.if, job).toBe("inputs.site-artifact == ''")
@@ -735,7 +735,6 @@ describe('site.yml', () => {
 		it('fails its one result unless the shards were read and every shard passed', () => {
 			expect(gate.needs).toEqual(['reuse', 'lighthouse-shards', 'lighthouse-shard'])
 			expect(gate.if).toBe(`\${{ !cancelled() && ${NOT_VERIFIED} }}`)
-			expect(gate.steps).toHaveLength(1)
 			const [step] = gate.steps!
 			// the script's exit is the job's result
 			expect(step).not.toHaveProperty('if')
@@ -751,6 +750,22 @@ describe('site.yml', () => {
 						runScript(step!.run!, { LIST: listed, SHARDS: shards }).status === 0,
 						`${listed} ${shards}`,
 					).toBe(listed === 'success' && shards === 'success')
+		})
+
+		it('downloads every shard artifact and warns about a stale accepted finding', () => {
+			const runs = gate.steps!.map((step) => step.run ?? '')
+			expect(runs).toContain('pnpm install --frozen-lockfile')
+			const download = gate.steps!.find((step) => step.with?.pattern === 'lighthouse-*')
+			expect(download?.uses).toMatch(/^actions\/download-artifact@/)
+			expect(download?.with).toMatchObject({ path: 'lighthouse-reports' })
+			expect(runs).toContain(
+				'pnpm exec astrum-scena lighthouse stale --reports lighthouse-reports',
+			)
+			expect(
+				runs.indexOf(
+					'pnpm exec astrum-scena lighthouse stale --reports lighthouse-reports',
+				),
+			).toBeGreaterThan(runs.indexOf('pnpm install --frozen-lockfile'))
 		})
 
 		it('is skipped, with a notice, only on a push that reuse verified', () => {
