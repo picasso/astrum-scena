@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
 ### `--color-accent-text`
 
 **Before:** The current album of the album list and the accented end of a photo title are drawn in
