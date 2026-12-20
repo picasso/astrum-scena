@@ -38,6 +38,64 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `--color-accent-text`
+
+**Before:** The current album of the album list and the accented end of a photo title are drawn in
+`--color-accent`, whatever its contrast with the page, and only its color sets the current album
+apart.
+
+**After:** The core draws both in `--color-accent-text` and keeps the hover lines of the current
+album, so the theme declares the token in each theme: the accent where it reads at 4.5:1 on the page,
+another color where it does not:
+
+```css
+/* src/theme/theme.css (excerpt) */
+@theme {
+	--color-accent-text: var(--color-accent);
+}
+
+[data-theme='light'] {
+	--color-accent-text: #d0271b;
+}
+```
+
+**Order:** Together with the bump of the core, before the first `astro build` on this release.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes; without the token it stops on the theme tokens with
+`src/theme/theme.css: missing required tokens: --color-accent-text`. On an album page the current album
+shows the new color and its two lines in both themes, and on a photo page the accented end of the
+title shows the new color.
+
+### `--color-card-placeholder`
+
+**Before:** The theme has no token for the placeholder of a card without an image; the core fills it
+with the surface faded to 80% and draws the icon in the accent at 40% opacity.
+
+**After:** The core fills the placeholder with `--color-card-placeholder` and draws the icon in the
+full `--color-accent`, so the theme declares the token in each theme, dark enough for the accent icon
+to read on it:
+
+```css
+/* src/theme/theme.css (excerpt) */
+@theme {
+	--color-card-placeholder: #363636;
+}
+
+[data-theme='light'] {
+	--color-card-placeholder: #696969;
+}
+```
+
+**Order:** Together with the bump of the core, before the first `astro build` on this release.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes; without the token it stops on the theme tokens with
+`src/theme/theme.css: missing required tokens: --color-card-placeholder`. A card without an image shows the
+accent icon on the new fill in both themes.
+
 ### `preview`
 
 **Before:** `site.yml` deploys only production: a push to `main` with `deploy: true`. A pull request

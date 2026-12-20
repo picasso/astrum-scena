@@ -44,3 +44,11 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Упакованное демо ставится без lockfile, поэтому новый выпуск astro, vite, tailwind или rolldown может утяжелить его страницы сверх `demo/page-budget.yaml`, и `dist check` в джобе `demo-site` покраснеет без изменения ядра.
   evidence: Implementation Notes 6.20d: упакованная сборка получила astro 7.5.2 против 7.4.2 рабочего пространства, байты страниц разошлись в обе стороны, бюджет — максимум двух сборок; дрейф зависимостей между прогонами CI не закреплён. С 2026-12-19 допуск 2% (`tolerance`) поглощает дрейф в несколько байт; открытым остаётся рост сверх 2% от нового выпуска.
   target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
+  summary: Цвета чипов измерений (`--color-dimension-*`) не проверяет ни одна проверка: Lighthouse называет чип `li.photo__tag`, и запись ядра `.photo__tag` принимает его на любом сайте, а `astrum-scena check contrast` токены измерений не сверяет.
+  evidence: Ревью 6.20f (edge-case, находка 5): `node.selector` Lighthouse берёт первый класс элемента, у чипа это `photo__tag`, как у обычного тега; совпадение только по `node.selector` закреплено в замороженной части спеки. Решение владельца 2026-12-20 (вариант A): запись ядра покрывает и чипы, запись демо убрана, проверку токенов измерений в `check contrast` — в бэклог.
+  target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
+  summary: Тесты ядра, которые запускают CLI или интеграцию отдельным процессом, падают по таймауту vitest 5 с (хук `afterAll` — 10 с), когда `pnpm check` идёт на нагруженной машине; у проекта `core` в `vitest.config.ts` нет своего `testTimeout`, у `scripts` — 30 с.
+  evidence: Два прогона `pnpm check` 2026-12-20 при load average 5–8 (рядом работали другие приложения): 19, затем 6 таймаутов в `content-commands`, `factcheck-commands`, `images-commands`, `images-bucket`, `place-gps-bounds` и `index.test.ts`, каждый раз в других тестах, ни одной неверной проверки; те же шесть файлов отдельно — 152 теста зелёные за 34 с. Тесты 6.20f лёгкие (четыре файла за 2 с) и набор не утяжелили.
+  target: backlog
