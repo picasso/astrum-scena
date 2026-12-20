@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { localeEntry } from '../packages/core/src/config/locale-schema.ts'
 import { articlesIndexHref } from '../packages/core/src/lib/content/routes.ts'
+import { buildFooterCurve } from '../packages/core/src/lib/portfolio/footer-curve.ts'
 import { coursesIndexHref } from '../packages/core/src/modules/courses/routes.ts'
 import { documents, draftCourseSlugs, firstDocument } from './content.ts'
 import {
@@ -33,6 +34,19 @@ const draftLinks = (page: Page) =>
 
 test('the demo has a draft course to keep out of the routes', () => {
 	expect(draftCourseSlugs.length).toBeGreaterThan(0)
+})
+
+// an inverse curve starts at its band's top edge over the footer-colored band, so it overlaps the
+// page by 1px; without the overlap a fractional device pixel shows a light seam
+test('the inverse footer curve overlaps the page above its band', async ({ page }) => {
+	const configured = demoConfig.footer.curve
+	const inverse =
+		configured !== 'off' && buildFooterCurve(configured.shape, configured.height).inverse
+	test.skip(!inverse, 'the demo footer curve is not inverse')
+	await page.goto(ARTICLE.href(referenceLocale))
+	const band = await page.locator('.footer-curve').boundingBox()
+	const curve = await page.locator('.footer-curve svg').boundingBox()
+	expect(band!.y - curve!.y).toBeCloseTo(1, 1)
 })
 
 test.describe('articles index and detail', () => {
