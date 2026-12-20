@@ -27,7 +27,8 @@
 		"check:skills": "astrum-scena check skills",
 		"check:core-version": "astrum-scena check core-version",
 		"check:page-budget": "astrum-scena check page-budget",
-		"check:lighthouse-config": "astrum-scena check lighthouse-config"
+		"check:lighthouse-config": "astrum-scena check lighthouse-config",
+		"check:accepted-findings": "astrum-scena check accepted-findings"
 	},
 	"dependencies": {
 		"@astrojs/react": "^6.0.1",
