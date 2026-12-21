@@ -44,24 +44,8 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Упакованное демо ставится без lockfile, поэтому новый выпуск astro, vite, tailwind или rolldown может утяжелить его страницы сверх `demo/page-budget.yaml`, и `dist check` в джобе `demo-site` покраснеет без изменения ядра.
   evidence: Implementation Notes 6.20d: упакованная сборка получила astro 7.5.2 против 7.4.2 рабочего пространства, байты страниц разошлись в обе стороны, бюджет — максимум двух сборок; дрейф зависимостей между прогонами CI не закреплён. С 2026-12-19 допуск 2% (`tolerance`) поглощает дрейф в несколько байт; открытым остаётся рост сверх 2% от нового выпуска.
   target: backlog
+  seen_again: spec-v0-10-0-strict-site-checks.md -- 2026-12-21 добавление `prettier-plugin-astro` в пакеты линта упакованного демо утяжелило JS gzip статьи на 1 байт (18861 → 18862) в двух сборках подряд: девзависимость меняет разрешение зависимостей сборки без lockfile; бюджет поднят на 1 байт, причина в бандле не найдена.
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
   summary: Цвета чипов измерений (`--color-dimension-*`) не проверяет ни одна проверка: Lighthouse называет чип `li.photo__tag`, и запись ядра `.photo__tag` принимает его на любом сайте, а `astrum-scena check contrast` токены измерений не сверяет.
   evidence: Ревью 6.20f (edge-case, находка 5): `node.selector` Lighthouse берёт первый класс элемента, у чипа это `photo__tag`, как у обычного тега; совпадение только по `node.selector` закреплено в замороженной части спеки. Решение владельца 2026-12-20 (вариант A): запись ядра покрывает и чипы, запись демо убрана, проверку токенов измерений в `check contrast` — в бэклог.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
-  summary: Тесты ядра, которые запускают CLI или интеграцию отдельным процессом, падают по таймауту vitest 5 с (хук `afterAll` — 10 с), когда `pnpm check` идёт на нагруженной машине; у проекта `core` в `vitest.config.ts` нет своего `testTimeout`, у `scripts` — 30 с.
-  evidence: Два прогона `pnpm check` 2026-12-20 при load average 5–8 (рядом работали другие приложения): 19, затем 6 таймаутов в `content-commands`, `factcheck-commands`, `images-commands`, `images-bucket`, `place-gps-bounds` и `index.test.ts`, каждый раз в других тестах, ни одной неверной проверки; те же шесть файлов отдельно — 152 теста зелёные за 34 с. Тесты 6.20f лёгкие (четыре файла за 2 с) и набор не утяжелили.
-  target: backlog
-  seen_again: spec-v0-9-2-a11y-and-site-checks.md -- 2026-12-21 `pnpm check` при load average 4–12: 5 таймаутов в `index.test.ts`, `activate.test.ts`, `content-commands.test.ts`, `factcheck-commands.test.ts`; те же файлы отдельно при load average 12 тоже упали по таймауту хуков, то есть нагрузка, а не изоляция — причина.
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md`
-  summary: `site.yml`, джоб `live`: на push в `main` при `deploy: true` отсутствие секрета `R2_IMAGES_*` — ошибка с именем переменной, на PR и при `deploy: false` — notice, как сейчас (BK24, `docs/backlog/bk24-live-without-secrets-on-main.md`).
-  evidence: решение владельца 2026-12-21 при разборе 0.9.2: сайт без секретов на `main` начнёт падать, то есть выпуск ломающий — уходит в `0.10.0` с разделом `UPGRADING.md`.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md`
-  summary: Prettier и Markdown-линт сайта в `gates` (или гейт `astrum-scena check`) с конфигами пресета ядра и скриптами шаблона `init`, без `src/content` (BK25, `docs/backlog/bk25-site-format-and-markdown-lint.md`).
-  evidence: решение владельца 2026-12-21 при разборе 0.9.2: неотформатированный сайт после обновления покраснеет — выпуск ломающий, `0.10.0`; контент `src/content` не проверяется (решение владельца там же).
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md`
-  summary: Гейт, который валит сайт с `live-checks: true` без `@aws-sdk/client-s3` локально, до CI, и шаг `UPGRADING.md` для созданных сайтов (часть BK20, `docs/backlog/bk20-optional-s3-peer-on-install.md`).
-  evidence: решение владельца 2026-12-21 при разборе 0.9.2: 0.9.2 берёт из BK20 только `init` и документацию; гейт делает красным сайт без пакета — выпуск ломающий, `0.10.0`. Локальный `astrum-scena check` не видит вход `live-checks` workflow, поэтому гейту нужен источник правды на уровне сайта о том, есть ли у сайта бакет, который читают и локальная проверка, и CI.
   target: backlog

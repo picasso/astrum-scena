@@ -1,6 +1,6 @@
 # BK25. Проверка форматирования и Markdown в CI сайта
 
-**Статус:** отложено
+**Статус:** в работе — спека [`spec-v0-10-0-strict-site-checks.md`](../../_bmad-output/implementation-artifacts/spec-v0-10-0-strict-site-checks.md)
 
 ## Зачем
 

@@ -38,6 +38,134 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `live`
+
+**Before:** On a push to `main` with `deploy: true`, the `live` job of `site.yml` skips with a
+notice when an R2 secret is missing, and production deploys without a live check of the bucket.
+
+**After:** On that run a missing `R2_IMAGES_ACCOUNT_ID`, `R2_IMAGES_ACCESS_KEY_ID`,
+`R2_IMAGES_SECRET_ACCESS_KEY` or `R2_IMAGES_BUCKET` fails `live` with
+`::error::live: <name> is required to deploy`, and the deploy waits for it. A pull request, a push to
+another branch and a run with `deploy: false` still skip with the notice. A site that deploys passes
+the four secrets in the caller job of its workflow:
+
+```yaml
+jobs:
+    site:
+        uses: <owner>/<repo>/.github/workflows/site.yml@<40-hex SHA> # v<version>
+        with:
+            deploy: true
+        secrets:
+            R2_IMAGES_ACCOUNT_ID: ${{ secrets.R2_IMAGES_ACCOUNT_ID }}
+            R2_IMAGES_ACCESS_KEY_ID: ${{ secrets.R2_IMAGES_ACCESS_KEY_ID }}
+            R2_IMAGES_SECRET_ACCESS_KEY: ${{ secrets.R2_IMAGES_SECRET_ACCESS_KEY }}
+            R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
+```
+
+A site that deploys without a bucket turns the live check off with `live-checks: false`.
+
+**Order:** Before the first push to `main` on this release: set the secrets in the repository, then
+bump the core and the `site.yml` reference.
+
+**Writers:** none.
+
+**Verify:** The push to `main` after the bump shows a green `live` job that ran
+`astrum-scena images check-live`, not the notice `live: skipped`; a pull request still shows the
+notice when it has no secrets.
+
+### `format:check`, `lint:md`
+
+**Before:** The `gates` job of `site.yml` runs the site's `lint` and `typecheck` scripts when they
+exist and checks neither the formatting nor the Markdown of the site.
+
+**After:** `gates` runs `pnpm run format:check` and `pnpm run lint:md` after the typecheck, both
+required: a site without either script fails. The scripts check every file of the site Prettier and
+markdownlint read, except `src/content`, the build output and the files the core writes in its own
+format (Prettier) or the fact-check packet (markdownlint), with the
+configs that extend the core's presets. `astrum-scena init` writes all of it for a new site; a site
+created earlier adds it by hand:
+
+```json
+{
+	"scripts": {
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"lint:md": "markdownlint-cli2 \"**/*.md\" \"!**/node_modules/**\" \"!dist/**\" \"!.astro/**\" \"!.cache/**\" \"!src/content/**\" \"!data/factcheck/review.md\""
+	}
+}
+```
+
+with the core's optional peers at its ranges:
+
+```sh
+pnpm add -D 'prettier@^3.9.5' 'prettier-plugin-astro@^0.14.1' 'markdownlint-cli2@^0.23.1'
+```
+
+the `prettier.config.mjs` and `.markdownlint.json` that `astrum-scena install`
+writes when the site has none, and a `.prettierignore` with the lines `src/content/` and
+`pnpm-workspace.yaml` (pnpm writes that file in its own style).
+
+**Order:** After the bump of the core and before the push: add the scripts, the packages and the
+files, run `pnpm format` once, commit the result, then push.
+
+**Writers:** `astrum-scena install` of the new core, for the two configs.
+
+**Verify:** `pnpm run format:check` and `pnpm run lint:md` exit 0, and the `Format` and `Markdown`
+steps of the next pull request's `gates` job are green.
+
+### `check images-bucket-peer`
+
+**Before:** A site whose derivatives a bucket serves (`images.publicOrigin` in `site.yaml`) may lack
+`@aws-sdk/client-s3`; `astrum-scena check` passes and only the `live` job of CI or a bucket command
+fails on the missing package.
+
+**After:** The new gate `images-bucket-peer`, part of `astrum-scena check`, fails such a site with
+`check images-bucket-peer FAIL: images.publicOrigin <origin> is a bucket; the bucket commands need
+@aws-sdk/client-s3 …` and the install command. A site without `publicOrigin` passes without the
+package.
+
+**Order:** Together with the bump of the core, before `astrum-scena check`.
+
+**Writers:** none; the site runs `pnpm add -D @aws-sdk/client-s3`.
+
+**Verify:** `pnpm exec astrum-scena check images-bucket-peer` reports `check images-bucket-peer OK`
+with `bucket: <origin>` or `no bucket: images.publicOrigin is unset`.
+
+### `check config-defaults`
+
+**Before:** `site.yaml` may write a key with the value the core gives it anyway, such as
+`publicPath: /media` without `publicOrigin`; the key silently keeps that value when a later core
+changes its default:
+
+```yaml
+images:
+    publicPath: /media
+    rights:
+        credit: Example
+viewer:
+    counter: off
+```
+
+**After:** The new gate `config-defaults`, part of `astrum-scena check`, fails while a key of
+`site.yaml` changes nothing in `site.lock.yaml`, naming the path of each such key; the site deletes
+them:
+
+```yaml
+images:
+    rights:
+        credit: Example
+```
+
+A key whose deletion changes the lock or breaks the config stays.
+
+**Order:** After the bump of the core: delete the keys the gate names, then run
+`astrum-scena config resolve`, which must leave `site.lock.yaml` unchanged.
+
+**Writers:** `astrum-scena config resolve` of the new core.
+
+**Verify:** `pnpm exec astrum-scena check config-defaults` reports `check config-defaults OK`, and
+`git diff site.lock.yaml` is empty after the resolve.
+
 ## [0.9.0] - 2026-12-20
 
 ### `--color-accent-text`

@@ -7,6 +7,17 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the `live` job of `site.yml` fails on a push to `main` with `deploy: true` when an `R2_IMAGES_*` secret is missing, with `live: <name> is required to deploy`, so production never ships without the live check of its bucket; a pull request, another branch and `deploy: false` still skip with a notice, and a site that deploys without a bucket sets `live-checks: false`.
+- **Breaking:** the `gates` job of `site.yml` runs the site's `format:check` and `lint:md` scripts after the typecheck, both required. `astrum-scena init` writes them (with `format`), the devDependencies `prettier`, `prettier-plugin-astro` and `markdownlint-cli2` at the ranges of the core's optional peers, `markdownlint-cli2` now among them, and a `.prettierignore`; Prettier and markdownlint check every file of the site but `src/content`, the build output and the files the core writes, with the configs `install` writes over the core's presets.
+- **Breaking:** the gate `images-bucket-peer` of `astrum-scena check` fails a site with `images.publicOrigin` that lacks `@aws-sdk/client-s3`, naming `pnpm add -D @aws-sdk/client-s3`, instead of the `live` job of CI failing on it later; a site without a bucket passes without the package.
+- **Breaking:** the gate `config-defaults` of `astrum-scena check` fails on each key of `site.yaml` whose deletion leaves `site.lock.yaml` as it is, naming its path, so a key that repeats a core default no longer pins the old value when the default changes; a key whose deletion changes the lock or breaks the config passes. The demo drops none, since its `site.yaml` already holds only its own values.
+
+### Fixed
+
+- The unit tests of the core run with a 30 s test timeout, as the repository's script tests do, and a 30 s hook timeout, which the script tests keep at the default 10 s, so the tests that copy the demo and spawn git and node no longer time out on a loaded machine.
+
 ## [0.9.2] - 2026-12-21
 
 ### Changed

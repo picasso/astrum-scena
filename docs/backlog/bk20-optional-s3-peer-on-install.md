@@ -1,7 +1,7 @@
 # BK20. Необязательный пир `@aws-sdk/client-s3` при установке сайта
 
-**Статус:** в работе — спека [`spec-v0-9-2-a11y-and-site-checks.md`](../../_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md) берёт `init` и документацию; гейт и шаг
-`UPGRADING.md` — в `0.10.0` (`deferred-work.md`, `target: backlog`)
+**Статус:** в работе — `init` и документация сделаны в 0.9.2 (PR #25); гейт `images-bucket-peer` и шаг
+`UPGRADING.md` — спека [`spec-v0-10-0-strict-site-checks.md`](../../_bmad-output/implementation-artifacts/spec-v0-10-0-strict-site-checks.md)
 
 ## Зачем
 
