@@ -16,8 +16,9 @@ lives in the site.
 
 ## Installation
 
-The package is released together with the core under one version, so a site installs the exact
-version of its core, then lets the core install the package's skill:
+The package is released together with the core under one version, recorded in
+[`CHANGELOG.md`](https://github.com/picasso/astrum-scena/blob/main/CHANGELOG.md), so a site installs
+the exact version of its core, then lets the core install the package's skill:
 
 ```sh
 pnpm add --save-exact @picasso-ai/astrum-scena-migrate-wp@<core-version>

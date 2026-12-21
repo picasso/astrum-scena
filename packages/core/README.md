@@ -76,6 +76,8 @@ Until the first site adopts the core, its version is `0.y.z`, where a breaking r
 any other `z`, and a site pins the exact version; from `1.0.0` it follows semver. Every breaking release
 has a section in [`UPGRADING.md`](https://github.com/picasso/astrum-scena/blob/main/UPGRADING.md), which a site applies one release at a time;
 the [version policy](docs/versions.md#versions) and [upgrading](docs/upgrading.md) describe both.
+What each release changed is in
+[`CHANGELOG.md`](https://github.com/picasso/astrum-scena/blob/main/CHANGELOG.md).
 
 ## License
 
