@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-21
+
 ### Changed
 
 - The READMEs of both packages link to this changelog, so the npm page leads to what each release changed.
