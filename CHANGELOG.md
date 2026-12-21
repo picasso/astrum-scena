@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
 ### Changed
 
 - **Breaking:** the `live` job of `site.yml` fails on a push to `main` with `deploy: true` when an `R2_IMAGES_*` secret is missing, with `live: <name> is required to deploy`, so production never ships without the live check of its bucket; a pull request, another branch and `deploy: false` still skip with a notice, and a site that deploys without a bucket sets `live-checks: false`.
