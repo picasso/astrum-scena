@@ -1,0 +1,4 @@
+# the authors' content under src/content is never formatted
+src/content/
+# written by pnpm, which init only merges allowBuilds into, as pnpm's lockfile
+pnpm-workspace.yaml

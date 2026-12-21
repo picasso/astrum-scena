@@ -24,7 +24,7 @@ pages:
     - name: article
       route: /en/articles/waiting-for-the-tide/
       css: { raw: 81944, gzip: 19453 }
-      js: { raw: 51971, gzip: 18861 }
+      js: { raw: 51971, gzip: 18862 }
     - name: contacts
       route: /en/contacts/
       css: { raw: 56340, gzip: 13035 }

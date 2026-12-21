@@ -1,0 +1,3 @@
+{
+	"extends": "@picasso-ai/astrum-scena/markdownlint.json"
+}

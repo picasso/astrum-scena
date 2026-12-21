@@ -836,3 +836,20 @@
   summary: Пороги Lighthouse демо (`demo/lighthouse.yaml`, performance и accessibility 0.9) выставлены по локальному прогону lhci, а не по первому прогону на раннере CI с запасом ~0.03, как требуют Design Notes 6.20d; джоб `demo` может краснеть от шума раннера или пропустить регрессию.
   evidence: Ревью 6.20d, итерация 2 (blind): локально худший маршрут — performance 0.98, accessibility 0.95; прогона `site.yml` с Lighthouse в CI ещё не было. Решает отчёт шардов `lighthouse <n>` первого PR. Два прогона шардов PR #23 (2026-12-19): худший маршрут `/en/contacts/` — performance 0.94, accessibility 0.93, LCP 2946–2953 мс; между прогонами performance ±0.01, LCP и FCP до 90 мс. Пороги: performance 0.91, accessibility 0.9, LCP 3200.
   closed_by: spec-6-20d-lighthouse-and-page-budget.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
+  summary: Тесты ядра, которые запускают CLI или интеграцию отдельным процессом, падают по таймауту vitest 5 с (хук `afterAll` — 10 с), когда `pnpm check` идёт на нагруженной машине; у проекта `core` в `vitest.config.ts` нет своего `testTimeout`, у `scripts` — 30 с.
+  evidence: Два прогона `pnpm check` 2026-12-20 при load average 5–8 (рядом работали другие приложения): 19, затем 6 таймаутов в `content-commands`, `factcheck-commands`, `images-commands`, `images-bucket`, `place-gps-bounds` и `index.test.ts`, каждый раз в других тестах, ни одной неверной проверки; те же шесть файлов отдельно — 152 теста зелёные за 34 с. Тесты 6.20f лёгкие (четыре файла за 2 с) и набор не утяжелили.
+  seen_again: spec-v0-9-2-a11y-and-site-checks.md -- 2026-12-21 `pnpm check` при load average 4–12: 5 таймаутов в `index.test.ts`, `activate.test.ts`, `content-commands.test.ts`, `factcheck-commands.test.ts`; те же файлы отдельно при load average 12 тоже упали по таймауту хуков, то есть нагрузка, а не изоляция — причина.
+  closed_by: spec-v0-10-0-strict-site-checks.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md`
+  summary: `site.yml`, джоб `live`: на push в `main` при `deploy: true` отсутствие секрета `R2_IMAGES_*` — ошибка с именем переменной, на PR и при `deploy: false` — notice, как сейчас (BK24, `docs/backlog/bk24-live-without-secrets-on-main.md`).
+  evidence: решение владельца 2026-12-21 при разборе 0.9.2: сайт без секретов на `main` начнёт падать, то есть выпуск ломающий — уходит в `0.10.0` с разделом `UPGRADING.md`.
+  closed_by: spec-v0-10-0-strict-site-checks.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md`
+  summary: Prettier и Markdown-линт сайта в `gates` (или гейт `astrum-scena check`) с конфигами пресета ядра и скриптами шаблона `init`, без `src/content` (BK25, `docs/backlog/bk25-site-format-and-markdown-lint.md`).
+  evidence: решение владельца 2026-12-21 при разборе 0.9.2: неотформатированный сайт после обновления покраснеет — выпуск ломающий, `0.10.0`; контент `src/content` не проверяется (решение владельца там же).
+  closed_by: spec-v0-10-0-strict-site-checks.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md`
+  summary: Гейт, который валит сайт с `live-checks: true` без `@aws-sdk/client-s3` локально, до CI, и шаг `UPGRADING.md` для созданных сайтов (часть BK20, `docs/backlog/bk20-optional-s3-peer-on-install.md`).
+  evidence: решение владельца 2026-12-21 при разборе 0.9.2: 0.9.2 берёт из BK20 только `init` и документацию; гейт делает красным сайт без пакета — выпуск ломающий, `0.10.0`. Локальный `astrum-scena check` не видит вход `live-checks` workflow, поэтому гейту нужен источник правды на уровне сайта о том, есть ли у сайта бакет, который читают и локальная проверка, и CI.
+  closed_by: spec-v0-10-0-strict-site-checks.md

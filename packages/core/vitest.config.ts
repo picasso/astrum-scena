@@ -19,6 +19,9 @@ export default getViteConfig(
 			root: DEMO_ROOT,
 			dir: CORE_DIR,
 			include: ['src/**/*.test.{ts,tsx}'],
+			// the gate tests copy the demo and spawn git and node, as the scripts project's do
+			testTimeout: 30_000,
+			hookTimeout: 30_000,
 			// they need a site without brand logos (vitest.no-brand.config.ts)
 			exclude: ['**/node_modules/**', 'src/**/*.no-brand.test.ts'],
 		},

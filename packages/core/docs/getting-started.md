@@ -85,9 +85,14 @@ pnpm exec astrum-scena check
 
 It adds the missing
 `type`, `version`, `packageManager` (the pnpm running it, or a warning), scripts and the
-devDependencies `husky`, which runs the `commit-msg` hook, and `@aws-sdk/client-s3` at the range of
-the core's optional peer, which the bucket commands and the `live` job of the CI it writes need, to
-`package.json`, merges the build
+devDependencies to `package.json`: `husky`, which runs the `commit-msg` hook, and at the ranges of the
+core's optional peers `@aws-sdk/client-s3`, which the bucket commands and the `live` job of the CI it
+writes need, and `prettier`, `prettier-plugin-astro` and `markdownlint-cli2`, which run the scripts
+`format:check` and `lint:md` that the `gates` job of that CI runs. Next to the `prettier.config.mjs`
+and `.markdownlint.json` that extend the core's presets it writes a `.prettierignore` that leaves
+`src/content` and pnpm's `pnpm-workspace.yaml` out; `lint:md` leaves it out too, with the build output and the fact-check packet the core writes, and
+lints the skills and agents `install` writes with the rest.
+It merges the build
 scripts it allows into the `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every
 other file of the skeleton that already exists, writing nothing.
 
@@ -172,9 +177,12 @@ in a `package.json` with `"type": "module"`:
     ```
 
 7. Alias the commands the site uses in its package scripts (`"check:site": "astrum-scena check"`),
-   then build with `astro build`. The optional peers (`prettier`, `@aws-sdk/client-s3` and the ESLint
-   plugins) are added only by a site that runs the commands needing them; a site with an image bucket
-   needs `@aws-sdk/client-s3` ([the image bucket](infrastructure.md#the-image-bucket)).
+   then build with `astro build`. The site's CI runs its scripts `format:check` and `lint:md`, so the
+   site adds them, `prettier`, `prettier-plugin-astro`, `markdownlint-cli2` and a `.prettierignore`
+   with `src/content/` as `init` does ([upgrading](upgrading.md)). The other optional peers
+   (`@aws-sdk/client-s3` and the ESLint plugins) are added only by a site that runs the commands
+   needing them; a site with an image bucket needs `@aws-sdk/client-s3`, and the gate
+   `images-bucket-peer` fails without it ([the image bucket](infrastructure.md#the-image-bucket)).
 
 8. Name the typical pages of the site in `page-budget.yaml` and record their weights after the build,
    and name the pages and thresholds of Lighthouse CI in `lighthouse.yaml`

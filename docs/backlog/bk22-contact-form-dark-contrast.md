@@ -1,6 +1,6 @@
 # BK22. Контраст формы контактов
 
-**Статус:** в работе — спека [`spec-v0-9-2-a11y-and-site-checks.md`](../../_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md)
+**Статус:** сделано — выпуск 0.9.2, PR #25, 2026-12-21; спека [`spec-v0-9-2-a11y-and-site-checks.md`](../../_bmad-output/implementation-artifacts/spec-v0-9-2-a11y-and-site-checks.md)
 
 ## Зачем
 

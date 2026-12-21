@@ -1565,6 +1565,21 @@ export function assertSiteGates(site: string, runScript: ScriptRunner): void {
 		throw new Error(`${BIN} check in the packed demo:\n  ${problems.join('\n  ')}`)
 }
 
+// the format and Markdown steps of the gates job of site.yml: the site's own scripts, which init writes
+export const SITE_FORMAT_SCRIPTS = ['format:check', 'lint:md'] as const
+
+export function assertSiteFormatScripts(
+	site: string,
+	runScript: (site: string, script: string) => BuildResult,
+	where: string,
+): void {
+	for (const script of SITE_FORMAT_SCRIPTS) {
+		const result = runScript(site, script)
+		if (result.status !== 0)
+			throw new Error(`pnpm run ${script} failed in ${where}:\n${result.output.slice(-2000)}`)
+	}
+}
+
 export type BinRunner = (
 	site: string,
 	args: readonly string[],
@@ -1783,12 +1798,13 @@ export function assertBuildIgnoredByFormatter(site: string, runTool: ToolRunner)
 }
 
 // the dev dependencies a site adds for the core's presets: ESLint and the optional peers of its style,
-// Prettier and markdownlint, at the versions this repository lints with
+// Prettier with its Astro plugin and markdownlint, at the versions this repository lints with
 export const SITE_LINT_PACKAGES = [
 	'eslint',
 	'typescript-eslint',
 	'eslint-plugin-simple-import-sort',
 	'prettier',
+	'prettier-plugin-astro',
 	'markdownlint-cli2',
 ]
 
@@ -1957,6 +1973,11 @@ export function assertInitSite(
 		throw new Error(
 			`${BIN} check in the site from init reported no OK for ${silent.join(', ')}`,
 		)
+	assertSiteFormatScripts(
+		site,
+		(cwd, script) => runners.pnpm(cwd, ['run', script]),
+		'the site from init',
+	)
 	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
 		FONT_FILE.test(file),
 	)
@@ -2901,6 +2922,7 @@ export async function buildPackedDemo({
 	assertContactExport(site, runSiteTool)
 	assertMdxComponentTypes(site, runSiteTool)
 	assertSiteGates(site, runSiteScript)
+	assertSiteFormatScripts(site, runSiteScript, 'the packed demo')
 	assertCoreVersionGate(site, runSiteBin)
 	assertImageCommands(site, runSiteBin)
 	assertContentCommands(site, runSiteBin)

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
 	mkdirSync,
@@ -49,6 +50,7 @@ import {
 	mergeWorkspace,
 	pnpmFromUserAgent,
 	SHA_PLACEHOLDER,
+	SITE_OPTIONAL_PEERS,
 	SITE_PEERS,
 	SITE_SCRIPTS,
 	SITE_VERSION,
@@ -148,10 +150,19 @@ describe('astrum-scena init', () => {
 				'check:site': 'astrum-scena check',
 				'config:resolve': 'astrum-scena config resolve',
 				'layout:tokens': 'astrum-scena layout-tokens',
+				format: 'prettier --write .',
+				'format:check': 'prettier --check .',
+				'lint:md': SITE_SCRIPTS['lint:md'],
 				prepare: 'husky',
 			},
-			// the template CI passes the R2 secrets, and the live checks open the bucket through the SDK
-			devDependencies: { husky: '^9.1.7', [S3_PACKAGE]: core.peerDependencies[S3_PACKAGE] },
+			// the template CI passes the R2 secrets, and the live checks open the bucket through the SDK;
+			// the format and Markdown steps of its gates run the site's Prettier and markdownlint
+			devDependencies: {
+				husky: '^9.1.7',
+				...Object.fromEntries(
+					SITE_OPTIONAL_PEERS.map((name) => [name, core.peerDependencies[name]]),
+				),
+			},
 		})
 		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
 		expect(agents.startsWith(COMMITS_SECTION_TEXT)).toBe(true)
@@ -196,6 +207,51 @@ describe('astrum-scena init', () => {
 		expect(gates.status, `${gates.stdout}${gates.stderr}`).toBe(0)
 		for (const gate of GATES) expect(gates.stdout).toContain(`check ${gate} OK`)
 		expect(gates.stdout).toContain('the workflows run site.yml')
+	})
+
+	it('passes the format and Markdown scripts the gates job of the CI runs, src/content left out', async () => {
+		const root = makeRoot()
+		expect((await init(root)).status).toBe(0)
+		// the core as the site installs it, and the tools of this repository at the core's ranges
+		mkdirSync(path.join(root, 'node_modules', path.dirname(core.name)), { recursive: true })
+		symlinkSync(CORE_ROOT, path.join(root, 'node_modules', core.name))
+		const bin = path.join(CORE_ROOT, '..', '..', 'node_modules', '.bin')
+		const script = (name: string) =>
+			spawnSync('sh', ['-c', SITE_SCRIPTS[name]!], {
+				cwd: root,
+				encoding: 'utf8',
+				env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` },
+			})
+		// the skills and agents install wrote are linted with the rest and pass the preset
+		expect(readdirSync(path.join(root, '.claude', 'skills')).length).toBeGreaterThan(0)
+		for (const name of ['format:check', 'lint:md']) {
+			const result = script(name)
+			expect(result.status, `${name}: ${result.stdout}${result.stderr}`).toBe(0)
+		}
+
+		const content = path.join(root, 'src', 'content', 'legal', 'draft.en.md')
+		writeFileSync(content, '#  Draft   \n\n\n* one\n+ two\n')
+		for (const name of ['format:check', 'lint:md']) expect(script(name).status, name).toBe(0)
+
+		const ownSkill = path.join(root, '.claude', 'skills', 'site-own')
+		mkdirSync(ownSkill)
+		writeFileSync(path.join(ownSkill, 'SKILL.md'), '#Own skill\n')
+		const skill = script('lint:md')
+		expect(skill.status).toBe(1)
+		expect(`${skill.stdout}${skill.stderr}`).toContain('.claude/skills/site-own/SKILL.md:1')
+		rmSync(ownSkill, { recursive: true })
+
+		writeFileSync(path.join(root, 'README.md'), '#Site\n')
+		writeFileSync(
+			path.join(root, 'src', 'theme', 'extra.css'),
+			'.extra{color:var(--color-accent)}\n',
+		)
+		const format = script('format:check')
+		expect(format.status).toBe(1)
+		expect(`${format.stdout}${format.stderr}`).toContain('src/theme/extra.css')
+		const markdown = script('lint:md')
+		expect(markdown.status).toBe(1)
+		expect(`${markdown.stdout}${markdown.stderr}`).toContain('README.md:1')
 	})
 
 	it('writes a ci.yml whose caller job runs site.yml with what site.yml declares', async () => {
@@ -390,10 +446,23 @@ describe('astrum-scena init', () => {
 
 describe('mergeManifest', () => {
 	const DEV = siteDevDependencies(core)
+	// each package init adds, at a version of the site's own
+	const PINNED = Object.fromEntries(Object.keys(DEV).map((name) => [name, '1.0.0']))
 
-	it('takes the S3 SDK range from the peer of the core', () => {
-		expect(DEV).toEqual({ husky: '^9.1.7', [S3_PACKAGE]: core.peerDependencies[S3_PACKAGE] })
-		expect(DEV[S3_PACKAGE]).toMatch(/^\^\d/)
+	it('takes the range of each optional peer it adds from the core', () => {
+		expect(SITE_OPTIONAL_PEERS).toEqual([
+			S3_PACKAGE,
+			'prettier',
+			'prettier-plugin-astro',
+			'markdownlint-cli2',
+		])
+		expect(DEV).toEqual({
+			husky: '^9.1.7',
+			...Object.fromEntries(
+				SITE_OPTIONAL_PEERS.map((name) => [name, core.peerDependencies[name]]),
+			),
+		})
+		for (const name of SITE_OPTIONAL_PEERS) expect(DEV[name], name).toMatch(/^\^\d/)
 		expect(() => siteDevDependencies({ ...core, peerDependencies: {} })).toThrow(
 			`declares no peer ${S3_PACKAGE}`,
 		)
@@ -409,9 +478,12 @@ describe('mergeManifest', () => {
 			'script check:site',
 			'script config:resolve',
 			'script layout:tokens',
+			'script format',
+			'script format:check',
+			'script lint:md',
 			'script prepare',
 			'devDependency husky',
-			`devDependency ${S3_PACKAGE}`,
+			...SITE_OPTIONAL_PEERS.map((name) => `devDependency ${name}`),
 		])
 		expect(merged).toMatch(/^\{\n {2}"name"/)
 		expect((JSON.parse(merged) as { scripts: object }).scripts).toMatchObject({ build: 'x' })
@@ -423,7 +495,7 @@ describe('mergeManifest', () => {
 			version: '1.0.0',
 			packageManager: 'pnpm@9.0.0',
 			scripts: SITE_SCRIPTS,
-			devDependencies: { husky: '9.0.0', [S3_PACKAGE]: '3.0.0' },
+			devDependencies: PINNED,
 		})
 		expect(mergeManifest(text, 'pnpm@11.14.0', DEV)).toEqual({ text, added: [] })
 	})
@@ -434,7 +506,7 @@ describe('mergeManifest', () => {
 			type: 'module',
 			version: '1.0.0',
 			scripts,
-			dependencies: { husky: '9.0.0', [S3_PACKAGE]: '3.0.0' },
+			dependencies: PINNED,
 		})
 		expect(mergeManifest(text, undefined, DEV)).toEqual({ text, added: [] })
 		const devOnly = JSON.stringify({
@@ -444,10 +516,14 @@ describe('mergeManifest', () => {
 			devDependencies: { prettier: '3.0.0' },
 		})
 		const merged = mergeManifest(devOnly, undefined, DEV)
-		expect(merged.added).toEqual(['devDependency husky', `devDependency ${S3_PACKAGE}`])
+		expect(merged.added).toEqual(
+			Object.keys(DEV)
+				.filter((name) => name !== 'prettier')
+				.map((name) => `devDependency ${name}`),
+		)
 		expect(JSON.parse(merged.text)).toMatchObject({
 			scripts: { prepare: 'pnpm build' },
-			devDependencies: { prettier: '3.0.0', husky: '^9.1.7', [S3_PACKAGE]: DEV[S3_PACKAGE] },
+			devDependencies: { ...DEV, prettier: '3.0.0' },
 		})
 	})
 
@@ -456,7 +532,7 @@ describe('mergeManifest', () => {
 			type: 'module',
 			version: '1.0.0',
 			scripts: SITE_SCRIPTS,
-			devDependencies: { husky: '9.0.0', [S3_PACKAGE]: '3.0.0' },
+			devDependencies: PINNED,
 		})
 		expect(mergeManifest(text, undefined, DEV)).toEqual({ text, added: [] })
 	})

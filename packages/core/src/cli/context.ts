@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { PrettierImport } from './content/prettier.ts'
 import type { FetchLike } from './images/public-domain-check.ts'
 import type { BucketOpener } from './images/r2-client.ts'
+import type { S3Import } from './images/s3-client.ts'
 import { BIN } from './registry.ts'
 import type { SourceFile, Trees } from './trees.ts'
 
@@ -27,6 +28,8 @@ export type CliContext = {
 	fetch?: FetchLike
 	// the import of the optional prettier peer: the bin leaves it unset, tests simulate its absence
 	importPrettier?: PrettierImport
+	// the import of the optional S3 SDK peer for the gate that requires it: tests simulate its absence
+	importS3?: S3Import
 	// the child process of a command that hands over to another tool, such as lhci: the bin runs it
 	// with the output inherited, tests record the call
 	spawn?: ProcessRunner

@@ -193,6 +193,15 @@ jobs:
               if: needs.reuse.outputs.verified != 'true'
               run: pnpm run --if-present typecheck
 
+            # the site's own scripts with the core's presets; src/content is the authors', never checked
+            - name: Format
+              if: needs.reuse.outputs.verified != 'true'
+              run: pnpm run format:check
+
+            - name: Markdown
+              if: needs.reuse.outputs.verified != 'true'
+              run: pnpm run lint:md
+
             # CI=true: the gate core-version fails on a core linked with `pnpm link`
             - name: Gates (astrum-scena check)
               if: needs.reuse.outputs.verified != 'true'
@@ -302,9 +311,15 @@ jobs:
                   R2_IMAGES_ACCESS_KEY_ID: ${{ secrets.R2_IMAGES_ACCESS_KEY_ID }}
                   R2_IMAGES_SECRET_ACCESS_KEY: ${{ secrets.R2_IMAGES_SECRET_ACCESS_KEY }}
                   R2_IMAGES_BUCKET: ${{ secrets.R2_IMAGES_BUCKET }}
+                  # a release to production never ships without the live check of its bucket
+                  DEPLOY: ${{ inputs.deploy && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
               run: |
                   for name in R2_IMAGES_ACCOUNT_ID R2_IMAGES_ACCESS_KEY_ID R2_IMAGES_SECRET_ACCESS_KEY R2_IMAGES_BUCKET; do
                       if [[ -z "${!name}" ]]; then
+                          if [[ "$DEPLOY" == true ]]; then
+                              echo "::error::live: ${name} is required to deploy"
+                              exit 1
+                          fi
                           echo "::notice::live: skipped — ${name} is not available"
                           echo "available=false" >> "$GITHUB_OUTPUT"
                           exit 0

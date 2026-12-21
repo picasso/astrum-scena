@@ -7,8 +7,10 @@ import {
 	APPROVE_BUILDS_ARGS,
 	installCommands,
 	SITE_PEERS,
+	SITE_SCRIPTS,
 } from '../packages/core/src/cli/commands/init.ts'
-import { supportedPnpmText } from './build-demo-from-pack.ts'
+import { GATES } from '../packages/core/src/cli/registry.ts'
+import { SITE_FORMAT_SCRIPTS, supportedPnpmText } from './build-demo-from-pack.ts'
 
 const CORE_DIR = join(import.meta.dirname, '..', 'packages', 'core')
 const CORE = JSON.parse(readFileSync(join(CORE_DIR, 'package.json'), 'utf8')) as {
@@ -22,13 +24,21 @@ const GUIDE_VERSION = '0.y.z'
 const GUIDES = ['README.md', join('docs', 'getting-started.md')]
 const DEMO = JSON.parse(
 	readFileSync(join(CORE_DIR, '..', '..', 'demo', 'package.json'), 'utf8'),
-) as { dependencies: Record<string, string> }
+) as { dependencies: Record<string, string>; scripts: Record<string, string> }
 
 // the packed demo installs the site from init with the demo's ranges, the guides with the core's
 it('the demo depends on each peer at the range the core declares', () =>
 	expect(Object.fromEntries(SITE_PEERS.map((name) => [name, DEMO.dependencies[name]]))).toEqual(
 		Object.fromEntries(SITE_PEERS.map((name) => [name, CORE.peerDependencies[name]])),
 	))
+
+// CI runs the demo through site.yml, whose gates job runs these scripts of the site
+it('the demo runs the format and Markdown scripts init gives a site, and a script per gate', () => {
+	for (const script of SITE_FORMAT_SCRIPTS)
+		expect(DEMO.scripts[script], script).toBe(SITE_SCRIPTS[script])
+	for (const gate of GATES)
+		expect(DEMO.scripts[`check:${gate}`], gate).toBe(`astrum-scena check ${gate}`)
+})
 
 // the lines of the `sh` block that adds the core
 function installBlock(file: string): string[] {
