@@ -217,6 +217,19 @@ describe('site.yml', () => {
 		expect(runs).toContain('pnpm exec astro build')
 	})
 
+	it("checks the site's format and Markdown with its own scripts, never optional, before the gates", () => {
+		const runs = steps('gates').map((step) => step.run ?? '')
+		const order = [
+			'pnpm run --if-present lint',
+			'pnpm run --if-present typecheck',
+			'pnpm run format:check',
+			'pnpm run lint:md',
+			'pnpm exec astrum-scena check',
+		].map((run) => runs.indexOf(run))
+		expect(order).not.toContain(-1)
+		expect(order).toEqual([...order].sort((a, b) => a - b))
+	})
+
 	it('fails the gates on a lagging fact-check ledger and checks the build it made', () => {
 		const runs = steps('gates').map((step) => step.run ?? '')
 		const gates = runs.indexOf('pnpm exec astrum-scena check')
@@ -297,6 +310,8 @@ describe('site.yml', () => {
 		const SKIPPABLE = [
 			'pnpm run --if-present lint',
 			'pnpm run --if-present typecheck',
+			'pnpm run format:check',
+			'pnpm run lint:md',
 			'pnpm exec astrum-scena check',
 			'pnpm exec astrum-scena content factcheck extract --check',
 		]
@@ -610,6 +625,55 @@ describe('site.yml', () => {
 		})
 	})
 
+	describe('live without a secret', () => {
+		const gate = steps('live')[0]!
+		const env = (missing: string, deploy: string) => ({
+			...Object.fromEntries(
+				R2_ENV_VARS.filter((name) => name !== missing).map((name) => [name, 'x']),
+			),
+			DEPLOY: deploy,
+		})
+
+		it('reads whether the run deploys as the notice of the skipped jobs does', () => {
+			const skipped = steps('gates').find((step) => step.name === 'Skipped jobs')!
+			expect(gate.env!.DEPLOY).toBe(skipped.env!.DEPLOY)
+			expect(Object.keys(gate.env!).sort()).toEqual([...R2_ENV_VARS, 'DEPLOY'].sort())
+		})
+
+		it.each([
+			['a push to main with deploy: true', true, 'push', 'refs/heads/main', true],
+			['a pull request', true, 'pull_request', 'refs/pull/1/merge', false],
+			['a push to another branch', true, 'push', 'refs/heads/feature', false],
+			['a push to main with deploy: false', false, 'push', 'refs/heads/main', false],
+		] as const)('deploys on %s: %s', (_, deploy, event_name, ref, expected) => {
+			expect(
+				evaluate(gate.env!.DEPLOY!, { inputs: { deploy }, github: { event_name, ref } }),
+			).toBe(expected)
+		})
+
+		it.each(R2_ENV_VARS)('fails a deploying run without %s', (missing) => {
+			const result = runScript(gate.run!, env(missing, 'true'))
+			expect(result.status).toBe(1)
+			expect(result.stdout).toBe(`::error::live: ${missing} is required to deploy\n`)
+			expect(result.output).toBe('')
+		})
+
+		it('skips with a notice when the run does not deploy (a pull request, another branch, deploy: false)', () => {
+			const result = runScript(gate.run!, env('R2_IMAGES_BUCKET', 'false'))
+			expect(result.status).toBe(0)
+			expect(result.stdout).toBe(
+				'::notice::live: skipped — R2_IMAGES_BUCKET is not available\n',
+			)
+			expect(result.output).toBe('available=false\n')
+		})
+
+		it.each(['true', 'false'])('runs with every secret (deploy %s)', (deploy) => {
+			const result = runScript(gate.run!, env('', deploy))
+			expect(result.status).toBe(0)
+			expect(result.output).toBe('available=true\n')
+		})
+	})
+
 	it.each([
 		['live', R2_ENV_VARS],
 		['deploy', CLOUDFLARE_SECRETS],
@@ -617,7 +681,11 @@ describe('site.yml', () => {
 	] as const)('%s skips its work with a notice without a secret', (job, secrets) => {
 		const [gate, ...rest] = steps(job)
 		expect(gate!.id).toBe('secrets')
-		expect(Object.keys(gate!.env!).sort()).toEqual([...secrets].sort())
+		expect(
+			Object.keys(gate!.env!)
+				.filter((name) => name !== 'DEPLOY')
+				.sort(),
+		).toEqual([...secrets].sort())
 		for (const missingName of secrets) {
 			const missing = runScript(
 				gate!.run!,
