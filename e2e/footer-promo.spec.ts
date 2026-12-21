@@ -106,6 +106,19 @@ test.describe('footer promo', () => {
 		expect(sets.size).toBeGreaterThan(1)
 	})
 
+	// the visible title inside the link names it, so an image alt would be read twice
+	test('names each link by its title and leaves the thumbnail decorative', async ({ page }) => {
+		await page.goto(promoArticle.href(referenceLocale))
+		const links = page.locator('.footer-recent__link')
+		expect(await links.count()).toBeGreaterThan(0)
+		for (const link of await links.all()) {
+			await expect(link.locator('img.footer-recent__img')).toHaveAttribute('alt', '')
+			const title = (await link.locator('.footer-recent__title').textContent())?.trim() ?? ''
+			expect(title).not.toBe('')
+			await expect(link).toHaveAccessibleName(title)
+		}
+	})
+
 	test('stays inside the footer and names the section', async ({ page }) => {
 		await page.goto(promoArticle.href(referenceLocale))
 		const section = page.locator('section.footer-recent')
