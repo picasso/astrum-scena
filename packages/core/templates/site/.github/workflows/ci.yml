@@ -16,7 +16,8 @@ jobs:
             contents: read
             actions: read
             deployments: write
-        # `deploy: true` needs wrangler (`pnpm add -D wrangler`) and a wrangler.toml; `public-env`
+        # `deploy: true` needs wrangler (`pnpm add -D wrangler`), a wrangler.toml and, unless
+        # `live-checks: false`, the four R2 secrets, without which the live check fails; `public-env`
         # passes the PUBLIC_* build variables, e.g. PUBLIC_TURNSTILE_SITE_KEY=${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
         with:
             deploy: false

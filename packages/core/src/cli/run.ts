@@ -4,6 +4,7 @@ import path from 'node:path'
 import { SITE_CONFIG_PATH } from '../config/lock.ts'
 import { checkAcceptedFindings } from './commands/check-accepted-findings.ts'
 import { checkColorLiterals } from './commands/check-color-literals.ts'
+import { checkConfigDefaults } from './commands/check-config-defaults.ts'
 import { checkConfigLock } from './commands/check-config-lock.ts'
 import { checkContrast } from './commands/check-contrast.ts'
 import { checkCoreVersion } from './commands/check-core-version.ts'
@@ -36,6 +37,7 @@ import {
 	translationMarkerConfirm,
 } from './content/commands/translation-marker.ts'
 import { type CliContext, toLabel } from './context.ts'
+import { checkImagesBucketPeer } from './images/commands/check-images-bucket-peer.ts'
 import { checkImagesPolicy } from './images/commands/check-images-policy.ts'
 import { checkImagesPublicConfig } from './images/commands/check-images-public-config.ts'
 import { checkPlaceGpsBounds } from './images/commands/check-place-gps-bounds.ts'
@@ -75,6 +77,7 @@ type Runner = (context: CliContext) => number | Promise<number>
 
 const GATE_RUNNERS: Record<Gate, Runner> = {
 	'config-lock': checkConfigLock,
+	'config-defaults': checkConfigDefaults,
 	'layout-tokens': checkLayoutTokens,
 	'color-literals': checkColorLiterals,
 	contrast: checkContrast,
@@ -83,6 +86,7 @@ const GATE_RUNNERS: Record<Gate, Runner> = {
 	'image-files': checkImageFiles,
 	'images-policy': checkImagesPolicy,
 	'images-public-config': checkImagesPublicConfig,
+	'images-bucket-peer': checkImagesBucketPeer,
 	'place-gps-bounds': checkPlaceGpsBounds,
 	content: checkContent,
 	factcheck: checkFactcheck,

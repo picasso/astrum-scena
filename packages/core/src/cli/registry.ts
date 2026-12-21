@@ -9,6 +9,7 @@ export const HELP_OPTION = '--help'
 
 export const GATES = [
 	'config-lock',
+	'config-defaults',
 	'layout-tokens',
 	'color-literals',
 	'contrast',
@@ -17,6 +18,7 @@ export const GATES = [
 	'image-files',
 	'images-policy',
 	'images-public-config',
+	'images-bucket-peer',
 	'place-gps-bounds',
 	'content',
 	'factcheck',
@@ -38,6 +40,10 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	'config-lock': {
 		contract: 'site.lock.yaml is what resolving site.yaml over the core defaults makes',
 		writer: 'config resolve',
+	},
+	'config-defaults': {
+		contract: 'no key of site.yaml repeats a core default: deleting any changes site.lock.yaml',
+		writer: OWNER,
 	},
 	'layout-tokens': {
 		contract: 'the layout CSS tokens are what `layout` of the site config makes',
@@ -72,6 +78,11 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	'images-public-config': {
 		contract: 'the tracked public images config is the projection of the images section',
 		writer: 'images public-init',
+	},
+	'images-bucket-peer': {
+		contract:
+			'a site whose images a bucket serves (images.publicOrigin) has the S3 SDK its bucket commands load',
+		writer: OWNER,
 	},
 	'place-gps-bounds': {
 		contract: 'the place zones parse and name only existing places',

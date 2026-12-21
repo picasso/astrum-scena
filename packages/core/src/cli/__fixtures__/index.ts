@@ -5,6 +5,7 @@ import type { PrettierImport } from '../content/prettier.ts'
 import type { ProcessRunner } from '../context.ts'
 import type { FetchLike } from '../images/public-domain-check.ts'
 import type { BucketOpener } from '../images/r2-client.ts'
+import type { S3Import } from '../images/s3-client.ts'
 import { runCli } from '../run.ts'
 
 export type CliResult = { status: number; stdout: string; stderr: string }
@@ -19,6 +20,8 @@ export type RunOptions = {
 	fetch?: FetchLike
 	// the import of prettier, so a test can run a writing command on a site without it
 	importPrettier?: PrettierImport
+	// the import of the S3 SDK, so a test can run the gate on a site with or without it
+	importS3?: S3Import
 	// the child process a command starts, so no test launches lhci and Chrome
 	spawn?: ProcessRunner
 }
@@ -38,6 +41,7 @@ export async function runAstrumScena(
 		...(options.openBucket === undefined ? {} : { openBucket: options.openBucket }),
 		...(options.fetch === undefined ? {} : { fetch: options.fetch }),
 		...(options.importPrettier === undefined ? {} : { importPrettier: options.importPrettier }),
+		...(options.importS3 === undefined ? {} : { importS3: options.importS3 }),
 		...(options.spawn === undefined ? {} : { spawn: options.spawn }),
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),

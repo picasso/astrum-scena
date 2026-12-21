@@ -106,7 +106,8 @@ outside the site, which CI never reads.
 
 The bucket commands, locally and in the `live` job, need `@aws-sdk/client-s3`, an optional peer of
 the core. `astrum-scena init` adds it to the devDependencies of a new site; a site created before
-0.9.2 that has a bucket adds it itself and commits the lockfile:
+0.9.2 that has a bucket adds it itself and commits the lockfile. The gate `images-bucket-peer` of
+`astrum-scena check` fails a site with `images.publicOrigin` that lacks it:
 
 ```sh
 pnpm add -D @aws-sdk/client-s3
@@ -242,8 +243,10 @@ jobs:
 The workflow written by `astrum-scena init` passes the same secrets with `deploy: false`; a site turns
 the production deploy on once the Pages project, its token and `wrangler.toml` exist. Preview on a
 pull request uses the same secrets and `wrangler.toml`, and does not wait for `deploy: true`. A job
-whose secrets are missing skips with a notice instead of failing, so a site that has a bucket keeps
-the `R2_IMAGES_*` secrets set and `live-checks` on: without them the deploy goes out unchecked.
+whose secrets are missing skips with a notice instead of failing, except `live` on a run that
+deploys: on a push to `main` with `deploy: true` a missing `R2_IMAGES_*` secret fails it with
+`live: <name> is required to deploy`, so production never goes out without the live check. A site
+that deploys without a bucket sets `live-checks: false`.
 
 The `gates` job also fails on a fact-check ledger that lags the content and checks the build it
 deploys with `astrum-scena dist check`, the weight of the pages of `page-budget.yaml` included
@@ -287,8 +290,9 @@ token in `.env`:
 
 On the push, the `live` job of CI checks every object of the active descriptor in the bucket with the
 read-only token, and the `deploy` job runs only when that check passes or is skipped: while the check
-runs, a descriptor that names an object the bucket lacks never reaches production, but with
-`live-checks: false` or a missing `R2_IMAGES_*` secret the deploy goes out unchecked. Old objects stay
+runs, a descriptor that names an object the bucket lacks never reaches production; a missing
+`R2_IMAGES_*` secret fails the job on that push, and only `live-checks: false` lets the deploy go out
+unchecked. Old objects stay
 in the bucket, so a deployed site keeps its images while the next release is uploaded.
 `images prune` reports the objects that neither the active descriptor nor, with `--release`, that
 release references, so the objects of an older release kept for a rollback show in its report; it

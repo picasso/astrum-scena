@@ -21,6 +21,8 @@ const SHA256_METADATA_KEY = 'sha256'
 
 export type S3Module = typeof import('@aws-sdk/client-s3')
 
+export type S3Import = () => Promise<S3Module>
+
 // picking `send` lets a test double keep strict command typing
 export type S3Sender = Pick<S3Client, 'send'>
 
@@ -100,7 +102,7 @@ const isMissingPackage = (error: unknown): boolean =>
 	(error as Error).message.includes(`'${S3_PACKAGE}'`)
 
 export async function loadS3Module(
-	importModule: () => Promise<S3Module> = () => import('@aws-sdk/client-s3'),
+	importModule: S3Import = () => import('@aws-sdk/client-s3'),
 ): Promise<S3Module> {
 	try {
 		return await importModule()
@@ -116,7 +118,7 @@ export async function loadS3Module(
 
 // R2 requires `forcePathStyle`
 export const openS3Bucket =
-	(importModule?: () => Promise<S3Module>): BucketOpener =>
+	(importModule?: S3Import): BucketOpener =>
 	async (credentials: R2Credentials, { readOnly }: BucketOptions) => {
 		const sdk = await loadS3Module(importModule)
 		const sender = new sdk.S3Client({

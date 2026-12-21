@@ -6,6 +6,7 @@ import { parse, parseDocument } from 'yaml'
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../../config/lock.ts'
 import { PAGE_BUDGET_PATH } from '../../lib/built-site/page-budget.ts'
 import { COMMITS_SECTION } from '../../lib/commit-message.ts'
+import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../../lib/content/factcheck-review.ts'
 import { computeConfigDigest, loadImageConfig } from '../../lib/images/build/config.ts'
 import { buildEmptyManifest } from '../../lib/images/manifest.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../../lib/images/public-config.ts'
@@ -63,12 +64,31 @@ export const GENERATED_FILES = [
 
 export const SITE_VERSION = '0.1.0'
 
+// the Markdown markdownlint skips besides the ignored directories: the authors' content, which the
+// content skills own, and the fact-check packet the core writes; the skills and agents install writes
+// pass the preset, so a site's own skills and agents beside them are linted
+export const MARKDOWN_IGNORED = [
+	'**/node_modules/**',
+	'dist/**',
+	'.astro/**',
+	'.cache/**',
+	'src/content/**',
+	FACTCHECK_REVIEW_RELATIVE_PATH,
+]
+
+// the site's CI runs format:check and lint:md, with the configs of the core's presets install writes
 export const SITE_SCRIPTS: Readonly<Record<string, string>> = {
 	dev: 'astro dev',
 	build: 'astro build',
 	'check:site': `${BIN} check`,
 	'config:resolve': `${BIN} config resolve`,
 	'layout:tokens': `${BIN} layout-tokens`,
+	format: 'prettier --write .',
+	'format:check': 'prettier --check .',
+	'lint:md': [
+		'markdownlint-cli2 "**/*.md"',
+		...MARKDOWN_IGNORED.map((glob) => `"!${glob}"`),
+	].join(' '),
 	prepare: HUSKY,
 }
 
@@ -118,12 +138,25 @@ export function installCommands(core: InstallManifest): string[] {
 	]
 }
 
-// the devDependencies init gives a site: husky runs the commit-msg hook install writes, and the S3
-// SDK, an optional peer of the core, opens the bucket for the R2 secrets the template CI always passes
+// the optional peers of the core init gives a site, at the core's ranges: the S3 SDK opens the bucket
+// for the R2 secrets the template CI always passes, Prettier with its Astro plugin and markdownlint run
+// the format:check and lint:md scripts the site's CI runs
+export const SITE_OPTIONAL_PEERS = [
+	S3_PACKAGE,
+	'prettier',
+	'prettier-plugin-astro',
+	'markdownlint-cli2',
+] as const
+
+// the devDependencies init gives a site: husky runs the commit-msg hook install writes, and the
+// optional peers of SITE_OPTIONAL_PEERS
 export function siteDevDependencies(core: InstallManifest): Record<string, string> {
-	const s3Range = core.peerDependencies?.[S3_PACKAGE]
-	if (s3Range === undefined) throw new Error(`${core.name} declares no peer ${S3_PACKAGE}`)
-	return { [HUSKY]: HUSKY_RANGE, [S3_PACKAGE]: s3Range }
+	const peers = SITE_OPTIONAL_PEERS.map((name) => {
+		const range = core.peerDependencies?.[name]
+		if (range === undefined) throw new Error(`${core.name} declares no peer ${name}`)
+		return [name, range] as const
+	})
+	return { [HUSKY]: HUSKY_RANGE, ...Object.fromEntries(peers) }
 }
 
 type SiteManifest = {

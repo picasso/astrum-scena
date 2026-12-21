@@ -17,8 +17,9 @@ sources from the installed package:
   ([commit messages](#commit-messages)) and runs `install`; after `pnpm install`, `astro build`
   passes, and `astrum-scena check` once `astrum-scena dist budget --write` has recorded the page
   budget after that build (and a `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it, or a
-  warning), scripts (`"prepare": "husky"` among them) and the devDependencies `husky` and
-  `@aws-sdk/client-s3` (at the range of the core's peer) to `package.json`, merges the build scripts it allows into the
+  warning), scripts (`"prepare": "husky"`, `format`, `format:check` and `lint:md` among them) and
+  the devDependencies `husky`, `@aws-sdk/client-s3`, `prettier`, `prettier-plugin-astro` and
+  `markdownlint-cli2` (at the ranges of the core's peers) to `package.json`, merges the build scripts it allows into the
   `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every other file of the
   skeleton that already exists, writing nothing;
 - `astrum-scena config resolve` writes `site.lock.yaml` from `site.yaml` ([the lock](customization.md#the-lock));
@@ -33,14 +34,16 @@ sources from the installed package:
 - `astrum-scena layout-tokens` writes `src/generated/layout-tokens.css` from `layout.*`;
 - `astrum-scena check` runs every gate of the site files in turn and fails if any fails, and
   `astrum-scena check <gate>` runs one: `config-lock` (the lock is a fresh resolve of `site.yaml`),
-  `layout-tokens` (the generated tokens match `layout.*`), `color-literals` (no color literal
+  `config-defaults` (no key of `site.yaml` repeats a core default: deleting it would leave the lock
+  as it is; each such key is named by its path), `layout-tokens` (the generated tokens match `layout.*`), `color-literals` (no color literal
   outside the site's theme file), `contrast` (the body text, links and footer text of the theme reach
   4.5:1 on their background in the dark and the light theme), `css-layers` (every rule in a cascade
   layer, every entry stylesheet declaring the order first), `pages` (no test file under the core's, a module's or the site's
   `src/pages/`), `image-files` (the derivatives a site serves itself match its release),
   `images-policy` (the release descriptor is canonical, current with the `images` section and
   within the width ladder), `images-public-config` (`src/generated/images-public.json` is a fresh
-  projection of it), `place-gps-bounds` (the optional place zones name only existing places),
+  projection of it), `images-bucket-peer` (a site with `images.publicOrigin`, whose derivatives a
+  bucket serves, has `@aws-sdk/client-s3` installed), `place-gps-bounds` (the optional place zones name only existing places),
   `content` (the content parses against its schemas and holds together: references, the locales of
   the lock, the legal texts, no `class` in a text and no content of a module the lock leaves
   disabled; an integrity failure names its error code and the entry, the others name the file) and
@@ -222,12 +225,15 @@ since GitHub checks the permissions of every job of the called workflow.
   (`PUBLIC_TURNSTILE_SITE_KEY`); another name, an empty or blank value, or a value with whitespace
   fails the job before the install.
   It then runs `pnpm install --frozen-lockfile`, the site's `lint` and `typecheck` scripts if it has
-  them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
+  them, its `format:check` and `lint:md` scripts, which it must have (Prettier and markdownlint on
+  every file but `src/content`, the build output, the files the core writes in its own format and
+  the fact-check packet, as `init` writes them), `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
   `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
   fact-check ledger fails the job; a site without a ledger passes), `astro build` and
   `astrum-scena dist check` on what it built, the page budget included, and keeps `dist` as an
   artifact. It needs no secret.
-  When `reuse` verified the push, the lint, typecheck, `astrum-scena check` and the ledger check are
+  When `reuse` verified the push, the lint, typecheck, format, Markdown, `astrum-scena check` and the
+  ledger check are
   skipped; the build, `dist check` and the `dist` artifact always run, and a pull request run ends
   by recording its tree.
 - `commits` runs on a pull request and checks every commit of `base..head` with
@@ -238,7 +244,9 @@ since GitHub checks the permissions of every job of the called workflow.
   skipped and `gates` says so in a notice.
 - `live` runs the read-only `astrum-scena images check-live` with the `R2_IMAGES_*` secrets, which
   should be a read-only token of the bucket; nothing in the workflow syncs, prunes or activates a
-  release. `live-checks: false` turns it off.
+  release. `live-checks: false` turns it off. On a push to `main` with `deploy: true` a missing
+  secret fails it, naming the secret, so production never ships without the check; on any other run
+  it skips with a notice.
 - `lighthouse-shards`, `lighthouse <n>` and `lighthouse` run Lighthouse CI on the `dist` of `gates`
   ([Lighthouse](#lighthouse)): the first reads the groups of the site's `lighthouse.yaml`, each group
   gets a job of its own that runs `astrum-scena lighthouse run --shard <n>` with the Chrome of the

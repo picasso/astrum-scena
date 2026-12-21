@@ -279,7 +279,11 @@ function draftLockIssues(
 // gate can compare bytes
 export function resolveSiteLock(root: string, drafts: DraftSections): string {
 	assertNoRetiredFiles(root)
-	const raw = readYaml(root, SITE_CONFIG_PATH)
+	return resolveSiteConfig(root, readYaml(root, SITE_CONFIG_PATH), drafts)
+}
+
+// the lock text of a site.yaml tree held in memory, the lock already at `root` keeping its versions
+function resolveSiteConfig(root: string, raw: unknown, drafts: DraftSections): string {
 	assertSchemaVersion(raw, SITE_CONFIG_PATH, siteSchema.in, UPGRADE_HINT)
 	const { drafts: draftsWritten, ...rest } = validate(siteSchema, raw, SITE_CONFIG_PATH)
 	const sections = resolveDraftSections(draftsWritten ?? {}, drafts)
@@ -305,4 +309,52 @@ export function resolveSiteLock(root: string, drafts: DraftSections): string {
 			`the draft's schema resolves ${SITE_CONFIG_PATH} to no fixed point: ${unstable.join('; ')}`,
 		)
 	return text
+}
+
+// the key paths of site.yaml down to its leaves (a scalar, an array, an empty mapping)
+const leafPaths = (value: unknown, at: readonly string[] = []): string[][] =>
+	isMapping(value) && Object.keys(value).length > 0
+		? Object.entries(value).flatMap(([key, child]) => leafPaths(child, [...at, key]))
+		: [[...at]]
+
+// the tree without the key at `keyPath`, and without each mapping that removal left empty, as a site
+// deletes the key from its file
+function withoutKey(raw: Record<string, unknown>, keyPath: readonly string[]): unknown {
+	const copy = structuredClone(raw)
+	const parents = keyPath
+		.slice(0, -1)
+		.reduce<Record<string, unknown>[]>(
+			(chain, key) => [...chain, chain.at(-1)![key] as Record<string, unknown>],
+			[copy],
+		)
+	for (let depth = keyPath.length - 1; depth >= 0; depth--) {
+		delete parents[depth]![keyPath[depth]!]
+		if (depth > 0 && Object.keys(parents[depth]!).length > 0) break
+	}
+	return copy
+}
+
+// the keys of site.yaml that pin a default: deleting one leaves the lock byte for byte as it is. A
+// default depends on its neighbours (publicPath on publicOrigin, the locales on each other), so each
+// key is deleted and the config resolved again rather than compared with a tree of defaults; a key
+// whose deletion breaks the config is not redundant. `file` is the path of site.yaml
+export function redundantSiteKeys(
+	root: string,
+	drafts: DraftSections,
+): { file: string; keys: string[] } {
+	assertNoRetiredFiles(root)
+	const file = path.resolve(root, SITE_CONFIG_PATH)
+	const raw = readYaml(root, SITE_CONFIG_PATH)
+	const expected = resolveSiteConfig(root, raw, drafts)
+	if (!isMapping(raw)) return { file, keys: [] }
+	const keys = leafPaths(raw)
+		.filter((keyPath) => {
+			try {
+				return resolveSiteConfig(root, withoutKey(raw, keyPath), drafts) === expected
+			} catch {
+				return false
+			}
+		})
+		.map((keyPath) => keyPath.join('.'))
+	return { file, keys }
 }
