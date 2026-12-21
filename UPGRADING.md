@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
 ### `live`
 
 **Before:** On a push to `main` with `deploy: true`, the `live` job of `site.yml` skips with a
