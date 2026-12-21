@@ -105,7 +105,8 @@ The same `.env` names the masters and the archive the image commands cut from,
 outside the site, which CI never reads.
 
 The bucket commands, locally and in the `live` job, need `@aws-sdk/client-s3`, an optional peer of
-the core; the site adds it and commits the lockfile:
+the core. `astrum-scena init` adds it to the devDependencies of a new site; a site created before
+0.9.2 that has a bucket adds it itself and commits the lockfile:
 
 ```sh
 pnpm add -D @aws-sdk/client-s3

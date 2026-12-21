@@ -13,9 +13,18 @@ type Props = {
 	fetchpriority?: 'high' | 'low' | 'auto'
 	class?: string
 	imgClass?: string
+	// inside a link whose visible caption names it, the image repeats that name to screen readers
+	decorative?: boolean
 }
 
-const { model, loading = 'lazy', fetchpriority, class: className, imgClass } = Astro.props
+const {
+	model,
+	loading = 'lazy',
+	fetchpriority,
+	class: className,
+	imgClass,
+	decorative = false,
+} = Astro.props
 // a priority (LCP) image gets no async decoding hint, so the browser need not defer its paint
 const decoding = fetchpriority === 'high' ? undefined : 'async'
 ---
@@ -31,7 +40,7 @@ const decoding = fetchpriority === 'high' ? undefined : 'async'
 		width={model.width}
 		height={model.height}
 		sizes={model.sizes}
-		alt={model.alt}
+		alt={decorative ? '' : model.alt}
 		style={model.style}
 		class={imgClass}
 		loading={loading}

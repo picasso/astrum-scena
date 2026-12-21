@@ -46,3 +46,22 @@ describe('the footer-copyright point', () => {
 		expect(line).not.toContain('Copyright ©')
 	})
 })
+
+describe('the recent works block', () => {
+	// the visible title inside the link names it, so an image alt would be read twice
+	it('renders each thumbnail as decorative inside a link that carries the title', async () => {
+		const html = await container.renderToString(SiteFooter, {
+			props: { lang: 'en', promo: footerPromoContext('test:footer-recent') },
+		})
+		const links = [...html.matchAll(/<a class="footer-recent__link"[\s\S]*?<\/a>/g)].map(
+			([link]) => link,
+		)
+		expect(links.length).toBeGreaterThan(0)
+		for (const link of links) {
+			expect(link).toMatch(/<img [^>]*class="footer-recent__img"/)
+			// an empty attribute renders bare in Astro: `alt`, not `alt=""`
+			expect(link).toMatch(/<img [^>]*\salt[\s>]/)
+			expect(link).toMatch(/<span class="footer-recent__title">[^<]+<\/span>/)
+		}
+	})
+})

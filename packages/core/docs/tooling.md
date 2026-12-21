@@ -17,8 +17,8 @@ sources from the installed package:
   ([commit messages](#commit-messages)) and runs `install`; after `pnpm install`, `astro build`
   passes, and `astrum-scena check` once `astrum-scena dist budget --write` has recorded the page
   budget after that build (and a `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it, or a
-  warning), scripts (`"prepare": "husky"` among them) and the devDependency `husky` to
-  `package.json`, merges the build scripts it allows into the
+  warning), scripts (`"prepare": "husky"` among them) and the devDependencies `husky` and
+  `@aws-sdk/client-s3` (at the range of the core's peer) to `package.json`, merges the build scripts it allows into the
   `allowBuilds` of an existing `pnpm-workspace.yaml`, and fails naming every other file of the
   skeleton that already exists, writing nothing;
 - `astrum-scena config resolve` writes `site.lock.yaml` from `site.yaml` ([the lock](customization.md#the-lock));
@@ -219,7 +219,8 @@ since GitHub checks the permissions of every job of the called workflow.
   leave it empty and every check runs, with the reason in a notice and the step summary. A site
   taken from an artifact (`site-artifact`) has no git tree of its own, so reuse is off for it.
 - `gates` reads `public-env`, `KEY=value` lines of the `PUBLIC_*` build variables the core reads
-  (`PUBLIC_TURNSTILE_SITE_KEY`); another name or an empty value fails the job before the install.
+  (`PUBLIC_TURNSTILE_SITE_KEY`); another name, an empty or blank value, or a value with whitespace
+  fails the job before the install.
   It then runs `pnpm install --frozen-lockfile`, the site's `lint` and `typecheck` scripts if it has
   them, `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
   `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
