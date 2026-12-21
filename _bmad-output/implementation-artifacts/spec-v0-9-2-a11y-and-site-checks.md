@@ -94,6 +94,8 @@ context:
 - `mergeManifest` получает словарь devDependencies третьим аргументом; `siteDevDependencies(core)` берёт диапазон `@aws-sdk/client-s3` из `peerDependencies` ядра и падает, если пира нет.
 - Бэклог: статус «в работе» добавлен в легенду README; BK20–BK23 ссылаются на спеку; строки BK24/BK25 переведены на `0.10.0` по решению владельца.
 
+- После PR #25 (2026-12-21): unit-тест блока «недавнее» в `site-footer.test.ts` упал в CI (`expected 0 to be greater than 0`). Под vitest в CI коллекции `albums` и `photos` пусты, а локально тест проходил на данных прошлой сборки демо, так что в чистом окружении он ничего не проверял. По решению владельца проверка перенесена в e2e (`e2e/footer-promo.spec.ts`) на настоящую сборку демо, unit-тест удалён. E2e локально не запускался: его прогоняет CI.
+
 ## Spec Change Log
 
 ## Review Triage Log
@@ -131,7 +133,7 @@ context:
 | Тест | Регрессия (внесена и возвращена) | Наблюдённое падение | Положительный контроль |
 |---|---|---|---|
 | `cards.test.ts` › renders the cover as decorative in every presentation | удалён `decorative` в `card.astro` | `expected '<a href=…' to match /<img [^>]*\salt[\s>]/` | `img.card__img` отрисован, `media.alt === 'Alt text'`, заголовок в ссылке |
-| `site-footer.test.ts` › the recent works block | удалён `decorative` в `site-footer.astro` | то же на `a.footer-recent__link` | ссылок > 0, в каждой `img.footer-recent__img` и непустой `span.footer-recent__title` |
+| `e2e/footer-promo.spec.ts` › names each link by its title and leaves the thumbnail decorative (заменил unit-тест футера) | удалён `decorative` в `site-footer.astro` | `img.footer-recent__img` получает непустой `alt`, `toHaveAttribute('alt', '')` красный | ссылок > 0 на настоящей сборке демо, у каждой непустая подпись и доступное имя, равное ей. Регрессия локально не показана: по решению владельца e2e проверяет CI |
 | `accepted-findings.test.ts` › the core list (dark, light) | `src/accepted-findings.yaml` возвращён к HEAD | `div.note > div.contact-form__subheading-copy > p: expected undefined to be 'src/accepted-findings.yaml'` | узлы подзаголовка, ссылки, кнопки сопоставлены с файлом ядра; label и `note__icon` — нет |
 | `ci-workflows.test.ts` › fails on a value of spaces | проверка пустоты возвращена к `-z "$value"` | `expected '::error::…' to contain '… has an empty value'` (сработала ошибка пробела) | `status 1`, `GITHUB_ENV` пуст; корректный ключ пишет `NAME=key-1` |
 | `ci-workflows.test.ts` › fails on a value with a space inside / a tab inside / a trailing space | удалён блок `*[[:space:]]*` | `expected +0 to be 1` в трёх тестах | то же |
