@@ -7,6 +7,19 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-21
+
+### Changed
+
+- The READMEs of both packages link to this changelog, so the npm page leads to what each release changed.
+
+### Fixed
+
+- A card's cover and a thumbnail of the footer's recent works render with an empty `alt`: the visible title inside the same link names it, so a screen reader no longer reads the name twice and Lighthouse no longer reports `image-redundant-alt`. Every other image keeps the alt of its model.
+- The core's accepted findings include the contact form's subheading text and its link and the submit button for `color-contrast`, the owner's colors in both themes, so a site on the core's theme passes Lighthouse on its contacts page without records of its own; the demo drops the same two records.
+- The `public-env` check of `site.yml` fails a value that is blank as an empty one and a value with a space or tab inside with `<name> has whitespace in its value`, before the build instead of in the browser.
+- `astrum-scena init` adds `@aws-sdk/client-s3` to the devDependencies of a new site at the range of the core's optional peer, since the `live` job of the CI it writes opens the bucket; a site created earlier that has a bucket adds it with `pnpm add -D @aws-sdk/client-s3`.
+
 ## [0.9.1] - 2026-12-20
 
 ### Fixed

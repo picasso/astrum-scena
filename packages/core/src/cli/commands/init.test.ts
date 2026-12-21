@@ -35,6 +35,7 @@ import {
 } from '../../theme/tokens.ts'
 import { CORE_TOKENS_FILE } from '../../theme/tokens-plugin.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
+import { S3_PACKAGE } from '../images/s3-client.ts'
 import { AGENTS_FILE, BLOCK_BEGIN } from '../install/agents-md.ts'
 import { HOOK_COMMAND, HOOK_FILE } from '../install/commit-msg-hook.ts'
 import { GATES } from '../registry.ts'
@@ -51,6 +52,7 @@ import {
 	SITE_PEERS,
 	SITE_SCRIPTS,
 	SITE_VERSION,
+	siteDevDependencies,
 	skeletonFiles,
 	TEMPLATE_DIR,
 	templateFiles,
@@ -148,7 +150,8 @@ describe('astrum-scena init', () => {
 				'layout:tokens': 'astrum-scena layout-tokens',
 				prepare: 'husky',
 			},
-			devDependencies: { husky: '^9.1.7' },
+			// the template CI passes the R2 secrets, and the live checks open the bucket through the SDK
+			devDependencies: { husky: '^9.1.7', [S3_PACKAGE]: core.peerDependencies[S3_PACKAGE] },
 		})
 		const agents = readFileSync(path.join(root, AGENTS_FILE), 'utf8')
 		expect(agents.startsWith(COMMITS_SECTION_TEXT)).toBe(true)
@@ -386,9 +389,19 @@ describe('astrum-scena init', () => {
 })
 
 describe('mergeManifest', () => {
+	const DEV = siteDevDependencies(core)
+
+	it('takes the S3 SDK range from the peer of the core', () => {
+		expect(DEV).toEqual({ husky: '^9.1.7', [S3_PACKAGE]: core.peerDependencies[S3_PACKAGE] })
+		expect(DEV[S3_PACKAGE]).toMatch(/^\^\d/)
+		expect(() => siteDevDependencies({ ...core, peerDependencies: {} })).toThrow(
+			`declares no peer ${S3_PACKAGE}`,
+		)
+	})
+
 	it('adds only the missing keys and scripts', () => {
 		const text = '{\n  "name": "site",\n  "type": "module",\n  "scripts": { "build": "x" }\n}\n'
-		const { text: merged, added } = mergeManifest(text, 'pnpm@11.14.0')
+		const { text: merged, added } = mergeManifest(text, 'pnpm@11.14.0', DEV)
 		expect(added).toEqual([
 			`"version": "${SITE_VERSION}"`,
 			'"packageManager": "pnpm@11.14.0"',
@@ -398,6 +411,7 @@ describe('mergeManifest', () => {
 			'script layout:tokens',
 			'script prepare',
 			'devDependency husky',
+			`devDependency ${S3_PACKAGE}`,
 		])
 		expect(merged).toMatch(/^\{\n {2}"name"/)
 		expect((JSON.parse(merged) as { scripts: object }).scripts).toMatchObject({ build: 'x' })
@@ -409,9 +423,9 @@ describe('mergeManifest', () => {
 			version: '1.0.0',
 			packageManager: 'pnpm@9.0.0',
 			scripts: SITE_SCRIPTS,
-			devDependencies: { husky: '9.0.0' },
+			devDependencies: { husky: '9.0.0', [S3_PACKAGE]: '3.0.0' },
 		})
-		expect(mergeManifest(text, 'pnpm@11.14.0')).toEqual({ text, added: [] })
+		expect(mergeManifest(text, 'pnpm@11.14.0', DEV)).toEqual({ text, added: [] })
 	})
 
 	it("keeps the site's own prepare script and its husky among the dependencies", () => {
@@ -420,20 +434,20 @@ describe('mergeManifest', () => {
 			type: 'module',
 			version: '1.0.0',
 			scripts,
-			dependencies: { husky: '9.0.0' },
+			dependencies: { husky: '9.0.0', [S3_PACKAGE]: '3.0.0' },
 		})
-		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+		expect(mergeManifest(text, undefined, DEV)).toEqual({ text, added: [] })
 		const devOnly = JSON.stringify({
 			type: 'module',
 			version: '1.0.0',
 			scripts,
 			devDependencies: { prettier: '3.0.0' },
 		})
-		const merged = mergeManifest(devOnly, undefined)
-		expect(merged.added).toEqual(['devDependency husky'])
+		const merged = mergeManifest(devOnly, undefined, DEV)
+		expect(merged.added).toEqual(['devDependency husky', `devDependency ${S3_PACKAGE}`])
 		expect(JSON.parse(merged.text)).toMatchObject({
 			scripts: { prepare: 'pnpm build' },
-			devDependencies: { prettier: '3.0.0', husky: '^9.1.7' },
+			devDependencies: { prettier: '3.0.0', husky: '^9.1.7', [S3_PACKAGE]: DEV[S3_PACKAGE] },
 		})
 	})
 
@@ -442,9 +456,9 @@ describe('mergeManifest', () => {
 			type: 'module',
 			version: '1.0.0',
 			scripts: SITE_SCRIPTS,
-			devDependencies: { husky: '9.0.0' },
+			devDependencies: { husky: '9.0.0', [S3_PACKAGE]: '3.0.0' },
 		})
-		expect(mergeManifest(text, undefined)).toEqual({ text, added: [] })
+		expect(mergeManifest(text, undefined, DEV)).toEqual({ text, added: [] })
 	})
 })
 

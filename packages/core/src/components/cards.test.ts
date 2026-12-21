@@ -101,6 +101,23 @@ describe('Card', () => {
 		expect(with_).toContain('Read more')
 	})
 
+	// the title inside the same link names it, so the cover alt would be read twice
+	it('renders the cover as decorative in every presentation', async () => {
+		expect(media.alt).toBe('Alt text')
+		for (const presentation of ['details', 'title-strip', 'title-slide'] as const) {
+			const html = await container.renderToString(Card, {
+				props: { card: withMedia, presentation },
+			})
+			const anchors = [...html.matchAll(/<a [\s\S]*?<\/a>/g)].map(([anchor]) => anchor)
+			expect(anchors).toHaveLength(1)
+			const anchor = anchors[0]!
+			// an empty attribute renders bare in Astro: `alt`, not `alt=""`
+			expect(anchor).toMatch(/<img [^>]*\salt[\s>][^>]*class="card__img"/)
+			expect(anchor).toMatch(/class="card__title">Reading the Light</)
+			expect(html).not.toContain('Alt text')
+		}
+	})
+
 	it('uses h2 by default and h3 inside a section that owns its heading', async () => {
 		const defaulted = await container.renderToString(Card, { props: { card: withMedia } })
 		expect(defaulted).toMatch(/<h2[^>]*class="card__title"/)

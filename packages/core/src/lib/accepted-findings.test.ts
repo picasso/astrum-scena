@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { readYaml } from '../config/yaml-file.ts'
+import { CORE_ROOT } from '../core-root.ts'
 import {
 	type AcceptedFindingsFile,
+	CORE_ACCEPTED_FINDINGS_PATH,
 	matchContrastFinding,
 	matchingLighthouseFindings,
 	matchLighthouseFinding,
@@ -185,6 +188,42 @@ describe('matchLighthouseFinding', () => {
 		expect(matchLighthouseFinding(both, 'color-contrast', node, 'dark')?.file).toBe(
 			'src/accepted-findings.yaml',
 		)
+	})
+})
+
+// the contact form colors are the owner's decision for every site, so the core list carries them
+describe('the core list', () => {
+	const core = mergeAcceptedFindings(
+		parseAcceptedFindings(
+			readYaml(CORE_ROOT, CORE_ACCEPTED_FINDINGS_PATH),
+			CORE_ACCEPTED_FINDINGS_PATH,
+		),
+		undefined,
+	).filter((finding) => finding.check === 'lighthouse')
+	const accepts = (node: string, theme: 'dark' | 'light') =>
+		matchLighthouseFinding(core, 'color-contrast', node, theme)?.file
+
+	it.each(['dark', 'light'] as const)(
+		'accepts the contact form subheading, its link and the submit button in the %s theme',
+		(theme) => {
+			for (const node of [
+				'div.note > div.contact-form__subheading-copy > p',
+				'div.note > div.contact-form__subheading-copy > p > a',
+				'form.contact-form > div.contact-form__actions > button.contact-form__submit',
+			]) {
+				expect(accepts(node, theme), node).toBe(CORE_ACCEPTED_FINDINGS_PATH)
+			}
+		},
+	)
+
+	it('leaves the other contact form text to its own record', () => {
+		expect(
+			accepts(
+				'form.contact-form > div.contact-form__field > label.contact-form__label',
+				'dark',
+			),
+		).toBeUndefined()
+		expect(accepts('form.contact-form > div.note > span.note__icon', 'dark')).toBeUndefined()
 	})
 })
 

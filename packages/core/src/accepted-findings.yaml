@@ -18,3 +18,11 @@ findings:
       audit: color-contrast
       selector: .footer-quote
       reason: the footer quote is faded with opacity 0.85 of the core
+    - check: lighthouse
+      audit: color-contrast
+      selector: .contact-form__subheading-copy p
+      reason: the contact form subheading text and its privacy link on the note background keep the owner's colors in both themes
+    - check: lighthouse
+      audit: color-contrast
+      selector: .contact-form__submit
+      reason: the contact form submit button keeps the owner's colors in both themes

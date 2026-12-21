@@ -263,6 +263,30 @@ describe('site.yml', () => {
 			expect(result.status).toBe(1)
 			expect(result.stdout).toContain(`::error::public-env: ${name} has an empty value`)
 		})
+
+		it.each([
+			['spaces', '   '],
+			['a tab', '\t'],
+		])('fails on a value of %s as on an empty one', (_, value) => {
+			const result = check(`${name}=${value}`)
+			expect(result.status).toBe(1)
+			expect(result.stdout).toContain(`::error::public-env: ${name} has an empty value`)
+			expect(result.githubEnv).toBe('')
+		})
+
+		// a pasted key with a stray space or tab would reach the widget and fail only in the browser
+		it.each([
+			['a space inside', '0x4 AAA'],
+			['a tab inside', '0x4\tAAA'],
+			['a trailing space', '0x4AAA '],
+		])('fails on a value with %s', (_, value) => {
+			const result = check(`${name}=${value}`)
+			expect(result.status).toBe(1)
+			expect(result.stdout).toContain(
+				`::error::public-env: ${name} has whitespace in its value`,
+			)
+			expect(result.githubEnv).toBe('')
+		})
 	})
 
 	describe('reuse', () => {

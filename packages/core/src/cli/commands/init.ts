@@ -17,6 +17,7 @@ import {
 import { LAYOUT_TOKENS_RELATIVE_PATH } from '../../lib/layout-tokens.ts'
 import { type CliContext, command, label } from '../context.ts'
 import { imagesPublicInit } from '../images/commands/images-public-init.ts'
+import { S3_PACKAGE } from '../images/s3-client.ts'
 import { AGENTS_FILE } from '../install/agents-md.ts'
 import { readCoreBundle } from '../install/bundle.ts'
 import { install } from '../install/commands/install.ts'
@@ -117,6 +118,14 @@ export function installCommands(core: InstallManifest): string[] {
 	]
 }
 
+// the devDependencies init gives a site: husky runs the commit-msg hook install writes, and the S3
+// SDK, an optional peer of the core, opens the bucket for the R2 secrets the template CI always passes
+export function siteDevDependencies(core: InstallManifest): Record<string, string> {
+	const s3Range = core.peerDependencies?.[S3_PACKAGE]
+	if (s3Range === undefined) throw new Error(`${core.name} declares no peer ${S3_PACKAGE}`)
+	return { [HUSKY]: HUSKY_RANGE, [S3_PACKAGE]: s3Range }
+}
+
 type SiteManifest = {
 	type?: unknown
 	version?: unknown
@@ -166,12 +175,13 @@ export const siteWorkflowRef = (core: CoreManifest, commit: string | undefined):
 // the indentation of the first indented line, so the merged file keeps the site's style
 const indentOf = (text: string): string => /^([ \t]+)\S/m.exec(text)?.[1] ?? '\t'
 
-// the keys init adds to the site's package.json, none of which it overwrites: husky among the
-// devDependencies, which runs the commit-msg hook install writes; `packageManager` only when the pnpm
-// running init is known
+// the keys init adds to the site's package.json, none of which it overwrites: each of
+// `devDependencies` the site does not already depend on; `packageManager` only when the pnpm running
+// init is known
 export function mergeManifest(
 	text: string,
 	packageManager: string | undefined,
+	devDependencies: Record<string, string>,
 ): { text: string; added: string[] } {
 	const manifest = JSON.parse(text) as SiteManifest
 	const added: string[] = []
@@ -195,13 +205,14 @@ export function mergeManifest(
 			added.push(`script ${name}`)
 		}
 	next.scripts = scripts
-	if (
-		manifest.dependencies?.[HUSKY] === undefined &&
-		manifest.devDependencies?.[HUSKY] === undefined
-	) {
-		next.devDependencies = { ...manifest.devDependencies, [HUSKY]: HUSKY_RANGE }
-		added.push(`devDependency ${HUSKY}`)
-	}
+	for (const [name, range] of Object.entries(devDependencies))
+		if (
+			manifest.dependencies?.[name] === undefined &&
+			manifest.devDependencies?.[name] === undefined
+		) {
+			next.devDependencies = { ...next.devDependencies, [name]: range }
+			added.push(`devDependency ${name}`)
+		}
 	if (added.length === 0) return { text, added }
 	return { text: `${JSON.stringify(next, null, indentOf(text))}\n`, added }
 }
@@ -247,7 +258,7 @@ export async function init(context: CliContext): Promise<number> {
 	}
 	const manifestText = readFileSync(manifestFile, 'utf8')
 	const packageManager = pnpmFromUserAgent(context.env.npm_config_user_agent)
-	const merged = mergeManifest(manifestText, packageManager)
+	const merged = mergeManifest(manifestText, packageManager, siteDevDependencies(core))
 	const missingPackageManager =
 		(JSON.parse(manifestText) as SiteManifest).packageManager === undefined &&
 		packageManager === undefined

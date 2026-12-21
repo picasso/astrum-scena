@@ -109,9 +109,9 @@ the derivatives from a Cloudflare R2 bucket. They read `R2_IMAGES_ACCOUNT_ID`,
 `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` and `R2_IMAGES_BUCKET`
 ([reference](reference/env.md)) the same way as the roots, never print their values and fail naming
 the ones missing; `prune` and `check-live` open the bucket read-only. They need
-`@aws-sdk/client-s3`, an optional peer of the core that a site installing them adds itself
-(`pnpm add -D @aws-sdk/client-s3`); without it they fail asking for it, and no other command loads
-it.
+`@aws-sdk/client-s3`, an optional peer of the core that `astrum-scena init` adds to a new site and
+an older site adds itself (`pnpm add -D @aws-sdk/client-s3`); without it they fail asking for it,
+and no other command loads it.
 
 The skills [`/add-album`](skills.md#add-album) and [`/process-images`](skills.md#process-images)
 run the pipeline from local masters to the active release. The bucket, its two tokens, the media

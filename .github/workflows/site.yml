@@ -24,7 +24,8 @@ on:
             public-env:
                 description: >-
                     `KEY=value` lines of the PUBLIC_* build variables, one per line; a name the core
-                    does not read or an empty value fails the run before the build.
+                    does not read, an empty or blank value, or a value with whitespace fails the run
+                    before the build.
                 type: string
                 default: ''
             deploy:
@@ -154,8 +155,12 @@ jobs:
                           echo "::error::public-env: ${name} is not a public build variable of the core; allowed: ${PUBLIC_ENV_NAMES}"
                           exit 1
                       fi
-                      if [[ -z "$value" ]]; then
+                      if [[ -z "${value//[[:space:]]/}" ]]; then
                           echo "::error::public-env: ${name} has an empty value"
+                          exit 1
+                      fi
+                      if [[ "$value" == *[[:space:]]* ]]; then
+                          echo "::error::public-env: ${name} has whitespace in its value"
                           exit 1
                       fi
                       echo "${name}=${value}" >> "$GITHUB_ENV"
