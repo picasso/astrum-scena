@@ -155,6 +155,7 @@ import {
 	PRETTIER_PROBE_FORMATTED,
 	RACE_ATTEMPTS,
 	resolveFromSite,
+	SITE_FORMAT_SCRIPTS,
 	SITE_GATES_SCRIPT,
 	SITE_LINT_PACKAGES,
 	siteCoreBin,
@@ -2955,7 +2956,7 @@ describe('assertInitSite', () => {
 		)
 	})
 
-	it('runs add, approve-builds, init, install, check:site in CI, the build, the budget and check:site, then the edits', () =>
+	it('runs add, approve-builds, init, install, check:site in CI, the build, the budget, check:site and the format scripts, then the edits', () =>
 		runFake({ recorded: COMMIT }, (site, runners, calls) => {
 			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
 			expect(calls).toEqual([
@@ -2968,11 +2969,24 @@ describe('assertInitSite', () => {
 				'build',
 				'pnpm exec astrum-scena dist budget --write',
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
+				...SITE_FORMAT_SCRIPTS.map((script) => `pnpm run ${script}`),
 				'pnpm exec astrum-scena config resolve',
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				'build',
 			])
 		}))
+
+	it.each(SITE_FORMAT_SCRIPTS)('fails when %s fails on the site from init', (script) =>
+		runFake({ recorded: COMMIT }, (site, runners) => {
+			const pnpm: InitSiteRunners['pnpm'] = (cwd, args, env) =>
+				args.join(' ') === `run ${script}`
+					? { status: 1, output: '[warn] README.md' }
+					: runners.pnpm(cwd, args, env)
+			expect(() => assertInitSite(site, TARBALL, DEMO, COMMIT, { ...runners, pnpm })).toThrow(
+				`pnpm run ${script} failed in the site from init:\n[warn] README.md`,
+			)
+		}),
+	)
 
 	it('fails when the owner cannot approve the build of esbuild', () =>
 		runFake({ recorded: COMMIT }, (site, runners) => {
