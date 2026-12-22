@@ -1121,7 +1121,7 @@
 								]
 							},
 							"referenceLocale": {
-								"description": "The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `source`, `kind`).",
+								"description": "The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `legacyId`, `courseStatus`, `unlisted`).",
 								"pattern": "^[a-z]{2,3}$",
 								"type": "string"
 							},
@@ -3998,7 +3998,7 @@
 						]
 					},
 					"referenceLocale": {
-						"description": "The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `source`, `kind`).",
+						"description": "The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `legacyId`, `courseStatus`, `unlisted`).",
 						"pattern": "^[a-z]{2,3}$",
 						"type": "string"
 					},
@@ -6507,12 +6507,12 @@
 				"type": "string"
 			},
 			"slug": {
-				"description": "The last path segment of its URL in this locale.",
+				"description": "The last path segment of its URL, the same in every locale.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"status": {
-				"description": "`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.",
+				"description": "`draft` keeps the document out of the build; the same in every locale. A published article needs `publishedAt` on its reference locale.",
 				"enum": [
 					"draft",
 					"published"
@@ -7035,12 +7035,12 @@
 				"type": "string"
 			},
 			"slug": {
-				"description": "The last path segment of its URL in this locale.",
+				"description": "The last path segment of its URL, the same in every locale.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"status": {
-				"description": "`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.",
+				"description": "`draft` keeps the document out of the build; the same in every locale. A published article needs `publishedAt` on its reference locale.",
 				"enum": [
 					"draft",
 					"published"
@@ -7358,12 +7358,12 @@
 				"type": "string"
 			},
 			"slug": {
-				"description": "The last path segment of its URL in this locale.",
+				"description": "The last path segment of its URL, the same in every locale.",
 				"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 				"type": "string"
 			},
 			"status": {
-				"description": "`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.",
+				"description": "`draft` keeps the document out of the build; the same in every locale. A published article needs `publishedAt` on its reference locale.",
 				"enum": [
 					"draft",
 					"published"
@@ -7413,7 +7413,7 @@
 				"additionalProperties": {
 					"type": "string"
 				},
-				"description": "The alt text in each locale; the title when left out.",
+				"description": "The alt text in each locale; when left out, the title, with the first sentence of the description when there is one.",
 				"propertyNames": {
 					"pattern": "^[a-z]{2,3}$",
 					"type": "string"
