@@ -87,6 +87,18 @@ sources from the installed package:
   the built site and prints their weights; with `--write` it records them there, changing only the
   numbers, so the pages, their order and the comments stay. A route the build lacks fails it with
   nothing written;
+- `astrum-scena live check [--origin <url>] [--www] [--analytics]` checks the deployed site over the
+  network, reading only: every URL of the sitemap answers 200; every exact 301 rule of
+  `public/_redirects`, and the root redirect the build adds, leads straight to its target; an image of
+  the Portfolio index is served by `images.publicOrigin` (skipped, with a message, on a site that
+  serves its images itself); `/api/contact` rejects an empty message with exactly 400, and the
+  contacts page of each locale has the form. `--origin` asks another deployment of the site, such as a
+  preview, where on `*.pages.dev` the form must answer exactly 403. `--www` adds the redirect of the
+  `www.` host and `--analytics` the one Cloudflare Web Analytics beacon of each home page: the core
+  does not know whether a site has either, so a site that does writes the flags into its package
+  script. Every check runs, each prints its `ok` or `FAIL` lines, and one that finds nothing to check,
+  such as an empty sitemap, fails. When to run it is in
+  [site infrastructure](infrastructure.md#checking-the-live-site);
 - `astrum-scena lighthouse shards` prints the shard numbers of `lighthouse.yaml` as a JSON array, and
   also writes it as `shards=` into the file `GITHUB_OUTPUT` names; `astrum-scena lighthouse run
 --shard <n> [--dist <dir>]` runs Lighthouse CI on the URLs of that group against the built site

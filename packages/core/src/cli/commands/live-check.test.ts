@@ -1,0 +1,405 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { afterAll, describe, expect, it } from 'vitest'
+
+import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
+import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
+import { handleContact } from '../../lib/contact/handle.ts'
+import { runAstrumScena } from '../__fixtures__/index.ts'
+import type { HttpFetch, HttpInit } from '../http.ts'
+
+// a deployed site as a table of answers by URL, checked with the config of a two-locale site
+
+const ORIGIN = 'https://demo.example.com'
+const PREVIEW = 'https://abc123.demo.pages.dev'
+const MEDIA = 'https://media.example.com'
+const WWW = 'https://www.demo.example.com/en/portfolio/?live-check=1'
+const BEACON = '<script src="https://stats.example.com/beacon.min.js"></script>'
+
+const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-live-check-'))
+afterAll(() => rmSync(scratch, { recursive: true, force: true }))
+
+let sites = 0
+function site({
+	redirects,
+	media = true,
+	content = contentConfig(['en', 'ru'], 'en'),
+}: {
+	redirects?: string
+	media?: boolean
+	content?: ReturnType<typeof contentConfig>
+} = {}): string {
+	const root = path.join(scratch, `site-${sites++}`)
+	mkdirSync(path.join(root, 'public'), { recursive: true })
+	const config = buildSiteConfig({ origin: ORIGIN, content })
+	const { publicPath, ...images } = config.images
+	writeSiteFiles(root, {
+		...config,
+		images: { ...images, ...(media ? { publicOrigin: MEDIA } : { publicPath }) },
+	})
+	if (redirects !== undefined) writeFileSync(path.join(root, 'public', '_redirects'), redirects)
+	return root
+}
+
+type Answer = { status?: number; body?: string; headers?: Record<string, string> } | Error
+type Answers = Record<string, Answer | ((init: HttpInit) => Answer)>
+
+const sitemap = (...urls: string[]): string => urls.map((url) => `<loc>${url}</loc>`).join('')
+const redirect = (location: string, status = 301): Answer => ({ status, headers: { location } })
+
+// the answers of a sound deployment at `origin`; its sitemap always names the configured origin
+const sound = (origin = ORIGIN): Answers => ({
+	[`GET ${origin}/sitemap-index.xml`]: { body: sitemap(`${ORIGIN}/sitemap-0.xml`) },
+	[`GET ${origin}/sitemap-0.xml`]: { body: sitemap(`${ORIGIN}/en/`, `${ORIGIN}/ru/`) },
+	[`GET ${origin}/en/`]: { body: BEACON },
+	[`GET ${origin}/ru/`]: { body: BEACON },
+	[`GET ${origin}/`]: redirect('/en/'),
+	[`GET ${origin}/en/portfolio/`]: {
+		body: `<link rel="preconnect" href="${MEDIA}/"><img srcset="${MEDIA}/a/400w-1.avif 400w">`,
+	},
+	[`HEAD ${MEDIA}/a/400w-1.avif`]: { headers: { 'content-type': 'image/avif' } },
+	[`POST ${origin}/api/contact`]: { status: origin === ORIGIN ? 400 : 403 },
+	[`GET ${origin}/en/contacts/`]: { body: '<astro-island component-export="ContactForm">' },
+	[`GET ${origin}/ru/contacts/`]: { body: '<astro-island component-export="ContactForm">' },
+	[`GET ${WWW}`]: redirect(`${ORIGIN}/en/portfolio/?live-check=1`),
+})
+
+async function check(root: string, answers: Answers, ...args: string[]) {
+	const requests: { request: string; init: HttpInit }[] = []
+	let bodiesRead = 0
+	const fetch: HttpFetch = async (url, init) => {
+		const request = `${init.method} ${url}`
+		requests.push({ request, init })
+		const found = answers[request] ?? { status: 404 }
+		const answer = typeof found === 'function' ? found(init) : found
+		if (answer instanceof Error) throw answer
+		const { status = 200, body = '', headers = {} } = answer
+		return {
+			ok: status >= 200 && status < 300,
+			status,
+			headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+			text: async () => {
+				bodiesRead++
+				return body
+			},
+		}
+	}
+	const result = await runAstrumScena(root, ['live', 'check', ...args], { fetch })
+	const lines = `${result.stdout}${result.stderr}`.split('\n')
+	return {
+		...result,
+		requests: requests.map(({ request }) => request),
+		sent: requests,
+		bodiesRead,
+		failed: lines.filter((line) => line.startsWith('FAIL')).map((line) => line.slice(6)),
+	}
+}
+
+describe('live check', () => {
+	it('passes a sound site with a line per check, reading only', async () => {
+		const result = await check(site(), sound())
+		expect(result.stderr).toBe('')
+		expect(result.status).toBe(0)
+		expect(result.stdout.trimEnd().split('\n')).toEqual([
+			`live check: ${ORIGIN}`,
+			'ok    sitemap: 2 URLs return 200',
+			'ok    redirects: 301 to the target of each rule (1)',
+			`ok    media: 200 ${MEDIA}/a/400w-1.avif`,
+			'ok    form: /api/contact answers 400 to an empty POST',
+			'ok    form: the contacts page of each locale has it (2)',
+			'live check OK',
+		])
+		expect(result.requests.filter((request) => !/^(?:GET|HEAD) /.test(request))).toEqual([
+			`POST ${ORIGIN}/api/contact`,
+		])
+		expect(result.sent.every(({ init }) => init.redirect === 'manual')).toBe(true)
+	})
+
+	it('reads the body of every answer, which frees its connection', async () => {
+		const result = await check(
+			site(),
+			{ ...sound(), [`GET ${ORIGIN}/ru/`]: { status: 500 } },
+			'--www',
+		)
+		expect(result.bodiesRead).toBe(result.requests.length)
+	})
+
+	it('takes the default locale from the config, not the first of the fixtures', async () => {
+		const www = `https://www.demo.example.com/ru/portfolio/?live-check=1`
+		const answers = {
+			...sound(),
+			[`GET ${ORIGIN}/`]: redirect('/ru/'),
+			[`GET ${ORIGIN}/ru/portfolio/`]: { body: `<img src="${MEDIA}/a/400w-1.avif">` },
+			[`GET ${www}`]: redirect(`${ORIGIN}/ru/portfolio/?live-check=1`),
+		}
+		const root = site({ content: contentConfig(['ru', 'en'], 'ru') })
+		const result = await check(root, answers, '--www')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.requests).toContain(`GET ${ORIGIN}/ru/portfolio/`)
+		expect(result.requests).toContain(`GET ${www}`)
+		expect(result.requests.filter((request) => request.includes('/en/portfolio/'))).toEqual([])
+
+		const wrong = await check(root, { ...answers, [`GET ${ORIGIN}/`]: redirect('/en/') })
+		expect(wrong.failed).toEqual([
+			`redirect: ${ORIGIN}/: expected 301 -> ${ORIGIN}/ru/, got 301 -> ${ORIGIN}/en/`,
+		])
+	})
+
+	it('checks another deployment on its own origin, where the form answers exactly 403', async () => {
+		const answers = sound(PREVIEW)
+		const result = await check(site(), answers, '--origin', `${PREVIEW}/`)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.requests).toContain(`GET ${PREVIEW}/ru/`)
+		expect(result.requests.filter((request) => request.includes(ORIGIN))).toEqual([])
+
+		answers[`POST ${PREVIEW}/api/contact`] = { status: 400 }
+		const open = await check(site(), answers, '--origin', PREVIEW)
+		expect(open.status).toBe(1)
+		expect(open.failed).toEqual([
+			'form: /api/contact answers 400 to an empty POST to *.pages.dev, expected 403',
+		])
+	})
+
+	it.each([
+		['the index lists no sitemap', 'sitemap-index.xml'],
+		['a sitemap lists no page', 'sitemap-0.xml'],
+	])('fails when %s', async (_, file) => {
+		const answers = { ...sound(), [`GET ${ORIGIN}/${file}`]: { body: '<urlset></urlset>' } }
+		const result = await check(site(), answers)
+		expect(result.requests).toContain(`GET ${ORIGIN}/sitemap-index.xml`)
+		expect(result.status).toBe(1)
+		expect(result.failed).toEqual([`sitemap: no URLs in ${ORIGIN}/${file}`])
+	})
+
+	it('asks another deployment for the path of a URL that spells the origin differently', async () => {
+		const result = await check(
+			site(),
+			{
+				...sound(PREVIEW),
+				[`GET ${PREVIEW}/sitemap-0.xml`]: {
+					body: sitemap(`${ORIGIN}:443/en/`, 'https://DEMO.example.com/ru/?a=1'),
+				},
+				[`GET ${PREVIEW}/ru/?a=1`]: {},
+			},
+			'--origin',
+			PREVIEW,
+		)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.requests).toContain(`GET ${PREVIEW}/en/`)
+		expect(result.requests).toContain(`GET ${PREVIEW}/ru/?a=1`)
+	})
+
+	it('reads every sitemap of the index', async () => {
+		const result = await check(site(), {
+			...sound(),
+			[`GET ${ORIGIN}/sitemap-index.xml`]: {
+				body: sitemap(`${ORIGIN}/sitemap-0.xml`, `${ORIGIN}/sitemap-1.xml`),
+			},
+			[`GET ${ORIGIN}/sitemap-1.xml`]: { body: sitemap(`${ORIGIN}/en/gone/`) },
+		})
+		expect(result.status).toBe(1)
+		expect(result.failed).toEqual([`sitemap: 404 ${ORIGIN}/en/gone/`])
+	})
+
+	it('fails a sitemap URL of another origin instead of asking for it', async () => {
+		const result = await check(site(), {
+			...sound(),
+			[`GET ${ORIGIN}/sitemap-0.xml`]: { body: sitemap(`${ORIGIN}.evil.example/en/`) },
+		})
+		expect(result.failed).toEqual([
+			`sitemap: ${ORIGIN}/sitemap-0.xml lists ${ORIGIN}.evil.example/en/, which is not on ${ORIGIN}`,
+		])
+		expect(result.requests.filter((request) => request.includes('evil'))).toEqual([])
+	})
+
+	it.each([404, 301, 500])('names a page that answers %d and goes on', async (status) => {
+		const result = await check(site(), { ...sound(), [`GET ${ORIGIN}/ru/`]: { status } })
+		expect(result.status).toBe(1)
+		expect(result.failed).toEqual([`sitemap: ${status} ${ORIGIN}/ru/`])
+		expect(result.stdout).toContain('ok    form: /api/contact answers 400')
+	})
+
+	it('checks each exact rule of public/_redirects beside the root one', async () => {
+		const root = site({
+			redirects:
+				'# legacy\n/old/ /en/ 301\n/splat/* /en/:splat 301\n/by/:id/ /en/:id/ 301\n/away/ /ru/ 301\n',
+		})
+		const answers = {
+			...sound(),
+			[`GET ${ORIGIN}/old/`]: redirect('/en/'),
+			[`GET ${ORIGIN}/away/`]: redirect(`${ORIGIN}/ru/`),
+		}
+		const passed = await check(root, answers)
+		expect(passed.status, passed.stderr).toBe(0)
+		expect(passed.requests).toContain(`GET ${ORIGIN}/old/`)
+		expect(passed.stdout).toContain('redirects: 301 to the target of each rule (3)')
+		expect(passed.requests.filter((request) => /splat|:id/.test(request))).toEqual([])
+
+		const wrong = await check(root, {
+			...answers,
+			[`GET ${ORIGIN}/old/`]: redirect('/ru/'),
+			[`GET ${ORIGIN}/away/`]: redirect('/ru/', 302),
+		})
+		expect(wrong.requests).toContain(`GET ${ORIGIN}/old/`)
+		expect(wrong.status).toBe(1)
+		expect(wrong.failed.sort()).toEqual([
+			`redirect: ${ORIGIN}/away/: expected 301 -> ${ORIGIN}/ru/, got 302 -> ${ORIGIN}/ru/`,
+			`redirect: ${ORIGIN}/old/: expected 301 -> ${ORIGIN}/en/, got 301 -> ${ORIGIN}/ru/`,
+		])
+	})
+
+	it('checks only the root redirect of a site without public/_redirects', async () => {
+		const result = await check(site(), { ...sound(), [`GET ${ORIGIN}/`]: { status: 200 } })
+		expect(result.failed).toEqual([
+			`redirect: ${ORIGIN}/: expected 301 -> ${ORIGIN}/en/, got 200 -> (no location)`,
+		])
+	})
+
+	it('sends the form an empty message its own handler rejects in validation', async () => {
+		const result = await check(site(), sound())
+		const { init } = result.sent.find(({ request }) => request.startsWith('POST'))!
+		const url = `${ORIGIN}/api/contact`
+		const answer = (body: string) =>
+			handleContact(new Request(url, { method: 'POST', headers: init.headers!, body }), {})
+		expect(init.body).toBe('{}')
+		expect((await answer(init.body!)).status).toBe(400)
+		// the same headers let a complete message past the origin check, up to the missing secrets
+		const complete = {
+			name: 'A',
+			email: 'a@example.com',
+			message: 'B',
+			token: 't',
+			locale: 'en',
+		}
+		expect((await answer(JSON.stringify(complete))).status).toBe(500)
+	})
+
+	it.each([200, 403, 404, 405, 429, 500])('fails when the form answers %d', async (status) => {
+		const result = await check(site(), {
+			...sound(),
+			[`POST ${ORIGIN}/api/contact`]: { status },
+		})
+		expect(result.requests).toContain(`POST ${ORIGIN}/api/contact`)
+		expect(result.status).toBe(1)
+		expect(result.failed).toEqual([
+			`form: /api/contact answers ${status} to an empty POST, expected 400`,
+		])
+	})
+
+	it('fails a contacts page without the form', async () => {
+		const result = await check(site(), { ...sound(), [`GET ${ORIGIN}/ru/contacts/`]: {} })
+		expect(result.failed).toEqual(['form: /ru/contacts/ has no ContactForm island'])
+	})
+
+	it('skips the media of a site that serves its images itself, with a message', async () => {
+		const result = await check(site({ media: false }), sound())
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('skip  media: the site serves its images itself')
+		expect(result.requests.filter((request) => request.startsWith('HEAD'))).toEqual([])
+	})
+
+	it('fails without an image of images.publicOrigin and on one that is not served', async () => {
+		const none = await check(site(), {
+			...sound(),
+			[`GET ${ORIGIN}/en/portfolio/`]: { body: `<link href="${MEDIA}/">` },
+		})
+		expect(none.status).toBe(1)
+		expect(none.failed).toEqual([`media: no image of ${MEDIA} on ${ORIGIN}/en/portfolio/`])
+
+		const image = `HEAD ${MEDIA}/a/400w-1.avif`
+		const missing = await check(site(), { ...sound(), [image]: { status: 404 } })
+		expect(missing.failed).toHaveLength(1)
+		expect(missing.failed[0]).toContain('got 404')
+		const html = { headers: { 'content-type': 'text/html' } }
+		expect((await check(site(), { ...sound(), [image]: html })).failed).toHaveLength(1)
+	})
+
+	it('checks the www host only with --www', async () => {
+		expect((await check(site(), sound())).requests).not.toContain(`GET ${WWW}`)
+		const passed = await check(site(), sound(), '--www')
+		expect(passed.status, passed.stderr).toBe(0)
+		expect(passed.stdout).toContain('ok    www: ')
+
+		const dropped = redirect(`${ORIGIN}/en/portfolio/`)
+		const failed = await check(site(), { ...sound(), [`GET ${WWW}`]: dropped }, '--www')
+		expect(failed.status).toBe(1)
+		expect(failed.failed).toEqual([
+			`redirect: ${WWW}: expected 301 -> ${ORIGIN}/en/portfolio/?live-check=1, got 301 -> ${ORIGIN}/en/portfolio/`,
+		])
+	})
+
+	it.each([
+		[['--www', '--origin', PREVIEW], '--www checks the www host of'],
+		[['--origin', `${ORIGIN}/en/`], 'expected an origin'],
+		[['--origin', 'demo.example.com'], 'expected an origin'],
+	])('refuses %j before any request', async (args, message) => {
+		const result = await check(site(), sound(), ...args)
+		expect(result.status).toBe(2)
+		expect(result.stderr).toContain(message)
+		expect(result.requests).toEqual([])
+	})
+
+	it('counts the analytics beacon of each home page only with --analytics', async () => {
+		const answers = {
+			...sound(),
+			[`GET ${ORIGIN}/en/`]: {},
+			[`GET ${ORIGIN}/ru/`]: { body: BEACON + BEACON },
+		}
+		expect((await check(site(), answers)).status).toBe(0)
+		const failed = await check(site(), answers, '--analytics')
+		expect(failed.status).toBe(1)
+		expect(failed.failed.sort()).toEqual([
+			'analytics: /en/ has 0 beacon.min.js, expected 1',
+			'analytics: /ru/ has 2 beacon.min.js, expected 1',
+		])
+		const passed = await check(site(), sound(), '--analytics')
+		expect(passed.stdout).toContain('ok    analytics: one beacon.min.js')
+	})
+
+	it('fails each check the network breaks and runs the others', async () => {
+		const down = new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND') })
+		const result = await check(site(), {
+			...sound(),
+			[`GET ${ORIGIN}/sitemap-index.xml`]: down,
+			[`GET ${ORIGIN}/`]: down,
+			[`HEAD ${MEDIA}/a/400w-1.avif`]: down,
+			[`POST ${ORIGIN}/api/contact`]: down,
+		})
+		expect(result.status).toBe(1)
+		expect(result.failed).toHaveLength(4)
+		for (const line of result.failed)
+			expect(line).toContain('fetch failed: getaddrinfo ENOTFOUND')
+		expect(result.stdout).toContain('ok    form: the contacts page of each locale has it')
+		expect(result.stderr).toContain('live check FAILED: 4')
+
+		const page = await check(site(), { ...sound(), [`GET ${ORIGIN}/ru/`]: down })
+		expect(page.failed).toEqual([`sitemap: ${ORIGIN}/ru/: fetch failed: getaddrinfo ENOTFOUND`])
+	})
+
+	it('reaches a server through the global fetch, with the Origin header the form needs', async () => {
+		const posts: { origin?: string; type?: string }[] = []
+		const server: Server = createServer((request, response) => {
+			if (request.method === 'POST')
+				posts.push({
+					origin: request.headers.origin,
+					type: request.headers['content-type'],
+				})
+			response.statusCode = request.method === 'POST' ? 400 : 404
+			response.end()
+		})
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+		const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+		try {
+			const result = await runAstrumScena(site(), ['live', 'check', '--origin', origin])
+			expect(result.status).toBe(1)
+			expect(result.stdout).toContain('ok    form: /api/contact answers 400')
+			expect(posts).toEqual([{ origin, type: 'application/json' }])
+		} finally {
+			await new Promise((resolve) => server.close(resolve))
+		}
+	})
+})

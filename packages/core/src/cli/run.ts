@@ -21,6 +21,7 @@ import { distCheck } from './commands/dist-check.ts'
 import { init } from './commands/init.ts'
 import { layoutTokens } from './commands/layout-tokens.ts'
 import { lighthouseRun, lighthouseShardsCommand, lighthouseStale } from './commands/lighthouse.ts'
+import { liveCheck } from './commands/live-check.ts'
 import { checkContent } from './content/commands/check-content.ts'
 import { checkFactcheck } from './content/commands/check-factcheck.ts'
 import {
@@ -119,6 +120,7 @@ const RUNNERS: Record<string, Runner> = {
 	check: checkAll,
 	'dist check': distCheck,
 	'dist budget': distBudget,
+	'live check': liveCheck,
 	'lighthouse shards': lighthouseShardsCommand,
 	'lighthouse run': lighthouseRun,
 	'lighthouse stale': lighthouseStale,
