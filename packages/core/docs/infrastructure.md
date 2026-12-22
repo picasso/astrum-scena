@@ -207,6 +207,7 @@ repository's Actions settings hold six secrets and one variable:
 
 ```yaml
 # .github/workflows/ci.yml of the site
+name: CI
 on:
     push:
         branches: [main]

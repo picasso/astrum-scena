@@ -1,5 +1,6 @@
 # the site's CI: the core's reusable workflow, pinned to the commit of the release the lockfile
 # installs (`astrum-scena check core-version` fails when the comment names another version)
+name: CI
 on:
     push:
         branches: [main]

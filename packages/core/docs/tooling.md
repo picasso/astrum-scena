@@ -184,10 +184,12 @@ package; its commands are in [migrating a WordPress site](migration.md) and the
 The core ships the CI of a site as the reusable workflow `.github/workflows/site.yml` of its
 repository (the one `repository.url` of the package names). A site calls it from its own workflow,
 pinned to the commit of the release its lockfile installs, with the version as a comment, and passes
-each secret by name:
+each secret by name. The checks of a pull request are listed under the workflow's `name`, or under the
+path of its file when it has none:
 
 ```yaml
 # .github/workflows/ci.yml of the site
+name: CI
 on:
     push:
         branches: [main]

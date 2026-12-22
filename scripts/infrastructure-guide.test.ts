@@ -39,20 +39,26 @@ function missingFromValues(names: string[]): string[] {
 
 type CiJob = { with?: Record<string, unknown>; secrets?: Record<string, unknown> }
 
+type CiWorkflow = { name?: string; jobs: Record<string, CiJob> }
+
 // the example of the site's own workflow, the one yaml block of the text that opens with its path
-function exampleJob(markdown: string): CiJob {
+function exampleWorkflow(markdown: string): CiWorkflow {
 	const blocks = [
 		...markdown.matchAll(/```yaml\n# \.github\/workflows\/ci\.yml\b.*\n([\s\S]*?)```/g),
 	]
 	expect(blocks).toHaveLength(1)
-	const jobs = Object.values((parse(blocks[0]![1]!) as { jobs: Record<string, CiJob> }).jobs)
-	expect(jobs).toHaveLength(1)
-	return jobs[0]!
+	return parse(blocks[0]![1]!) as CiWorkflow
+}
+
+function onlyJob({ jobs }: CiWorkflow): CiJob {
+	const all = Object.values(jobs)
+	expect(all).toHaveLength(1)
+	return all[0]!
 }
 
 const EXAMPLES = {
-	'infrastructure.md': () => exampleJob(GUIDE),
-	'tooling.md ## CI': () => exampleJob(section(TOOLING, 'CI')),
+	'infrastructure.md': () => exampleWorkflow(GUIDE),
+	'tooling.md ## CI': () => exampleWorkflow(section(TOOLING, 'CI')),
 }
 
 describe('the site infrastructure guide of the core', () => {
@@ -70,9 +76,18 @@ describe('the site infrastructure guide of the core', () => {
 	})
 
 	it.each(Object.entries(EXAMPLES))(
+		'%s: the example ci.yml is named CI, which its checks are listed under',
+		(_, example) => {
+			const workflow = example()
+			expect(onlyJob(workflow).secrets).toBeDefined()
+			expect(workflow.name).toBe('CI')
+		},
+	)
+
+	it.each(Object.entries(EXAMPLES))(
 		'%s: the example ci.yml passes each secret of the site workflow under its own name',
 		(_, example) => {
-			expect(example().secrets).toEqual(
+			expect(onlyJob(example()).secrets).toEqual(
 				Object.fromEntries(SITE_SECRETS.map((name) => [name, `\${{ secrets.${name} }}`])),
 			)
 		},
@@ -81,7 +96,7 @@ describe('the site infrastructure guide of the core', () => {
 	it.each(Object.entries(EXAMPLES))(
 		'%s: the example ci.yml passes the Turnstile site key in public-env',
 		(_, example) => {
-			const lines = String(example().with?.['public-env'] ?? '')
+			const lines = String(onlyJob(example()).with?.['public-env'] ?? '')
 				.split('\n')
 				.map((line) => line.trim())
 			expect(lines).toContain(PUBLIC_ENV_LINE)

@@ -258,6 +258,7 @@ describe('astrum-scena init', () => {
 		const root = makeRoot()
 		expect((await init(root)).status).toBe(0)
 		const workflow = parse(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')) as {
+			name?: string
 			jobs: {
 				site: {
 					uses: string
@@ -267,6 +268,8 @@ describe('astrum-scena init', () => {
 				}
 			}
 		}
+		// GitHub lists the checks of a workflow without a name under the path of its file
+		expect(workflow.name).toBe('CI')
 		const { site } = workflow.jobs
 		expect(site.uses).toBe(`${coreRepository(core)}/.github/workflows/site.yml@${COMMIT}`)
 		expect(readFileSync(path.join(root, CI_WORKFLOW), 'utf8')).toContain(
