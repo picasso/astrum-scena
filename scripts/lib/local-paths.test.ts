@@ -88,7 +88,7 @@ describe('findLocalPaths', () => {
 	})
 
 	it('allows named roots, synthetic test paths and path-like fragments', () => {
-		expect(findLocalPaths('see `$REFERENCE_SITE_ROOT/src/pages`')).toEqual([])
+		expect(findLocalPaths('see `$SITE_REPO_ROOT/src/pages`')).toEqual([])
 		expect(findLocalPaths(`'see ${abs('Users', 'example', 'secret')}'`)).toEqual([])
 		expect(findLocalPaths(`'see ${abs('Users', 'example')}'`)).toEqual([])
 		expect(findLocalPaths(`see ${abs('Users', 'example-real', 'x')}`)).toEqual([

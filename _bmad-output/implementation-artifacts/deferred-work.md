@@ -49,3 +49,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Цвета чипов измерений (`--color-dimension-*`) не проверяет ни одна проверка: Lighthouse называет чип `li.photo__tag`, и запись ядра `.photo__tag` принимает его на любом сайте, а `astrum-scena check contrast` токены измерений не сверяет.
   evidence: Ревью 6.20f (edge-case, находка 5): `node.selector` Lighthouse берёт первый класс элемента, у чипа это `photo__tag`, как у обычного тега; совпадение только по `node.selector` закреплено в замороженной части спеки. Решение владельца 2026-12-20 (вариант A): запись ядра покрывает и чипы, запись демо убрана, проверку токенов измерений в `check contrast` — в бэклог.
   target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-10-1-live-check-docs-and-links.md`
+  summary: `validateRedirects` (`packages/core/src/lib/redirects/contract.ts`) не вызывает ни одна команда, только его тесты, поэтому контракт `public/_redirects` (один переход, только 301, пометка `# owner-approved-unlisted` перед правилом на скрытую страницу) на сайте не проверяется; подключить его к `dist check` или удалить.
+  evidence: Разбор ревью 0.10.1 (2026-12-22): поиск по `packages`, `scripts` и `e2e` находит вызовы только в `contract.test.ts`; `dist check` через `redirectIssues` (`lib/built-site/seo.ts:267`) сверяет лишь корневое правило, источники из sitemap и то, что цель построена. Подключение может сделать красным работающий сайт, тогда выпуск ломающий.
+  target: backlog

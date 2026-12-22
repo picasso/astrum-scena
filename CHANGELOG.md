@@ -7,6 +7,21 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Added
+
+- `astrum-scena live check [--origin <url>] [--www] [--analytics]` checks a deployed site over the network, reading only: every sitemap URL answers 200, every exact rule of `public/_redirects` and the root redirect lead to their targets, an image of the Portfolio index is served by `images.publicOrigin`, and the contact form is on its pages and rejects an empty message with exactly 400 (403 on `*.pages.dev`). The flags add the redirect of the `www.` host and the Web Analytics beacon; a check that finds nothing to check fails.
+- The package documentation holds rules that only the ADRs had: what an entry needs to be published, the whole meaning of `unlisted`, the fallbacks of a photo's alt and caption, the width ceiling of each place of a page and why nothing is enlarged, why running text stays at 680 px, how to add interaction without jQuery, why TypeScript stays on 6, how long the messages of the contact form are kept and what the errata digest of migrate-wp does not notice.
+- `pnpm check:doc-links`, a gate of this repository, fails on a relative Markdown link that reaches no file, and `docs/adr/README.md` maps each ADR to its rule in the package documentation.
+
+### Changed
+
+- The CI workflow `astrum-scena init` writes, and both examples of the documentation, have `name: CI`, so the checks of a new site's pull request are listed under `CI` instead of the path of the file. A site created earlier may add the line by hand.
+
+### Fixed
+
+- The reference describes three fields as the core treats them: the `alt` of a photo left out is its title and the first sentence of its description, `slug` and `status` of a document are the same in every locale, and the fields that sit on the reference locale only are `coverId`, `publishedAt`, `legacyId`, `courseStatus` and `unlisted`.
+- The links of `docs/` to code paths of the former repository lead to the files of this one.
+
 ## [0.10.0] - 2026-12-21
 
 ### Changed

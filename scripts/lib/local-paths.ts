@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { isPng, pngChunks, textChunks } from './png-text.ts'
 
 // absolute paths from an owner's machine must not reach the repository: outside directories are named
-// roots from `.env.example` (`$REFERENCE_SITE_ROOT`, …) whose values live only in the gitignored `.env`.
+// roots from `.env.example` (`$SITE_REPO_ROOT`, …) whose values live only in the gitignored `.env`.
 // `example` is the allowed synthetic user name for tests. A prefix preceded by a word character, a dot
 // or `$` is a fragment (`src/Volumes/notes`, `site.com/home/`), not a local path.
 // `~/` (or JSON-escaped `~\/`) followed by a dot, `_` or anything but a letter or digit stays allowed:

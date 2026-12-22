@@ -853,3 +853,8 @@
   summary: Гейт, который валит сайт с `live-checks: true` без `@aws-sdk/client-s3` локально, до CI, и шаг `UPGRADING.md` для созданных сайтов (часть BK20, `docs/backlog/bk20-optional-s3-peer-on-install.md`).
   evidence: решение владельца 2026-12-21 при разборе 0.9.2: 0.9.2 берёт из BK20 только `init` и документацию; гейт делает красным сайт без пакета — выпуск ломающий, `0.10.0`. Локальный `astrum-scena check` не видит вход `live-checks` workflow, поэтому гейту нужен источник правды на уровне сайта о том, есть ли у сайта бакет, который читают и локальная проверка, и CI.
   closed_by: spec-v0-10-0-strict-site-checks.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-10-0-strict-site-checks.md`
+  summary: Workflow сайта в шаблоне и в примерах документации ядра не имеет `name:`, поэтому на PR нового сайта GitHub подписывает каждую проверку путём `.github/workflows/ci.yml` вместо `CI`; добавить `name: CI` в `packages/core/templates/site/.github/workflows/ci.yml` и в примеры `packages/core/docs/tooling.md` и `infrastructure.md`.
+  evidence: Замечено на первом сайте на ядре 0.10.0 (2026-12-22): run назывался `.github/workflows/ci.yml`, в `ci.yml` сайта добавлен `name: CI`. Reuse не затронут: `site.yml` ищет прогоны по имени файла. Строки шаблона сдвинутся — проверить ожидание `ci.yml:4` в `scripts/build-demo-from-pack.test.ts:1682`. Шаблон и документация входят в пакет, нужен выпуск ядра.
+  target: backlog
+  closed_by: spec-v0-10-1-live-check-docs-and-links.md
