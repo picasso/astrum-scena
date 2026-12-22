@@ -43,17 +43,17 @@ Astro-компоненты. В контенте в обоих случаях х�
 низкоуровневые responsive-поля изображения и произвольные CSS-классы в документ не попадают.
 
 Загрузка обоих расширений уже реализована (SX1). Коллекции `articles` и `pages` читаются
-[`localizedDocumentLoader`](../../src/lib/content/localized-glob.ts): он принимает `.md` и `.mdx`, а
-[`localizedDocumentId`](../../src/lib/content/localized-id.ts) даёт одинаковый ID независимо от
+[`localizedDocumentLoader`](../../packages/core/src/lib/content/localized-glob.ts): он принимает `.md` и `.mdx`, а
+[`localizedDocumentId`](../../packages/core/src/lib/content/localized-id.ts) даёт одинаковый ID независимо от
 расширения. Один документ не может существовать в обоих форматах сразу: Astro на такой дубликат
 только предупреждает и перетирает запись, поэтому загрузчик падает сам.
 
 Отсюда редакторское правило импортёра: документ с компонентами сохраняется как `.mdx`, обычный
 остаётся `.md`. Компоненты блоков приходят в MDX из общего реестра
-[`MDX_COMPONENTS`](../../src/components/content/mdx-components.ts) — в самом документе импортов нет.
+[`MDX_COMPONENTS`](../../packages/core/src/components/content/mdx-components.ts) — в самом документе импортов нет.
 
 Контейнерные директивы включены фичей дефолтного markdown-процессора Astro
-(`satteri({ features: { directive: true } })` в [`astro.config.mjs`](../../astro.config.mjs)) и не
+(`satteri({ features: { directive: true } })` в [интеграции ядра](../../packages/core/src/index.ts)) и не
 требуют смены расширения документа на `.mdx`.
 
 ### Управляемые изображения
@@ -91,7 +91,7 @@ type ContentGap = 'none' | 'tiny' | 'small' | 'medium' | 'large'
 позволяет следующему сайту откалибровать ту же шкалу без числовых значений внутри контента.
 
 Реализация: тип и список семантических имён —
-[`content-gap.ts`](../../src/lib/blocks/content-gap.ts), единственный источник значений —
+[`content-gap.ts`](../../packages/core/src/lib/blocks/content-gap.ts), единственный источник значений —
 CSS-переменные `--content-gap-*` в `src/theme/theme.css`. Блоки берут расстояния из темы, а Gallery
 читает вычисленный интервал сетки для расчёта геометрии.
 
@@ -102,11 +102,11 @@ CSS-переменные `--content-gap-*` в `src/theme/theme.css`. Блоки 
 
 ### Общие модули блоков
 
-| Модуль                                                      | Назначение                                                        |
-| ----------------------------------------------------------- | ----------------------------------------------------------------- |
-| [`managed-image.ts`](../../src/lib/blocks/managed-image.ts) | `imageId` → модель `<picture>` плюс разрешённые `alt` и `caption` |
-| [`safe-link.ts`](../../src/lib/blocks/safe-link.ts)         | Проверка `custom.href` и безопасные атрибуты якоря                |
-| [`block-gallery.ts`](../../src/ui/block-gallery.ts)         | Область группировки lightbox: `scope='block'` и `scope='page'`    |
+| Модуль                                                                    | Назначение                                                        |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`managed-image.ts`](../../packages/core/src/lib/blocks/managed-image.ts) | `imageId` → модель `<picture>` плюс разрешённые `alt` и `caption` |
+| [`safe-link.ts`](../../packages/core/src/lib/blocks/safe-link.ts)         | Проверка `custom.href` и безопасные атрибуты якоря                |
+| [`block-gallery.ts`](../../packages/core/src/ui/block-gallery.ts)         | Область группировки lightbox: `scope='block'` и `scope='page'`    |
 
 Группировка lightbox опирается на существующий PhotoSwipe-остров. Контейнер блока помечается
 `data-block-gallery`, а его якоря используют тот же контракт `a.album-photo` + `data-pswp-*`, что и
@@ -116,8 +116,8 @@ CSS-переменные `--content-gap-*` в `src/theme/theme.css`. Блоки 
 
 ### Lifecycle PhotoSwipe
 
-[`PhotoSwipeLoader`](../../src/components/portfolio/photoswipe-loader.astro) подключает общий
-[`photoswipe-bootstrap.ts`](../../src/ui/photoswipe-bootstrap.ts) только на совместимых маршрутах.
+[`PhotoSwipeLoader`](../../packages/core/src/components/portfolio/photoswipe-loader.astro) подключает общий
+[`photoswipe-bootstrap.ts`](../../packages/core/src/ui/photoswipe-bootstrap.ts) только на совместимых маршрутах.
 При импорте bootstrap сразу вызывает идемпотентный `mount()` для уже существующего DOM, затем
 повторяет mount на `astro:page-load` для переходов Astro и выполняет teardown на
 `astro:before-swap`.

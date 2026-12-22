@@ -49,7 +49,7 @@ publishedAt)». Новый инвариант — **«published требует �
 ### Провенанс `image-activation`
 
 Вводится новый owner-authorized источник provenance `image-activation` в `OWNER_PROVENANCE_SOURCES`
-([`migration/lib/decisions.ts`](../../migration/lib/decisions.ts)). Прежние источники
+([`packages/migrate-wp/src/decisions.ts`](../../packages/migrate-wp/src/decisions.ts)). Прежние источники
 (`owner-review`, `publication-input`, `import-confirmation`) сохраняются. Это **намеренная смена
 инварианта** (флаг для аудитора): batch-publish путь принимает published-решение с provenance
 активации образов вместо ручного публикационного ввода. В контракте S12/1b источник ещё не
@@ -66,9 +66,9 @@ publishedAt)». Новый инвариант — **«published требует �
 | `publishedAt`           | owner-override                    | legacy date, если есть                                   | дата активации партии образов                                                                                                       |
 | `album.description`     | owner-override                    | legacy `content`/`excerpt` (у 55/93/95 пусто → fallback) | computed fallback                                                                                                                   |
 | `caption` (display)     | owner-override                    | legacy                                                   | auto `Место, YYYY` (место первым, только год), билингвально                                                                         |
-| `placeId`               | —                                 | —                                                        | terms/GPS ([`scripts/lib/images/gps-place.ts`](../../scripts/lib/images/gps-place.ts))                                              |
+| `placeId`               | —                                 | —                                                        | terms/GPS ([`gps-place.ts`](../../packages/core/src/cli/images/gps-place.ts))                                                       |
 | `capturedAt`            | —                                 | —                                                        | папка архива `<YYYY>/` + EXIF `DateTimeOriginal`                                                                                    |
-| `alt`                   | owner-override                    | —                                                        | [`resolvePhotoAlt`](../../src/lib/portfolio/locale.ts), fallback расширяется до `место+год` при пустом title                        |
+| `alt`                   | owner-override                    | —                                                        | [`resolvePhotoAlt`](../../packages/core/src/lib/portfolio/locale.ts), fallback расширяется до `место+год` при пустом title          |
 | `tags`                  | —                                 | —                                                        | terms                                                                                                                               |
 | `dominantColor`/`media` | —                                 | —                                                        | `sharp`                                                                                                                             |
 

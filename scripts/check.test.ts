@@ -18,6 +18,7 @@ const ALL_CHECKS = [
 	'check:masters-budget',
 	'lint',
 	'check:code-comments',
+	'check:doc-links',
 	'check:taxonomy-readers',
 	'check:api-snapshot',
 	'check:api-docs',

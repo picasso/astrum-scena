@@ -115,7 +115,7 @@ type MoreDocumentsConfig = {
 
 ### Текущая конфигурация сайта
 
-Фактические значения живут только в [`src/config/site.yaml`](../src/config/site.yaml) (ключ
+Фактические значения живут только в `site.yaml` сайта (у демо — [`demo/site.yaml`](../demo/site.yaml), ключ
 `moreDocs`) вместе с комментарием к каждому параметру; здесь они не дублируются, чтобы документ не
 устаревал при каждой настройке владельца.
 
@@ -321,26 +321,26 @@ Detail-страница не должна повторять выборку и �
 
 ### Что уже можно переиспользовать
 
-- [`src/lib/cards/build-data.ts`](../src/lib/cards/build-data.ts) — разрешение общей модели
+- [`src/lib/cards/build-data.ts`](../packages/core/src/lib/cards/build-data.ts) — разрешение общей модели
   документной карточки и репрезентативного managed image;
-- [`src/components/card.astro`](../src/components/card.astro) — базовая семантика карточки;
-- [`src/components/card-list.astro`](../src/components/card-list.astro) — списочная раскладка;
-- [`src/components/card-masonry.astro`](../src/components/card-masonry.astro) — masonry;
-- [`src/lib/content/documents.ts`](../src/lib/content/documents.ts) — published-пары и сортировка;
-- [`src/lib/content/routes.ts`](../src/lib/content/routes.ts) — существующие route builders;
-- [`src/components/portfolio/responsive-picture.astro`](../src/components/portfolio/responsive-picture.astro)
+- [`src/components/card.astro`](../packages/core/src/components/card.astro) — базовая семантика карточки;
+- [`src/components/card-list.astro`](../packages/core/src/components/card-list.astro) — списочная раскладка;
+- [`src/components/card-masonry.astro`](../packages/core/src/components/card-masonry.astro) — masonry;
+- [`src/lib/content/documents.ts`](../packages/core/src/lib/content/documents.ts) — published-пары и сортировка;
+- [`src/lib/content/routes.ts`](../packages/core/src/lib/content/routes.ts) — существующие route builders;
+- [`src/components/portfolio/responsive-picture.astro`](../packages/core/src/components/portfolio/responsive-picture.astro)
   — lazy responsive image без CLS.
 
 ### Что предстоит изменить
 
-- [`src/components/content/more-documents.astro`](../src/components/content/more-documents.astro)
+- [`src/components/content/more-documents.astro`](../packages/core/src/components/content/more-documents.astro)
   сейчас умеет только простой список текстовых ссылок;
-- [`src/components/card-collection.astro`](../src/components/card-collection.astro) пока поддерживает
+- [`src/components/card-collection.astro`](../packages/core/src/components/card-collection.astro) пока поддерживает
   только `masonry | list`, поэтому требуется `grid`;
-- [`src/config/site.ts`](../src/config/site.ts) и
-  [`src/config/site.yaml`](../src/config/site.yaml) ещё содержат старый
+- [`src/config/site.ts`](../packages/core/src/config/site.ts) и
+  `src/config/site.yaml` (теперь `site.yaml` сайта) ещё содержат старый
   `articles.showMoreList`, а не реестр `moreDocs`;
-- [`src/lib/content/schemas.ts`](../src/lib/content/schemas.ts) пока не принимает frontmatter
+- [`src/lib/content/schemas.ts`](../packages/core/src/lib/content/schemas.ts) пока не принимает frontmatter
   `moreDocs`;
 - article detail routes пока сами собирают текстовые ссылки, а course/page detail routes не
   подключены к общему механизму;
@@ -374,7 +374,7 @@ Detail-страница не должна повторять выборку и �
 - [ADR-0008: ширины контейнеров](adr/0008-layout-container-widths.md) — обоснование prose-ширины и
   управляемых responsive-деривативов.
 - [Модель контента](08-content-model.md) — published-пары, локали и коллекции.
-- [`migration/data/legacy/normalized/pages.jsonl`](../migration/data/legacy/normalized/pages.jsonl) — нормализованный
+- `migration/data/legacy/normalized/pages.jsonl` (репо сайта) — нормализованный
   legacy-контент, включая исходный `[excerpt slug=…]` на странице About.
-- [`src/pages/[locale]/articles/[slug].astro`](../src/pages/[locale]/articles/[slug].astro) — текущая
+- [`src/pages/[locale]/articles/[slug].astro`](../packages/core/src/pages/[locale]/articles/[slug].astro) — текущая
   временная сборка More Articles.

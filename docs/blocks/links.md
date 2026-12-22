@@ -12,7 +12,7 @@
 рендерится без клиентского JS и без Astro-острова.
 
 Блок чисто презентационный: у него НЕТ машиночитаемого поля (в отличие от [`Note`](note.md) с его
-`claim`). Каждую ссылку блок прогоняет через общий [`resolveSafeLink`](../../src/lib/blocks/safe-link.ts)
+`claim`). Каждую ссылку блок прогоняет через общий [`resolveSafeLink`](../../packages/core/src/lib/blocks/safe-link.ts)
 (allowlist): внешние `http(s)` открываются в новой вкладке, внутренние относительные пути и фрагменты
 `#anchor` — в той же, любая иная схема (`mailto:`, `tel:`, `javascript:`, `data:`, protocol-relative
 `//host`) — ошибка сборки.
@@ -103,7 +103,7 @@ structural-parity `/sync-mdx` (в отличие от пер-локальног�
 
 ## Преобразование Markdown в HTML
 
-Плагин ([`plugin.ts`](../../src/lib/blocks/links/plugin.ts)) ловит `containerDirective` с именем
+Плагин ([`plugin.ts`](../../packages/core/src/lib/blocks/links/plugin.ts)) ловит `containerDirective` с именем
 `links`, строго валидирует атрибуты и поддерево, аннотирует ссылки через `resolveSafeLink` и заменяет
 узел статическим `<div>`:
 
@@ -151,15 +151,15 @@ structural-parity `/sync-mdx` (в отличие от пер-локальног�
 - `none` — без иконок, но с полыми буллетами (как `heading`).
 
 Глиф `bookmark` взят из одобренного набора темы `zu` (`sources/_minified/icons`), ↗ — из
-предоставленного владельцем [`src/assets/icons/external-link.svg`](../../src/assets/icons/external-link.svg);
-[`icons.ts`](../../src/lib/blocks/links/icons.ts) держит нормализованные встроенные копии. ↗ декоративна
+предоставленного владельцем [`src/assets/icons/external-link.svg`](../../packages/core/src/assets/icons/external-link.svg);
+[`icons.ts`](../../packages/core/src/lib/blocks/links/icons.ts) держит нормализованные встроенные копии. ↗ декоративна
 и не озвучивает «открывается в новой вкладке» — это совпадает с текущей конвенцией сайта для внешних
 ссылок.
 
 ## Размеры, ширина, зазор и контраст
 
 Собственные числовые токены блока — только `size` и `width-compact`
-([`tokens.ts`](../../src/lib/blocks/links/tokens.ts)); зазор берётся из ОБЩЕЙ шкалы `--content-gap-*`, а
+([`tokens.ts`](../../packages/core/src/lib/blocks/links/tokens.ts)); зазор берётся из ОБЩЕЙ шкалы `--content-gap-*`, а
 цвет ссылок — из легаси прозовых токенов темы (`--color-link`). Поэтому у блока нет собственной пары
 «текст на заливке» — WCAG-контраст держит тема (как у line/transparent-вариантов `Callout` и всего
 `Note`).
@@ -174,14 +174,14 @@ disc-буллет / ведущий ↗ дополнительно маркиру
 быть «вдвинутым» относительно заголовка. Длинные URL-подписи переносятся
 (`overflow-wrap`/`word-break`), чтобы одна длинная ссылка не распёрла контейнер.
 
-Значения зеркалятся в CSS-переменные в [`links.css`](../../src/styles/blocks/links.css); drift TS↔CSS,
+Значения зеркалятся в CSS-переменные в [`links.css`](../../packages/core/src/styles/blocks/links.css); drift TS↔CSS,
 привязку зазора к общей шкале и молчаливое обнуление `align` при `width=full` ловит
-[`tokens.test.ts`](../../src/lib/blocks/links/tokens.test.ts).
+[`tokens.test.ts`](../../packages/core/src/lib/blocks/links/tokens.test.ts).
 
 ## Валидация
 
-Схема ([`schema.ts`](../../src/lib/blocks/links/schema.ts)) и сборщик ссылок
-([`validate-children.ts`](../../src/lib/blocks/links/validate-children.ts)) работают fail-fast:
+Схема ([`schema.ts`](../../packages/core/src/lib/blocks/links/schema.ts)) и сборщик ссылок
+([`validate-children.ts`](../../packages/core/src/lib/blocks/links/validate-children.ts)) работают fail-fast:
 неизвестный параметр/значение, `.class`/`#id`, `notitle` со значением, `title` вместе с `notitle`,
 непробельная проза рядом со ссылками, запрещённый узел, пустая подпись, небезопасная схема ссылки или
 пустое тело — ошибка сборки с путём и позицией. Рендер идентичен в `.md` и `.mdx` (общий
