@@ -16,18 +16,59 @@ demo's `src/content/` has an example of each.
   place, tags and dimensions, and the identity of its master.
 - **Albums**, `src/content/albums/<id>.yaml`
   ([fields](reference/site-files.md#srccontentalbumsyamlyml)): an ordered list of photos with a
-  cover, a category and texts per locale.
+  cover, a category and texts per locale. A photo is one record however many albums list it: its
+  texts and place are written once, and each album gives it a page of its own,
+  `/{locale}/portfolio/<album>/<photo>/`. An album may not take the id `recent-works` or
+  `favorites`: the recent and the favorite photos are derived from `publishedAt` and `favorite` for the
+  grid of [`footer.recentWorks`](reference/site-yaml.md#footer-recentworks), never kept as a list
+  ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0007-photo-taxonomy.md)).
 - **Articles** and **pages**, `src/content/{articles,pages}/<translation-key>.<locale>.md` or `.mdx`
   ([article fields](reference/site-files.md#srccontentarticlesmdmdx-frontmatter),
   [page fields](reference/site-files.md#srccontentpagesmdmdx-frontmatter)): one file per locale. The
-  fields shared by every translation (`coverId`, `publishedAt`, `unlisted`, the source of a
-  document) sit on the reference locale (`content.referenceLocale`) only. A page is served at
+  fields shared by every translation (`coverId`, `publishedAt`, `legacyId`, `unlisted` and the
+  `courseStatus` of a course) sit on the reference locale (`content.referenceLocale`) only and fail
+  `astrum-scena check content` on any other, so each has one place to edit
+  ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0013-reference-locale-single-source.md)). `slug` and `status` are the
+  exception: every file carries both, with the same values in every locale. A page is served at
   `/{locale}/<slug>/`, and its slug may not take a route segment of the core or of an enabled
   module; `404` is one, the core's [not-found page](customization.md#the-not-found-page).
 - **Legal texts**, `src/content/legal/<key>.<locale>.md`
   ([fields](reference/site-files.md#srccontentlegalmdmdx-frontmatter)), such as the `/rights/` page.
 - **Featured slides**, `src/content/featured/home.yaml`
   ([fields](reference/site-files.md#srccontentfeaturedhomeyaml)): the slider of the home page.
+
+## Publishing
+
+`status: published` puts an entry into the build and `draft` keeps it out. What else a published
+entry needs is checked by its schema, by `astrum-scena check content` or by the build:
+
+- a **photo** needs `publishedAt` and a title in every locale, and its derivatives in the active
+  release (`src/generated/images-release.json`), without which the page that shows it fails to build.
+  Its description, caption, alt and `colorMode` are optional and can come any time later;
+- an **album** needs a title and a description in every locale (the description may be empty), a cover
+  among its `photoIds` and every one of its photos published;
+- a **document** needs a file with `status: published` for every locale of `content.locales`; an
+  article also needs `publishedAt` and a course `courseStatus`, each on the reference locale.
+
+So the act that lets a batch of photos out is the activation of its images, not the writing of its
+texts ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0010-auto-publish-then-enhance.md));
+the order of the steps is in [deploying an album](infrastructure.md#deploying-an-album).
+
+### `unlisted`
+
+`unlisted: true` on a published photo, album or document keeps its page and takes it out of what
+helps a visitor or a search engine find it. It is independent of `status`: an unlisted draft is still
+a draft.
+
+- The page is built at its usual URL, carries `noindex,follow` and is absent from the sitemap.
+- An unlisted **album** is left out of the Portfolio index and of the album list beside an album. The
+  pages of its photos in that album are unlisted with it; the same photo in a listed album keeps an
+  indexed page there. The footer grid may still show its photos: to keep them out, mark them too.
+- An unlisted **photo** is left out of the footer grid. It stays in the grid of an album that lists it
+  and in the `<Gallery>` and `<WrapAround>` blocks of a document.
+- An unlisted **document** is left out of the index of its section and of the automatic "more
+  documents" list; a `moreDocs` of a document that names it still links it. The field sits on the
+  reference locale and holds for every translation.
 
 ## Taxonomy
 
@@ -56,6 +97,21 @@ The places, tags and categories are `src/content/config/{places,tags,categories}
 `src/content/config/place-gps-bounds.yaml` gives a place GPS zones, against which
 `astrum-scena images build` warns when a master was taken elsewhere, and the optional
 `src/content/config/image-sets.yaml` names pools of photos for a gallery.
+
+## The texts of a photo
+
+Only the title is required. The rest has a fallback, so a photo never waits for a text
+([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0009-alt-caption-derivation.md)):
+
+- **alt**: the `alt` of the photo when written, else its title followed by the first sentence of its
+  description, else the title alone. It is never taken from the caption or from a file name. Write an
+  `alt` only where the derived one describes the picture badly.
+- **caption** on the album and photo pages: the photo page shows the written `caption` under the
+  picture and nothing without one; the fullscreen viewer of an album shows the caption, else the
+  title, and the viewer of the photo page the title.
+- **caption** in `<Gallery>` and `<WrapAround>`: the written `caption`, else "Place, YYYY" from
+  `placeId` and `capturedAt`, and nothing when either is missing. A block can replace or drop it for
+  one image ([props](reference/mdx-components.md)).
 
 ## MDX components and directives
 
@@ -103,6 +159,26 @@ gitignored `.env` (read from the site root, the process environment first). The 
 `data/images/masters.jsonl`, whose first line is `{"schemaVersion":1}`, followed by one row per
 master; the image commands share a lock under `.cache/images/`. `exiftool-vendored`, a dependency of
 the core, writes and reads the XMP and runs on Perl, which macOS and Linux have.
+
+The widths of the derivatives come from [`images.ladder`](reference/site-yaml.md#images-ladder-widths),
+and no file is ever wider than its master or longer than `images.ladder.native.maxLongSide`: the
+pipeline does not enlarge ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0014-image-width-ladder.md)).
+A small master therefore gets fewer widths, up to its own, and looks soft where a page shows it
+larger; `images build` warns of it (`small-source`), and only a larger master helps. It warns
+`no-watermarked-file` when no file of the photo is wider than `images.watermark.aboveWidth`, so none
+carries the watermark: the cause is a small master or the settings, so look at that threshold and at
+`widths`, `native.enabled` and `native.maxLongSide` of `images.ladder`.
+
+Each place of a page takes files up to a ceiling of its own, whatever the ladder holds:
+
+| Ceiling          | Where                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 400 px           | the footer grid                                                                                                                   |
+| 800 px           | the cards of the Portfolio index and of documents, the album grid, `<WrapAround>`, related photos, the image of the contacts page |
+| the whole ladder | the banner, the photo page, the fullscreen viewer, `<Gallery>`                                                                    |
+
+So a site that sets `images.ladder.widths` keeps a width of at most 400 and one of at most 800 in it:
+an album whose photos have no file within the ceiling fails to build.
 
 The bucket commands (`sync`, `prune`, `check-live`) work on a site whose `images.publicOrigin` serves
 the derivatives from a Cloudflare R2 bucket. They read `R2_IMAGES_ACCOUNT_ID`,

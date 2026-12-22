@@ -11,9 +11,8 @@ and Codex both load it.
 Astrum Scena core: an Astro integration for photography sites, shipped as the npm package
 `@picasso-ai/astrum-scena`, with a synthetic demo site and agent tooling.
 
-- `packages/core` — the integration: the engine ported from the reference site ships as source in
-  `src/` (Vite compiles it), and only what runs outside Vite is built with `tsc` into `dist/`: the
-  graph Node loads with the config (`src/index.ts`, `src/collections.ts`), the CLI the bin runs
+- `packages/core` — the integration: the engine ships as source in `src/` (Vite compiles it), and only what
+  runs outside Vite is built with `tsc` into `dist/`: the graph Node loads with the config (`src/index.ts`, `src/collections.ts`), the CLI the bin runs
   (`src/cli/index.ts`), the contact entry a site's Pages Functions bundle (`src/contact.ts`) and the
   ESLint preset (`src/eslint.ts`); the list is `packages/core/tsconfig.build.json`. `astro`, `react`, `react-dom` and
   `@astrojs/react` are its peers, declared by every site itself. Core files resolve from the package
@@ -26,9 +25,9 @@ Astrum Scena core: an Astro integration for photography sites, shipped as the np
 - `packages/migrate-wp` (epic 8) — a placeholder.
 - `scripts/` — repository gates and their tests.
 
-The core is extracted from a reference site kept read-only at `$REFERENCE_SITE_ROOT` (gitignored
-`.env`); never modify it. Code changes only in the core, which reads the reference site only for
-checks against a real config and trial builds. `AD-*` are decisions from the architecture
+The first site on the core lives in its own private repo, `$SITE_REPO_ROOT` (gitignored `.env`). Work
+in this repo changes only the core and reads that site only for checks against a real config, such as
+`astrum-scena live check --root "$SITE_REPO_ROOT"`, and trial builds. `AD-*` are decisions from the architecture
 spine and `EH-*` are items from the streamline catalog.
 
 ## Planning
@@ -61,7 +60,7 @@ spine and `EH-*` are items from the streamline catalog.
 ## Identity (the repo becomes public)
 
 - Nothing created here — code, config, README, `CHANGELOG.md`, commit messages and PRs — names the
-  reference site, its repo, its owner, its domains, account or bucket IDs, or local paths (AD-22).
+  first site, its repo, its owner, its domains, account or bucket IDs, or local paths (AD-22).
   The owner's name appears only where authorship requires it: the npm scope of the packages and the
   GitHub repository URL; text never names the owner.
 - `pnpm check:identity` enforces it. Generic patterns (URL hosts outside `PUBLIC_HOSTS`, 32-digit hex
@@ -77,6 +76,10 @@ spine and `EH-*` are items from the streamline catalog.
   `pnpm identity:fingerprint` rewrites the file when the owner changes the list. The CI job `pr-text`
   runs the PR's title, body and branch through the same rules (`docs/publication.md`, section 13).
 - `pnpm check:local-paths` scans the whole repo, `docs/` included.
+- `pnpm check:doc-links` (part of `pnpm check`) fails on a relative Markdown link that reaches no file of
+  the repo, naming the file and the line. It reads every `.md` and `.mdx` but `_bmad*`, the agent
+  directories and the skills, whose links are paths of the site they are installed into; code blocks and
+  code spans are skipped. When the target is gone, name it in the text without a link.
 - `pnpm check:publication-tree` checks the tree the public repo is created from: HEAD as the one
   orphan commit of a throwaway clone, scanned by the identity gate with the owner's list (required)
   and by gitleaks in its pinned Docker image. It is local only; the owner's steps are in

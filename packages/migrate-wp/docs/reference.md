@@ -519,6 +519,10 @@ render `translations:review` again for the owner to read, confirm and approve th
 only then run `translations:refresh-digest --key <key>`, `translations:check` and `import --check`. The import
 and `translations:check` reject a stale digest and name its key until then.
 
+The digest covers the body alone. A correction of the `title` or the `excerpt` leaves it fresh, so no
+check names the translation: after one, correct `title` and `excerpt` of the entry in
+`import-translations.yaml` by hand, before the import.
+
 ## `masters:match` and `masters:map`
 
 ```sh

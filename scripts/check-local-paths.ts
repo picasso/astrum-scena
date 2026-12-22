@@ -36,7 +36,7 @@ async function main(): Promise<void> {
 		console.error('check:local-paths FAILED — absolute local paths found:')
 		for (const offender of offenders) console.error(`  - ${offender}`)
 		console.error(
-			'Use a named root from .env.example (e.g. $REFERENCE_SITE_ROOT) instead of the real path.',
+			'Use a named root from .env.example (e.g. $SITE_REPO_ROOT) instead of the real path.',
 		)
 		process.exitCode = 1
 		return

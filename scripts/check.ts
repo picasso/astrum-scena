@@ -11,6 +11,7 @@ export const CHECK_GROUPS = [
 	[
 		'lint',
 		'check:code-comments',
+		'check:doc-links',
 		'check:taxonomy-readers',
 		'check:upgrading',
 		'check:notices',

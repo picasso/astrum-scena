@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import type { PrettierImport } from './content/prettier.ts'
-import type { FetchLike } from './images/public-domain-check.ts'
+import type { HttpFetch } from './http.ts'
 import type { BucketOpener } from './images/r2-client.ts'
 import type { S3Import } from './images/s3-client.ts'
 import { BIN } from './registry.ts'
@@ -22,10 +22,10 @@ export type CliContext = {
 	env: Readonly<Record<string, string | undefined>>
 	out: (line: string) => void
 	err: (line: string) => void
-	// the bucket and the HTTP client of the bucket commands: the bin leaves them unset for R2 over the
-	// optional S3 SDK and the global fetch, tests pass in-memory fakes
+	// the bucket of the bucket commands and the HTTP client of the commands that read a live site: the
+	// bin leaves them unset for R2 over the optional S3 SDK and the global fetch, tests pass fakes
 	openBucket?: BucketOpener
-	fetch?: FetchLike
+	fetch?: HttpFetch
 	// the import of the optional prettier peer: the bin leaves it unset, tests simulate its absence
 	importPrettier?: PrettierImport
 	// the import of the optional S3 SDK peer for the gate that requires it: tests simulate its absence

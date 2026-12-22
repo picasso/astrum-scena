@@ -133,5 +133,10 @@
 	"astrum-scena lighthouse shards --root <dir>",
 	"astrum-scena lighthouse stale",
 	"astrum-scena lighthouse stale --reports <dir>",
-	"astrum-scena lighthouse stale --root <dir>"
+	"astrum-scena lighthouse stale --root <dir>",
+	"astrum-scena live check",
+	"astrum-scena live check --analytics",
+	"astrum-scena live check --origin <url>",
+	"astrum-scena live check --root <dir>",
+	"astrum-scena live check --www"
 ]

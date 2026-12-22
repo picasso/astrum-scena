@@ -135,6 +135,15 @@ for the script of each locale
 ([`content.catalog.*.script`](reference/site-yaml.md#content-catalog-script)), so a site serves those
 files from `public/fonts/`, as the demo does.
 
+**Widths.** `layout` of `site.yaml` holds four widths, `prose` (680), `medium` (960), `standard`
+(1200) and `gallery` (1440), and each `surfaces.*.width` names one of them. Running text stays in
+`prose`: at the 18 px of the skeleton's theme 680 px hold about 68 characters a line, while 1200 px
+hold about 130. WCAG 1.4.8, a criterion of level AAA, asks that a reader have a way to get lines of at
+most 80 characters; at 680 px every reader has them from the start. `standard` is for an index of cards, which
+has no lines to read across, never for an article or a page of text; a theme that changes
+`--text-base` moves the number, not the rule
+([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0008-layout-container-widths.md)).
+
 **Logo.** Without a `logo` [replacement](#4-replacement-points) the core draws the site's brand
 files: `src/assets/brand/menu-logo.svg` in the header (or `brand-logo.svg` when it is missing) and
 `brand-logo.svg` in the banner. The file must be one root `<svg>` with a `viewBox`, and every element
@@ -264,3 +273,16 @@ settings and entries from its manifest. A need for an internal of the core
 is a request to extend the API, not a deep import. When a draft is needed by a second site it may
 move into the core as a [module](modules.md); the release that moves it describes in `UPGRADING.md`
 how the draft's data moves, and the site then deletes its draft.
+
+### Interaction and animation
+
+The core carries no jQuery, and a site adds none, in a draft or in a replacement. Take the first of
+these that does the job ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0006-replace-jquery.md)):
+
+1. CSS: hover, transitions, `@keyframes`, `scroll-behavior`. It sends no JavaScript to the browser.
+2. A native API in a small script of the component: `IntersectionObserver` for what appears on
+   scroll, `scrollIntoView`, the Web Animations API.
+3. A small React island, hydrated as late as it can be, for state that the first two cannot hold.
+
+The slider of the home page (Swiper) and the fullscreen viewer (PhotoSwipe) are the core's own; a site
+sets them in `site.yaml` instead of adding a second library.

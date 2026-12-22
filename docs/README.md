@@ -1,10 +1,12 @@
-# Документация проекта — ядро и миграция исходного сайта
+# Документация репо ядра
 
-Это рабочая папка с документами по переезду персонального фотосайта с WordPress на Astro.
-Проект длительный, поэтому все решения, планы и заметки фиксируются здесь по ходу дела.
+Рабочие документы ядра Astrum Scena: решения и их причины, контракты блоков, бэклог и ранбук выпуска.
+Ядро выросло из переезда первого фотосайта с WordPress на Astro, поэтому ранние документы говорят о
+«сайте» и о путях прежнего репо.
 
-Часть более крупной задачи: мигрировать **три** похожих WordPress-сайта. Этот сайт — первый
-и одновременно R&D для переиспользуемого подхода (см. ADR-0003).
+Правила для сайта на ядре — не здесь, а в документации пакета
+([`packages/core/docs`](../packages/core/docs/README.md)); какое решение где записано, показывает
+[карта ADR](adr/README.md#карта-где-правило-сейчас).
 
 ## Индекс документов
 
@@ -26,10 +28,10 @@
 
 ## Статус
 
-- **Фаза:** миграция завершена (S14 ✅, 2026-09-29): сайт в production на Cloudflare Pages,
-  WordPress выведен; отложенное — в [backlog](backlog/README.md)
-- **Обновлено:** 2026-09-29
-- **Процесс:** средний — docs + ADR + трекинг фаз + гейты code-review/verify + переиспользуемое ядро
+Ядро живёт в своём репо и выпускается npm-пакетами `@picasso-ai/astrum-scena` и
+`@picasso-ai/astrum-scena-migrate-wp` ([ADR-0016](adr/0016-core-delivery-channel.md)); что вошло в
+каждый выпуск — в [`CHANGELOG.md`](../CHANGELOG.md). Каждый сайт — отдельный репо, который ставит ядро
+закреплённой версией. Отложенное — в [backlog](backlog/README.md).
 
 ## Ключевые решения (зафиксированы)
 
@@ -38,16 +40,12 @@
 - **Viewer:** PhotoSwipe v5 (перенос с текущего v4)
 - **Хостинг + форма:** Cloudflare Pages + Telegram-бот через Pages Function + Turnstile — [ADR-0002](adr/0002-hosting-and-form.md)
 - **Деплой:** два трека — сайт (GitHub→CI→Pages), картинки (локаль→R2); мостик `src/generated/images-release.json` со встроенным manifest v3, гейт целостности — [ADR-0004](adr/0004-split-deploy-images-r2.md), [ADR-0014](adr/0014-image-width-ladder.md)
-- **Мультисайт:** общее Astro-ядро + playbook + skill `wp-to-astro` — [ADR-0003](adr/0003-shared-core-multisite.md)
+- **Мультисайт:** общее ядро в npm и пакет миграции migrate-wp, каждый сайт в своём репо — [ADR-0003](adr/0003-shared-core-multisite.md), [ADR-0016](adr/0016-core-delivery-channel.md)
 - **Хранилища:** мастера на pCloud (не в git), деривативы в R2, код+метаданные в git — [ADR-0004](adr/0004-split-deploy-images-r2.md)
 - **Водяной знак:** автоматически через свой `sharp`-пайплайн; мастера остаются чистыми
 - **Тулчейн:** TypeScript пиннут на 6.x — [ADR-0005](adr/0005-toolchain-version-pins.md)
-- **Интерактив:** без jQuery — native-first (CSS/IntersectionObserver/WAAPI) + Motion One — [ADR-0006](adr/0006-replace-jquery.md)
+- **Интерактив:** без jQuery — native-first (CSS/IntersectionObserver/WAAPI), затем малый остров — [ADR-0006](adr/0006-replace-jquery.md)
 - **Таксономия:** Portfolio → Series/Places; Recent и Favorites — динамические срезы — [ADR-0007](adr/0007-photo-taxonomy.md)
 - **Комментарии:** нет
 - **Двуязычность контента:** встроенный i18n Astro (`/en`, `/ru`) вместо двух поддоменов
 - **Язык:** доки — русский; код/коммиты/git — английский
-
-## Отложенные решения
-
-- **Монорепо vs отдельные репозитории** для трёх сайтов — решаем после сайта №1

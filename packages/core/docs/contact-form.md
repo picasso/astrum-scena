@@ -28,6 +28,12 @@ type PagesContext = { request: Request; next: () => Promise<Response> }
 export const onRequest = ({ request, next }: PagesContext) => guardApiHost(request, next)
 ```
 
+The core stores no message: the handler passes it to the Telegram bot and answers. The message then
+stays in the Telegram chat until someone deletes it there, so how long it is kept is the site's
+decision. The site states that period in its privacy page, which the form links to
+(`/{locale}/privacy/`), and deletes old messages by hand
+([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0002-hosting-and-form.md)).
+
 The middleware answers 403 on every `*.pages.dev` host, which lies outside the site's zone and its
 rate limit, and passes any other request on. `ContactEnv` names the bindings the site sets in the
 Pages environment ([reference](reference/env.md)): the secrets `TURNSTILE_SECRET_KEY`,

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { CORE_ROOT } from '../../core-root.ts'
 import type { PrettierImport } from '../content/prettier.ts'
 import type { ProcessRunner } from '../context.ts'
-import type { FetchLike } from '../images/public-domain-check.ts'
+import type { HttpFetch } from '../http.ts'
 import type { BucketOpener } from '../images/r2-client.ts'
 import type { S3Import } from '../images/s3-client.ts'
 import { runCli } from '../run.ts'
@@ -17,7 +17,7 @@ export type RunOptions = {
 	env?: Record<string, string | undefined>
 	// fakes of the bucket and of the HTTP client, so no test reaches the network
 	openBucket?: BucketOpener
-	fetch?: FetchLike
+	fetch?: HttpFetch
 	// the import of prettier, so a test can run a writing command on a site without it
 	importPrettier?: PrettierImport
 	// the import of the S3 SDK, so a test can run the gate on a site with or without it

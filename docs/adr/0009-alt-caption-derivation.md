@@ -15,14 +15,14 @@
 - В legacy WordPress `alt` (`_wp_attachment_image_alt`) и `caption` (`post_excerpt`) **пусты у всех
   восьми** фотографий — извлекать нечего.
 - `alt` — техническое поле HTML-атрибута доступности, а не авторский текст. В коде оно уже **никогда
-  не пустое**: `resolvePhotoAlt` ([`src/lib/portfolio/locale.ts`](../../src/lib/portfolio/locale.ts))
+  не пустое**: `resolvePhotoAlt` ([`src/lib/portfolio/locale.ts`](../../packages/core/src/lib/portfolio/locale.ts))
   всегда откатывается минимум к `title`.
 - Для hero/featured в проекте **уже есть** авто-генератор alt из заголовка и описания —
-  `computeAlt` ([`src/lib/hero-alt.ts`](../../src/lib/hero-alt.ts)). Требовать для фотографий
+  `computeAlt` ([`src/lib/hero-alt.ts`](../../packages/core/src/lib/hero-alt.ts)). Требовать для фотографий
   ручной alt — непоследовательно.
 - `caption` — короткая строка-подпись в caption-зоне вьюера PhotoSwipe (наследует WP `post_excerpt`),
   отдельная и от `title`, и от длинного `description`. Presentation уже откатывает её к `title`
-  (`viewerText.caption ?? viewerText.title`, [`photo-item.astro`](../../src/components/portfolio/photo-item.astro)).
+  (`viewerText.caption ?? viewerText.title`, [`photo-item.astro`](../../packages/core/src/components/portfolio/photo-item.astro)).
 
 То есть оба поля либо выводимы, либо имеют осмысленный fallback; обязательный ручной ввод только
 задерживал бы публикацию без пользы для качества или доступности. См. также

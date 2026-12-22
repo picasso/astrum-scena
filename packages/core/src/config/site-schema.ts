@@ -776,7 +776,7 @@ const viewerSchema = z
 
 // `locales` lists the site's locales; its order is the language switcher order and its first entry the
 // default locale (x-default, Astro `defaultLocale`). The reference locale (ADR-0013) is the only source
-// of Tier-1 document-level fields (coverId, publishedAt, source, kind). `catalog` overrides fields of
+// of Tier-1 document-level fields (coverId, publishedAt, legacyId, courseStatus, unlisted). `catalog` overrides fields of
 // the core's locale defaults and adds the codes the core has no default for, each with every field;
 // the lock holds the effective entry of each locale the site builds and of the service copy's language.
 // `taxonomy` holds the enumerations of the content's taxonomy (config/taxonomy.ts).
@@ -794,7 +794,7 @@ const contentConfigSchema = z
 			}),
 		referenceLocale: localeCodeSchema.meta({
 			description:
-				'The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `source`, `kind`).',
+				'The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `legacyId`, `courseStatus`, `unlisted`).',
 		}),
 		catalog: z
 			.record(

@@ -207,6 +207,7 @@ repository's Actions settings hold six secrets and one variable:
 
 ```yaml
 # .github/workflows/ci.yml of the site
+name: CI
 on:
     push:
         branches: [main]
@@ -297,6 +298,33 @@ in the bucket, so a deployed site keeps its images while the next release is upl
 `images prune` reports the objects that neither the active descriptor nor, with `--release`, that
 release references, so the objects of an older release kept for a rollback show in its report; it
 deletes nothing.
+
+## Checking the live site
+
+CI proves the build; what the zone, the DNS and the Pages project make of it shows only on the domain.
+[`astrum-scena live check`](reference/cli.md#live-check) asks the deployed site and changes nothing:
+
+```sh
+pnpm exec astrum-scena live check --www --analytics
+```
+
+Leave out `--www` when the zone does not redirect the `www.` host, and `--analytics` when Web Analytics
+is off. Run it from the owner's machine, on the commit that was deployed:
+
+- after a deploy that changes redirects, routes, the contact form or the image host;
+- after a change in Cloudflare that no commit shows: a DNS record, a redirect or cache rule, a WAF
+  rule, a secret of the Pages project;
+- after moving the site to a new domain or a new release of the core;
+- on another deployment, with `--origin https://<hash>.<project>.pages.dev`.
+
+It is not a job of the CI workflow, and a deploy does not wait for it. What a green run does not prove:
+
+- **which build is open.** It compares the site with the config and `public/_redirects` of the working
+  copy, so an older deployment with the same routes passes; the GitHub deployment of the commit says
+  what was published;
+- **that a message arrives.** The empty message stops at the validation, before Turnstile and Telegram:
+  send one from the form to check the secrets;
+- **that every image is served.** It asks for one; `astrum-scena images check-live` asks for all.
 
 ## Where each value lives
 

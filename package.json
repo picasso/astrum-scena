@@ -1,6 +1,6 @@
 {
 	"name": "astrum-scena-workspace",
-	"version": "0.10.0",
+	"version": "0.10.1",
 	"private": true,
 	"license": "MIT",
 	"type": "module",
@@ -61,6 +61,7 @@
 		"identity:fingerprint": "node --experimental-strip-types --env-file-if-exists=.env scripts/identity-fingerprint.ts",
 		"check:pr-text": "node --experimental-strip-types --env-file-if-exists=.env scripts/check-pr-text.ts",
 		"check:local-paths": "node --experimental-strip-types scripts/check-local-paths.ts",
+		"check:doc-links": "node --experimental-strip-types scripts/check-doc-links.ts",
 		"check:masters-budget": "node --experimental-strip-types scripts/check-masters-budget.ts",
 		"check:publication-tree": "node --experimental-strip-types --env-file-if-exists=.env scripts/publication-tree.ts",
 		"prepare": "husky"
@@ -75,6 +76,11 @@
 		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"husky": "^9.1.7",
 		"markdownlint-cli2": "^0.23.1",
+		"mdast-util-directive": "^3.1.0",
+		"mdast-util-from-markdown": "2.0.3",
+		"mdast-util-mdx": "^3.0.0",
+		"micromark-extension-directive": "^3.0.2",
+		"micromark-extension-mdxjs": "^3.0.0",
 		"postcss": "^8.5.31",
 		"prettier": "^3.9.5",
 		"prettier-plugin-astro": "^0.14.1",

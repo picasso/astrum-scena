@@ -284,6 +284,13 @@ export const COMMANDS: readonly CommandSpec[] = [
 			'measure the CSS and JS weight of the pages of page-budget.yaml in the built site; with --write record it there',
 		options: [...SITE_OPTIONS, DIST_OPTION, '--write'],
 	},
+	// not a gate: it needs the network and a deployed site
+	{
+		name: 'live check',
+		summary:
+			'check the deployed site, read-only: every sitemap URL, the redirects, an image of the media host and that the contact form rejects an empty message',
+		options: [...SITE_OPTIONS, '--origin <url>', '--www', '--analytics'],
+	},
 	// not gates: they measure the built site in the browser, in the lighthouse job of the site's CI
 	{
 		name: 'lighthouse shards',
@@ -351,6 +358,12 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'Writes nothing and fails when a document or a body URL has no entry in the ledger; a stale digest only warns, and a site without a ledger passes.',
 	'--dist':
 		'The directory of the built site, from the site root; `dist` by default. A missing directory fails.',
+	'--origin':
+		'The origin of another deployment of the same site to check, such as `https://<hash>.<project>.pages.dev`; `origin` of the site config by default. The URLs of the sitemap are asked for on it.',
+	'--www':
+		'Also checks that the `www.` host of `origin` answers one 301 to it that keeps the path and the query. Not with `--origin` of another deployment.',
+	'--analytics':
+		'Also checks that the home page of each locale carries exactly one Cloudflare Web Analytics beacon.',
 	'--shard':
 		'The number of a group of `lighthouse.yaml`, from 1, as `lighthouse shards` lists them; required.',
 	'--reports':

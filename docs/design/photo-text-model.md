@@ -10,7 +10,7 @@
   (auto-publish-then-enhance): per-поле источники `authored → legacy → computed`, publish gate, ось
   `unlisted`. Источник истины по _семантике_ полей.
 - Этот документ — **read-time модель**: как поля резолвятся в строку при рендере и на каких
-  поверхностях показываются. Реализация: [`src/lib/portfolio/locale.ts`](../../src/lib/portfolio/locale.ts).
+  поверхностях показываются. Реализация: [`src/lib/portfolio/locale.ts`](../../packages/core/src/lib/portfolio/locale.ts).
 
 ## Термины
 
@@ -37,18 +37,18 @@
 
 ## Поля
 
-| Поле                      | Где хранится                                | Источник (приоритет)                       | Фолбэк при чтении                                               | Резолвер                                                       |
-| ------------------------- | ------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------------------- |
-| **title** (поле)          | `photo.title` (обязателен, оба локали)      | authored → legacy                          | нет — если ни того, ни другого, title не определён              | — (поле)                                                       |
-| **имя (display)**         | — (вычисляется)                             | title                                      | title → `caption`                                               | [`resolvePhotoDisplayName`](../../src/lib/portfolio/locale.ts) |
-| **caption**               | `photo.caption` (опц.)                      | authored → legacy                          | authored → computed `«Place, YYYY»`                             | [`resolvePhotoCaption`](../../src/lib/portfolio/locale.ts)     |
-| **slug** (`photo.id`)     | `photo.id` (сегмент URL)                    | owner-approved canonical id                | kebab из title; если title не определён → **имя файла** мастера | — (build-time, не резолвится на чтении)                        |
-| **alt**                   | `photo.alt` (опц.)                          | authored                                   | явный `alt` → `title` + 1-е предложение `description` → `title` | [`resolvePhotoAlt`](../../src/lib/portfolio/locale.ts)         |
-| **description**           | `photo.description` (опц.)                  | authored → legacy                          | нет                                                             | `projectPhotoText`                                             |
-| **placeId → место**       | `photo.placeId` (опц.)                      | computed из terms/GPS                      | иерархия мест локализованно                                     | `resolvePlaceHierarchy` (taxonomy)                             |
-| **capturedAt → дата**     | `photo.capturedAt` (опц., `YYYY`/`YYYY-MM`) | owner-editorial (`photo-editorial.yaml`)   | человекочитаемо                                                 | [`formatCapturedAt`](../../src/lib/portfolio/captured.ts)      |
-| **colorMode/publishedAt** | одноимённые поля                            | authored / activation (ADR-0010)           | —                                                               | —                                                              |
-| **unlisted**              | `photo.unlisted` (опц.)                     | computed из legacy `_private` media-folder | —                                                               | фильтры листингов (см. ниже)                                   |
+| Поле                      | Где хранится                                | Источник (приоритет)                       | Фолбэк при чтении                                               | Резолвер                                                                     |
+| ------------------------- | ------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **title** (поле)          | `photo.title` (обязателен, оба локали)      | authored → legacy                          | нет — если ни того, ни другого, title не определён              | — (поле)                                                                     |
+| **имя (display)**         | — (вычисляется)                             | title                                      | title → `caption`                                               | [`resolvePhotoDisplayName`](../../packages/core/src/lib/portfolio/locale.ts) |
+| **caption**               | `photo.caption` (опц.)                      | authored → legacy                          | authored → computed `«Place, YYYY»`                             | [`resolvePhotoCaption`](../../packages/core/src/lib/portfolio/locale.ts)     |
+| **slug** (`photo.id`)     | `photo.id` (сегмент URL)                    | owner-approved canonical id                | kebab из title; если title не определён → **имя файла** мастера | — (build-time, не резолвится на чтении)                                      |
+| **alt**                   | `photo.alt` (опц.)                          | authored                                   | явный `alt` → `title` + 1-е предложение `description` → `title` | [`resolvePhotoAlt`](../../packages/core/src/lib/portfolio/locale.ts)         |
+| **description**           | `photo.description` (опц.)                  | authored → legacy                          | нет                                                             | `projectPhotoText`                                                           |
+| **placeId → место**       | `photo.placeId` (опц.)                      | computed из terms/GPS                      | иерархия мест локализованно                                     | `resolvePlaceHierarchy` (taxonomy)                                           |
+| **capturedAt → дата**     | `photo.capturedAt` (опц., `YYYY`/`YYYY-MM`) | owner-editorial (`photo-editorial.yaml`)   | человекочитаемо                                                 | [`formatCapturedAt`](../../packages/core/src/lib/portfolio/captured.ts)      |
+| **colorMode/publishedAt** | одноимённые поля                            | authored / activation (ADR-0010)           | —                                                               | —                                                                            |
+| **unlisted**              | `photo.unlisted` (опц.)                     | computed из legacy `_private` media-folder | —                                                               | фильтры листингов (см. ниже)                                                 |
 
 ## Развязки подробно
 
@@ -121,7 +121,7 @@ YYYY»` там был бы дублем — её роль — фолбэк им�
 из legacy `_private` media-folder. Unlisted-фото публикуется, встраивается и доступно по прямой ссылке
 (его detail-роут и грид членов его альбома работают), но **не перечисляется** в discovery-листингах
 (portfolio-грид, список альбомов, Recent/Favorites). Listing-фильтры: `getListableAlbums`/
-`getListablePhotos` ([`src/lib/portfolio/publication.ts`](../../src/lib/portfolio/publication.ts)).
+`getListablePhotos` ([`src/lib/portfolio/publication.ts`](../../packages/core/src/lib/portfolio/publication.ts)).
 
 ## Ещё не реализовано (deferred, план 7 — auto-publish)
 

@@ -252,9 +252,10 @@ export const photoSchemaFor = (locales: readonly Locale[]) =>
 			caption: localizedText(locales)
 				.optional()
 				.meta({ description: 'A short caption in each locale, shown in the viewer.' }),
-			alt: localizedText(locales)
-				.optional()
-				.meta({ description: 'The alt text in each locale; the title when left out.' }),
+			alt: localizedText(locales).optional().meta({
+				description:
+					'The alt text in each locale; when left out, the title, with the first sentence of the description when there is one.',
+			}),
 			status: statusSchema.meta({
 				description:
 					'`draft` keeps the photo out of the build; `published` needs `publishedAt`.',
@@ -417,7 +418,7 @@ export const localizedDocumentBaseSchema = z
 				'The locale of this file, one of `content.locales`; matches its file name.',
 		}),
 		slug: kebabIdSchema.meta({
-			description: 'The last path segment of its URL in this locale.',
+			description: 'The last path segment of its URL, the same in every locale.',
 		}),
 		title: z.string().trim().min(1).meta({ description: 'The title, never blank.' }),
 		excerpt: z
@@ -426,7 +427,7 @@ export const localizedDocumentBaseSchema = z
 			.meta({ description: 'The card text; whole sentences of the body when left out.' }),
 		status: statusSchema.meta({
 			description:
-				'`draft` keeps the document out of the build; a published article needs `publishedAt` on its reference locale.',
+				'`draft` keeps the document out of the build; the same in every locale. A published article needs `publishedAt` on its reference locale.',
 		}),
 		// an unlisted document keeps its route but is left out of indexes (ADR-0010);
 		// reference-locale only (ADR-0013), which integrity enforces since a per-file schema cannot

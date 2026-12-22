@@ -111,6 +111,15 @@ the site's name and owner in several fields, each of which the site replaces:
 `credit`, `licensor`, `imageId`). Until the site has content, `astro build` warns that each content
 collection does not exist or is empty ([troubleshooting](troubleshooting.md#the-build-warns-that-a-collection-does-not-exist-or-is-empty)).
 
+### TypeScript stays on 6
+
+A site that type-checks with `astro check` installs `typescript` at `^6`, not the latest, next to
+`@astrojs/check`: `pnpm add -D @astrojs/check 'typescript@^6'`.
+
+TypeScript 7 has no compiler API yet, and `astro check` and typescript-eslint are built on that API, so
+both fail on it. The pin goes once the peer range of
+`@astrojs/check` accepts 7 ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0005-toolchain-version-pins.md)).
+
 ## Setting up a site by hand
 
 The same result without `init`, step by step, after the `pnpm add` and `pnpm approve-builds` above,

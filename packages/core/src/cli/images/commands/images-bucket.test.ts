@@ -20,6 +20,7 @@ import {
 	serializeReleaseDescriptor,
 } from '../../../lib/images/release.ts'
 import { runAstrumScena, type RunOptions } from '../../__fixtures__/index.ts'
+import type { HttpFetch } from '../../http.ts'
 import {
 	addMaster,
 	createFakeR2Client,
@@ -32,7 +33,6 @@ import {
 } from '../__fixtures__/index.ts'
 import { endExifTool } from '../exiftool.ts'
 import { PUBLICATION_LEDGER_PATH } from '../ledger.ts'
-import type { FetchLike } from '../public-domain-check.ts'
 import { type BucketOptions, IMMUTABLE_CACHE_CONTROL } from '../r2-client.ts'
 import { R2_ENV_VARS } from '../r2-env.ts'
 import { openS3Bucket, S3_PACKAGE } from '../s3-client.ts'
@@ -57,7 +57,7 @@ let opened: BucketOptions[]
 
 // the bucket every command of a test opens, and a public origin that serves whatever it holds
 function remote(): RunOptions {
-	const fetch: FetchLike = async (url) => {
+	const fetch: HttpFetch = async (url) => {
 		const object = bucket.objects.get(url.slice(ORIGIN.length + 1))
 		const headers: Record<string, string> = object
 			? {
@@ -70,6 +70,7 @@ function remote(): RunOptions {
 			ok: object !== undefined,
 			status: object ? 200 : 404,
 			headers: { get: (name) => headers[name] ?? null },
+			text: async () => '',
 		}
 	}
 	return {

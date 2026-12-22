@@ -7,7 +7,7 @@
 ## Назначение
 
 `Note` — статическое errata-примечание «что изменилось с момента написания». Это управляемый блок
-поправок ([ADR-0011](../adr/0011-content-errata.md)): к статье, написанной 10+ лет назад,
+поправок ([ADR-0011](../adr/0011-legacy-corpus-errata.md)): к статье, написанной 10+ лет назад,
 `/factcheck-apply` добавляет короткие авторские аннотации о том, что устарело (снятый с производства
 продукт, переименованная компания, изменившийся факт). Каждая нота самодостаточна и несёт
 машиночитаемый идентификатор находки фактчека.
@@ -54,7 +54,7 @@
 
 `claim` ОБЯЗАТЕЛЕН (в отличие от всех опциональных атрибутов `Callout`): нота без него не
 машиночитаема, поэтому её отсутствие — ошибка сборки. `claim` — единственное машинное поле; формат
-задаёт [`src/lib/blocks/note/claim.ts`](../../src/lib/blocks/note/claim.ts), общий и для рендера, и
+задаёт [`src/lib/blocks/note/claim.ts`](../../packages/core/src/lib/blocks/note/claim.ts), общий и для рендера, и
 для контентной errata-машинерии.
 
 ### Заголовок и локаль
@@ -83,7 +83,7 @@ errata пер-локально.
 
 ## Преобразование Markdown в HTML
 
-Плагин ([`plugin.ts`](../../src/lib/blocks/note/plugin.ts)) ловит `containerDirective` с именем
+Плагин ([`plugin.ts`](../../packages/core/src/lib/blocks/note/plugin.ts)) ловит `containerDirective` с именем
 `note`, строго валидирует атрибуты и поддерево и заменяет узел статическим `<div>`:
 
 ```html
@@ -115,24 +115,24 @@ errata пер-локально.
 белый в тёмной теме, тёмный в светлой) с собственной прозрачностью. Поэтому у блока нет пары «сплошной
 текст на сплошной заливке» — контраст обеспечивает тема (как у line/transparent-вариантов Callout).
 
-Значения тонов живут в [`tokens.ts`](../../src/lib/blocks/note/tokens.ts) (`fill` — яркий цвет тона,
+Значения тонов живут в [`tokens.ts`](../../packages/core/src/lib/blocks/note/tokens.ts) (`fill` — яркий цвет тона,
 `border` — приглушённее для левого бара и иконки) и зеркалятся в CSS-переменные `--note-<tone>-*`
-([`note.css`](../../src/styles/blocks/note.css)); drift ловит
-[`tokens.test.ts`](../../src/lib/blocks/note/tokens.test.ts). Ссылки внутри ноты — сплошное
+([`note.css`](../../packages/core/src/styles/blocks/note.css)); drift ловит
+[`tokens.test.ts`](../../packages/core/src/lib/blocks/note/tokens.test.ts). Ссылки внутри ноты — сплошное
 подчёркивание `1px`/offset `2px`, различимы без опоры на цвет.
 
 Новый тон добавляется в трёх согласованных точках: значение в `NOTE_TONES`
-([`schema.ts`](../../src/lib/blocks/note/schema.ts)), пара токенов в `tokens.ts` + `note.css`
+([`schema.ts`](../../packages/core/src/lib/blocks/note/schema.ts)), пара токенов в `tokens.ts` + `note.css`
 (`--note-<tone>-{fill,border}` и правило `.note--<tone>`), строка зеркала в `tokens.test.ts`.
 
-> **OWNER CHECKPOINT.** Иконка `history` в [`icons.ts`](../../src/lib/blocks/note/icons.ts) —
+> **OWNER CHECKPOINT.** Иконка `history` в [`icons.ts`](../../packages/core/src/lib/blocks/note/icons.ts) —
 > временная заглушка. Одобренный источник иконок сайта — `zu/sources/_minified/icons`; замените
 > значение на утверждённый SVG из него.
 
 ## Валидация
 
-Схема ([`schema.ts`](../../src/lib/blocks/note/schema.ts)) и валидатор детей
-([`validate-children.ts`](../../src/lib/blocks/note/validate-children.ts)) работают fail-fast:
+Схема ([`schema.ts`](../../packages/core/src/lib/blocks/note/schema.ts)) и валидатор детей
+([`validate-children.ts`](../../packages/core/src/lib/blocks/note/validate-children.ts)) работают fail-fast:
 неизвестный параметр/значение, `.class`/`#id`, `notitle` со значением, `title` вместе с `notitle`,
 отсутствующий/малформ `claim`, запрещённый ребёнок или пустое тело — ошибка сборки с путём и
 позицией. Рендер идентичен в `.md` и `.mdx` (общий mdast-конвейер Sätteri).
@@ -143,7 +143,7 @@ errata пер-локально.
 документа. Регион может стоять и до, и после завершающих `:::links`-блоков — порядок выбирает автор
 по вкусу; правка, удаление и вырезка для digest свежести оставляют `:::links` на месте, новый регион
 вставляется перед ними. Его разбор/сериализация (fail-closed, канон-якорный, версия-независимый) живут в
-[`errata-edit.ts`](../../src/lib/content/errata-edit.ts) и используют общий формат `claim` из блока.
+[`errata-edit.ts`](../../packages/core/src/lib/content/errata-edit.ts) и используют общий формат `claim` из блока.
 Дискриминатор — наличие `claim`; он ОБЯЗАТЕЛЕН. Презентационные `tone`/`icon` машинерии безразличны —
 она их терпит и сохраняет при round-trip (автор владеет оформлением), `notitle` остаётся позиционным.
 Неизвестный атрибут или `title` на claim-ноте — fail-closed. Нота без `claim` (ручная/декоративная)
