@@ -7,6 +7,19 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Added
+
+- `analytics.cloudflare: true` in `site.yaml` lets Cloudflare Web Analytics through the Content Security Policy: the build adds `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and `dist check` holds `_headers` to the setting. A site without the section keeps its policy and its lock as they are.
+
+### Changed
+
+- `astrum-scena live check --analytics` also reads the Content Security Policy of each home page and fails when the header is missing or one of its policies blocks the Web Analytics script or its reports, naming the locale, the directive, the source and the setting; before, it passed on a page whose policy blocked the beacon.
+- The version policy and the package README no longer tie `1.0.0` to the first site: the version stays `0.y.z` until the owner releases `1.0.0` by a separate decision with no date.
+
+### Fixed
+
+- The `deploy` job of `site.yml` gives the GitHub Deployment `production` the address of the build, `https://<hash>.<project>.pages.dev`, as `preview` already did.
+
 ## [0.10.1] - 2026-12-22
 
 ### Added
