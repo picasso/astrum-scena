@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-23
+
 ### Added
 
 - `analytics.cloudflare: true` in `site.yaml` lets Cloudflare Web Analytics through the Content Security Policy: the build adds `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and `dist check` holds `_headers` to the setting. A site without the section keeps its policy and its lock as they are.
