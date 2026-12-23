@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-23
+
 ### Added
 
 - `astrum-scena dist check` holds `public/_redirects` to the redirect contract of the core and prints a `warn` line per violation with the line of the file: a status other than 301, a repeated source, a chain, a splat or a placeholder, a missing trailing slash, a source that is an existing page or a protected path (anything under a locale of the site included), a target that is not published or is unlisted without `# owner-approved-unlisted`. The warnings do not change the exit code.
