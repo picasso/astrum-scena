@@ -7,6 +7,22 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-23
+
+### Added
+
+- `astrum-scena dist check` holds `public/_redirects` to the redirect contract of the core and prints a `warn` line per violation with the line of the file: a status other than 301, a repeated source, a chain, a splat or a placeholder, a missing trailing slash, a source that is an existing page or a protected path (anything under a locale of the site included), a target that is not published or is unlisted without `# owner-approved-unlisted`. The warnings do not change the exit code.
+- `astrum-scena live check --analytics` warns, without failing, when the Web Analytics script on the site's domain comes from the Pages project, whose page views are counted under `*.pages.dev`, and names the guide to move them.
+
+### Changed
+
+- The infrastructure guide sets up Web Analytics for the domain of the site and no longer in the metrics of the Pages project. A site that followed the former guide should check which entry of Web Analytics its page views go to; when it is `*.pages.dev`, the section "Page views go to `*.pages.dev` and the domain shows none" of `packages/core/docs/troubleshooting.md` moves them to the domain. The views counted so far stay where they are.
+
+### Fixed
+
+- `astrum-scena live check` asks for the pages with `Accept: text/html`, as a browser does, so `--analytics` finds the script Cloudflare inserts for a domain instead of failing with `has 0 beacon.min.js, expected 1`.
+- The contact form with a Turnstile site key holds the place of the widget from its first render, so the submit button no longer moves when the widget appears or resets. Without a site key the layout is unchanged.
+
 ## [0.10.2] - 2026-12-23
 
 ### Added

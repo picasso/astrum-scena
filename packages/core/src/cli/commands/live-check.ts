@@ -5,6 +5,7 @@ import { loadSiteConfig } from '../../config/loader.ts'
 import type { Locale } from '../../config/locale-schema.ts'
 import { defaultLocale } from '../../config/site-schema.ts'
 import { isPagesDevHost } from '../../lib/contact/host.ts'
+import { REDIRECTS_PATH } from '../../lib/redirects/contract.ts'
 import {
 	ANALYTICS_REPORT_ORIGIN,
 	ANALYTICS_SCRIPT_ORIGIN,
@@ -25,12 +26,15 @@ const ORIGIN_OPTION = '--origin'
 const WWW_OPTION = '--www'
 const ANALYTICS_OPTION = '--analytics'
 
-const REDIRECTS_PATH = path.join('public', '_redirects')
 const BEACON = 'beacon.min.js'
 const ANALYTICS_SOURCES = [
 	['script-src', ANALYTICS_SCRIPT_ORIGIN],
 	['connect-src', ANALYTICS_REPORT_ORIGIN],
 ] as const
+// written by Pages at a deploy, beside the script of the project's own Web Analytics
+const PAGES_ANALYTICS_COMMENT = '<!-- Cloudflare Pages Analytics -->'
+const PAGES_ANALYTICS_GUIDE =
+	'node_modules/@picasso-ai/astrum-scena/docs/troubleshooting.md#page-views-go-to-pagesdev-and-the-domain-shows-none'
 const CONTACT_ISLAND = 'component-export="ContactForm"'
 const PARALLEL_REQUESTS = 8
 const TIMEOUT_MS = 30_000
@@ -54,6 +58,7 @@ type Live = {
 	request: (url: string, init?: Partial<HttpInit>) => Promise<Answer>
 	ok: (message: string) => void
 	skip: (message: string) => void
+	warn: (message: string) => void
 	fail: (message: string) => void
 }
 
@@ -77,11 +82,16 @@ async function eachInParallel<T>(
 	)
 }
 
-async function pageAnswer(live: Live, url: string): Promise<Answer> {
-	const response = await live.request(url)
+async function okAnswer(live: Live, url: string, init?: Partial<HttpInit>): Promise<Answer> {
+	const response = await live.request(url, init)
 	if (response.status !== 200) throw new Error(`${response.status} ${url}`)
 	return response
 }
+
+// an HTML page as a browser asks for it: Cloudflare inserts the Web Analytics script of a domain only
+// into the answer to a request that accepts HTML
+const pageAnswer = (live: Live, url: string): Promise<Answer> =>
+	okAnswer(live, url, { headers: { accept: 'text/html' } })
 
 async function page(live: Live, url: string): Promise<string> {
 	return (await pageAnswer(live, url)).body
@@ -97,7 +107,7 @@ const XML_ENTITIES: Readonly<Record<string, string>> = {
 
 // the URLs a sitemap or its index lists, moved to the origin under check
 async function sitemapUrls(live: Live, url: string): Promise<string[]> {
-	const xml = await page(live, url)
+	const { body: xml } = await okAnswer(live, url)
 	const urls = [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map(([, loc]) =>
 		loc!.replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => XML_ENTITIES[entity]!),
 	)
@@ -210,10 +220,12 @@ function analyticsPolicyIssues(csp: string | null): string[] {
 
 async function checkAnalytics(live: Live): Promise<void> {
 	let passed = 0
+	let fromPagesProject = false
 	await eachInParallel(live.locales, async (locale) => {
 		const route = `/${locale}/`
 		try {
 			const { body, csp } = await pageAnswer(live, `${live.origin}${route}`)
+			if (body.includes(PAGES_ANALYTICS_COMMENT)) fromPagesProject = true
 			const count = body.split(BEACON).length - 1
 			const issues = [
 				...(count === 1 ? [] : [` has ${count} ${BEACON}, expected 1`]),
@@ -228,6 +240,10 @@ async function checkAnalytics(live: Live): Promise<void> {
 	if (passed === live.locales.length)
 		live.ok(
 			`analytics: one ${BEACON} the CSP allows on the home page of each locale (${passed})`,
+		)
+	if (fromPagesProject && !isPagesDevHost(live.origin))
+		live.warn(
+			`analytics: the script comes from the Pages project, so page views are counted under its *.pages.dev entry, not the domain's; to move them see ${PAGES_ANALYTICS_GUIDE}`,
 		)
 }
 
@@ -334,6 +350,7 @@ export async function liveCheck(context: CliContext): Promise<number> {
 		},
 		ok: (message) => context.out(`ok    ${message}`),
 		skip: (message) => context.out(`skip  ${message}`),
+		warn: (message) => context.err(`warn  ${message}`),
 		fail: (message) => {
 			failures++
 			context.err(`FAIL  ${message}`)

@@ -1,6 +1,6 @@
 {
 	"name": "@picasso-ai/astrum-scena-migrate-wp",
-	"version": "0.10.2",
+	"version": "0.10.3",
 	"description": "Astrum Scena: the WordPress migration of a site",
 	"license": "MIT",
 	"type": "module",

@@ -108,6 +108,24 @@ describe('ContactForm', () => {
 		)
 	})
 
+	it.each([
+		['test-key', 'contact-form__turnstile is-reserved'],
+		['', 'contact-form__turnstile'],
+	])(
+		'reserves the place of the widget in the first render only with a site key: "%s"',
+		(siteKey, className) => {
+			const html = renderToStaticMarkup(
+				<ContactForm
+					locale="en"
+					siteKey={siteKey}
+					strings={strings}
+					privacyNotice={{ lead: 'See', label: 'Privacy', href: '/en/privacy/' }}
+				/>,
+			)
+			expect(html).toContain(`<div class="${className}"></div>`)
+		},
+	)
+
 	// regression: reading event.currentTarget inside the deferred updater threw on the second
 	// character and unmounted the island
 	it('keeps the form mounted and controlled while typing several characters', async () => {

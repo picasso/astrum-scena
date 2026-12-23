@@ -93,3 +93,37 @@ The integration reads some files only when the dev server starts, so after these
 - a change of the enabled [modules](modules.md), whose routes are added at start;
 - an edit of `site.yaml`, which the dev server only reports: run
   [`astrum-scena config resolve`](reference/cli.md#config-resolve), and the edited lock restarts it.
+
+## Page views go to `*.pages.dev` and the domain shows none
+
+Web Analytics is enabled in the Pages project, not for the domain: Cloudflare then writes the project's
+script into the pages at a deploy, and every visit of the domain is counted in the entry of
+`*.pages.dev`. `astrum-scena live check --analytics` warns about it. To move a running site to the
+entry of its domain ([how the two differ](infrastructure.md#web-analytics)):
+
+1. in the Cloudflare dashboard open **Workers & Pages**, the project, **Metrics**, and disable Web
+   Analytics there;
+2. deploy the site again: the script is a part of the deployed pages and stays in them until the next
+   deploy;
+3. open **Web Analytics**, choose the domain, then **Manage site**, and select **Enable**;
+4. open a page of the domain in a browser: its HTML has one `beacon.min.js`, and the request to
+   `/cdn-cgi/rum` on the domain answers 2xx. `pnpm exec astrum-scena live check --analytics` then ends
+   without the warning.
+
+`analytics.cloudflare: true` in `site.yaml` stays as it is. The page views counted so far stay in the
+entry of `*.pages.dev`: Cloudflare does not move them between entries.
+
+## `dist check` warns about a rule of `public/_redirects`
+
+The core holds the site's own redirects to a contract stricter than what Cloudflare Pages accepts: one
+exact path to another, both with a trailing slash, status 301, each source once, no chain, no splat or
+placeholder, a published page as the target, and a source that is neither an existing page nor a
+protected path (`/rights/`, `/status/`, `/api/contact`, `/_astro/`, `/fonts/`, `/sitemap…` and
+everything under a locale of the site, such as `/en/…`). A rule outside it may still work on Cloudflare, so
+[`astrum-scena dist check`](reference/cli.md#dist-check) prints a line per violation, such as
+`warn  redirects: public/_redirects line 3: only status 301 is allowed`, and does not fail on it. Correct
+the rule, or keep it knowingly: the warning then stays. A redirect to an unlisted page is accepted with
+the comment `# owner-approved-unlisted` on the line before the rule.
+
+A target the build has no page for, and a source the sitemap lists, are errors of `dist check` as well,
+and those fail it.

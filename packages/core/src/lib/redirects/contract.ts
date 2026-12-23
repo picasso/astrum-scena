@@ -16,6 +16,9 @@ import {
 import type { Locale } from '../content/schemas.ts'
 import { getPublishedAlbums, indexById, resolveAlbumPhotos } from '../portfolio/publication.ts'
 
+// the site's own rules, from the site root; the build adds the root rule to its copy in dist
+export const REDIRECTS_PATH = 'public/_redirects'
+
 // every active locale prefix `/{locale}/` is protected too
 const PROTECTED_PREFIXES = ['/api/contact', '/_astro/', '/fonts/', '/sitemap']
 const PROTECTED_PATHS = new Set(['/rights/', '/status/'])

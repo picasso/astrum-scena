@@ -1,20 +1,119 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
+import { stringify } from 'yaml'
 
+import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
 import { site } from '../../config/site.ts'
 import { siteRoot as demoRoot } from '../../config/site-root.ts'
 import { CORE_ROOT } from '../../core-root.ts'
-import { everyVariantCss, variantSignatures } from '../../lib/built-site/variants.ts'
+import { cleanSite, ORIGIN, page, urlset } from '../../lib/built-site/__fixtures__/dist.ts'
+import { PAGE_BUDGET_PATH } from '../../lib/built-site/page-budget.ts'
+import { CORE_ONLY_CLASS } from '../../lib/built-site/tailwind.ts'
+import {
+	everyVariantCss,
+	expectedVariantCss,
+	variantSignatures,
+} from '../../lib/built-site/variants.ts'
+import { headerSources } from '../../lib/header-sources.ts'
+import {
+	buildImagePublicConfig,
+	IMAGES_PUBLIC_RELATIVE_PATH,
+	serializeImagePublicConfig,
+} from '../../lib/images/public-config.ts'
 import { headersFile } from '../../lib/security-headers.ts'
+import { withRootRedirect } from '../../lib/site-files.ts'
+import { readAlbumLayouts, selectVariantCss } from '../../lib/variant-css.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
 import { coreSelectors } from './dist-check.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-dist-check-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
+
+function writeFiles(root: string, files: Readonly<Record<string, string>>): void {
+	for (const [file, text] of Object.entries(files)) {
+		mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+		writeFileSync(path.join(root, file), text)
+	}
+}
+
+// a site without content and a build of it that passes every check, its `_redirects` made of the
+// rules in `public/` as the build makes it
+let builtSites = 0
+async function builtSite(redirects?: string): Promise<string> {
+	const root = path.join(scratch, `built-site-${builtSites++}`)
+	const base = buildSiteConfig()
+	const config = buildSiteConfig({
+		origin: ORIGIN,
+		content: contentConfig(['en', 'ru'], 'en'),
+		images: {
+			...base.images,
+			rights: { ...base.images.rights, webStatement: `${ORIGIN}/rights/` },
+		},
+	})
+	writeSiteFiles(root, config)
+	const images = buildImagePublicConfig(config.images)
+	const indexed = [
+		...['en', 'ru'].flatMap((locale) =>
+			['', 'portfolio/', 'contacts/', 'articles/', 'courses/'].map(
+				(segment) => `/${locale}/${segment}`,
+			),
+		),
+		'/rights/',
+	]
+	const every = everyVariantCss(CORE_ROOT)
+	const variants = expectedVariantCss(
+		CORE_ROOT,
+		selectVariantCss(config, readAlbumLayouts(root)),
+		every,
+	)
+	const site = cleanSite()
+	writeFiles(root, {
+		...(redirects === undefined ? {} : { 'public/_redirects': redirects }),
+		...Object.fromEntries(
+			['categories', 'places', 'tags'].map((name) => [
+				`src/content/config/${name}.yaml`,
+				stringify({
+					schemaVersion: 2,
+					[name]:
+						name === 'categories'
+							? config.content.taxonomy.categories.map((id) => ({
+									id,
+									label: { en: id, ru: id },
+								}))
+							: [],
+				}),
+			]),
+		),
+		[IMAGES_PUBLIC_RELATIVE_PATH]: serializeImagePublicConfig(images),
+		[PAGE_BUDGET_PATH]: 'schemaVersion: 1\npages:\n  - name: home\n    route: /en/\n',
+	})
+	writeFiles(path.join(root, 'dist'), {
+		...Object.fromEntries(
+			['sitemap-index.xml', 'robots.txt', '404.html', 'en/404.html', 'ru/404.html'].map(
+				(file) => [file, site[file]!],
+			),
+		),
+		...Object.fromEntries(
+			[...indexed, '/status/'].map((route) => [`${route.slice(1)}index.html`, page(route)]),
+		),
+		'sitemap-0.xml': urlset(indexed),
+		_redirects: withRootRedirect(redirects ?? '', 'en'),
+		_headers: headersFile({ ...headerSources(config, images), scriptHashes: [] }),
+		'_astro/site.css': [
+			`.${CORE_ONLY_CLASS} { color: red }`,
+			...Object.values(variants)
+				.flat()
+				.map((file) => readFileSync(path.join(CORE_ROOT, file), 'utf8')),
+		].join('\n'),
+	})
+	const budget = await runAstrumScena(root, ['dist', 'budget', '--write'])
+	expect(budget.status, budget.stderr).toBe(0)
+	return root
+}
 
 describe('dist check', () => {
 	it('fails on a missing build and names the directory', async () => {
@@ -67,6 +166,52 @@ describe('dist check', () => {
 			'  - headers: the CSP script-src lacks https://static.cloudflareinsights.com',
 			'  - headers: the CSP connect-src lacks https://cloudflareinsights.com',
 			expect.stringContaining('_headers differs from the file the build generates'),
+		])
+	})
+
+	it('says nothing of redirects that keep the contract or of a site without them', async () => {
+		const none = await runAstrumScena(await builtSite(), ['dist', 'check'])
+		expect(none.stderr).toBe('')
+		expect(none.status).toBe(0)
+		expect(none.stdout).toMatch(/^dist check OK /)
+		const kept = await builtSite('# legacy\n/old/ /en/articles/ 301\n/older/ /ru/ 301\n')
+		expect(await runAstrumScena(kept, ['dist', 'check'])).toEqual(none)
+	})
+
+	it('warns about each redirect outside the contract and passes', async () => {
+		const root = await builtSite(
+			[
+				'# legacy',
+				'/found/ /en/ 302',
+				'/twice/ /en/ 301',
+				'/twice/ /ru/ 301',
+				'/first/ /status/ 301',
+				'/status/ /en/ 301',
+			].join('\n'),
+		)
+		const result = await runAstrumScena(root, ['dist', 'check'])
+		expect(result.stderr.trimEnd().split('\n')).toEqual(
+			[
+				'line 2: only status 301 is allowed',
+				'line 4: duplicate source "/twice/"',
+				'line 6: source collides with a protected route',
+				'line 6: source collides with an existing content route',
+				'line 5: redirect chain or loop from "/first/" through "/status/"',
+			].map((violation) => `warn  redirects: public/_redirects ${violation}`),
+		)
+		expect(result.status).toBe(0)
+		expect(result.stdout).toMatch(/^dist check OK /)
+	})
+
+	it('shows the redirect warnings beside a problem that fails the build', async () => {
+		const root = await builtSite('/old/ /en/gone/ 302\n')
+		const result = await runAstrumScena(root, ['dist', 'check'])
+		expect(result.status).toBe(1)
+		expect(result.stderr.trimEnd().split('\n')).toEqual([
+			'warn  redirects: public/_redirects line 1: only status 301 is allowed',
+			'warn  redirects: public/_redirects line 1: target "/en/gone/" is not a published route',
+			'dist check FAIL (dist, 1):',
+			'  - seo: _redirects sends /old/ to /en/gone/, which is not built',
 		])
 	})
 

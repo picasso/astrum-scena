@@ -33,18 +33,27 @@ export const PAGES_BINDINGS: Readonly<Record<string, string>> = {
 const TURNSTILE_FRAME = `${new URL(TURNSTILE_SRC).origin}/e2e-turnstile-frame`
 export const TURNSTILE_FRAME_TEXT = 'e2e turnstile frame'
 export const TURNSTILE_TOKEN = 'e2e-turnstile-token'
-// render hands the token to the callback at once and marks the container
+// render hands the token to the callback at once and marks the container. The frame has the size of
+// the real managed widget; reset takes it out, the most a reset can change the layout
 const TURNSTILE_STUB = `
+var widget;
 window.turnstile = {
 	render: function (el, opts) {
 		var frame = document.createElement('iframe');
 		frame.src = ${JSON.stringify(TURNSTILE_FRAME)};
+		frame.width = '300';
+		frame.height = '65';
+		frame.style.border = '0';
+		widget = el;
 		el.appendChild(frame);
 		el.setAttribute('data-e2e-turnstile', 'rendered');
 		opts.callback(${JSON.stringify(TURNSTILE_TOKEN)});
 		return 'e2e-widget';
 	},
-	reset: function () {},
+	reset: function () {
+		widget.replaceChildren();
+		widget.setAttribute('data-e2e-turnstile', 'reset');
+	},
 };
 `
 

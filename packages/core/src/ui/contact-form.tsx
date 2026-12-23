@@ -474,7 +474,10 @@ export function ContactForm({
 			</div>
 
 			{/* the legacy form has no "* required fields" note */}
-			<div ref={widgetRef} className="contact-form__turnstile" />
+			<div
+				ref={widgetRef}
+				className={`contact-form__turnstile${siteKey ? ' is-reserved' : ''}`}
+			/>
 
 			<div className="contact-form__actions">
 				<button

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
+import { CORE_ROOT } from '../../core-root.ts'
 import { handleContact } from '../../lib/contact/handle.ts'
 import { contentSecurityPolicy } from '../../lib/security-headers.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
@@ -20,6 +21,9 @@ const PREVIEW = 'https://abc123.demo.pages.dev'
 const MEDIA = 'https://media.example.com'
 const WWW = 'https://www.demo.example.com/en/portfolio/?live-check=1'
 const BEACON = '<script src="https://stats.example.com/beacon.min.js"></script>'
+
+const PAGES_COMMENT = '<!-- Cloudflare Pages Analytics -->'
+const PAGES_BEACON = `${PAGES_COMMENT}${BEACON}${PAGES_COMMENT}`
 
 const SCRIPT_SOURCE = 'https://static.cloudflareinsights.com'
 const REPORT_SOURCE = 'https://cloudflareinsights.com'
@@ -111,6 +115,7 @@ async function check(root: string, answers: Answers, ...args: string[]) {
 		sent: requests,
 		bodiesRead,
 		failed: lines.filter((line) => line.startsWith('FAIL')).map((line) => line.slice(6)),
+		warned: lines.filter((line) => line.startsWith('warn')).map((line) => line.slice(6)),
 	}
 }
 
@@ -374,6 +379,64 @@ describe('live check', () => {
 		const passed = await check(site(), sound(), '--analytics')
 		expect(passed.status, passed.stderr).toBe(0)
 		expect(passed.stdout).toContain('ok    analytics: one beacon.min.js')
+	})
+
+	// the script of the domain gets into the page on the way out, only for a request that accepts HTML
+	it('finds the beacon of the domain, which only a request for HTML gets', async () => {
+		const accepts: (string | undefined)[] = []
+		const domain = (init: HttpInit): Answer => {
+			accepts.push(init.headers?.accept)
+			return home(CSP, init.headers?.accept === 'text/html' ? BEACON : '')
+		}
+		const answers = {
+			...sound(),
+			[`GET ${ORIGIN}/en/`]: domain,
+			[`GET ${ORIGIN}/ru/`]: domain,
+		}
+		const result = await check(site(), answers, '--analytics')
+		expect(result.requests).toContain(`GET ${ORIGIN}/en/`)
+		expect(result.failed).toEqual([])
+		expect(result.status).toBe(0)
+		expect(result.stdout).toContain('ok    analytics: one beacon.min.js')
+		expect(result.warned).toEqual([])
+		// the sitemap check and the analytics check, for each of the two pages
+		expect(accepts).toEqual(Array.from({ length: 4 }, () => 'text/html'))
+		const sitemapRequest = result.sent.find(({ request }) => request.endsWith('-index.xml'))
+		expect(sitemapRequest?.init.headers).toBeUndefined()
+	})
+
+	it('warns once about the script of the Pages project on the own domain of the site', async () => {
+		const answers = (origin: string) => ({
+			...sound(origin),
+			[`GET ${origin}/en/`]: home(CSP, PAGES_BEACON),
+			[`GET ${origin}/ru/`]: home(CSP, PAGES_BEACON),
+		})
+		const own = await check(site(), answers(ORIGIN), '--analytics')
+		expect(own.status, own.stderr).toBe(0)
+		expect(own.stdout).toContain('ok    analytics: one beacon.min.js')
+		expect(own.stdout).toContain('live check OK')
+		expect(own.warned).toHaveLength(1)
+		expect(own.warned[0]).toContain('*.pages.dev')
+
+		// the guide it names ships in the package, with a section of that anchor
+		const [, file, anchor] = /astrum-scena\/(docs\/\S+\.md)#(\S+)$/.exec(own.warned[0]!)!
+		const anchors = readFileSync(path.join(CORE_ROOT, file!), 'utf8')
+			.split('\n')
+			.filter((line) => line.startsWith('## '))
+			.map((line) =>
+				line
+					.slice(3)
+					.toLowerCase()
+					.replace(/[^\w\- ]/g, '')
+					.replaceAll(' ', '-'),
+			)
+		expect(anchors).toContain(anchor)
+
+		const preview = await check(site(), answers(PREVIEW), '--origin', PREVIEW, '--analytics')
+		expect(preview.status, preview.stderr).toBe(0)
+		expect(preview.stdout).toContain('ok    analytics: one beacon.min.js')
+		expect(preview.warned).toEqual([])
+		expect((await check(site(), answers(ORIGIN))).warned).toEqual([])
 	})
 
 	const lacks = (directive: string, source: string) =>
