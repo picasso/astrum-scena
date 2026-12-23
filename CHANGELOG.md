@@ -7,9 +7,11 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### Added
 
-- `theme.matchCore` in `site.yaml`, off by default: with it, `astrum-scena check theme`, a gate of `astrum-scena check`, fails when `src/theme/theme.css` differs from the theme of the installed core and names the tokens, and `astrum-scena theme sync` rewrites the file from that theme.
+- `theme.matchCore` in `site.yaml`, off by default: with it, `astrum-scena check theme`, a gate of `astrum-scena check`, fails when `src/theme/theme.css` differs from the theme of the installed core and names the tokens, and `astrum-scena theme sync` rewrites the file from that theme. A site with taxonomy dimensions cannot use it.
 
 ### Removed
 
