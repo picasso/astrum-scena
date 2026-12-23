@@ -217,9 +217,17 @@
 		overflow: hidden;
 	}
 
-	/* Empty until the widget renders (or without a site key), so the button then sits under the textarea. */
-	.contact-form__turnstile:not(:empty) {
+	/* Without a site key it stays empty, so the button then sits under the textarea. */
+	.contact-form__turnstile:not(:empty),
+	.contact-form__turnstile.is-reserved {
 		margin-top: 0.75rem;
+	}
+
+	/* The height of the widget (300×65), held before it renders so the button never moves; line-height: 0
+	 * drops the gap a line box leaves under the widget's inline iframe. */
+	.contact-form__turnstile.is-reserved {
+		min-height: 65px;
+		line-height: 0;
 	}
 
 	.contact-form__actions {

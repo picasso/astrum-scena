@@ -71,6 +71,29 @@ test('client validation blocks the submit and focuses the first field', async ({
 	expect(await upstreamCalls(request)).toEqual(NO_CALLS)
 })
 
+// from the top of the document, since focusing a field may scroll the page
+const submitTop = (page: Page): Promise<number> =>
+	form.submit(page).evaluate((button) => button.getBoundingClientRect().top + window.scrollY)
+
+test('the submit button stays in place when the Turnstile widget renders and resets', async ({
+	page,
+}) => {
+	await openContacts(page, referenceLocale)
+	await page.evaluate(() => document.fonts.ready)
+	await expect(form.turnstile(page)).toBeEmpty()
+	const before = await submitTop(page)
+
+	await fillValid(page)
+	const frame = await form.turnstile(page).locator('iframe').boundingBox()
+	expect(frame).toMatchObject({ width: 300, height: 65 })
+	expect(await submitTop(page)).toBe(before)
+
+	expect((await submitForm(page)).status).toBe(200)
+	await expect(form.success(page)).toBeVisible()
+	await expect(form.turnstile(page)).toHaveAttribute('data-e2e-turnstile', 'reset')
+	expect(await submitTop(page)).toBe(before)
+})
+
 // a valid submission (the honeypot filled, so it reaches no upstream) with one field broken per case
 const VALID_BODY = { locale: referenceLocale, ...VALID_FIELDS, token: TURNSTILE_TOKEN, company: '' }
 const INVALID_FIELDS: Record<string, Partial<Record<keyof typeof VALID_BODY, string>>> = {

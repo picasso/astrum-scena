@@ -16,6 +16,10 @@ import { isMain } from './lib/cli.ts'
 // `--no-build` reuses the last build, `--no-demo-checks` builds without the packed demo's checks (CI's
 // e2e shards, whose demo-site job runs them); every other argument goes to `playwright test`.
 
+// the public test key of Cloudflare: with a site key the form reserves the place of the widget, which
+// the specs stub, so no request carries the key
+const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
+
 export const NO_BUILD = '--no-build'
 export const NO_DEMO_CHECKS = '--no-demo-checks'
 
@@ -41,7 +45,10 @@ export function missingBuild(site: string): string | undefined {
 
 async function main(): Promise<void> {
 	const { build, checks, playwright } = parseE2EArgs(process.argv.slice(2))
-	if (build) await buildPackedDemo({ out: PACKED_DEMO_DIR, checks })
+	if (build) {
+		process.env.PUBLIC_TURNSTILE_SITE_KEY = TURNSTILE_TEST_SITE_KEY
+		await buildPackedDemo({ out: PACKED_DEMO_DIR, checks })
+	}
 	const missing = missingBuild(packedSite(PACKED_DEMO_DIR))
 	if (missing) {
 		console.error(missing)
