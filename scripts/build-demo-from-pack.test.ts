@@ -442,6 +442,36 @@ describe('assertBudgetOverrunFails', () => {
 		expect(after).toBe(BUDGET)
 	})
 
+	it('measures the byte against the weights of the build, not the drifted budget of another page', () => {
+		const file = (site: string) => join(site, 'page-budget.yaml')
+		const album = (gzip: number) =>
+			`    - name: album\n      route: /en/a/\n      js: { raw: 90, gzip: ${gzip} }\n`
+		const budget = `${BUDGET}${album(40)}`
+		const built = `${BUDGET.replace('raw: 900, gzip: 400', 'raw: 800, gzip: 300')}${album(41)}`
+		const site = mkdtempSync(join(tmpdir(), 'astrum-scena-budget-drift-'))
+		const checked: string[] = []
+		try {
+			writeFileSync(file(site), budget)
+			assertBudgetOverrunFails(site, (_, args) => {
+				if (args[1] === 'budget') {
+					if (args.includes('--write')) writeFileSync(file(site), built)
+					return { status: 0, output: MEASURED }
+				}
+				const text = readFileSync(file(site), 'utf8')
+				checked.push(text)
+				return text.includes('tolerance: 0') ? FAILED : { status: 0, output: WITHIN }
+			})
+			expect(checked).toHaveLength(2)
+			for (const text of checked) {
+				expect(text).toContain('gzip: 299')
+				expect(text).toContain('gzip: 41')
+			}
+			expect(readFileSync(file(site), 'utf8')).toBe(budget)
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	})
+
 	it('fails when the check within the tolerance fails or names no heavier page, and restores the budget', () => {
 		for (const first of [
 			FAILED,

@@ -23,7 +23,7 @@
 - изображений, галерей и других контентных блоков;
 - вложенных `Links`;
 - горизонтальной раскладки — вариант `layout=inline` осознанно отложен
-  ([BK11](../backlog/bk11-links-inline-layout.md)).
+  (BK11 в [`deferred-work.md`](../../_bmad-output/implementation-artifacts/deferred-work.md)).
 
 ## Авторский контракт
 

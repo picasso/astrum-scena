@@ -19,8 +19,8 @@ import ResponsivePicture from './portfolio/responsive-picture.astro'
 //
 // Not implemented, kept on record: the legacy blur-onload (image sharpens on load) and blur-onhover
 // effects. If added, they stay config-driven (`topSectionSchema` + a site.yaml switch) and pure CSS.
-// The legacy `dark-onload` is replaced by a CSS-only reveal (top-section.css); a JS variant that waits for
-// `decode` is in docs/backlog/bk03-top-section-decode-reveal.md.
+// The legacy `dark-onload` is replaced by a CSS-only reveal (top-section.css); waiting for
+// `decode` would need client JS.
 type Props = {
 	banner: BannerModel
 	title: string

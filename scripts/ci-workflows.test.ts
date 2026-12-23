@@ -1189,6 +1189,44 @@ describe('site.yml', () => {
 			}
 		})
 
+		it.each([
+			[
+				'the Wrangler URL',
+				'Deployment complete! https://0a1b2c3d.astrum-scena-demo.pages.dev',
+				{ environment_url: 'https://0a1b2c3d.astrum-scena-demo.pages.dev' },
+			],
+			['no URL when Wrangler printed none', '', {}],
+		])('finishes the production GitHub Deployment with %s', async (_, output, url) => {
+			const finish = steps('deploy').find((step) => step.name === 'Finish GitHub deployment')!
+			expect(finish.env!.WRANGLER_OUTPUT).toBe('${{ steps.deploy.outputs.command-output }}')
+			const sent: Record<string, unknown>[] = []
+			const github = {
+				rest: {
+					repos: {
+						createDeploymentStatus: async (params: Record<string, unknown>) => {
+							sent.push(params)
+						},
+					},
+				},
+			}
+			await runGithubScript(String(finish.with!.script), github, {
+				JOB_STATUS: 'success',
+				DEPLOY_ID: '9',
+				WRANGLER_OUTPUT: output,
+			})
+			expect(sent).toEqual([
+				{
+					owner: 'owner',
+					repo: 'repo',
+					deployment_id: 9,
+					state: 'success',
+					log_url: 'https://github.example/owner/repo/actions/runs/7',
+					description: 'Deployed to Cloudflare Pages',
+					...url,
+				},
+			])
+		})
+
 		it('does not change the production deploy condition, queue or branch', () => {
 			expect(deploy.needs).toEqual(['reuse', 'gates', 'live', 'lighthouse'])
 			expect(deploy.if).toContain('inputs.deploy')

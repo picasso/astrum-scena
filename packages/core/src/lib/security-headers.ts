@@ -31,10 +31,15 @@ export const CSP_HEADER = 'Content-Security-Policy'
 // `script-src` sources that would let an injected script run
 export const FORBIDDEN_SCRIPT_SOURCES: readonly string[] = ["'unsafe-inline'", "'unsafe-eval'"]
 
+// where Cloudflare Web Analytics loads its beacon from, and where the beacon reports to
+export const ANALYTICS_SCRIPT_ORIGIN = 'https://static.cloudflareinsights.com'
+export const ANALYTICS_REPORT_ORIGIN = 'https://cloudflareinsights.com'
+
 export type HeaderSources = {
 	// absent when the site serves its images itself (`publicPath`)
 	imagesOrigin?: string
 	turnstileOrigin: string
+	cloudflareAnalytics?: boolean
 }
 
 export type HeadersInput = HeaderSources & {
@@ -129,6 +134,7 @@ const SELF = "'self'"
 export function cspDirectives({
 	imagesOrigin,
 	turnstileOrigin,
+	cloudflareAnalytics = false,
 	scriptHashes,
 }: HeadersInput): [string, string[]][] {
 	if (imagesOrigin !== undefined) assertHttpsOrigin('imagesOrigin', imagesOrigin)
@@ -136,12 +142,20 @@ export function cspDirectives({
 	const hashes = [...new Set(scriptHashes)].sort().map((hash) => `'${hash}'`)
 	return [
 		['default-src', [SELF]],
-		['script-src', [SELF, turnstileOrigin, ...hashes]],
+		[
+			'script-src',
+			[
+				SELF,
+				turnstileOrigin,
+				...(cloudflareAnalytics ? [ANALYTICS_SCRIPT_ORIGIN] : []),
+				...hashes,
+			],
+		],
 		// the markup carries style attributes; only scripts must stay off 'unsafe-inline'
 		['style-src', [SELF, "'unsafe-inline'"]],
 		['img-src', [SELF, 'data:', ...(imagesOrigin === undefined ? [] : [imagesOrigin])]],
 		['font-src', [SELF]],
-		['connect-src', [SELF]],
+		['connect-src', [SELF, ...(cloudflareAnalytics ? [ANALYTICS_REPORT_ORIGIN] : [])]],
 		['frame-src', [turnstileOrigin]],
 		['object-src', ["'none'"]],
 		['base-uri', [SELF]],

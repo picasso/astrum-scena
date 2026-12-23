@@ -41,6 +41,7 @@ export const PUBLIC_HOSTS = [
 	'c2pa.org',
 	'claude.com',
 	'cloudflare.com',
+	'cloudflareinsights.com',
 	'confluence.corp',
 	'contentauthenticity.org',
 	'copytrack.com',

@@ -5,6 +5,12 @@ import { loadSiteConfig } from '../../config/loader.ts'
 import type { Locale } from '../../config/locale-schema.ts'
 import { defaultLocale } from '../../config/site-schema.ts'
 import { isPagesDevHost } from '../../lib/contact/host.ts'
+import {
+	ANALYTICS_REPORT_ORIGIN,
+	ANALYTICS_SCRIPT_ORIGIN,
+	CSP_HEADER,
+	parseCsp,
+} from '../../lib/security-headers.ts'
 import { withRootRedirect } from '../../lib/site-files.ts'
 import { type CliContext, flagOption, stringOption } from '../context.ts'
 import type { HttpFetch, HttpInit } from '../http.ts'
@@ -21,11 +27,21 @@ const ANALYTICS_OPTION = '--analytics'
 
 const REDIRECTS_PATH = path.join('public', '_redirects')
 const BEACON = 'beacon.min.js'
+const ANALYTICS_SOURCES = [
+	['script-src', ANALYTICS_SCRIPT_ORIGIN],
+	['connect-src', ANALYTICS_REPORT_ORIGIN],
+] as const
 const CONTACT_ISLAND = 'component-export="ContactForm"'
 const PARALLEL_REQUESTS = 8
 const TIMEOUT_MS = 30_000
 
-type Answer = { status: number; location: string | null; type: string | null; body: string }
+type Answer = {
+	status: number
+	location: string | null
+	type: string | null
+	csp: string | null
+	body: string
+}
 
 type Live = {
 	root: string
@@ -61,10 +77,14 @@ async function eachInParallel<T>(
 	)
 }
 
-async function page(live: Live, url: string): Promise<string> {
+async function pageAnswer(live: Live, url: string): Promise<Answer> {
 	const response = await live.request(url)
 	if (response.status !== 200) throw new Error(`${response.status} ${url}`)
-	return response.body
+	return response
+}
+
+async function page(live: Live, url: string): Promise<string> {
+	return (await pageAnswer(live, url)).body
 }
 
 const XML_ENTITIES: Readonly<Record<string, string>> = {
@@ -172,20 +192,43 @@ async function checkWww(live: Live): Promise<void> {
 		live.ok(`www: ${from} answers one 301 to ${live.origin} with its path and query`)
 }
 
+// what keeps the beacon from loading or reporting. Policies that reach the browser together, joined
+// by a comma, all apply, so each of them has to name both sources
+function analyticsPolicyIssues(csp: string | null): string[] {
+	const policies = (csp ?? '')
+		.split(',')
+		.filter((policy) => policy.trim() !== '')
+		.map(parseCsp)
+	if (policies.length === 0) return [`no ${CSP_HEADER} header to check`]
+	return ANALYTICS_SOURCES.filter(([directive, source]) =>
+		policies.some((policy) => !policy.get(directive)?.includes(source)),
+	).map(
+		([directive, source]) =>
+			`the CSP ${directive} lacks ${source}; set analytics.cloudflare: true in site.yaml`,
+	)
+}
+
 async function checkAnalytics(live: Live): Promise<void> {
 	let passed = 0
 	await eachInParallel(live.locales, async (locale) => {
 		const route = `/${locale}/`
 		try {
-			const count = (await page(live, `${live.origin}${route}`)).split(BEACON).length - 1
-			if (count === 1) passed++
-			else live.fail(`analytics: ${route} has ${count} ${BEACON}, expected 1`)
+			const { body, csp } = await pageAnswer(live, `${live.origin}${route}`)
+			const count = body.split(BEACON).length - 1
+			const issues = [
+				...(count === 1 ? [] : [` has ${count} ${BEACON}, expected 1`]),
+				...analyticsPolicyIssues(csp).map((issue) => `: ${issue}`),
+			]
+			if (issues.length === 0) passed++
+			for (const issue of issues) live.fail(`analytics: ${route}${issue}`)
 		} catch (error) {
 			live.fail(`analytics: ${route}: ${reason(error)}`)
 		}
 	})
 	if (passed === live.locales.length)
-		live.ok(`analytics: one ${BEACON} on the home page of each locale (${passed})`)
+		live.ok(
+			`analytics: one ${BEACON} the CSP allows on the home page of each locale (${passed})`,
+		)
 }
 
 // one image of the portfolio index: that every derivative is served is what `images check-live` checks
@@ -285,6 +328,7 @@ export async function liveCheck(context: CliContext): Promise<number> {
 				status: response.status,
 				location: response.headers.get('location'),
 				type: response.headers.get('content-type'),
+				csp: response.headers.get(CSP_HEADER),
 				body: await response.text(),
 			}
 		},

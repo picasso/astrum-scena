@@ -3,9 +3,24 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-The versions below are those of the npm packages `@picasso-ai/astrum-scena` and `@picasso-ai/astrum-scena-migrate-wp`, released together under one version: `0.y.z` until the first site adopts the core, where a breaking release raises `y` and any other `z`, then semver from `1.0.0` (see `packages/core/docs/versions.md`); the transitions of breaking releases are in `UPGRADING.md`. Entries up to `0.6.8` are versions of the repository alone, and the npm releases start at `0.6.9`; up to `0.8.5` a version was the `0.<epic>.<story>` of the story that released it. These entries were numbered `1.x.y` before, so a `1.x.y` named inside an entry is the former number of the renamed entry, and the git tags of those releases keep their former `v1.<epic>.<story>` names.
+The versions below are those of the npm packages `@picasso-ai/astrum-scena` and `@picasso-ai/astrum-scena-migrate-wp`, released together under one version: `0.y.z`, where a breaking release raises `y` and any other `z`, until the owner releases `1.0.0` by a separate decision with no date, and semver from then on (see `packages/core/docs/versions.md`); the transitions of breaking releases are in `UPGRADING.md`. Entries up to `0.6.8` are versions of the repository alone, and the npm releases start at `0.6.9`; up to `0.8.5` a version was the `0.<epic>.<story>` of the story that released it. These entries were numbered `1.x.y` before, so a `1.x.y` named inside an entry is the former number of the renamed entry, and the git tags of those releases keep their former `v1.<epic>.<story>` names.
 
 ## [Unreleased]
+
+## [0.10.2] - 2026-12-23
+
+### Added
+
+- `analytics.cloudflare: true` in `site.yaml` lets Cloudflare Web Analytics through the Content Security Policy: the build adds `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`, and `dist check` holds `_headers` to the setting. A site without the section keeps its policy and its lock as they are.
+
+### Changed
+
+- `astrum-scena live check --analytics` also reads the Content Security Policy of each home page and fails when the header is missing or one of its policies blocks the Web Analytics script or its reports, naming the locale, the directive, the source and the setting; before, it passed on a page whose policy blocked the beacon.
+- The version policy and the package README no longer tie `1.0.0` to the first site: the version stays `0.y.z` until the owner releases `1.0.0` by a separate decision with no date.
+
+### Fixed
+
+- The `deploy` job of `site.yml` gives the GitHub Deployment `production` the address of the build, `https://<hash>.<project>.pages.dev`, as `preview` already did.
 
 ## [0.10.1] - 2026-12-22
 

@@ -623,7 +623,7 @@ jobs:
                       const { JOB_STATUS, DEPLOY_ID, WRANGLER_OUTPUT = '' } = process.env
                       const state = JOB_STATUS === 'success' ? 'success' : 'failure'
                       const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
-                      const match = WRANGLER_OUTPUT.match(/https:\/\/[a-z0-9-]+\.pages\.dev/i)
+                      const match = WRANGLER_OUTPUT.match(/https:\/\/[a-z0-9.-]+\.pages\.dev/i)
                       const params = {
                           owner: context.repo.owner,
                           repo: context.repo.repo,

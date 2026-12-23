@@ -1752,3 +1752,24 @@ describe('migration', () => {
 		])
 	})
 })
+
+describe('analytics', () => {
+	const withAnalytics = (analytics: unknown) => ({ ...validSite, analytics })
+
+	it('stays out of a config that does not write it and keeps a written one', () => {
+		expect(parsed(validSite)).not.toHaveProperty('analytics')
+		for (const cloudflare of [true, false])
+			expect(parsed(withAnalytics({ cloudflare })).analytics).toEqual({ cloudflare })
+	})
+
+	it.each([
+		['an empty section', {}, ['analytics', 'cloudflare'], ''],
+		['a value that is no boolean', { cloudflare: 'yes' }, ['analytics', 'cloudflare'], ''],
+		['an unknown key', { cloudflare: true, token: 'x' }, ['analytics'], '"token"'],
+	])('rejects %s, naming the key', (_, analytics, path, message) => {
+		const result = siteSchema.safeParse(withAnalytics(analytics))
+		expect(result.error?.issues).toEqual([
+			expect.objectContaining({ path, message: expect.stringContaining(message) }),
+		])
+	})
+})

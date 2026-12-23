@@ -62,7 +62,7 @@ legacy):
 уже на 1×-экране. `thumbnail` остаётся ролью настоящих мелких миниатюр (сетка Recent Works в футере).
 Единственный слот, который и с `grid` не закрывается на retina, — список в галерейной ширине
 (45 % от 1440 = 634px → ×2 = 1268 > 800); он полностью резок на 1×, а решение о `1200`-деривативе
-отложено осознанно — см. [BK08](../backlog/bk08-document-list-image-ceiling.md).
+отложено осознанно — см. BK08 в [`deferred-work.md`](../../_bmad-output/implementation-artifacts/deferred-work.md).
 
 ## Альтернативы
 
@@ -144,7 +144,7 @@ rect` (`slider`/`fullscreen` — вне этого решения).
 превью проверяется прежний ориентир «2× CSS-слот ≤ доступный дериватив».
 
 У правила есть два известных исключения. `documentListItem` на контейнере gallery может занимать
-около 634 CSS px: на 2× нужен 1268 px, но потолок 800 сохраняется до отдельного решения ([BK08](../backlog/bk08-document-list-image-ceiling.md)).
+около 634 CSS px: на 2× нужен 1268 px, но потолок 800 сохраняется до отдельного решения (BK08 в [`deferred-work.md`](../../_bmad-output/implementation-artifacts/deferred-work.md)).
 
 `bannerHero`, `photoPrimary`, `photoswipeSlide` и `galleryCell` получают всю лестницу; у файла длинная сторона
 не превосходит 2000 px. Для полноэкранного показа на больших экранах 2× может быть недостижимо.

@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
 import { handleContact } from '../../lib/contact/handle.ts'
+import { contentSecurityPolicy } from '../../lib/security-headers.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
 import type { HttpFetch, HttpInit } from '../http.ts'
 
@@ -19,6 +20,20 @@ const PREVIEW = 'https://abc123.demo.pages.dev'
 const MEDIA = 'https://media.example.com'
 const WWW = 'https://www.demo.example.com/en/portfolio/?live-check=1'
 const BEACON = '<script src="https://stats.example.com/beacon.min.js"></script>'
+
+const SCRIPT_SOURCE = 'https://static.cloudflareinsights.com'
+const REPORT_SOURCE = 'https://cloudflareinsights.com'
+const policy = (cloudflareAnalytics: boolean): string =>
+	contentSecurityPolicy({
+		turnstileOrigin: 'https://challenge.example.com',
+		cloudflareAnalytics,
+		scriptHashes: [],
+	})
+const CSP = policy(true)
+const home = (csp?: string, body = BEACON): Answer => ({
+	body,
+	headers: csp === undefined ? {} : { 'content-security-policy': csp },
+})
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-live-check-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
@@ -55,8 +70,8 @@ const redirect = (location: string, status = 301): Answer => ({ status, headers:
 const sound = (origin = ORIGIN): Answers => ({
 	[`GET ${origin}/sitemap-index.xml`]: { body: sitemap(`${ORIGIN}/sitemap-0.xml`) },
 	[`GET ${origin}/sitemap-0.xml`]: { body: sitemap(`${ORIGIN}/en/`, `${ORIGIN}/ru/`) },
-	[`GET ${origin}/en/`]: { body: BEACON },
-	[`GET ${origin}/ru/`]: { body: BEACON },
+	[`GET ${origin}/en/`]: home(CSP),
+	[`GET ${origin}/ru/`]: home(CSP),
 	[`GET ${origin}/`]: redirect('/en/'),
 	[`GET ${origin}/en/portfolio/`]: {
 		body: `<link rel="preconnect" href="${MEDIA}/"><img srcset="${MEDIA}/a/400w-1.avif 400w">`,
@@ -346,8 +361,8 @@ describe('live check', () => {
 	it('counts the analytics beacon of each home page only with --analytics', async () => {
 		const answers = {
 			...sound(),
-			[`GET ${ORIGIN}/en/`]: {},
-			[`GET ${ORIGIN}/ru/`]: { body: BEACON + BEACON },
+			[`GET ${ORIGIN}/en/`]: home(CSP, ''),
+			[`GET ${ORIGIN}/ru/`]: home(CSP, BEACON + BEACON),
 		}
 		expect((await check(site(), answers)).status).toBe(0)
 		const failed = await check(site(), answers, '--analytics')
@@ -357,7 +372,53 @@ describe('live check', () => {
 			'analytics: /ru/ has 2 beacon.min.js, expected 1',
 		])
 		const passed = await check(site(), sound(), '--analytics')
+		expect(passed.status, passed.stderr).toBe(0)
 		expect(passed.stdout).toContain('ok    analytics: one beacon.min.js')
+	})
+
+	const lacks = (directive: string, source: string) =>
+		`analytics: /ru/: the CSP ${directive} lacks ${source}; set analytics.cloudflare: true in site.yaml`
+	it.each([
+		[
+			'neither source',
+			policy(false),
+			[lacks('script-src', SCRIPT_SOURCE), lacks('connect-src', REPORT_SOURCE)],
+		],
+		[
+			'no script source',
+			CSP.replace(` ${SCRIPT_SOURCE}`, ''),
+			[lacks('script-src', SCRIPT_SOURCE)],
+		],
+		[
+			'no report source',
+			CSP.replace(` ${REPORT_SOURCE}`, ''),
+			[lacks('connect-src', REPORT_SOURCE)],
+		],
+		[
+			'a second policy without the sources',
+			`${CSP}, ${policy(false)}`,
+			[lacks('script-src', SCRIPT_SOURCE), lacks('connect-src', REPORT_SOURCE)],
+		],
+		[
+			'a first policy without the sources',
+			`${policy(false)}, ${CSP}`,
+			[lacks('script-src', SCRIPT_SOURCE), lacks('connect-src', REPORT_SOURCE)],
+		],
+		['no policy', undefined, ['analytics: /ru/: no Content-Security-Policy header to check']],
+	])('fails a home page whose CSP has %s and runs the other checks', async (_, csp, failed) => {
+		const answers = { ...sound(), [`GET ${ORIGIN}/ru/`]: home(csp) }
+		expect((await check(site(), answers)).status).toBe(0)
+		const result = await check(site(), answers, '--analytics')
+		expect(result.status).toBe(1)
+		expect(result.failed).toEqual(failed)
+		expect(result.stdout).not.toContain('ok    analytics')
+		expect(result.stdout).toContain('ok    form: the contacts page of each locale has it')
+	})
+
+	it('passes several policies that each allow the beacon', async () => {
+		const answers = { ...sound(), [`GET ${ORIGIN}/ru/`]: home(`${CSP}, ${CSP}`) }
+		const result = await check(site(), answers, '--analytics')
+		expect(result.status, result.stderr).toBe(0)
 	})
 
 	it('fails each check the network breaks and runs the others', async () => {

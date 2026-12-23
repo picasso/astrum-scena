@@ -81,6 +81,20 @@ describe('cspDirectives', () => {
 		expect(scriptSrc).not.toContain("'unsafe-eval'")
 	})
 
+	it('adds the two Web Analytics sources only when the setting is on', () => {
+		const input = { ...sources, scriptHashes: [scriptHash('a()')] }
+		const off = contentSecurityPolicy(input)
+		const script = `script-src 'self' ${sources.turnstileOrigin}`
+		expect(contentSecurityPolicy({ ...input, cloudflareAnalytics: false })).toBe(off)
+		expect(off).toContain(`; ${script} '${scriptHash('a()')}'; `)
+		expect(off).toContain("; connect-src 'self'; ")
+		expect(contentSecurityPolicy({ ...input, cloudflareAnalytics: true })).toBe(
+			off
+				.replace(script, `${script} https://static.cloudflareinsights.com`)
+				.replace("connect-src 'self'", "connect-src 'self' https://cloudflareinsights.com"),
+		)
+	})
+
 	it('takes the image and frame sources from its input', () => {
 		expect(directives.get('img-src')).toEqual(["'self'", 'data:', sources.imagesOrigin])
 		expect(directives.get('frame-src')).toEqual([sources.turnstileOrigin])
