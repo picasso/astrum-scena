@@ -1,6 +1,6 @@
 # Документация репо ядра
 
-Рабочие документы ядра Astrum Scena: решения и их причины, контракты блоков, бэклог и ранбук выпуска.
+Рабочие документы ядра Astrum Scena: решения и их причины, контракты блоков и ранбук выпуска.
 Ядро выросло из переезда первого фотосайта с WordPress на Astro, поэтому ранние документы говорят о
 «сайте» и о путях прежнего репо.
 
@@ -17,7 +17,6 @@
 | [07-taxonomy.md](07-taxonomy.md)                                   | S7: категории, альбомы, признаки и динамические срезы      |
 | [08-content-model.md](08-content-model.md)                         | S8: коллекции, схемы, связи и безопасный fixture-import    |
 | [adr/](adr/README.md)                                              | Журнал архитектурных решений (ADR)                         |
-| [backlog/](backlog/README.md)                                      | Отложенные задачи: один файл `bkNN-<slug>.md` на задачу    |
 | [blocks/](blocks/README.md)                                        | Контракты контентных блоков для статей и страниц           |
 | [more-documents.md](more-documents.md)                             | Автоматическая навигация по связанным материалам           |
 | [publication.md](publication.md)                                   | Ранбук владельца: открытие репо ядра и первый выпуск в npm |
@@ -31,7 +30,7 @@
 Ядро живёт в своём репо и выпускается npm-пакетами `@picasso-ai/astrum-scena` и
 `@picasso-ai/astrum-scena-migrate-wp` ([ADR-0016](adr/0016-core-delivery-channel.md)); что вошло в
 каждый выпуск — в [`CHANGELOG.md`](../CHANGELOG.md). Каждый сайт — отдельный репо, который ставит ядро
-закреплённой версией. Отложенное — в [backlog](backlog/README.md).
+закреплённой версией. Отложенное — в [`deferred-work.md`](../_bmad-output/implementation-artifacts/deferred-work.md).
 
 ## Ключевые решения (зафиксированы)
 

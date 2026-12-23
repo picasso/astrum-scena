@@ -46,7 +46,9 @@ spine and `EH-*` are items from the streamline catalog.
   rewrites it there at once.
 - Every test suite or check runs in `pnpm check` or CI (a separate job is fine); one that cannot is
   deleted, not kept by hand.
-- `docs/backlog/` is an inbox; an item taken into work becomes a BMAD story and its file links to it.
+- Everything put off, ideas and debts alike, is an entry of
+  `_bmad-output/implementation-artifacts/deferred-work.md`; a finished one moves to
+  `deferred-work-history.md` with `closed_by`. There is no second list.
 
 ## Interaction rules (non-negotiable)
 

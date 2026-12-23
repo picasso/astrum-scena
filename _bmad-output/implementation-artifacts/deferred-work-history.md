@@ -858,3 +858,39 @@
   evidence: Замечено на первом сайте на ядре 0.10.0 (2026-12-22): run назывался `.github/workflows/ci.yml`, в `ci.yml` сайта добавлен `name: CI`. Reuse не затронут: `site.yml` ищет прогоны по имени файла. Строки шаблона сдвинутся — проверить ожидание `ci.yml:4` в `scripts/build-demo-from-pack.test.ts:1682`. Шаблон и документация входят в пакет, нужен выпуск ядра.
   target: backlog
   closed_by: spec-v0-10-1-live-check-docs-and-links.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-11b-non-geographic-dimension.md`
+  summary: Критерий 6.11 №4 — вывод на реальном конфиге исходного сайта не меняется — проверен только тестами умолчаний: исходный сайт ещё на старой раскладке без `site.yaml`, пробной сборки в 6.11a и 6.11b не было.
+  evidence: решение владельца 2026-11-26 при закрытии 6.11: проверка на реальном сайте — при его переводе на ядро.
+  deferred_to: Story 9.3 — пробная сборка сайта на ядре: таксономия из умолчаний, без `dimensions`, вывод страниц и хеш изображений прежние.
+  target: epic 9
+  closed_by: сверка вывода первого сайта, его история 9.3a (в репо сайта) -- 2026-12-22, ядро 0.10.0: таксономия из умолчаний, без `dimensions`; 90 общих страниц сравнены с последним выпуском исходного сайта, `<head>`, JSON-LD и ссылки совпали, тексты тоже, кроме версии и даты сборки на `/status/`, отличия вида приняты владельцем; ключи всех 194 деривативов активного релиза прежние.
+- source_spec: BK15
+  summary: Меню в низком viewport
+  closed_by: spec-6-18a-shell-menu-and-favicon.md -- 2026-12-03
+- source_spec: BK16
+  summary: Контраст кнопки меню в светлой теме
+  closed_by: spec-6-18a-shell-menu-and-favicon.md -- 2026-12-03
+- source_spec: BK17
+  summary: Источники классов Tailwind
+  closed_by: spec-6-1b-tailwind-source-boundary.md -- 2026-10-25
+- source_spec: BK20
+  summary: Необязательный пир `@aws-sdk/client-s3` при установке сайта
+  closed_by: spec-v0-10-0-strict-site-checks.md -- 2026-12-21, 0.10.0 (PR #26); `init` и документация — 0.9.2 (PR #25)
+- source_spec: BK21
+  summary: Дублирующий `alt` у картинок в ссылках с подписью
+  closed_by: spec-v0-9-2-a11y-and-site-checks.md -- 2026-12-21, 0.9.2 (PR #25)
+- source_spec: BK22
+  summary: Контраст формы контактов
+  closed_by: spec-v0-9-2-a11y-and-site-checks.md -- 2026-12-21, 0.9.2 (PR #25)
+- source_spec: BK23
+  summary: `public-env`: значение из пробелов или с пробелом
+  closed_by: spec-v0-9-2-a11y-and-site-checks.md -- 2026-12-21, 0.9.2 (PR #25)
+- source_spec: BK24
+  summary: `live` зелёный без секретов R2 на `main`
+  closed_by: spec-v0-10-0-strict-site-checks.md -- 2026-12-21, 0.10.0 (PR #26)
+- source_spec: BK25
+  summary: Проверка форматирования и Markdown в CI сайта
+  closed_by: spec-v0-10-0-strict-site-checks.md -- 2026-12-21, 0.10.0 (PR #26)
+- source_spec: BK29
+  summary: Лишние ключи `site.yaml`, равные умолчаниям
+  closed_by: spec-v0-10-0-strict-site-checks.md -- 2026-12-21, 0.10.0 (PR #26)

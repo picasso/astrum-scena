@@ -124,7 +124,7 @@ _Граница источников классов Tailwind_
 
 Objective:
 
-- Delivery context: CSS сайта до переноса в 6.2 ([BK17](../../docs/backlog/bk17-tailwind-source-boundary.md)).
+- Delivery context: CSS сайта до переноса в 6.2 (BK17).
 - Primary outcome: правка документа, спека, скрипта или текста статьи не меняет CSS сайта.
 - Why it matters: Tailwind сканировал весь репо, и класс из документа менял бандл и ронял
   `check:page-budget` (5.10, PR #65).
