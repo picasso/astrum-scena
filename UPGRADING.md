@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### `album.justified.tolerance`, `site.album.justified.tolerance`
 
 **Before:** `site.yaml` may set the key, and `site.lock.yaml` always records it; it changed nothing
