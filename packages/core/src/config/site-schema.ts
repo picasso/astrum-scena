@@ -977,7 +977,7 @@ const analyticsSchema = z
 	.object({
 		cloudflare: z.boolean().meta({
 			description:
-				'`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself; the core adds none.',
+				'`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself once Web Analytics is enabled for the domain of the site, not for its Pages project; the core adds none.',
 		}),
 	})
 	.strict()

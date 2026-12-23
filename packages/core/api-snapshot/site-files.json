@@ -896,7 +896,7 @@
 						"description": "The visitor analytics the hosting adds to the pages; a site without any leaves the section out.",
 						"properties": {
 							"cloudflare": {
-								"description": "`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself; the core adds none.",
+								"description": "`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself once Web Analytics is enabled for the domain of the site, not for its Pages project; the core adds none.",
 								"type": "boolean"
 							}
 						},
@@ -3808,7 +3808,7 @@
 				"description": "The visitor analytics the hosting adds to the pages; a site without any leaves the section out.",
 				"properties": {
 					"cloudflare": {
-						"description": "`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself; the core adds none.",
+						"description": "`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself once Web Analytics is enabled for the domain of the site, not for its Pages project; the core adds none.",
 						"type": "boolean"
 					}
 				},

@@ -275,7 +275,7 @@ export const COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'dist check',
 		summary:
-			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host, the core classes in its CSS and the page budget',
+			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host, the core classes in its CSS and the page budget; a rule of public/_redirects that breaks the redirect contract only warns',
 		options: [...SITE_OPTIONS, DIST_OPTION],
 	},
 	{
@@ -363,7 +363,7 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--www':
 		'Also checks that the `www.` host of `origin` answers one 301 to it that keeps the path and the query. Not with `--origin` of another deployment.',
 	'--analytics':
-		'Also checks that the home page of each locale carries exactly one Cloudflare Web Analytics beacon and that the Content Security Policy of the answer lets it load and report, as `analytics.cloudflare: true` of the site config makes it.',
+		'Also checks that the home page of each locale carries exactly one Cloudflare Web Analytics beacon and that the Content Security Policy of the answer lets it load and report, as `analytics.cloudflare: true` of the site config makes it. A script of the Pages project on the domain of the site only warns: its page views are counted under `*.pages.dev`. Not for a `*.pages.dev` deployment, which the script of the domain never reaches.',
 	'--shard':
 		'The number of a group of `lighthouse.yaml`, from 1, as `lighthouse shards` lists them; required.',
 	'--reports':

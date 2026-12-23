@@ -28,7 +28,12 @@ import {
 import { loadContentSnapshot } from '../../lib/content/files.ts'
 import { headerSources } from '../../lib/header-sources.ts'
 import { loadImagePublicConfig } from '../../lib/images/public-config.ts'
-import { buildRedirectRouteSets } from '../../lib/redirects/contract.ts'
+import {
+	buildRedirectRouteSets,
+	type RedirectRouteSets,
+	REDIRECTS_PATH,
+	validateRedirects,
+} from '../../lib/redirects/contract.ts'
 import { readAlbumLayouts, selectVariantCss } from '../../lib/variant-css.ts'
 import { loadDrafts } from '../../modules/drafts.ts'
 import { enabledModules } from '../../modules/registry.ts'
@@ -65,6 +70,15 @@ async function routeSets(root: string, config: ReturnType<typeof loadSiteConfig>
 	const { content } = config
 	const snapshot = await loadContentSnapshot(root, modules, content.locales, content.taxonomy)
 	return buildRedirectRouteSets(snapshot, content, [...modules, ...(await loadDrafts(root))])
+}
+
+// the contract is stricter than Cloudflare, which also serves a 302, a splat or a chain, so a rule that
+// breaks it is named and fails nothing
+function warnAboutRedirects(context: CliContext, routes: RedirectRouteSets): void {
+	const file = path.join(context.root, REDIRECTS_PATH)
+	if (!existsSync(file)) return
+	for (const violation of validateRedirects(readFileSync(file, 'utf8'), routes))
+		context.err(`warn  redirects: ${label(context, file)} ${violation}`)
 }
 
 // the build directory `--dist` names, and how the output shows it; undefined, after the failure is
@@ -143,7 +157,9 @@ export async function distCheck(context: CliContext): Promise<number> {
 	const { origin, content, seo, images } = config
 	const cspSources = headerSources(config, loadImagePublicConfig(context.root).config)
 	const { imagesOrigin } = cspSources
-	const { published, unlisted } = await routeSets(context.root, config)
+	const routes = await routeSets(context.root, config)
+	const { published, unlisted } = routes
+	warnAboutRedirects(context, routes)
 
 	const seoReport = seoViolations(dist, {
 		origin,
