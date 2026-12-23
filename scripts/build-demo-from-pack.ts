@@ -703,29 +703,30 @@ export function assertDistCheck(site: string, runBin: BinRunner, dist?: string):
 	process.stdout.write(result.output)
 }
 
-// one byte over its page budget, measured by `dist budget` since the demo's budget may sit above the
-// packed build, a build that passes every other check passes `dist check` within the default
-// tolerance, naming the page as heavier, and with `tolerance: 0` fails on that byte alone; the budget
-// file is restored afterwards
+// one byte over its page budget, recorded by `dist budget --write` since a fresh install may weigh
+// any page of the packed build otherwise than the demo's budget, a build that passes every other
+// check passes `dist check` within the default tolerance, naming the page as heavier, and with
+// `tolerance: 0` fails on that byte alone; the budget file is restored afterwards
 export function assertBudgetOverrunFails(site: string, runBin: BinRunner): void {
 	const file = join(site, PAGE_BUDGET_PATH)
 	const text = readFileSync(file, 'utf8')
-	const document = parseDocument(text)
-	const page = `${String(document.getIn(['pages', 0, 'name']))} ${String(document.getIn(['pages', 0, 'route']))}`
-	const measured = runBin(site, ['dist', 'budget'], {})
-	const gzip = Number(
-		measured.output
-			.split('\n')
-			.find((line) => line.startsWith(`  ${page}: `))
-			?.match(/\bjs raw \d+, gzip (\d+)/)?.[1],
-	)
-	if (measured.status !== 0 || !Number.isInteger(gzip))
-		throw new Error(
-			`${BIN} dist budget on the packed demo measured no js gzip for ${page}:\n${measured.output.slice(-2000)}`,
-		)
-	document.setIn(['pages', 0, 'js', 'gzip'], gzip - 1)
-	writeFileSync(file, document.toString())
+	const recorded = parseDocument(text)
+	const page = `${String(recorded.getIn(['pages', 0, 'name']))} ${String(recorded.getIn(['pages', 0, 'route']))}`
 	try {
+		const measured = runBin(site, BUDGET_WRITE_ARGS.slice(1), {})
+		const gzip = Number(
+			measured.output
+				.split('\n')
+				.find((line) => line.startsWith(`  ${page}: `))
+				?.match(/\bjs raw \d+, gzip (\d+)/)?.[1],
+		)
+		if (measured.status !== 0 || !Number.isInteger(gzip))
+			throw new Error(
+				`${BIN} dist budget on the packed demo measured no js gzip for ${page}:\n${measured.output.slice(-2000)}`,
+			)
+		const document = parseDocument(readFileSync(file, 'utf8'))
+		document.setIn(['pages', 0, 'js', 'gzip'], gzip - 1)
+		writeFileSync(file, document.toString())
 		const within = runBin(site, ['dist', 'check'], {})
 		const heavier = new RegExp(
 			`^ {2}budget: .*; heavier than recorded within the ${DEFAULT_BUDGET_TOLERANCE}% tolerance: ${String(document.getIn(['pages', 0, 'name']))}(?:[;,]|$)`,
