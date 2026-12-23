@@ -299,6 +299,24 @@ in the bucket, so a deployed site keeps its images while the next release is upl
 release references, so the objects of an older release kept for a rollback show in its report; it
 deletes nothing.
 
+## Web Analytics
+
+Cloudflare Web Analytics is turned on in the dashboard, in the metrics of the Pages project, and
+Cloudflare then inserts its beacon into the pages itself. The Content Security Policy the build writes
+blocks that script until the site allows it:
+
+```yaml
+# site.yaml
+analytics:
+    cloudflare: true
+```
+
+After `pnpm exec astrum-scena config resolve` and a deploy, `_headers` allows
+`https://static.cloudflareinsights.com` in `script-src`, where the beacon loads from, and
+`https://cloudflareinsights.com` in `connect-src`, where it reports to; nothing else changes. The
+setting inserts no beacon, and a snippet written into the site by hand fails `dist check`. Without the
+section the policy names neither host.
+
 ## Checking the live site
 
 CI proves the build; what the zone, the DNS and the Pages project make of it shows only on the domain.
@@ -308,8 +326,11 @@ CI proves the build; what the zone, the DNS and the Pages project make of it sho
 pnpm exec astrum-scena live check --www --analytics
 ```
 
-Leave out `--www` when the zone does not redirect the `www.` host, and `--analytics` when Web Analytics
-is off. Run it from the owner's machine, on the commit that was deployed:
+Leave out `--www` when the zone does not redirect the `www.` host, and `--analytics` when [Web
+Analytics](#web-analytics) is off. `--analytics` reads the header of the answer, not the config: it
+fails when a home page lacks its one beacon or when a policy it is sent with does not name both
+sources. On a preview Cloudflare may insert no beacon, so leave the flag out there. Run it from the
+owner's machine, on the commit that was deployed:
 
 - after a deploy that changes redirects, routes, the contact form or the image host;
 - after a change in Cloudflare that no commit shows: a DNS record, a redirect or cache rule, a WAF
@@ -324,7 +345,10 @@ It is not a job of the CI workflow, and a deploy does not wait for it. What a gr
   what was published;
 - **that a message arrives.** The empty message stops at the validation, before Turnstile and Telegram:
   send one from the form to check the secrets;
-- **that every image is served.** It asks for one; `astrum-scena images check-live` asks for all.
+- **that every image is served.** It asks for one; `astrum-scena images check-live` asks for all;
+- **that Web Analytics receives a report.** `--analytics` reads the page and its policy only: open a page
+  in a browser and look for a successful request to `/cdn-cgi/rum`, on `cloudflareinsights.com` or, for
+  a proxied domain, on the site's own host.
 
 ## Where each value lives
 

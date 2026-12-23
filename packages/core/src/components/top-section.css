@@ -31,7 +31,7 @@
 	}
 
 	/* A delayed fade over the dominantColor fill keeps the image from popping in. Waiting for `decode`
-	 * would need client JS; that variant is in backlog BK03. */
+	 * would need client JS. */
 	.top-section__img {
 		animation: top-section-reveal var(--duration-medium) var(--ease-out) both;
 		animation-delay: var(--top-section-reveal-delay);

@@ -94,7 +94,9 @@ sources from the installed package:
   serves its images itself); `/api/contact` rejects an empty message with exactly 400, and the
   contacts page of each locale has the form. `--origin` asks another deployment of the site, such as a
   preview, where on `*.pages.dev` the form must answer exactly 403. `--www` adds the redirect of the
-  `www.` host and `--analytics` the one Cloudflare Web Analytics beacon of each home page: the core
+  `www.` host and `--analytics` the one Cloudflare Web Analytics beacon of each home page and a
+  Content Security Policy in the answer that lets it load and report
+  ([Web Analytics](infrastructure.md#web-analytics)): the core
   does not know whether a site has either, so a site that does writes the flags into its package
   script. Every check runs, each prints its `ok` or `FAIL` lines, and one that finds nothing to check,
   such as an empty sitemap, fails. When to run it is in

@@ -695,6 +695,36 @@ describe('astrumScena integration', () => {
 		expect(parseCsp(policy).get('img-src')).toEqual(["'self'", 'data:'])
 	})
 
+	it('opens the built CSP to Web Analytics for a site that turns it on', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-analytics-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		writeSiteFiles(root, { ...site, analytics: { cloudflare: true } })
+		const { config } = await setUp(root)
+		const files = (config.integrations ?? [])
+			.flat()
+			.find((integration) => integration && integration.name === 'site-files') as
+			AstroIntegration | undefined
+		const dist = path.join(root, 'dist')
+		mkdirSync(dist)
+		const buildDone = files!.hooks['astro:build:done'] as unknown as (options: {
+			dir: URL
+		}) => Promise<void>
+		await buildDone({ dir: pathToFileURL(`${dist}/`) })
+		const headers = parseHeadersFile(readFileSync(path.join(dist, '_headers'), 'utf8'))
+		const policy = parseCsp(headers.get(SECURITY_HEADERS_PATH)!.get(CSP_HEADER.toLowerCase())!)
+		// the built directory has no page, so script-src carries no hash
+		expect(policy.get('script-src')).toEqual([
+			"'self'",
+			'https://challenges.cloudflare.com',
+			'https://static.cloudflareinsights.com',
+		])
+		expect(policy.get('connect-src')).toEqual(["'self'", 'https://cloudflareinsights.com'])
+	})
+
 	it("fails on the site's own site, naming the origin of site.yaml", async () => {
 		await expect(setUp(siteRoot, { site: 'https://elsewhere.test' })).rejects.toThrow(
 			'astro.config sets what the core takes from site.yaml: `site` from `origin`; remove it from astro.config',

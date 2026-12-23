@@ -145,7 +145,6 @@ const socialListSchema = z
 // topSection and footer.curve port the legacy theme's banner and curve options (`images.php`
 // add_banner_section, `_section.scss`, `curve.php`): every legacy pick-one-of-many option is a config
 // value with all its variants implemented. Legacy blur-onload and blur-onhover are not implemented
-// (docs/backlog BK01, BK02)
 
 // the six legacy `.background-pattern` patterns of `_section.scss`, plus off; `plain` is the base
 // data URI
@@ -973,6 +972,21 @@ const migrationSchema = z
 			'The paths and the phase of the WordPress migration of the site; a site that does not migrate leaves the section out.',
 	})
 
+// optional rather than defaulted, so the lock of a site without the section has no key
+const analyticsSchema = z
+	.object({
+		cloudflare: z.boolean().meta({
+			description:
+				'`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself; the core adds none.',
+		}),
+	})
+	.strict()
+	.optional()
+	.meta({
+		description:
+			'The visitor analytics the hosting adds to the pages; a site without any leaves the section out.',
+	})
+
 // the image rights derived from `origin` need the root, which no section default can see
 function withDerivedRights<
 	T extends { origin: string; images: { rights: Parameters<typeof deriveImageRights>[0] } },
@@ -1095,6 +1109,7 @@ export const siteSchema = z
 		modules: modulesSchema,
 		drafts: draftsSchema,
 		migration: migrationSchema,
+		analytics: analyticsSchema,
 		moreDocs: moreDocsSchema,
 		listing: listingSchema,
 		layout: layoutSchema,

@@ -25,9 +25,9 @@ import {
 	variantSignatures,
 	variantViolations,
 } from '../../lib/built-site/variants.ts'
-import { TURNSTILE_SRC } from '../../lib/contact/turnstile-script.ts'
 import { loadContentSnapshot } from '../../lib/content/files.ts'
-import { externalImageOrigin, loadImagePublicConfig } from '../../lib/images/public-config.ts'
+import { headerSources } from '../../lib/header-sources.ts'
+import { loadImagePublicConfig } from '../../lib/images/public-config.ts'
 import { buildRedirectRouteSets } from '../../lib/redirects/contract.ts'
 import { readAlbumLayouts, selectVariantCss } from '../../lib/variant-css.ts'
 import { loadDrafts } from '../../modules/drafts.ts'
@@ -141,7 +141,8 @@ export async function distCheck(context: CliContext): Promise<number> {
 	const { dist, shown } = resolved
 	const config = loadSiteConfig(context.root)
 	const { origin, content, seo, images } = config
-	const imagesOrigin = externalImageOrigin(loadImagePublicConfig(context.root).config)
+	const cspSources = headerSources(config, loadImagePublicConfig(context.root).config)
+	const { imagesOrigin } = cspSources
 	const { published, unlisted } = await routeSets(context.root, config)
 
 	const seoReport = seoViolations(dist, {
@@ -166,10 +167,7 @@ export async function distCheck(context: CliContext): Promise<number> {
 		signatures: variantSignatures(coreSelectors(context.coreRoot), every),
 	})
 
-	const headers = headersViolations(dist, {
-		...(imagesOrigin === undefined ? {} : { imagesOrigin }),
-		turnstileOrigin: new URL(TURNSTILE_SRC).origin,
-	})
+	const headers = headersViolations(dist, cspSources)
 
 	const budget = budgetReport(context, dist)
 

@@ -52,17 +52,13 @@ import {
 import { calloutMdastPlugin } from './lib/blocks/callout/plugin.ts'
 import { linksMdastPlugin } from './lib/blocks/links/plugin.ts'
 import { noteMdastPlugin } from './lib/blocks/note/plugin.ts'
-import { TURNSTILE_SRC } from './lib/contact/turnstile-script.ts'
 import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
 import { NOT_FOUND_SEGMENT } from './lib/content/routes.ts'
-import {
-	externalImageOrigin,
-	IMAGES_PUBLIC_RELATIVE_PATH,
-	loadImagePublicConfig,
-} from './lib/images/public-config.ts'
+import { headerSources } from './lib/header-sources.ts'
+import { IMAGES_PUBLIC_RELATIVE_PATH, loadImagePublicConfig } from './lib/images/public-config.ts'
 import { buildRedirectRouteSets } from './lib/redirects/contract.ts'
 import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
@@ -293,7 +289,7 @@ export default function astrumScena(): AstroIntegration {
 				const { content, origin } = site
 				watchFiles = setupWatchFiles(siteRoot, content.locales)
 				for (const file of watchFiles) addWatchFile(file)
-				const imagesOrigin = externalImageOrigin(loadImagePublicConfig(siteRoot).config)
+				const cspSources = headerSources(site, loadImagePublicConfig(siteRoot).config)
 				// the lock may name an icon the installed core no longer has
 				const iconIssues = dimensionIconIssues(content.taxonomy.dimensions)
 				if (iconIssues.length > 0) throw siteConfigError(iconIssues)
@@ -376,8 +372,7 @@ export default function astrumScena(): AstroIntegration {
 							origin,
 							defaultLocale: defaultLocale({ content }),
 							locales: content.locales,
-							imagesOrigin,
-							turnstileOrigin: new URL(TURNSTILE_SRC).origin,
+							...cspSources,
 						}),
 					],
 					vite: {

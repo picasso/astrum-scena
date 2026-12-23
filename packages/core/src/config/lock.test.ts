@@ -89,10 +89,10 @@ describe('resolveSiteLock', () => {
 		const lock = resolveConfig(reversed)
 		const site = lock.site as Record<string, Record<string, unknown>>
 
-		// `drafts` and `migration` are written only for a site that has them
+		// `drafts`, `migration` and `analytics` are written only for a site that has them
 		expect(Object.keys(site)).toEqual(
 			Object.keys(siteSchema.in.shape).filter(
-				(key) => key !== 'drafts' && key !== 'migration',
+				(key) => !['drafts', 'migration', 'analytics'].includes(key),
 			),
 		)
 		expect(Object.keys(site.images!)[0]).toBe('publicPath')
@@ -269,10 +269,10 @@ describe('core defaults of site.yaml', () => {
 
 	it('locks a site.yaml of data only with every behaviour section at its default', () => {
 		const loaded = load(dataOnly())
-		// `drafts` has no default: its sections come from the site's drafts; nor has `migration`,
-		// which only a migrating site writes
+		// `drafts` has no default: its sections come from the site's drafts; nor have
+		// `migration` and `analytics`, which only a site that needs them writes
 		const behaviour = Object.keys(siteSchema.in.shape).filter(
-			(key) => !DATA_KEYS.has(key) && key !== 'drafts' && key !== 'migration',
+			(key) => !DATA_KEYS.has(key) && !['drafts', 'migration', 'analytics'].includes(key),
 		)
 
 		expect(behaviour.length).toBeGreaterThan(0)

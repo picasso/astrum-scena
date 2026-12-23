@@ -15,15 +15,15 @@ merge to `main` publishes it once CI on `main` has passed. Tests and fixtures of
 shipped and need no release. `check:api-breaking` fails a pull request that changes a shipped file
 without a new core version.
 
-- **Until the first site adopts the core** the version is `0.y.z`: a breaking release raises `y`
-  (`0.8.6` → `0.9.0`), any other release raises `z` (`0.8.6` → `0.8.7`). Up to `0.8.5` the version
-  was the `0.<epic>.<story>` of the story that released it (the first release is `0.6.9`), where any
-  higher version could be breaking. A site pins the exact version and reads `UPGRADING.md` before it
-  moves: a release with a section there is breaking, one without needs no action.
-- **From `1.0.0`**, the release in which the first site adopts the core, the version follows semver:
-  a fix bumps the patch, a compatible feature the minor and a breaking change the major; a site pins
-  `^x.y.z`. `0.y.z` → `1.0.0` declares the core stable and needs a section only when it carries
-  transitions.
+- **Until the owner releases `1.0.0`**, a separate decision with no date, the version is `0.y.z`: a
+  breaking release raises `y` (`0.8.6` → `0.9.0`), any other release raises `z` (`0.8.6` → `0.8.7`).
+  Up to `0.8.5` the version was the `0.<epic>.<story>` of the story that released it (the first
+  release is `0.6.9`), where any higher version could be breaking. A site pins the exact version and
+  reads `UPGRADING.md` before it moves: a release with a section there is breaking, one without needs
+  no action.
+- **From `1.0.0`** the version follows semver: a fix bumps the patch, a compatible feature the minor
+  and a breaking change the major; a site pins `^x.y.z`. `0.y.z` → `1.0.0` declares the core stable
+  and needs a section only when it carries transitions.
 
 Every breaking release has a section in `UPGRADING.md`, at the root of the core's repository, keyed
 by its npm version, with one entry per breaking change: the form before and after, with examples, the

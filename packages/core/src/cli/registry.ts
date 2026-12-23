@@ -363,7 +363,7 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--www':
 		'Also checks that the `www.` host of `origin` answers one 301 to it that keeps the path and the query. Not with `--origin` of another deployment.',
 	'--analytics':
-		'Also checks that the home page of each locale carries exactly one Cloudflare Web Analytics beacon.',
+		'Also checks that the home page of each locale carries exactly one Cloudflare Web Analytics beacon and that the Content Security Policy of the answer lets it load and report, as `analytics.cloudflare: true` of the site config makes it.',
 	'--shard':
 		'The number of a group of `lighthouse.yaml`, from 1, as `lighthouse shards` lists them; required.',
 	'--reports':

@@ -20,6 +20,23 @@ describe('headersViolations', () => {
 		expect(violations({ _headers: built() })).toEqual({ hashes: 1, violations: [] })
 	})
 
+	it('holds the Web Analytics sources of _headers to the config', () => {
+		const analytics = { ...SOURCES, cloudflareAnalytics: true }
+		const enabled = headersFile({ ...analytics, scriptHashes: [scriptHash(SCRIPT)] })
+		const checked = (text: string, sources: typeof SOURCES) =>
+			withDist({ ...PAGES, _headers: text }, (dist) => headersViolations(dist, sources))
+				.violations
+		const differs =
+			'_headers differs from the file the build generates from the config and the pages; rebuild instead of editing it'
+		expect(checked(enabled, analytics)).toEqual([])
+		expect(checked(built(), analytics)).toEqual([
+			'the CSP script-src lacks https://static.cloudflareinsights.com',
+			'the CSP connect-src lacks https://cloudflareinsights.com',
+			differs,
+		])
+		expect(checked(enabled, SOURCES)).toEqual([differs])
+	})
+
 	it('names a missing _headers', () => {
 		expect(violations({}).violations).toEqual(['dist lacks _headers'])
 	})

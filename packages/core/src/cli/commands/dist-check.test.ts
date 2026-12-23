@@ -1,12 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
 
+import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
+import { site } from '../../config/site.ts'
 import { siteRoot as demoRoot } from '../../config/site-root.ts'
 import { CORE_ROOT } from '../../core-root.ts'
 import { everyVariantCss, variantSignatures } from '../../lib/built-site/variants.ts'
+import { headersFile } from '../../lib/security-headers.ts'
 import { runAstrumScena } from '../__fixtures__/index.ts'
 import { coreSelectors } from './dist-check.ts'
 
@@ -36,6 +39,35 @@ describe('dist check', () => {
 			'images: en/index.html loads an image from a foreign host: https://foreign.example/a.avif',
 		])
 			expect(result.stderr).toContain(problem)
+	})
+
+	it('holds _headers to the Web Analytics setting of the site', async () => {
+		const root = path.join(scratch, 'analytics-site')
+		cpSync(demoRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro)$/.test(source),
+		})
+		writeSiteFiles(root, { ...site, analytics: { cloudflare: true } })
+		const dist = path.join(root, 'dist')
+		mkdirSync(dist)
+		const headerProblems = async (cloudflareAnalytics: boolean) => {
+			const text = headersFile({
+				turnstileOrigin: 'https://challenges.cloudflare.com',
+				cloudflareAnalytics,
+				scriptHashes: [],
+			})
+			writeFileSync(path.join(dist, '_headers'), text)
+			const { stderr } = await runAstrumScena(root, ['dist', 'check'])
+			// the empty build fails the other checks, which shows that the command ran them
+			expect(stderr).toContain('seo: dist lacks sitemap-index.xml')
+			return stderr.split('\n').filter((line) => line.startsWith('  - headers: '))
+		}
+		expect(await headerProblems(true)).toEqual([])
+		expect(await headerProblems(false)).toEqual([
+			'  - headers: the CSP script-src lacks https://static.cloudflareinsights.com',
+			'  - headers: the CSP connect-src lacks https://cloudflareinsights.com',
+			expect.stringContaining('_headers differs from the file the build generates'),
+		])
 	})
 
 	it("finds a signature for every variant stylesheet of the core's sources", () => {

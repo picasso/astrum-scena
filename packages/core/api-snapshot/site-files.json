@@ -891,6 +891,20 @@
 						],
 						"type": "object"
 					},
+					"analytics": {
+						"additionalProperties": false,
+						"description": "The visitor analytics the hosting adds to the pages; a site without any leaves the section out.",
+						"properties": {
+							"cloudflare": {
+								"description": "`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself; the core adds none.",
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"cloudflare"
+						],
+						"type": "object"
+					},
 					"articles": {
 						"additionalProperties": false,
 						"default": {},
@@ -3787,6 +3801,20 @@
 						"type": "integer"
 					}
 				},
+				"type": "object"
+			},
+			"analytics": {
+				"additionalProperties": false,
+				"description": "The visitor analytics the hosting adds to the pages; a site without any leaves the section out.",
+				"properties": {
+					"cloudflare": {
+						"description": "`true` lets the Cloudflare Web Analytics beacon through the Content Security Policy of the site: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Cloudflare inserts the beacon itself; the core adds none.",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"cloudflare"
+				],
 				"type": "object"
 			},
 			"articles": {
