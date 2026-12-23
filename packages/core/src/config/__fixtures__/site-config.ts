@@ -286,7 +286,6 @@ const SITE_CONFIG: SiteConfig = {
 		justified: {
 			targetRowHeight: 160,
 			gap: 12,
-			tolerance: 0.25,
 		},
 		masonry: {
 			minColumnWidth: 300,

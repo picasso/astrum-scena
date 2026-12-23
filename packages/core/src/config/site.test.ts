@@ -1396,7 +1396,7 @@ describe('portfolio.layout (mode selector + settings matrix)', () => {
 describe('album.layout (mode selector + settings matrix)', () => {
 	const matrix = {
 		layout: 'justified',
-		justified: { targetRowHeight: 200, gap: 10, tolerance: 0.3 },
+		justified: { targetRowHeight: 200, gap: 10 },
 		masonry: { minColumnWidth: 280, gap: 14, maxColumns: 4 },
 		square: { columns: 3, gap: 8, minColumns: 1 },
 		rect: { columns: 5, gap: 6, minColumns: 2 },
@@ -1470,15 +1470,14 @@ describe('album.layout (mode selector + settings matrix)', () => {
 	})
 
 	it('enforces justified numeric bounds (inclusive edges accepted, just-outside rejected)', () => {
-		expectAccept(withJustified({ targetRowHeight: 240, gap: 12, tolerance: 0.25 }))
-		expectAccept(withJustified({ targetRowHeight: 80, gap: 0, tolerance: 0 })) // lower edges
-		expectAccept(withJustified({ targetRowHeight: 640, gap: 64, tolerance: 1 })) // upper edges
-		expectReject(withJustified({ targetRowHeight: 79, gap: 12, tolerance: 0.25 })) // < 80
-		expectReject(withJustified({ targetRowHeight: 641, gap: 12, tolerance: 0.25 })) // > 640
-		expectReject(withJustified({ targetRowHeight: 240, gap: 12, tolerance: 1.5 })) // > 1
-		expectReject(withJustified({ targetRowHeight: 240, gap: 12, tolerance: -0.1 }))
-		expectReject(withJustified({ targetRowHeight: 240.5, gap: 12, tolerance: 0.25 })) // non-int
-		expectReject(withJustified({ targetRowHeight: 240, gap: 12, tolerance: 0.25, extra: 1 })) // strict
+		expectAccept(withJustified({ targetRowHeight: 240, gap: 12 }))
+		expectAccept(withJustified({ targetRowHeight: 80, gap: 0 })) // lower edges
+		expectAccept(withJustified({ targetRowHeight: 640, gap: 64 })) // upper edges
+		expectReject(withJustified({ targetRowHeight: 79, gap: 12 })) // < 80
+		expectReject(withJustified({ targetRowHeight: 641, gap: 12 })) // > 640
+		expectReject(withJustified({ targetRowHeight: 240, gap: 12, tolerance: 0.25 })) // removed key
+		expectReject(withJustified({ targetRowHeight: 240.5, gap: 12 })) // non-int
+		expectReject(withJustified({ targetRowHeight: 240, gap: 12, extra: 1 })) // strict
 	})
 })
 

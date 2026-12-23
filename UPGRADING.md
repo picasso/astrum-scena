@@ -38,6 +38,35 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+### `album.justified.tolerance`, `site.album.justified.tolerance`
+
+**Before:** `site.yaml` may set the key, and `site.lock.yaml` always records it; it changed nothing
+on any page, since CSS lays the rows out:
+
+```yaml
+album:
+    justified:
+        tolerance: 0.25
+```
+
+**After:** The key is gone and `site.yaml` with it fails as an unknown key. Delete the line; the
+pages look as before. A `justified` map left empty goes too:
+
+```yaml
+album:
+    layout: justified
+```
+
+**Order:** With the version bump, before the first build.
+
+**Writers:** `astrum-scena config resolve` of this release rewrites `site.lock.yaml` without the key;
+run it also when `site.yaml` never set the key, since the old lock records it.
+
+**Verify:** `astrum-scena check config-lock` passes and `site.lock.yaml` holds no
+`album.justified.tolerance`.
+
 ## [0.10.0] - 2026-12-21
 
 ### `live`

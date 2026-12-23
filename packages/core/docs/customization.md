@@ -111,6 +111,15 @@ Beside the list, each dimension of `content.taxonomy.dimensions` requires the to
 `--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags take
 the optional `--color-tag`, else the faded link color.
 
+**The core theme unchanged.** A site with no values of its own in the theme sets
+[`theme.matchCore`](reference/site-yaml.md#theme-matchcore) to `true` in `site.yaml` and runs
+`astrum-scena config resolve`. [`check theme`](reference/cli.md#check-theme), part of
+`astrum-scena check`, then fails when `src/theme/theme.css` differs from the theme of the installed
+core and names each differing token, and [`theme sync`](reference/cli.md#theme-sync) overwrites the
+file with it: run it after an upgrade of the core. The core theme declares no
+`--color-dimension-*` token, so a site with taxonomy dimensions keeps a theme of its own. Without the
+key the theme is not compared.
+
 The gate [`check color-literals`](reference/cli.md#check-color-literals) keeps every color literal of
 the site in its theme file.
 

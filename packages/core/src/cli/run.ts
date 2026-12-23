@@ -14,6 +14,7 @@ import { checkLayoutTokens } from './commands/check-layout-tokens.ts'
 import { checkLighthouseConfig } from './commands/check-lighthouse-config.ts'
 import { checkPageBudget } from './commands/check-page-budget.ts'
 import { checkPages } from './commands/check-pages.ts'
+import { checkTheme } from './commands/check-theme.ts'
 import { commitMsg } from './commands/commit-msg.ts'
 import { configResolve } from './commands/config-resolve.ts'
 import { distBudget } from './commands/dist-budget.ts'
@@ -22,6 +23,7 @@ import { init } from './commands/init.ts'
 import { layoutTokens } from './commands/layout-tokens.ts'
 import { lighthouseRun, lighthouseShardsCommand, lighthouseStale } from './commands/lighthouse.ts'
 import { liveCheck } from './commands/live-check.ts'
+import { themeSync } from './commands/theme-sync.ts'
 import { checkContent } from './content/commands/check-content.ts'
 import { checkFactcheck } from './content/commands/check-factcheck.ts'
 import {
@@ -80,6 +82,7 @@ const GATE_RUNNERS: Record<Gate, Runner> = {
 	'config-lock': checkConfigLock,
 	'config-defaults': checkConfigDefaults,
 	'layout-tokens': checkLayoutTokens,
+	theme: checkTheme,
 	'color-literals': checkColorLiterals,
 	contrast: checkContrast,
 	'css-layers': checkCssLayers,
@@ -116,6 +119,7 @@ const RUNNERS: Record<string, Runner> = {
 	init,
 	'config resolve': configResolve,
 	'layout-tokens': layoutTokens,
+	'theme sync': themeSync,
 	install,
 	check: checkAll,
 	'dist check': distCheck,

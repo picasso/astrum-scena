@@ -7,6 +7,20 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+### Added
+
+- `theme.matchCore` in `site.yaml`, off by default: with it, `astrum-scena check theme`, a gate of `astrum-scena check`, fails when `src/theme/theme.css` differs from the theme of the installed core and names the tokens, and `astrum-scena theme sync` rewrites the file from that theme. A site with taxonomy dimensions cannot use it.
+
+### Removed
+
+- **Breaking:** `album.justified.tolerance` (`site.album.justified.tolerance` in the lock). It changed nothing on any page; a `site.yaml` that sets it fails as an unknown key, and `astrum-scena config resolve` rewrites the lock without it.
+
+### Fixed
+
+- The inset shadow of `topSection.shadow` (on by default) is drawn over the banner photo, which hid it, and is now 70px wide, so the edges of every banner are visibly darkened.
+
 ## [0.10.3] - 2026-12-23
 
 ### Added

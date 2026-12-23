@@ -1,6 +1,6 @@
 {
 	"name": "astrum-scena-workspace",
-	"version": "0.10.3",
+	"version": "0.11.0",
 	"private": true,
 	"license": "MIT",
 	"type": "module",
@@ -30,6 +30,7 @@
 		"check:layout-tokens": "pnpm --filter astrum-scena-demo check:layout-tokens",
 		"check:color-literals": "pnpm --filter astrum-scena-demo check:color-literals",
 		"check:contrast": "pnpm --filter astrum-scena-demo check:contrast",
+		"check:theme": "pnpm --filter astrum-scena-demo check:theme",
 		"check:css-layers": "pnpm --filter astrum-scena-demo check:css-layers",
 		"check:pages": "pnpm --filter astrum-scena-demo check:pages",
 		"check:images-policy": "pnpm --filter astrum-scena-demo check:images-policy",

@@ -234,7 +234,7 @@ const topSectionSchema = z
 		shadow: z
 			.boolean()
 			.default(true)
-			.meta({ description: 'Whether the banner heading casts a shadow.' }),
+			.meta({ description: 'Whether the banner has an inset shadow along its edges.' }),
 		blur: topSectionBlurSchema.default('off').meta({
 			description: 'Blurs the banner photo: `on` (8px, 3px over a pattern) or `small` (3px).',
 		}),
@@ -498,9 +498,6 @@ const justifiedLayoutSchema = z
 			.max(64)
 			.default(12)
 			.meta({ description: 'The gap between tiles in px.' }),
-		tolerance: z.number().min(0).max(1).default(0.25).meta({
-			description: 'How far a row may deviate from the target height, as a share of it.',
-		}),
 	})
 	.strict()
 	.prefault({})
@@ -1027,6 +1024,10 @@ export const siteSchema = z
 					.boolean()
 					.default(true)
 					.meta({ description: 'Whether the site shows a theme toggle at all.' }),
+				matchCore: z.boolean().optional().meta({
+					description:
+						"Whether the site takes the core theme unchanged: `check theme` then holds `src/theme/theme.css` to the installed core's template, and `theme sync` rewrites it from there.",
+				}),
 				// the site's own icon from `file`; without it, the core's neutral icon, a rounded square
 				// with a disc in `background` and `foreground`
 				favicon: z

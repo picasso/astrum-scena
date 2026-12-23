@@ -6,7 +6,7 @@ import { type AlbumLayoutConfig, isCropLayout, resolveAlbumLayout } from './albu
 describe('resolveAlbumLayout', () => {
 	const config: AlbumLayoutConfig = {
 		layout: 'justified',
-		justified: { targetRowHeight: 200, gap: 10, tolerance: 0.3 },
+		justified: { targetRowHeight: 200, gap: 10 },
 		masonry: { minColumnWidth: 280, gap: 14, maxColumns: 4 },
 		square: { columns: 3, gap: 8, minColumns: 1 },
 		rect: { columns: 5, gap: 6, minColumns: 2 },
