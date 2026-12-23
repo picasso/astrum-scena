@@ -40,6 +40,8 @@
 	"astrum-scena check place-gps-bounds --root <dir>",
 	"astrum-scena check skills",
 	"astrum-scena check skills --root <dir>",
+	"astrum-scena check theme",
+	"astrum-scena check theme --root <dir>",
 	"astrum-scena commit-msg",
 	"astrum-scena commit-msg --file <path>",
 	"astrum-scena commit-msg --range <range>",
@@ -138,5 +140,7 @@
 	"astrum-scena live check --analytics",
 	"astrum-scena live check --origin <url>",
 	"astrum-scena live check --root <dir>",
-	"astrum-scena live check --www"
+	"astrum-scena live check --www",
+	"astrum-scena theme sync",
+	"astrum-scena theme sync --root <dir>"
 ]

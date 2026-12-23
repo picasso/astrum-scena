@@ -20,6 +20,7 @@
 		"check:layout-tokens": "astrum-scena check layout-tokens",
 		"check:color-literals": "astrum-scena check color-literals",
 		"check:contrast": "astrum-scena check contrast",
+		"check:theme": "astrum-scena check theme",
 		"check:css-layers": "astrum-scena check css-layers",
 		"check:pages": "astrum-scena check pages",
 		"check:image-files": "astrum-scena check image-files",

@@ -842,7 +842,7 @@ describe('album grid sizes', () => {
 		// browser fails `(max-width: 1023px)` but still lays out the stacked grid
 		const justified: ResolvedAlbumLayout = {
 			layout: 'justified',
-			settings: { targetRowHeight: 300, gap: 12, tolerance: 0.25 },
+			settings: { targetRowHeight: 300, gap: 12 },
 		}
 		const [sizes] = albumGridSizes(justified, [3], 832)
 		expect(sizeAt(sizes!, 1023)).toBeGreaterThanOrEqual(800)
@@ -852,14 +852,14 @@ describe('album grid sizes', () => {
 	it('sizes a justified photo from its row, not a blanket 400px', () => {
 		const justified: ResolvedAlbumLayout = {
 			layout: 'justified',
-			settings: { targetRowHeight: 300, gap: 12, tolerance: 0.25 },
+			settings: { targetRowHeight: 300, gap: 12 },
 		}
 		const [wide] = albumGridSizes(justified, [2])
 		expect(sizeAt(wide!, 1440)).toBeGreaterThanOrEqual(600)
 	})
 
 	it('covers every justified photo at every viewport, the scrollbar included', () => {
-		const settings = { targetRowHeight: 240, gap: 12, tolerance: 0.25 }
+		const settings = { targetRowHeight: 240, gap: 12 }
 		const aspects = [1.5, 0.67, 2.4, 1, 3, 1.5, 0.8]
 		for (const container of [960, 1440, 1920]) {
 			const sizes = albumGridSizes({ layout: 'justified', settings }, aspects, container)

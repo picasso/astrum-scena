@@ -250,7 +250,6 @@ site:
         justified:
             targetRowHeight: 220
             gap: 12
-            tolerance: 0.25
         masonry:
             minColumnWidth: 300
             gap: 12

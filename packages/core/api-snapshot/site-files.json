@@ -714,19 +714,11 @@
 										"maximum": 640,
 										"minimum": 80,
 										"type": "integer"
-									},
-									"tolerance": {
-										"default": 0.25,
-										"description": "How far a row may deviate from the target height, as a share of it.",
-										"maximum": 1,
-										"minimum": 0,
-										"type": "number"
 									}
 								},
 								"required": [
 									"gap",
-									"targetRowHeight",
-									"tolerance"
+									"targetRowHeight"
 								],
 								"type": "object"
 							},
@@ -3303,6 +3295,10 @@
 								],
 								"type": "object"
 							},
+							"matchCore": {
+								"description": "Whether the site takes the core theme unchanged: `check theme` then holds `src/theme/theme.css` to the installed core's template, and `theme sync` rewrites it from there.",
+								"type": "boolean"
+							},
 							"toggleVisible": {
 								"default": true,
 								"description": "Whether the site shows a theme toggle at all.",
@@ -3419,7 +3415,7 @@
 							},
 							"shadow": {
 								"default": true,
-								"description": "Whether the banner heading casts a shadow.",
+								"description": "Whether the banner has an inset shadow along its edges.",
 								"type": "boolean"
 							},
 							"titleReveal": {
@@ -3656,13 +3652,6 @@
 								"maximum": 640,
 								"minimum": 80,
 								"type": "integer"
-							},
-							"tolerance": {
-								"default": 0.25,
-								"description": "How far a row may deviate from the target height, as a share of it.",
-								"maximum": 1,
-								"minimum": 0,
-								"type": "number"
 							}
 						},
 						"type": "object"
@@ -6054,6 +6043,10 @@
 						},
 						"type": "object"
 					},
+					"matchCore": {
+						"description": "Whether the site takes the core theme unchanged: `check theme` then holds `src/theme/theme.css` to the installed core's template, and `theme sync` rewrites it from there.",
+						"type": "boolean"
+					},
 					"toggleVisible": {
 						"default": true,
 						"description": "Whether the site shows a theme toggle at all.",
@@ -6156,7 +6149,7 @@
 					},
 					"shadow": {
 						"default": true,
-						"description": "Whether the banner heading casts a shadow.",
+						"description": "Whether the banner has an inset shadow along its edges.",
 						"type": "boolean"
 					},
 					"titleReveal": {

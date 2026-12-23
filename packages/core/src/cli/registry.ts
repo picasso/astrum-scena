@@ -11,6 +11,7 @@ export const GATES = [
 	'config-lock',
 	'config-defaults',
 	'layout-tokens',
+	'theme',
 	'color-literals',
 	'contrast',
 	'css-layers',
@@ -48,6 +49,10 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	'layout-tokens': {
 		contract: 'the layout CSS tokens are what `layout` of the site config makes',
 		writer: 'layout-tokens',
+	},
+	theme: {
+		contract: "with theme.matchCore, the theme file is the installed core's template",
+		writer: 'theme sync',
 	},
 	'color-literals': {
 		contract: 'no CSS outside the theme file carries a color literal',
@@ -262,6 +267,12 @@ export const COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'layout-tokens',
 		summary: 'write the layout CSS tokens from `layout` of the site config',
+		options: SITE_OPTIONS,
+	},
+	{
+		name: 'theme sync',
+		summary:
+			"rewrite src/theme/theme.css from the installed core's template, for a site with theme.matchCore",
 		options: SITE_OPTIONS,
 	},
 	{
