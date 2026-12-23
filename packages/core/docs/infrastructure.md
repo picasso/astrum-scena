@@ -48,6 +48,10 @@ The site's domain, the host of `origin` in `site.yaml`, is attached to the proje
 domain, in a Cloudflare zone of the same account. The contact Functions answer 403 on the project's
 `*.pages.dev` host ([contact form](contact-form.md)), so the form works only on the custom domain.
 
+Leave Web Analytics off in the project's **Metrics**, also when the dashboard offers it there: it would
+count the visits of the site under `*.pages.dev`. The site enables it for its domain instead
+([Web Analytics](#web-analytics)).
+
 The deploy and the preview read the project and the output directory from the site's `wrangler.toml`,
 which the site writes itself when it turns on Pages deploys (neither `astrum-scena init` nor the demo
 has one):
@@ -301,9 +305,29 @@ deletes nothing.
 
 ## Web Analytics
 
-Cloudflare Web Analytics is turned on in the dashboard, in the metrics of the Pages project, and
-Cloudflare then inserts its beacon into the pages itself. The Content Security Policy the build writes
-blocks that script until the site allows it:
+Cloudflare Web Analytics inserts its script, the beacon, into the pages itself. The dashboard offers it
+in two places, and they count into different entries:
+
+|                              | The domain (use this one)                                             | The Pages project (leave it off)        |
+| ---------------------------- | --------------------------------------------------------------------- | --------------------------------------- |
+| Where it is enabled          | Web Analytics → the domain → Manage site                              | Workers & Pages → the project → Metrics |
+| When the script gets in      | when a page is served, and only to a request with `Accept: text/html` | at a deploy, into the HTML itself       |
+| Where page views are counted | the entry of the domain                                               | the entry of `*.pages.dev`              |
+| Where the browser reports to | `/cdn-cgi/rum` on the site's own domain                               | `cloudflareinsights.com`                |
+
+Do not enable Web Analytics in the Metrics of the Pages project: the visits of the domain would go to
+the entry of `*.pages.dev`, and the entry of the domain would show none. A site that already did moves
+as [troubleshooting](troubleshooting.md#page-views-go-to-pagesdev-and-the-domain-shows-none) says.
+
+To set it up:
+
+1. let the Content Security Policy pass the script, which the policy the build writes otherwise
+   blocks: add the section below to `site.yaml`, run `pnpm exec astrum-scena config resolve`, commit
+   both files and deploy;
+2. in the Cloudflare dashboard open **Web Analytics**, choose the domain of the site, then **Manage
+   site**, and select **Enable**;
+3. run `pnpm exec astrum-scena live check --analytics` ([below](#checking-the-live-site)), then open a
+   page in a browser and look for a request to `/cdn-cgi/rum` on the domain that answers 2xx.
 
 ```yaml
 # site.yaml
@@ -311,11 +335,16 @@ analytics:
     cloudflare: true
 ```
 
-After `pnpm exec astrum-scena config resolve` and a deploy, `_headers` allows
-`https://static.cloudflareinsights.com` in `script-src`, where the beacon loads from, and
-`https://cloudflareinsights.com` in `connect-src`, where it reports to; nothing else changes. The
-setting inserts no beacon, and a snippet written into the site by hand fails `dist check`. Without the
-section the policy names neither host.
+With the section `_headers` allows `https://static.cloudflareinsights.com` in `script-src`, where the
+beacon loads from, and `https://cloudflareinsights.com` in `connect-src`, where the script of a Pages
+project reports to; the reports of the domain go to the site itself, which the policy always allows.
+Nothing else changes. The setting inserts no beacon, and a snippet written into the site by hand fails
+`dist check`. Without the section the policy names neither host.
+
+**Enable, excluding visitor data in the EU** is another choice of the same page: Cloudflare then leaves
+the script out for visitors from the European Economic Area, the United Kingdom and Switzerland. From
+those countries the owner's browser finds no script, and `live check --analytics` fails with
+`has 0 beacon.min.js`, although the analytics works for everyone else.
 
 ## Checking the live site
 
@@ -329,8 +358,9 @@ pnpm exec astrum-scena live check --www --analytics
 Leave out `--www` when the zone does not redirect the `www.` host, and `--analytics` when [Web
 Analytics](#web-analytics) is off. `--analytics` reads the header of the answer, not the config: it
 fails when a home page lacks its one beacon or when a policy it is sent with does not name both
-sources. On a preview Cloudflare may insert no beacon, so leave the flag out there. Run it from the
-owner's machine, on the commit that was deployed:
+sources, and only warns when the beacon on the site's domain is the one of the Pages project. Leave the
+flag out on a `*.pages.dev` deployment, where the script of the domain is never inserted. Run the check
+from the owner's machine, on the commit that was deployed:
 
 - after a deploy that changes redirects, routes, the contact form or the image host;
 - after a change in Cloudflare that no commit shows: a DNS record, a redirect or cache rule, a WAF
@@ -347,8 +377,7 @@ It is not a job of the CI workflow, and a deploy does not wait for it. What a gr
   send one from the form to check the secrets;
 - **that every image is served.** It asks for one; `astrum-scena images check-live` asks for all;
 - **that Web Analytics receives a report.** `--analytics` reads the page and its policy only: open a page
-  in a browser and look for a successful request to `/cdn-cgi/rum`, on `cloudflareinsights.com` or, for
-  a proxied domain, on the site's own host.
+  in a browser and look for a request to `/cdn-cgi/rum` on the site's domain that answers 2xx.
 
 ## Where each value lives
 

@@ -74,7 +74,9 @@ sources from the installed package:
   it; every page has one title and description, a self-canonical, the `lang` of its locale, an
   alternate per locale plus `x-default` (none on `/rights/` and `/status/`) and `noindex` exactly on
   `/status/` and the unlisted routes; every internal link, alternate and redirect lands on a built
-  page; `robots.txt` and the root rule of `_redirects` are what the core writes;
+  page; `robots.txt` and the root rule of `_redirects` are what the core writes; a rule of
+  `public/_redirects` outside the redirect contract is named in a `warn` line and fails nothing
+  ([troubleshooting](troubleshooting.md#dist-check-warns-about-a-rule-of-public_redirects));
   `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
   build; no source map, analytics, preview or local host is in a text file; the CSS ships the
   variant stylesheets the config selects and none other; `_headers` is what the core writes for the
@@ -95,11 +97,12 @@ sources from the installed package:
   contacts page of each locale has the form. `--origin` asks another deployment of the site, such as a
   preview, where on `*.pages.dev` the form must answer exactly 403. `--www` adds the redirect of the
   `www.` host and `--analytics` the one Cloudflare Web Analytics beacon of each home page and a
-  Content Security Policy in the answer that lets it load and report
+  Content Security Policy in the answer that lets it load and report, with a `warn` line when the
+  beacon comes from the Pages project, whose page views are not counted for the domain
   ([Web Analytics](infrastructure.md#web-analytics)): the core
   does not know whether a site has either, so a site that does writes the flags into its package
-  script. Every check runs, each prints its `ok` or `FAIL` lines, and one that finds nothing to check,
-  such as an empty sitemap, fails. When to run it is in
+  script. Every check runs, each prints its `ok` or `FAIL` lines (a `warn` line fails nothing), and one
+  that finds nothing to check, such as an empty sitemap, fails. When to run it is in
   [site infrastructure](infrastructure.md#checking-the-live-site);
 - `astrum-scena lighthouse shards` prints the shard numbers of `lighthouse.yaml` as a JSON array, and
   also writes it as `shards=` into the file `GITHUB_OUTPUT` names; `astrum-scena lighthouse run

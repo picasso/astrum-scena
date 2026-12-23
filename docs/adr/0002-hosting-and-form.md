@@ -21,8 +21,10 @@
   12 месяцев после последней переписки; договорные и юридические исключения получают отдельный срок.
   RU/EN policy и notice формы описывают этот поток.
 - **Аналитика:** Cloudflare Web Analytics, если включена после cutover и privacy checkpoint,
-  измеряет стандартные pageviews/performance без form payload и custom events. Включение через
-  Pages dashboard и live-проверка вынесены в S14/05–06; реализация S14/02 beacon не включает.
+  измеряет стандартные pageviews/performance без form payload и custom events. Включается для
+  домена сайта (Web Analytics → домен → Manage site), а не в Metrics проекта Pages: иначе просмотры
+  считаются в записи `*.pages.dev`. Скрипт вставляет Cloudflare, ядро его не добавляет; настройка и
+  проверка — в `packages/core/docs/infrastructure.md`, раздел «Web Analytics».
 
 > Механика деплоя (раздельные треки сайт/картинки, R2, гейт целостности) детализирована
 > в [ADR-0004](0004-split-deploy-images-r2.md). Прежнее «R2 откладываем» переопределено там.
