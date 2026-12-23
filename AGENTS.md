@@ -149,8 +149,9 @@ spine and `EH-*` are items from the streamline catalog.
   and `@picasso-ai/astrum-scena-migrate-wp`, released together; `check:upgrading` fails when the
   three differ. The next version comes from the class of the change, not from a story: under `1.0.0`
   a breaking change raises the minor (`0.8.6` → `0.9.0`) and any other the patch (`0.8.6` →
-  `0.8.7`); from `1.0.0`, released when the first site adopts the core (9.3), semver — a fix the
-  patch, a compatible feature the minor, a breaking change the major. Up to `0.8.5` the version was
+  `0.8.7`); from `1.0.0`, semver — a fix the patch, a compatible feature the minor, a breaking change
+  the major. The first site adopted the core on `0.10.x`, and `1.0.0` is a separate decision of the
+  owner with no date: no change moves the core to it by itself. Up to `0.8.5` the version was
   the `0.<epic>.<story>` of the releasing story (the repository's own `1.<epic>.<story>` before its
   `CHANGELOG.md` entries were renamed; the git tags `v1.*` keep those names). Work that touches no
   shipped file is not bumped and goes under `[Unreleased]`. The policy is in
