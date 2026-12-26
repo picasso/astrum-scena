@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { loadSiteConfig } from '../../config/loader.ts'
+import { loadDeployedSite } from '../../config/loader.ts'
 import type { Locale } from '../../config/locale-schema.ts'
 import { defaultLocale } from '../../config/site-schema.ts'
 import { isPagesDevHost } from '../../lib/contact/host.ts'
@@ -35,7 +35,8 @@ const ANALYTICS_SOURCES = [
 const PAGES_ANALYTICS_COMMENT = '<!-- Cloudflare Pages Analytics -->'
 const PAGES_ANALYTICS_GUIDE =
 	'node_modules/@picasso-ai/astrum-scena/docs/troubleshooting.md#page-views-go-to-pagesdev-and-the-domain-shows-none'
-const CONTACT_ISLAND = 'component-export="ContactForm"'
+// the form in the page's HTML, the same in a release up to 0.11, whose form was a React island
+const CONTACT_FORM = /<form\b[^>]*\sclass="contact-form[\s"]/
 const PARALLEL_REQUESTS = 8
 const TIMEOUT_MS = 30_000
 
@@ -291,8 +292,8 @@ async function checkContactPages(live: Live): Promise<void> {
 	await eachInParallel(live.locales, async (locale) => {
 		const route = `/${locale}/contacts/`
 		try {
-			if ((await page(live, `${live.origin}${route}`)).includes(CONTACT_ISLAND)) passed++
-			else live.fail(`form: ${route} has no ContactForm island`)
+			if (CONTACT_FORM.test(await page(live, `${live.origin}${route}`))) passed++
+			else live.fail(`form: ${route} has no contact form`)
 		} catch (error) {
 			live.fail(`form: ${route}: ${reason(error)}`)
 		}
@@ -309,7 +310,7 @@ function parseOrigin(value: string): string | undefined {
 }
 
 export async function liveCheck(context: CliContext): Promise<number> {
-	const { origin: siteOrigin, content, images } = loadSiteConfig(context.root)
+	const { origin: siteOrigin, content, images } = loadDeployedSite(context.root)
 	const given = stringOption(context, ORIGIN_OPTION)
 	const origin = given === undefined ? siteOrigin : parseOrigin(given)
 	if (origin === undefined) {

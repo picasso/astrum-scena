@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { afterAll, describe, expect, it } from 'vitest'
+import { parse, stringify } from 'yaml'
 
 import { buildSiteConfig, contentConfig } from '../../config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from '../../config/__fixtures__/site-files.ts'
+import { loadSiteConfig } from '../../config/loader.ts'
+import { SITE_LOCK_PATH } from '../../config/lock.ts'
 import { CORE_ROOT } from '../../core-root.ts'
 import { handleContact } from '../../lib/contact/handle.ts'
 import { contentSecurityPolicy } from '../../lib/security-headers.ts'
@@ -38,6 +41,11 @@ const home = (csp?: string, body = BEACON): Answer => ({
 	body,
 	headers: csp === undefined ? {} : { 'content-security-policy': csp },
 })
+
+// the server markup of the form: of this core, and of one up to 0.11, whose form was a React island
+const FORM = '<form class="contact-form" method="post" novalidate data-locale="en">'
+const REACT_FORM =
+	'<astro-island component-export="ContactForm" ssr client="load"><form class="contact-form" noValidate="">'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'astrum-scena-live-check-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
@@ -82,8 +90,8 @@ const sound = (origin = ORIGIN): Answers => ({
 	},
 	[`HEAD ${MEDIA}/a/400w-1.avif`]: { headers: { 'content-type': 'image/avif' } },
 	[`POST ${origin}/api/contact`]: { status: origin === ORIGIN ? 400 : 403 },
-	[`GET ${origin}/en/contacts/`]: { body: '<astro-island component-export="ContactForm">' },
-	[`GET ${origin}/ru/contacts/`]: { body: '<astro-island component-export="ContactForm">' },
+	[`GET ${origin}/en/contacts/`]: { body: FORM },
+	[`GET ${origin}/ru/contacts/`]: { body: FORM },
 	[`GET ${WWW}`]: redirect(`${ORIGIN}/en/portfolio/?live-check=1`),
 })
 
@@ -312,7 +320,65 @@ describe('live check', () => {
 
 	it('fails a contacts page without the form', async () => {
 		const result = await check(site(), { ...sound(), [`GET ${ORIGIN}/ru/contacts/`]: {} })
-		expect(result.failed).toEqual(['form: /ru/contacts/ has no ContactForm island'])
+		expect(result.failed).toEqual(['form: /ru/contacts/ has no contact form'])
+
+		const mention = { body: '<div class="contact-form__masthead"></div><form class="search">' }
+		const other = await check(site(), { ...sound(), [`GET ${ORIGIN}/ru/contacts/`]: mention })
+		expect(other.failed).toEqual(['form: /ru/contacts/ has no contact form'])
+	})
+
+	it('finds the form of a release whose form was a React island', async () => {
+		const result = await check(site(), {
+			...sound(),
+			[`GET ${ORIGIN}/en/contacts/`]: { body: REACT_FORM },
+			[`GET ${ORIGIN}/ru/contacts/`]: { body: REACT_FORM },
+		})
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain('ok    form: the contacts page of each locale has it (2)')
+	})
+
+	type Lock = {
+		collections: Record<string, unknown>
+		site: {
+			origin?: unknown
+			content: { locales?: unknown }
+			images: { publicOrigin?: unknown }
+			album: { justified: Record<string, unknown> }
+		}
+	}
+	function editLock(root: string, edit: (lock: Lock) => void): string {
+		const file = path.join(root, SITE_LOCK_PATH)
+		const lock = parse(readFileSync(file, 'utf8')) as Lock
+		edit(lock)
+		writeFileSync(file, stringify(lock))
+		return root
+	}
+
+	// a rollback leaves the lock an earlier core resolved, with a key and versions this one lacks
+	it('runs every check on the lock of an earlier core', async () => {
+		const root = editLock(site(), (lock) => {
+			lock.site.album.justified.tolerance = 0.25
+			lock.collections.albums = 1
+		})
+		expect(() => loadSiteConfig(root)).toThrow()
+		const result = await check(root, sound(), '--www', '--analytics')
+		expect(result.requests).toContain(`GET ${ORIGIN}/sitemap-index.xml`)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout.match(/^ok {4}/gm)).toHaveLength(7)
+	})
+
+	it.each<[string, (lock: Lock) => void]>([
+		['site.origin', (lock) => delete lock.site.origin],
+		['site.content.locales', (lock) => delete lock.site.content.locales],
+		[
+			'site.images.publicOrigin',
+			(lock) => (lock.site.images.publicOrigin = 'http://media.example.com'),
+		],
+	])('refuses a lock with a missing or invalid %s before any request', async (key, edit) => {
+		const result = await check(editLock(site(), edit), sound())
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(`${SITE_LOCK_PATH}: ${key}: `)
+		expect(result.requests).toEqual([])
 	})
 
 	it('skips the media of a site that serves its images itself, with a message', async () => {
