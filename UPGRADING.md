@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
 ### `react`, `react-dom`, `@astrojs/react`
 
 **Before:** The site declares the three packages, which the core's slider and contact form needed:
