@@ -116,7 +116,7 @@ export function withCommitsSection(current: string | undefined): string | undefi
 }
 
 // the peers of the core a site installs with it
-export const SITE_PEERS = ['astro', 'react', 'react-dom', '@astrojs/react'] as const
+export const SITE_PEERS = ['astro'] as const
 
 // the build script pnpm ignores until the site allows it, which init needs before it runs
 export const APPROVE_BUILDS_ARGS = ['approve-builds', 'esbuild'] as const

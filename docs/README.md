@@ -43,7 +43,7 @@
 - **Хранилища:** мастера на pCloud (не в git), деривативы в R2, код+метаданные в git — [ADR-0004](adr/0004-split-deploy-images-r2.md)
 - **Водяной знак:** автоматически через свой `sharp`-пайплайн; мастера остаются чистыми
 - **Тулчейн:** TypeScript пиннут на 6.x — [ADR-0005](adr/0005-toolchain-version-pins.md)
-- **Интерактив:** без jQuery — native-first (CSS/IntersectionObserver/WAAPI), затем малый остров — [ADR-0006](adr/0006-replace-jquery.md)
+- **Интерактив:** без jQuery — native-first (CSS/IntersectionObserver/WAAPI), затем малый скрипт компонента — [ADR-0006](adr/0006-replace-jquery.md)
 - **Таксономия:** Portfolio → Series/Places; Recent и Favorites — динамические срезы — [ADR-0007](adr/0007-photo-taxonomy.md)
 - **Комментарии:** нет
 - **Двуязычность контента:** встроенный i18n Astro (`/en`, `/ru`) вместо двух поддоменов

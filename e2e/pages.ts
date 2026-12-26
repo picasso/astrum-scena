@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page } from '@playwright/test'
 
 import { TURNSTILE_DEFAULT_ACTION } from '../packages/core/src/lib/contact/env.ts'
 import { TURNSTILE_SRC } from '../packages/core/src/lib/contact/turnstile-script.ts'
+import { TURNSTILE_TEST_SITE_KEY } from '../scripts/run-e2e.ts'
 
 // the `pages` project: the packed demo under `wrangler pages dev`, which runs the site's Functions and
 // applies its `_headers` (astro preview does neither), with the function's upstreams on the local mock
@@ -33,7 +34,8 @@ export const PAGES_BINDINGS: Readonly<Record<string, string>> = {
 const TURNSTILE_FRAME = `${new URL(TURNSTILE_SRC).origin}/e2e-turnstile-frame`
 export const TURNSTILE_FRAME_TEXT = 'e2e turnstile frame'
 export const TURNSTILE_TOKEN = 'e2e-turnstile-token'
-// render hands the token to the callback at once and marks the container. The frame has the size of
+// render hands the token to the callback at once and marks the container, but only for the site key the
+// demo is built with, as the real widget refuses any other. The frame has the size of
 // the real managed widget; reset takes it out, the most a reset can change the layout
 const TURNSTILE_STUB = `
 var widget;
@@ -46,6 +48,10 @@ window.turnstile = {
 		frame.style.border = '0';
 		widget = el;
 		el.appendChild(frame);
+		if (opts.sitekey !== ${JSON.stringify(TURNSTILE_TEST_SITE_KEY)}) {
+			el.setAttribute('data-e2e-turnstile', 'wrong-site-key');
+			return 'e2e-widget';
+		}
 		el.setAttribute('data-e2e-turnstile', 'rendered');
 		opts.callback(${JSON.stringify(TURNSTILE_TOKEN)});
 		return 'e2e-widget';
@@ -105,11 +111,9 @@ export const form = {
 	turnstile: (page: Page) => page.locator('.contact-form__turnstile'),
 }
 
-// a focus before hydration has no handler, and the first field focus loads the widget
-export async function waitForHydratedForm(page: Page): Promise<void> {
-	await expect(page.locator('astro-island[component-export="ContactForm"]')).not.toHaveAttribute(
-		'ssr',
-	)
+// a submit before the script runs is a native POST; the server markup alone has no `data-ready`
+export async function waitForForm(page: Page): Promise<void> {
+	await expect(page.locator('.contact-form')).toHaveAttribute('data-ready', 'true')
 }
 
 // the stub sets the token inside render, so the mark means the token is in place
@@ -124,23 +128,19 @@ export const VALID_FIELDS = {
 } as const
 
 export async function fillValid(page: Page): Promise<void> {
-	await waitForHydratedForm(page)
+	await waitForForm(page)
 	await form.name(page).fill(VALID_FIELDS.name)
 	await form.email(page).fill(VALID_FIELDS.email)
 	await form.message(page).fill(VALID_FIELDS.message)
 	await waitForTurnstile(page)
 }
 
-// the honeypot is a hidden React-controlled input: the native setter plus an input event
+// the honeypot is out of the viewport, so Playwright cannot type into it
 export async function fillHoneypot(page: Page): Promise<void> {
 	await page.evaluate(() => {
 		const input = document.querySelector<HTMLInputElement>('.contact-form__hp input')
 		if (!input) throw new Error('honeypot input not found')
-		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
-			input,
-			'spambot-co',
-		)
-		input.dispatchEvent(new Event('input', { bubbles: true }))
+		input.value = 'spambot-co'
 	})
 }
 

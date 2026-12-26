@@ -38,6 +38,73 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
+### `react`, `react-dom`, `@astrojs/react`
+
+**Before:** The site declares the three packages, which the core's slider and contact form needed:
+
+```json
+{
+	"dependencies": {
+		"@astrojs/react": "^6.0.1",
+		"@picasso-ai/astrum-scena": "0.11.0",
+		"astro": "^7.1.1",
+		"react": "^19.2.7",
+		"react-dom": "^19.2.7"
+	}
+}
+```
+
+**After:** `astro` is the only required peer. Remove the three packages, and `@types/react` and
+`@types/react-dom` if the site has them:
+
+```json
+{
+	"dependencies": {
+		"@picasso-ai/astrum-scena": "0.12.0",
+		"astro": "^7.1.1"
+	}
+}
+```
+
+Delete `jsx` and `jsxImportSource` from the site's `tsconfig.json` if it sets them; the core's preset
+no longer does. A test of the site that waits for `astro-island` to lose `ssr` waits for `data-ready`
+on `.hero-shell` (home) and `.contact-form` (contacts). A site with a React component of its own keeps
+the packages, adds `react()` from `@astrojs/react` to `integrations` in `astro.config.mjs`, since the
+core no longer does, and sets `"jsx": "react-jsx"` and `"jsxImportSource": "react"` itself.
+
+**Order:** With the version bump, before the first build. A site that used React only through the core
+runs `pnpm remove react react-dom @astrojs/react`; a site with React components of its own keeps the
+packages and makes the config changes above instead.
+
+**Writers:** `pnpm` rewrites `pnpm-lock.yaml`. After the build, `astrum-scena dist budget --write` of
+this release records the new weights in `page-budget.yaml`: the JavaScript of the home and contacts
+pages drops, and their raw CSS grows by about 100 bytes, which fails `astrum-scena dist check` on a
+budget with `tolerance: 0` until it is recorded.
+
+**Verify:** `pnpm peers check` reports no issue, `astrum-scena check` and the build pass, and on the
+built site the slider moves and the contact form reports an empty submit. On a site that used React
+only through the core, no page of `dist/` contains `astro-island`; on a site with React components of
+its own, only those components are islands.
+
+### `live check` after a rollback
+
+**Before:** On a copy of an earlier release, `astrum-scena live check --root <copy>` of a newer core
+stopped at `site.lock.yaml` when that core had removed a key, such as
+`site.album.justified.tolerance: unrecognized key`, and the copy needed `astrum-scena config resolve`
+first.
+
+**After:** The command reads only `origin`, `content.locales` and `images.publicOrigin` of the lock and
+runs on the copy as it is. Drop the `config resolve` step from the site's rollback instructions.
+
+**Order:** Any time after the version bump; nothing in the build depends on it.
+
+**Writers:** none.
+
+**Verify:** `astrum-scena live check --root <copy of the release production serves>` prints a line per
+check instead of an error about `site.lock.yaml`.
+
 ## [0.11.0] - 2026-12-24
 
 ### `album.justified.tolerance`, `site.album.justified.tolerance`

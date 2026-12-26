@@ -18,7 +18,7 @@ import { isMain } from './lib/cli.ts'
 
 // the public test key of Cloudflare: with a site key the form reserves the place of the widget, which
 // the specs stub, so no request carries the key
-const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
+export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
 
 export const NO_BUILD = '--no-build'
 export const NO_DEMO_CHECKS = '--no-demo-checks'

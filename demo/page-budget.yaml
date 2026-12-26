@@ -7,25 +7,25 @@ schemaVersion: 1
 pages:
     - name: home
       route: /en/
-      css: { raw: 57489, gzip: 12371 }
-      js: { raw: 353865, gzip: 111161 }
+      css: { raw: 57561, gzip: 12298 }
+      js: { raw: 113292, gzip: 35625 }
     - name: home-ru
       route: /ru/
-      css: { raw: 57489, gzip: 12371 }
-      js: { raw: 353865, gzip: 111161 }
+      css: { raw: 57561, gzip: 12298 }
+      js: { raw: 113292, gzip: 35625 }
     - name: album
       route: /en/portfolio/coastal-light/
-      css: { raw: 74217, gzip: 17213 }
-      js: { raw: 46464, gzip: 16938 }
+      css: { raw: 74311, gzip: 17218 }
+      js: { raw: 46608, gzip: 16946 }
     - name: photo
       route: /en/portfolio/coastal-light/boulder-beach-dusk/
-      css: { raw: 70731, gzip: 16504 }
-      js: { raw: 45517, gzip: 16431 }
+      css: { raw: 70825, gzip: 16509 }
+      js: { raw: 45661, gzip: 16439 }
     - name: article
       route: /en/articles/waiting-for-the-tide/
-      css: { raw: 81944, gzip: 19453 }
-      js: { raw: 51971, gzip: 18862 }
+      css: { raw: 82038, gzip: 19458 }
+      js: { raw: 52099, gzip: 18868 }
     - name: contacts
       route: /en/contacts/
-      css: { raw: 56340, gzip: 13035 }
-      js: { raw: 339961, gzip: 106387 }
+      css: { raw: 56479, gzip: 12998 }
+      js: { raw: 110159, gzip: 34353 }

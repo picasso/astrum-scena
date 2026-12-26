@@ -1,10 +1,13 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
+import { z } from 'astro/zod'
+
 import type { ConsumerEnvName } from '../consumer-env.ts'
+import { publicOriginSchema } from './image-location.ts'
 import { assertNoRetiredFiles, parseSiteLock, RESOLVE_HINT, SITE_LOCK_PATH } from './lock.ts'
-import type { SiteConfig } from './site-schema.ts'
-import { readYaml } from './yaml-file.ts'
+import { localesSchema, originSchema, type SiteConfig } from './site-schema.ts'
+import { readYaml, validate } from './yaml-file.ts'
 
 // the only reader of the site's config: site.lock.yaml, the effective config resolve wrote from
 // site.yaml (config/lock.ts); its sections (`seo`, `images` and the rest) are slices of the same read.
@@ -19,12 +22,30 @@ export const siteLockPath = (
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): string => env[SITE_LOCK_ENV] || SITE_LOCK_PATH
 
-export const loadSiteConfig = (root: string, lockPath = siteLockPath()): SiteConfig => {
+const readLock = (root: string, lockPath: string): unknown => {
 	assertNoRetiredFiles(root)
 	if (!existsSync(path.resolve(root, lockPath)))
 		throw new Error(`${lockPath}: missing; ${RESOLVE_HINT}`)
-	return parseSiteLock(readYaml(root, lockPath), lockPath).site
+	return readYaml(root, lockPath)
 }
+
+export const loadSiteConfig = (root: string, lockPath = siteLockPath()): SiteConfig =>
+	parseSiteLock(readLock(root, lockPath), lockPath).site
+
+const deployedSiteSchema = z.object({
+	site: z.object({
+		origin: originSchema,
+		content: z.object({ locales: localesSchema }),
+		images: z.object({ publicOrigin: publicOriginSchema.optional() }),
+	}),
+})
+
+export type DeployedSite = z.infer<typeof deployedSiteSchema>['site']
+
+// what a check of a deployed site needs of its lock, and nothing else: after a rollback the lock is of
+// an earlier core, whose keys and versions the strict parse of this one rejects
+export const loadDeployedSite = (root: string, lockPath = siteLockPath()): DeployedSite =>
+	validate(deployedSiteSchema, readLock(root, lockPath), lockPath).site
 
 // a section of the whole lock, which is checked as a whole: a lock is strict in every branch
 export const loadSiteSection = <K extends keyof SiteConfig>(

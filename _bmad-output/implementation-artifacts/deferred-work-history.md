@@ -986,3 +986,19 @@
   done_when: Тень видна на собранной странице альбома и статьи в обеих темах, эталоны с баннером переписаны одним коммитом с просмотренным диффом, остальные эталоны не изменились.
   target: backlog
   closed_by: spec-banner-shadow-and-theme-match.md
+- source_spec: BK28
+  summary: Слайдер главной без React. Слайдер главной — единственный React-остров на главной (`client:idle`). Ради него главная грузит клиент `react-dom`, а это больше половины её JS. На core 0.9.1 JS главной сайта — около 353 КБ, из них около 212 КБ — клиент `react-dom` и около 106 КБ — сам остров; рост после 0.8.x почти целиком дал переход `react-dom` 19.2 → 19.3.
+  evidence: `packages/core/src/components/hero-slider.astro` рендерит React-компонент `HeroSlider` с `client:idle`.
+  scope: Переписать слайдер на ванильный JS (скрипт Astro) или Preact с тем же поведением: автопрокрутка, пауза, кнопки вперёд/назад, клавиатура, `prefers-reduced-motion`, подписи. Обновить бюджеты страниц demo и визуальные базы, если меняется отрисовка. Не входит: перевод других React-островов.
+  return_when: По желанию владельца.
+  done_when: Главная demo не грузит `react-dom`; e2e слайдера и визуальные базы проходят; бюджет главной demo уменьшен на величину клиента `react-dom`.
+  target: backlog
+  closed_by: spec-v0-12-0-no-react.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-banner-shadow-and-theme-match.md`
+  summary: `astrum-scena live check --root <копия прежнего релиза сайта>` текущим ядром падает до первого запроса, если после того релиза ядро убрало ключ конфига: lock копии не проходит строгий разбор. Так после отката ломается проверка production.
+  evidence: Ревью обновления сайта на 0.11.0, воспроизведено 2026-12-24: на копии релиза с 0.10.3 команда отвечает `live check FAIL: site.lock.yaml: site.album.justified.tolerance: unrecognized key`; после `astrum-scena config resolve --root <копия>` тем же ядром — `live check OK`. Причина — `loadSiteConfig` (`packages/core/src/config/loader.ts`) читает только `site.lock.yaml` и разбирает его целиком по текущей схеме. Обход записан в инструкции отката самого сайта; в документации и `UPGRADING.md` ядра об этом ничего нет.
+  scope: Решить, как ядро проверяет прежний релиз: `live check` разбирает только нужные ему разделы lock, либо сам разрешает конфиг из `site.yaml`, либо обход описан в документации пакета. Помнить, что `config resolve` не поможет, если удалённый ключ был задан в `site.yaml` копии.
+  return_when: Не позже следующего выпуска, который меняет схему lock несовместимо.
+  done_when: Документированная команда проверки после отката проходит на копии релиза, собранной предыдущим минорным ядром, и это держит тест.
+  target: backlog
+  closed_by: spec-v0-12-0-no-react.md

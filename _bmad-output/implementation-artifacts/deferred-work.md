@@ -92,10 +92,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   return_when: По желанию владельца.
   done_when: `preview` падает, если опубликованная страница не из проверенной сборки; тест в `scripts/ci-workflows.test.ts`.
   target: backlog
-- source_spec: BK28
-  summary: Слайдер главной без React. Слайдер главной — единственный React-остров на главной (`client:idle`). Ради него главная грузит клиент `react-dom`, а это больше половины её JS. На core 0.9.1 JS главной сайта — около 353 КБ, из них около 212 КБ — клиент `react-dom` и около 106 КБ — сам остров; рост после 0.8.x почти целиком дал переход `react-dom` 19.2 → 19.3.
-  evidence: `packages/core/src/components/hero-slider.astro` рендерит React-компонент `HeroSlider` с `client:idle`.
-  scope: Переписать слайдер на ванильный JS (скрипт Astro) или Preact с тем же поведением: автопрокрутка, пауза, кнопки вперёд/назад, клавиатура, `prefers-reduced-motion`, подписи. Обновить бюджеты страниц demo и визуальные базы, если меняется отрисовка. Не входит: перевод других React-островов.
-  return_when: По желанию владельца.
-  done_when: Главная demo не грузит `react-dom`; e2e слайдера и визуальные базы проходят; бюджет главной demo уменьшен на величину клиента `react-dom`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-12-0-no-react.md`
+  summary: После одной неудачной загрузки скрипта Turnstile форма контактов не пробует снова: отклонённый promise остаётся на `window`, и до полной перезагрузки страницы отправка отвечает «пройдите проверку».
+  evidence: Codex-ревью 0.12.0 (blind, edge-case), проверено по `packages/core/src/lib/contact/form-client.ts` (`loadTurnstile`, `turnstileStarted`); поведение перенесено из прежней React-формы без изменений.
   target: backlog

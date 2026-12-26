@@ -7,6 +7,21 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
+### Changed
+
+- The slider of the home page and the contact form are plain scripts over the markup the server renders, no longer React islands. They look and behave as before, and the two pages load about 200 KB less JavaScript (before compression). A contact form submitted before its script runs no longer puts the message into the URL. A script or a test of the site that waited for `astro-island` waits for `data-ready` on `.hero-shell` and `.contact-form` instead.
+
+### Removed
+
+- **Breaking:** the peer dependencies `react`, `react-dom` and `@astrojs/react`, and the React JSX settings of `@picasso-ai/astrum-scena/tsconfig.json`. The core no longer registers the React integration; a site removes the three packages.
+
+### Fixed
+
+- `astrum-scena live check` works on a copy of an earlier release after a rollback: it reads only the origin, the locales and the image host from `site.lock.yaml`, so a key the installed core no longer has does not stop it. It finds the contact form of releases before and after this one.
+- After the system setting for reduced motion is turned off, the slider of the home page stays paused until its button is pressed; before, closing the menu started it.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added

@@ -18,6 +18,6 @@ export const ENTRY_POINT_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'./prettier':
 		"The Prettier config `astrumScenaPrettier`, which leaves the files the core's commands write and its gates compare as they are; `prettier.config.mjs` re-exports or extends it.",
 	'./tsconfig.json':
-		"Astro's strict TypeScript config with the React JSX settings, for the site's `tsconfig.json` to extend.",
+		"Astro's strict TypeScript config, for the site's `tsconfig.json` to extend.",
 	'./markdownlint.json': "The markdownlint rules, for the site's `.markdownlint.json` to extend.",
 }

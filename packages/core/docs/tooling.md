@@ -503,7 +503,7 @@ The presets are entry points of the package, so the site's lockfile pins them wi
   `JSON.stringify` does, as its writer does. A site config that does not extend the preset gets none
   of this, and the preset reaches a site only through `prettier.config.mjs`
   ([Prettier](#prettier));
-- `@picasso-ai/astrum-scena/tsconfig.json`: Astro's strict config with the React JSX settings;
+- `@picasso-ai/astrum-scena/tsconfig.json`: Astro's strict config;
 - `@picasso-ai/astrum-scena/markdownlint.json`: the markdownlint rules.
 
 The config install writes for ESLint:

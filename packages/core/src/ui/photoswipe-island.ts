@@ -13,9 +13,8 @@ import {
 } from './photoswipe-island-data.ts'
 import { contentBoxThumbBounds } from './photoswipe-thumb-bounds.ts'
 
-// vanilla TS rather than React: PhotoSwipe is imperative and renders its overlay into its own DOM
-// root over the server-rendered gallery; the core is a dynamic import, so pages without a gallery
-// never load it
+// PhotoSwipe is imperative and renders its overlay into its own DOM root over the server-rendered
+// gallery; its core is a dynamic import, so pages without a gallery never load it
 //
 // until init succeeds, and in unsupported browsers, `a.album-photo` anchors stay plain links: the
 // photo page in the portfolio, possibly the image file in content blocks

@@ -215,7 +215,7 @@ const {
 
 		let release: (() => void) | null = null
 
-		// the <html> flag lets the hero slider catch up if it hydrates later; the events fire only on
+		// the <html> flag lets the hero slider catch up if it starts later; the events fire only on
 		// a real toggle
 		const announce = (open: boolean) => {
 			document.documentElement.dataset.menuOpen = open ? 'true' : 'false'

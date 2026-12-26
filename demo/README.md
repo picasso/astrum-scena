@@ -1,8 +1,7 @@
 # Demo site
 
 A synthetic site that consumes the core exactly as a real site does: one integration call in
-`astro.config.mjs` and one line in `src/content.config.ts`, with `astro`, `react`, `react-dom` and
-`@astrojs/react` declared here.
+`astro.config.mjs` and one line in `src/content.config.ts`, with `astro` declared here.
 
 It holds only the site files the core reads: `site.yaml` (with its `seo` and `images` sections, and
 only the site's own data, every behaviour left to the core's defaults) and `site.lock.yaml`, the

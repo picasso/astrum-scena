@@ -22,8 +22,7 @@ export const collections = defineCoreCollections()
 ```
 
 The integration adds the routes, content collections, MDX, Markdown directives, sitemap, site files,
-Vite plugins and CSS. The site declares the peer dependencies itself: `astro`, `react`, `react-dom`
-and `@astrojs/react`.
+Vite plugins and CSS. The site declares the peer dependency `astro` itself.
 
 Two roots: the core's routes, components and styles resolve from the installed package; the site's
 files resolve from the Astro root (`config.root`), never from the working directory:
@@ -49,11 +48,11 @@ The `demo/` site of the core's repository is a complete example of each of them.
 A site starts as a directory with a `package.json`, Node 24 or later and pnpm 11.28 or later, or 12; `init` adds the
 `"type": "module"` the Astro project needs. The site installs the core from npm, pinned to the exact
 version while the core is `0.x` ([versions](versions.md)), where `0.y.z` stands for the current
-release of the core, with its peer dependencies at the ranges the core supports: a peer added without
+release of the core, with its peer dependency at the range the core supports: a peer added without
 a range may take a major the core does not support (`pnpm peers check` names it).
 
 ```sh
-pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z 'astro@^7.1.1' 'react@^19.2.7' 'react-dom@^19.2.7' '@astrojs/react@^6.0.1'
+pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z 'astro@^7.1.1'
 pnpm approve-builds esbuild
 pnpm exec astrum-scena init
 ```

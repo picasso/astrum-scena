@@ -1,4 +1,5 @@
 ---
+import '../styles/vendor/swiper.css'
 import './hero-slider.css'
 
 import { getCollection } from 'astro:content'
@@ -16,7 +17,6 @@ import { loadImageCatalog } from '../lib/images/catalog'
 import { buildPictureModel } from '../lib/images/media'
 import { SURFACE_SIZES } from '../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../lib/portfolio/surface.ts'
-import { HeroSlider } from '../ui/hero-slider'
 
 type Props = {
 	lang: Lang
@@ -106,14 +106,103 @@ const slides: HeroSlideView[] = resolved.map((slide) => {
 ---
 
 <section class="hero-section" aria-label={localizedLabel(site.identity.title, lang)}>
-	<HeroSlider
-		client:idle
-		slides={slides}
-		nextLabel={t('hero.slide.next')}
-		prevLabel={t('hero.slide.prev')}
-		pauseLabel={t('hero.slide.pause')}
-		playLabel={t('hero.slide.play')}
-		speed={site.slider.speed}
-		autoplayDelay={site.slider.autoplayDelay}
-	/>
+	{
+		/* the script below starts Swiper on this markup; its labels and timing are the data attributes */
+	}
+	<div
+		class="hero-shell"
+		data-autoplay-running="false"
+		data-active-align={slides[0]?.align ?? 'right'}
+		data-speed={site.slider.speed}
+		data-autoplay-delay={site.slider.autoplayDelay}
+		data-label-prev={t('hero.slide.prev')}
+		data-label-next={t('hero.slide.next')}
+		data-label-pause={t('hero.slide.pause')}
+		data-label-play={t('hero.slide.play')}
+	>
+		<div class="swiper hero-swiper">
+			<div class="swiper-wrapper">
+				{
+					slides.map((slide, index) => {
+						const eager = index === 0
+						const TitleTag = eager ? 'h1' : 'p'
+						return (
+							<div
+								class="swiper-slide"
+								style={`background-color:${slide.dominantColor}`}
+							>
+								<picture class="hero-media">
+									{slide.sources.map((source) => (
+										<source
+											type={source.type}
+											srcset={source.srcset}
+											sizes={slide.sizes}
+										/>
+									))}
+									{/* the LCP image gets no async decoding hint, so the browser need not
+									    defer its paint after the bytes arrive */}
+									<img
+										src={slide.fallbackSrc}
+										sizes={slide.sizes}
+										width={slide.width}
+										height={slide.height}
+										alt={slide.alt}
+										loading={eager ? 'eager' : 'lazy'}
+										fetchpriority={eager ? 'high' : 'auto'}
+										decoding={eager ? undefined : 'async'}
+									/>
+								</picture>
+								<div class="hero-copy" data-align={slide.align}>
+									<TitleTag
+										class:list={['hero-heading', !eager && 'slide-title']}
+										data-accent={slide.accent}
+									>
+										{slide.title.head}
+										{slide.title.tail && (
+											<span class="altheading">{slide.title.tail}</span>
+										)}
+									</TitleTag>
+									{slide.desc && <p class="hero-desc">{slide.desc}</p>}
+									{slide.link && (
+										<a class="hero-cta call-button" href={slide.link.href}>
+											{slide.link.label}
+										</a>
+									)}
+								</div>
+							</div>
+						)
+					})
+				}
+			</div>
+			<div class="swiper-button-prev"></div>
+			<div class="swiper-button-next"></div>
+			<div class="swiper-pagination"></div>
+		</div>
+
+		<button
+			type="button"
+			class="hero-autoplay-toggle"
+			aria-label={t('hero.slide.pause')}
+			aria-pressed="false"
+		>
+			<svg data-icon="pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+				<rect x="6.5" y="5" width="4" height="14" rx="1.5"></rect>
+				<rect x="13.5" y="5" width="4" height="14" rx="1.5"></rect>
+			</svg>
+			<svg data-icon="play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+				<path
+					d="M8 5.5 19 12 8 18.5z"
+					stroke="currentColor"
+					stroke-width="1.5"
+					stroke-linejoin="round"></path>
+			</svg>
+		</button>
+	</div>
 </section>
+
+<script>
+	import { mountHeroSlider } from '../lib/hero/slider-client.ts'
+	import { mountOnEachPage } from '../lib/page-lifecycle.ts'
+
+	mountOnEachPage('.hero-shell', mountHeroSlider)
+</script>

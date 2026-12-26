@@ -25,10 +25,9 @@ type SwiperProbe = {
 	autoplay: { running: boolean; start: () => void; stop: () => void }
 }
 
+// the server markup alone has no `data-ready`, so the mark means the script took it over
 async function waitForSwiper(page: Page): Promise<void> {
-	await page.waitForFunction(() =>
-		Boolean((window as unknown as { __heroSwiper?: unknown }).__heroSwiper),
-	)
+	await expect(shell(page)).toHaveAttribute('data-ready', 'true')
 }
 
 function realIndex(page: Page): Promise<number | undefined> {
@@ -118,7 +117,7 @@ test('keeps the slider controls in place after a View Transition round trip', as
 	const initial = await controls()
 
 	// a full document load would drop the sentinel and prove nothing about the stylesheet swap
-	type Probe = { __heroSwiper?: unknown; __vtSentinel?: boolean }
+	type Probe = { __vtSentinel?: boolean }
 	const sentinelSurvives = () =>
 		page.evaluate(() => (window as unknown as Probe).__vtSentinel === true)
 	await page.evaluate(() => {
@@ -127,10 +126,6 @@ test('keeps the slider controls in place after a View Transition round trip', as
 
 	await visitInnerAndReturn(page)
 	expect(await sentinelSurvives()).toBe(true)
-	await page.evaluate(() => {
-		delete (window as unknown as Probe).__heroSwiper
-	})
-
 	await page.goBack()
 	await expect(page).toHaveURL(endsWith(HOME))
 	await waitForSwiper(page)
@@ -175,9 +170,6 @@ test('social icons change color on hover and keyboard focus, also after a View T
 	const initial = await states()
 
 	await visitInnerAndReturn(page)
-	await page.evaluate(() => {
-		delete (window as unknown as { __heroSwiper?: unknown }).__heroSwiper
-	})
 	await page.goBack()
 	await expect(page).toHaveURL(endsWith(HOME))
 	await waitForSwiper(page)
@@ -246,7 +238,9 @@ test('does not start autoplay on menu close under reduced motion', async ({ page
 	await page.emulateMedia({ reducedMotion: 'reduce' })
 	await page.goto(HOME)
 	// reduced motion is a terminal pause: autoplay never starts
+	await waitForSwiper(page)
 	await expect(shell(page)).toHaveAttribute('data-autoplay-running', 'false')
+	await expect(page.locator('.hero-autoplay-toggle')).toBeHidden()
 
 	await openMenu(page)
 	await closeMenu(page)
@@ -259,8 +253,11 @@ test('keeps a user-paused slider paused across menu open/close', async ({ page }
 	await expect(shell(page)).toHaveAttribute('data-autoplay-running', 'true')
 
 	// the explicit user pause required by WCAG 2.2.2
-	await page.locator('.hero-autoplay-toggle').click()
+	const toggle = page.locator('.hero-autoplay-toggle')
+	await expect(toggle.locator('svg:visible')).toHaveAttribute('data-icon', 'pause')
+	await toggle.click()
 	await expect(shell(page)).toHaveAttribute('data-autoplay-running', 'false')
+	await expect(toggle.locator('svg:visible')).toHaveAttribute('data-icon', 'play')
 
 	await openMenu(page)
 	await closeMenu(page)

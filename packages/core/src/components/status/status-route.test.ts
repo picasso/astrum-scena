@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { getContainerRenderer } from '@astrojs/react/container-renderer'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
-import { loadRenderers } from 'astro:container'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { SERVICE_COPY_LOCALE } from '../../config/locale-schema.ts'
@@ -50,9 +48,7 @@ vi.mock('astro:content', async () => {
 // so the whole page renders in the vitest container
 let html: string
 beforeAll(async () => {
-	const container = await AstroContainer.create({
-		renderers: await loadRenderers([getContainerRenderer()]),
-	})
+	const container = await AstroContainer.create()
 	html = await container.renderToString(Status, {
 		request: new Request('https://site.test/status/'),
 	})

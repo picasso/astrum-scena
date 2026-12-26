@@ -63,7 +63,7 @@ function createLanguageService(source: string): ts.LanguageService {
 		...parsed.options,
 		noEmit: true,
 		jsx: ts.JsxEmit.ReactJSX,
-		jsxImportSource: 'react',
+		jsxImportSource: 'astro',
 		strict: true,
 		checkJs: true,
 		allowJs: true,

@@ -23,7 +23,7 @@
 		height: 100dvh;
 	}
 
-	/* Before hydration the slides stack and the last one shows; Swiper then snaps to the first, which
+	/* Before the script starts the slides stack and the last one shows; Swiper then snaps to the first, which
 	   flickers on refresh. Show only the first slide until init. */
 	.hero-swiper:not(.swiper-initialized) .swiper-slide {
 		opacity: 0;
@@ -65,6 +65,11 @@
 		width: 16px;
 		height: 16px;
 		display: block;
+	}
+
+	.hero-autoplay-toggle[aria-pressed='false'] [data-icon='play'],
+	.hero-autoplay-toggle[aria-pressed='true'] [data-icon='pause'] {
+		display: none;
 	}
 
 	.hero-swiper .swiper-slide {
@@ -366,14 +371,14 @@
 			align-self: flex-start;
 		}
 
-		/* data-active-align is set by the island (src/ui/hero-slider.tsx); left-aligned text moves the
+		/* data-active-align is set by the script (src/lib/hero/slider-client.ts); left-aligned text moves the
 		   bullets right so they do not overlap it. */
 		.hero-shell[data-active-align='left'] .hero-swiper .swiper-pagination {
 			left: auto;
 			right: var(--fs-edge, 1.5rem);
 		}
 
-		/* The island restarts .hero-pagination-shift on a side change and swaps data-active-align
+		/* The script restarts .hero-pagination-shift on a side change and swaps data-active-align
 		   during the hidden 45–55% window, so the bullets crossfade instead of sliding. */
 		@media (prefers-reduced-motion: no-preference) {
 			.hero-swiper .swiper-pagination.hero-pagination-shift {
@@ -424,7 +429,7 @@
 	   the same delay so it plays as the image appears. */
 	@media (prefers-reduced-motion: no-preference) {
 		/* Until the first slide change the server-rendered text is already painted; an entrance fade
-		   here would hide the visible H1 and push LCP to hydration. The island sets .hero-navigated on
+		   here would hide the visible H1 and push LCP to the script. The script sets .hero-navigated on
 		   the first change. */
 		.hero-swiper.swiper-initialized:not(.hero-navigated) .swiper-slide-active .hero-heading,
 		.hero-swiper.swiper-initialized:not(.hero-navigated) .swiper-slide-active .hero-cta,

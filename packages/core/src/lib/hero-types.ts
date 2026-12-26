@@ -20,8 +20,7 @@ export type HeroPictureSource = {
 	srcset: string
 }
 
-// the server builds the `<picture>` sources from the active manifest, so the island never sees
-// object keys or synthesizes `/hero/*`
+// what the slider's markup draws of a slide, its `<picture>` sources built from the active manifest
 export type HeroSlideView = {
 	id: string
 	align: 'left' | 'right'

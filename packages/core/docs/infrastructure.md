@@ -366,7 +366,15 @@ from the owner's machine, on the commit that was deployed:
 - after a change in Cloudflare that no commit shows: a DNS record, a redirect or cache rule, a WAF
   rule, a secret of the Pages project;
 - after moving the site to a new domain or a new release of the core;
-- on another deployment, with `--origin https://<hash>.<project>.pages.dev`.
+- on another deployment, with `--origin https://<hash>.<project>.pages.dev`;
+- after a rollback, on a copy of the site at the release production now serves:
+
+    ```sh
+    pnpm exec astrum-scena live check --root <copy of that release> --www --analytics
+    ```
+
+    The installed core may be newer than the release: of the copy's `site.lock.yaml` the check reads only
+    `origin`, `content.locales` and `images.publicOrigin`, so a key a later core removed does not stop it.
 
 It is not a job of the CI workflow, and a deploy does not wait for it. What a green run does not prove:
 

@@ -89,7 +89,6 @@ const NESTED_ROUTE = '/en/portfolio/coastal-light/'
 
 let container: AstroContainer
 beforeAll(async () => {
-	// no React renderer: a React island in the shell (the menu once was one) fails the render
 	container = await AstroContainer.create()
 })
 
@@ -481,8 +480,8 @@ describe('a site with a locale the core has no text for', () => {
 	})
 })
 
-describe('MenuOverlay without React', () => {
-	// the menu is a native script; an island would bring the React renderer to every page
+describe('MenuOverlay without an island', () => {
+	// the menu is a native script; an island would bring a framework's renderer to every page
 	it('renders the overlay in the header and on the fullscreen home without an island', async () => {
 		const header = await container.renderToString(SiteHeader, { props: { lang: 'en' } })
 		const home = await container.renderToString(Fullscreen, {

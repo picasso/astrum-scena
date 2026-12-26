@@ -760,6 +760,7 @@ async function assertBuiltFromTarball(site: string, runBin: BinRunner): Promise<
 	const albums = loadDemoAlbums(site)
 	assertDemoPages(dist, locales, albums)
 	assertDemoImages(dist, locales, albums, loadFeaturedSlideCount(site))
+	assertNoIslands(dist, locales)
 	const drafts = await loadDrafts(site)
 	assertDraftPages(dist, locales, drafts)
 	assertUnlistedCoverage(locales, await unlistedRoutes(site, loadSiteConfig(site)))
@@ -1093,6 +1094,25 @@ export function assertDemoImages(
 			if (!existsSync(join(dist, url))) missing.add(url)
 	if (missing.size > 0) problems.push(`dist lacks images: ${[...missing].sort().join(', ')}`)
 	if (problems.length > 0) throw new Error(`demo images:\n  ${problems.join('\n  ')}`)
+}
+
+// what the core's own scripts run on, by the page of each locale that has it
+const SCRIPTED_MARKUP: Readonly<Record<string, string>> = {
+	'': '<div class="swiper-slide"',
+	'contacts/': '<form class="contact-form"',
+}
+
+// no page of the build has an island, which would bring a UI framework to the browser, while the
+// slides and the contact form are in the HTML
+export function assertNoIslands(dist: string, locales: readonly string[]): void {
+	const problems = htmlFiles(dist)
+		.filter((file) => readFileSync(join(dist, file), 'utf8').includes('<astro-island'))
+		.map((file) => `${file} has an astro-island`)
+	for (const [segment, markup] of Object.entries(SCRIPTED_MARKUP))
+		for (const page of localePages(locales, [segment]))
+			if (!readFileSync(join(dist, page), 'utf8').includes(markup))
+				problems.push(`${page} lacks ${markup}…`)
+	if (problems.length > 0) throw new Error(`demo islands:\n  ${problems.join('\n  ')}`)
 }
 
 // an unknown token the theme check of the installed core must reject in a real build

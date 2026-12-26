@@ -269,7 +269,8 @@ CSS и корень сайта из `config.root` для альбомов и `si
   свежую версию (`pnpm add`, правка диапазона и `pnpm install`) дописывает её в
   `minimumReleaseAgeExclude` в `pnpm-workspace.yaml` и ставит её (Д4); diff этого файла — ожидаемая
   часть обновления.
-- `@astrojs/react`, `astro`, `react`, `react-dom` — peer-зависимости ядра; сайт объявляет их сам.
+- `astro` — peer-зависимость ядра; сайт объявляет её сам. До 0.12.0 ими были ещё `@astrojs/react`,
+  `react` и `react-dom`: ядро перестало использовать React ([ADR-0001](0001-astro-as-engine.md)).
   pnpm по умолчанию молча доставляет peer, поэтому шаблон сайта держит их явно в `dependencies`.
 - `outDir` сборки лежит под cwd `astro build`: cwd — корень сайта или его предок, а не подкаталог
   вроде `<site>/scripts`. Пути сравниваются как строки, поэтому `--root` через симлинк при cwd в

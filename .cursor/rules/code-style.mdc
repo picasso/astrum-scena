@@ -6,7 +6,7 @@ alwaysApply: true
 
 # Code Implementation Guidelines
 
-Adapted from neuro-hub for an Astro + React-islands project. Docs prose is Russian; code is English.
+Adapted from neuro-hub for an Astro project without a UI framework. Docs prose is Russian; code is English.
 
 Two source trees: the core engine in `packages/core/src/` and the site's files under the site root
 (`demo/` in this repo): `site.yaml` at the root and the `src/...` layout (`src/theme/theme.css`,
@@ -26,8 +26,9 @@ Two source trees: the core engine in `packages/core/src/` and the site's files u
 ## Astro-specific
 
 - `.astro` components render at build (server) and ship zero JS by default — treat them like server components.
-- Add client JS only via React islands with `client:*` directives (`client:load` / `client:visible` / `client:idle`); choose the laziest that works.
-- No app-wide client state; state lives inside a single island. React hooks only inside islands.
+- Add client JS only via a component's `<script>`: a small one inline in the `.astro` file, a larger one in a `.ts` module it imports. No React or other UI framework and no `client:*` directives.
+- A script survives View Transitions: it binds on `astro:page-load` and drops its timers and `window` listeners on `astro:before-swap` (`mountOnEachPage` in `src/lib/page-lifecycle.ts`).
+- The server renders the markup; texts and settings reach the script through `data-*`, dynamic pieces through `<template>`. No app-wide client state.
 - Own `sharp` pipeline for photos; `astro:assets` only for small UI images.
 - No test files under `src/pages/` of the core or the site: every file there becomes a route.
 
