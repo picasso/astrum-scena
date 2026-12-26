@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
 ### Changed
 
 - The slider of the home page and the contact form are plain scripts over the markup the server renders, no longer React islands. They look and behave as before, and the two pages load about 200 KB less JavaScript (before compression). A contact form submitted before its script runs no longer puts the message into the URL. A script or a test of the site that waited for `astro-island` waits for `data-ready` on `.hero-shell` and `.contact-form` instead.
