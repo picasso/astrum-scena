@@ -4,6 +4,7 @@ import '../../styles/pages/contacts.css'
 
 import { getEntry } from 'astro:content'
 
+import ContactForm from '../../components/contact-form.astro'
 import ResponsivePicture from '../../components/portfolio/responsive-picture.astro'
 import type { Locale } from '../../config/locale-schema.ts'
 import { site } from '../../config/site.ts'
@@ -19,13 +20,11 @@ import { bannerPhotoId, footerPromoContext } from '../../lib/portfolio/footer-pr
 import { buildLocaleMeta } from '../../lib/portfolio/page-meta.ts'
 import { contactsAsideSizes } from '../../lib/portfolio/sizes.ts'
 import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
-import { ContactForm } from '../../ui/contact-form.tsx'
 
 // port of the legacy `[x_row] 1/4 image + 3/4 form` layout, the image share now set by
 // `contacts.aside.width`. The `medium` width keeps the form column within the form's prose limit;
-// at the shipped aside width the form fills it with no gap on the right. The form hydrates on load,
-// which narrows the window in which a native submit can beat validation and preventDefault; it posts
-// to the Cloudflare Pages Function `/api/contact` with Turnstile.
+// at the shipped aside width the form fills it with no gap on the right. The form posts to
+// the Cloudflare Pages Function `/api/contact` with Turnstile.
 export function getStaticPaths() {
 	return localizedStaticPaths(site.content.locales)
 }
@@ -77,10 +76,12 @@ const asideFrameStyle = asideAspect
 // only the public site key is exposed; the secret lives in the Function. Until the owner sets it the
 // form still renders, and the server rejects the empty token.
 const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? ''
-const strings = {
+const labels = {
 	name: t('contact.name'),
 	email: t('contact.email'),
 	message: t('contact.message'),
+}
+const strings = {
 	send: t('contact.send'),
 	sending: t('contact.sending'),
 	verifying: t('contact.verifying'),
@@ -138,9 +139,9 @@ const footerPromo = footerPromoContext(
 		}
 		<div class="contacts__main">
 			<ContactForm
-				client:load
 				locale={locale}
 				siteKey={siteKey}
+				labels={labels}
 				strings={strings}
 				subheading={t('contacts.intro')}
 				privacyNotice={{

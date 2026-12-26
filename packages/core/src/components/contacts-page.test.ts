@@ -1,6 +1,4 @@
-import { getContainerRenderer } from '@astrojs/react/container-renderer'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
-import { loadRenderers } from 'astro:container'
 import { describe, expect, it, vi } from 'vitest'
 
 import { site } from '../config/site.ts'
@@ -54,7 +52,6 @@ describe('contacts page', () => {
 		expect(expected).not.toBe(contactsAsideSizes(aside.width, scale))
 		const container = await AstroContainer.create({
 			astroConfig: { site: site.origin },
-			renderers: await loadRenderers([getContainerRenderer()]),
 		})
 		const html = await container.renderToString(Contacts, {
 			props: { locale: site.content.locales[0] },

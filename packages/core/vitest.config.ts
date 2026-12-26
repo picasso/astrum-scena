@@ -18,7 +18,7 @@ export default getViteConfig(
 			// the Vite root is the site root, as in a site build: root-relative site files resolve from it
 			root: DEMO_ROOT,
 			dir: CORE_DIR,
-			include: ['src/**/*.test.{ts,tsx}'],
+			include: ['src/**/*.test.ts'],
 			// the gate tests copy the demo and spawn git and node, as the scripts project's do
 			testTimeout: 30_000,
 			hookTimeout: 30_000,

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { href, type Lang, locales, referenceLocale, t } from './helpers.ts'
+import { endsWith, href, type Lang, locales, referenceLocale, t } from './helpers.ts'
 import {
 	expectNoExternalRequests,
 	failUpstream,
@@ -16,7 +16,8 @@ import {
 	TURNSTILE_TOKEN,
 	upstreamCalls,
 	VALID_FIELDS,
-	waitForHydratedForm,
+	waitForForm,
+	waitForTurnstile,
 } from './pages.ts'
 
 // the contact form of the packed demo against its Pages Function under `wrangler pages dev`: the
@@ -30,7 +31,7 @@ let external: string[] = []
 async function openContacts(page: Page, lang: Lang): Promise<void> {
 	external = await guardNetwork(page)
 	await page.goto(href(lang, 'contacts'))
-	await waitForHydratedForm(page)
+	await waitForForm(page)
 }
 
 test.beforeEach(async ({ request }) => {
@@ -74,6 +75,51 @@ test('client validation blocks the submit and focuses the first field', async ({
 // from the top of the document, since focusing a field may scroll the page
 const submitTop = (page: Page): Promise<number> =>
 	form.submit(page).evaluate((button) => button.getBoundingClientRect().top + window.scrollY)
+
+test('the server markup is not marked ready without the script', async ({ page }) => {
+	await page.route('**/*.js', (route) => route.abort())
+	await page.goto(href(referenceLocale, 'contacts'))
+	await expect(form.submit(page)).toBeVisible()
+	await expect(page.locator('.contact-form')).not.toHaveAttribute('data-ready')
+})
+
+test('the form works after a View Transition brings it and brings it back', async ({
+	page,
+	request,
+}) => {
+	external = await guardNetwork(page)
+	await page.goto(href(referenceLocale, 'portfolio'))
+	// a full document load would drop the sentinel
+	type Probe = { __vtSentinel?: boolean }
+	await page.evaluate(() => {
+		;(window as unknown as Probe).__vtSentinel = true
+	})
+	const visit = async (segment: string) => {
+		await page.evaluate(
+			(target) => {
+				const link = document.createElement('a')
+				link.href = target
+				document.body.append(link)
+				link.click()
+			},
+			href(referenceLocale, segment),
+		)
+		await expect(page).toHaveURL(endsWith(href(referenceLocale, segment)))
+	}
+	await visit('contacts')
+	await waitForForm(page)
+	await form.name(page).focus()
+	await waitForTurnstile(page)
+
+	await visit('portfolio')
+	await expect(page.locator('.contact-form')).toHaveCount(0)
+	await visit('contacts')
+	await fillValid(page)
+	expect((await submitForm(page)).status).toBe(200)
+	await expect(form.success(page)).toBeFocused()
+	expect(await upstreamCalls(request)).toEqual({ siteverify: 1, telegram: 1 })
+	expect(await page.evaluate(() => (window as unknown as Probe).__vtSentinel)).toBe(true)
+})
 
 test('the submit button stays in place when the Turnstile widget renders and resets', async ({
 	page,
@@ -183,5 +229,6 @@ for (const lang of locales) {
 		expect(sent?.botToken).toBe(PAGES_BINDINGS.TELEGRAM_BOT_TOKEN)
 		expect(sent?.chatId).toBe(PAGES_BINDINGS.TELEGRAM_CHAT_ID)
 		expect(sent?.text).toEqual(expect.stringContaining(VALID_FIELDS.message))
+		expect(String(sent?.text).split('\n')[0]).toContain(`(${lang})`)
 	})
 }

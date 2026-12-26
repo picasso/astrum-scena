@@ -10,7 +10,6 @@
 /* Tests and fixtures stay out of the published package (`files` in package.json), so they stay out of
  * the sources too: a class name in a test must not change the workspace CSS against an installed one. */
 @source not '../**/*.test.ts';
-@source not '../**/*.test.tsx';
 @source not '../**/__fixtures__';
 
 /* The theme and the layout tokens are site files: a leading `/` resolves from the Vite root, which is

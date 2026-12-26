@@ -61,7 +61,6 @@
 		"templates",
 		"THIRD_PARTY_NOTICES.md",
 		"!src/**/*.test.ts",
-		"!src/**/*.test.tsx",
 		"!src/**/__fixtures__"
 	],
 	"publishConfig": {
@@ -97,15 +96,12 @@
 		"yaml": "^2.9.0"
 	},
 	"peerDependencies": {
-		"@astrojs/react": "^6.0.1",
 		"@aws-sdk/client-s3": "^3.1169.0",
 		"astro": "^7.1.1",
 		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"markdownlint-cli2": "^0.23.1",
 		"prettier": "^3.9.5",
 		"prettier-plugin-astro": "^0.14.1",
-		"react": "^19.2.7",
-		"react-dom": "^19.2.7",
 		"typescript-eslint": "^8.72.0"
 	},
 	"peerDependenciesMeta": {
@@ -130,18 +126,12 @@
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
-		"@astrojs/react": "^6.0.1",
 		"@tailwindcss/node": "4.3.3",
 		"@tailwindcss/oxide": "4.3.3",
 		"@testing-library/dom": "^10.4.1",
-		"@testing-library/react": "^16.3.2",
 		"@testing-library/user-event": "^14.6.3",
-		"@types/react": "^19.2.17",
-		"@types/react-dom": "^19.2.3",
 		"astro": "^7.1.1",
 		"jsdom": "^30.0.1",
-		"react": "^19.2.7",
-		"react-dom": "^19.2.7",
 		"typescript": "^6.0.3"
 	}
 }

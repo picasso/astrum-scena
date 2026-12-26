@@ -1,0 +1,166 @@
+---
+import './contact-form.css'
+
+import type { Locale } from '../config/locale-schema.ts'
+import type { ContactStrings } from '../lib/contact/form-client.ts'
+
+type Props = {
+	locale: Locale
+	siteKey: string
+	labels: { name: string; email: string; message: string }
+	// the texts of the form's states, which the script shows
+	strings: ContactStrings
+	// legacy `.cplus-subheading`: shares the top slot with the status banner, hidden while it shows
+	subheading: string
+	privacyNotice: { lead: string; label: string; href: string }
+}
+
+const { locale, siteKey, labels, strings, subheading, privacyNotice } = Astro.props
+const id = (key: string) => `contact-form-${key}`
+---
+
+{
+	/* `method` matters only before the script takes over the submit: a GET would put the message and the
+    email into the URL */
+}
+<form
+	class="contact-form"
+	method="post"
+	novalidate
+	data-locale={locale}
+	data-site-key={siteKey}
+	data-strings={JSON.stringify(strings)}
+>
+	{
+		/* one reserved slot, as in the legacy form, so the fields never jump: the intro at rest, the
+        spinner while sending, the status banner after; only one shows at a time */
+	}
+	<div class="contact-form__masthead">
+		<p class="contact-form__summary" role="status" aria-live="polite" tabindex="-1">
+			<span></span>
+		</p>
+		{
+			/* reuses the `:::note` info-tone markup and CSS with i18n text; `is-concealed` hides it by
+            visibility, not `hidden`, because preflight makes `[hidden]` display:none !important and the
+            intro must keep the slot height */
+		}
+		<div class="note note--info contact-form__subheading" role="note">
+			<span class="note__icon" aria-hidden="true">
+				{
+					/* legacy `mail.svg` from the approved `sources/_minified/icons` set, with its fixed fill
+                    replaced by currentColor so the info-tone `.note__icon` colours it */
+				}
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path
+						fill="currentColor"
+						d="M19 5.5H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-9.684 7.316l1.602 1.4c.305.266.691.398 1.082.398.391 0 .777-.133 1.082-.398l1.602-1.4-.037.037 3.646 3.646H5.707l3.646-3.646-.037-.037zM5 15.793V9.04l3.602 3.151L5 15.793zm10.398-3.602L19 9.04v6.75l-3.602-3.599zM19 7.5v.21l-6.576 5.754a.68.68 0 0 1-.848 0L5 7.71V7.5h14z"
+					></path>
+				</svg>
+			</span>
+			<div class="contact-form__subheading-copy">
+				<p>
+					{subheading}
+					{privacyNotice.lead}
+					<a href={privacyNotice.href}>{privacyNotice.label}</a>.
+				</p>
+			</div>
+		</div>
+	</div>
+
+	{
+		/* the asterisks are decorative: `required` on the control tells AT; CSS colours them by state */
+	}
+	<div class="contact-form__field is-idle">
+		<label class="contact-form__label" for={id('name')}
+			>{labels.name}<span class="contact-form__req" aria-hidden="true"> *</span></label
+		>
+		<input
+			id={id('name')}
+			class="contact-form__input"
+			name="name"
+			type="text"
+			autocomplete="name"
+			required
+		/>
+	</div>
+
+	<div class="contact-form__field is-idle">
+		<label class="contact-form__label" for={id('email')}
+			>{labels.email}<span class="contact-form__req" aria-hidden="true"> *</span></label
+		>
+		<input
+			id={id('email')}
+			class="contact-form__input"
+			name="email"
+			type="email"
+			autocomplete="email"
+			required
+		/>
+	</div>
+
+	<div class="contact-form__field is-idle">
+		<label class="contact-form__label" for={id('message')}
+			>{labels.message}<span class="contact-form__req" aria-hidden="true"> *</span></label
+		>
+		<textarea
+			id={id('message')}
+			class="contact-form__input contact-form__textarea"
+			name="message"
+			rows="6"
+			required></textarea>
+	</div>
+
+	{/* honeypot: bots fill it, people and AT never reach it */}
+	<div class="contact-form__hp" aria-hidden="true">
+		<label for={id('company')}>Company</label>
+		<input id={id('company')} name="company" type="text" tabindex="-1" autocomplete="off" />
+	</div>
+
+	{/* the legacy form has no "* required fields" note */}
+	<div class:list={['contact-form__turnstile', { 'is-reserved': siteKey }]}></div>
+
+	<div class="contact-form__actions">
+		<button
+			class="contact-form__submit"
+			type="submit"
+			aria-busy="false"
+			set:text={strings.send}
+		/>
+	</div>
+
+	{/* what the script adds to the form by its state */}
+	<template data-piece="error"><span class="contact-form__error"></span></template>
+	<template data-piece="loader">
+		<div class="contact-form__loader" aria-hidden="true">
+			<span class="contact-form__ring"></span>
+		</div>
+	</template>
+	<template data-piece="success-icon">
+		<svg class="contact-form__summary-icon" viewBox="0 0 24 24" aria-hidden="true">
+			<rect
+				x="2"
+				y="5"
+				width="20"
+				height="14"
+				rx="2"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"></rect>
+			<path d="M3 7l9 6 9-6" fill="none" stroke="currentColor" stroke-width="2"></path>
+		</svg>
+	</template>
+	<template data-piece="error-icon">
+		<svg class="contact-form__summary-icon" viewBox="0 0 24 24" aria-hidden="true">
+			<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"
+			></circle>
+			<path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="2"></path>
+		</svg>
+	</template>
+</form>
+
+<script>
+	import { mountContactForm } from '../lib/contact/form-client.ts'
+	import { mountOnEachPage } from '../lib/page-lifecycle.ts'
+
+	mountOnEachPage('.contact-form', mountContactForm)
+</script>

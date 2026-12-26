@@ -74,6 +74,7 @@ import {
 	assertInstallWritesContactWrappers,
 	assertMdxComponentTypes,
 	assertNoCourses,
+	assertNoIslands,
 	assertOneLocaleBuild,
 	assertSiteEslint,
 	assertSiteFormatters,
@@ -693,6 +694,35 @@ describe('assertDemoImages', () => {
 		withDist(site({ 'en/index.html': empty }), (dist) =>
 			expect(() => assertDemoImages(dist, ['en', 'ru'], ALBUMS, 2)).toThrow(
 				'en/index.html renders 0 slides, featured/home.yaml has 2',
+			),
+		)
+	})
+})
+
+describe('assertNoIslands', () => {
+	const pages = {
+		'en/index.html': '<div class="swiper-slide" style="background-color:#000"></div>',
+		'en/contacts/index.html': '<form class="contact-form" method="post"></form>',
+		'status/index.html': '<h1>Status</h1>',
+	}
+
+	it('passes a build with the slides and the form and no island', () => {
+		withDist(pages, (dist) => expect(() => assertNoIslands(dist, ['en'])).not.toThrow())
+	})
+
+	it('names every page with an island', () => {
+		const island = '<astro-island client="load"></astro-island>'
+		withDist({ ...pages, 'status/index.html': island }, (dist) =>
+			expect(() => assertNoIslands(dist, ['en'])).toThrow(
+				'demo islands:\n  status/index.html has an astro-island',
+			),
+		)
+	})
+
+	it('names a page whose slides or form are missing', () => {
+		withDist({ ...pages, 'en/index.html': '', 'en/contacts/index.html': '' }, (dist) =>
+			expect(() => assertNoIslands(dist, ['en'])).toThrow(
+				/en\/index\.html lacks .*swiper-slide[^]*en\/contacts\/index\.html lacks .*contact-form/,
 			),
 		)
 	})

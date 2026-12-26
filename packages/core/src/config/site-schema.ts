@@ -770,6 +770,13 @@ const viewerSchema = z
 	.prefault({})
 	.meta({ description: 'The full-screen photo viewer.' })
 
+// a tuple with a rest element types the list as non-empty
+export const localesSchema = z
+	.tuple([localeCodeSchema], localeCodeSchema)
+	.refine((locales) => new Set(locales).size === locales.length, {
+		message: 'content.locales must not repeat a locale',
+	})
+
 // `locales` lists the site's locales; its order is the language switcher order and its first entry the
 // default locale (x-default, Astro `defaultLocale`). The reference locale (ADR-0013) is the only source
 // of Tier-1 document-level fields (coverId, publishedAt, legacyId, courseStatus, unlisted). `catalog` overrides fields of
@@ -778,16 +785,10 @@ const viewerSchema = z
 // `taxonomy` holds the enumerations of the content's taxonomy (config/taxonomy.ts).
 const contentConfigSchema = z
 	.object({
-		// a tuple with a rest element types the list as non-empty
-		locales: z
-			.tuple([localeCodeSchema], localeCodeSchema)
-			.refine((locales) => new Set(locales).size === locales.length, {
-				message: 'content.locales must not repeat a locale',
-			})
-			.meta({
-				description:
-					'The locale codes of the site, each two or three lowercase letters: their order is the order of the language switcher, and the first is the default locale.',
-			}),
+		locales: localesSchema.meta({
+			description:
+				'The locale codes of the site, each two or three lowercase letters: their order is the order of the language switcher, and the first is the default locale.',
+		}),
 		referenceLocale: localeCodeSchema.meta({
 			description:
 				'The locale the content is written in first, one of `locales`; only its documents carry the fields shared by every translation (`coverId`, `publishedAt`, `legacyId`, `courseStatus`, `unlisted`).',
@@ -822,7 +823,7 @@ const contentConfigSchema = z
 
 // the canonical production origin (`site`, canonical URLs, sitemap, robots.txt): an https origin with
 // nothing after the host, so `new URL(path, origin)` never drops or doubles a segment
-const originSchema = z
+export const originSchema = z
 	.string()
 	.refine((value) => URL.canParse(value) && new URL(value).protocol === 'https:', {
 		message: 'origin must be an https URL',

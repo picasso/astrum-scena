@@ -23,7 +23,7 @@ yet allowed the build script of esbuild; `pnpm exec` already works, and `pnpm ap
 allows the script before `init`:
 
 ```sh
-pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z 'astro@^7.1.1' 'react@^19.2.7' 'react-dom@^19.2.7' '@astrojs/react@^6.0.1'
+pnpm add --save-exact @picasso-ai/astrum-scena@0.y.z 'astro@^7.1.1'
 pnpm approve-builds esbuild
 pnpm exec astrum-scena init
 ```

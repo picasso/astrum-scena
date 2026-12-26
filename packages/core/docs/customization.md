@@ -291,7 +291,8 @@ these that does the job ([why](https://github.com/picasso/astrum-scena/blob/main
 1. CSS: hover, transitions, `@keyframes`, `scroll-behavior`. It sends no JavaScript to the browser.
 2. A native API in a small script of the component: `IntersectionObserver` for what appears on
    scroll, `scrollIntoView`, the Web Animations API.
-3. A small React island, hydrated as late as it can be, for state that the first two cannot hold.
+3. A small module of plain TypeScript that the script imports, for state that the first two cannot
+   hold. The core brings no UI framework, and its own slider and contact form are written this way.
 
 The slider of the home page (Swiper) and the fullscreen viewer (PhotoSwipe) are the core's own; a site
 sets them in `site.yaml` instead of adding a second library.

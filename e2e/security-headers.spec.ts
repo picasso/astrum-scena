@@ -295,7 +295,10 @@ test('the recorder reports a script the policy blocks', async ({ page }) => {
 	).toBeUndefined()
 })
 
-// a direct load of one page per route, its islands hydrated
+// the components whose script marks them once it runs
+const SCRIPTED = '.hero-shell, .contact-form'
+
+// a direct load of one page per route
 for (const [template, path] of samples)
 	test(`${template} loads under the policy (${path})`, async ({ page }) => {
 		const response = await page.goto(path)
@@ -307,16 +310,20 @@ for (const [template, path] of samples)
 		// a page without the policy would raise no violation
 		const csp = CSP_HEADER.toLowerCase()
 		expect(response!.headers()[csp], `${CSP_HEADER} on ${path}`).toBe(siteWideHeaders()[csp])
-		await expect(page.locator('astro-island[ssr]')).toHaveCount(0)
+		for (const component of await page.locator(SCRIPTED).all())
+			await expect(component).toHaveAttribute('data-ready', 'true')
 		await expectNoViolations(page)
 	})
 
-test('home hydrates its islands under the policy', async ({ page }) => {
-	await page.goto(href(lang, ''))
-	await expect(page.locator('astro-island')).not.toHaveCount(0)
-	await expect(page.locator('astro-island[ssr]')).toHaveCount(0)
-	await expectNoViolations(page)
-})
+for (const [segment, selector] of [
+	['', '.hero-shell'],
+	['contacts', '.contact-form'],
+] as const)
+	test(`the script of ${selector} runs under the policy`, async ({ page }) => {
+		await page.goto(href(lang, segment))
+		await expect(page.locator(selector)).toHaveAttribute('data-ready', 'true')
+		await expectNoViolations(page)
+	})
 
 test('an album opens the viewer under the policy', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' })

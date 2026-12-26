@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -153,12 +154,46 @@ describe('astrumScena integration', () => {
 		expect(patterns).toHaveLength(new Set(patterns).size)
 	})
 
-	it('registers the React renderer resolved from the site, MDX, sitemap and site files', async () => {
+	it('registers MDX, sitemap and site files, and no UI framework', async () => {
 		const { config } = await setUp(siteRoot)
 		const names = (config.integrations ?? [])
 			.flat()
 			.map((integration) => (integration ? integration.name : undefined))
-		expect(names).toEqual(['@astrojs/react', '@astrojs/mdx', '@astrojs/sitemap', 'site-files'])
+		expect(names).toEqual(['@astrojs/mdx', '@astrojs/sitemap', 'site-files'])
+	})
+
+	it('needs no UI framework: no manifest declares React and no source imports it', () => {
+		const REACT = /^(?:react|react-dom|@astrojs\/react)(?:\/|$)/
+		for (const root of [CORE_ROOT, siteRoot]) {
+			const manifest = JSON.parse(
+				readFileSync(path.join(root, 'package.json'), 'utf8'),
+			) as Record<string, Record<string, string> | undefined>
+			const declared = [
+				'dependencies',
+				'devDependencies',
+				'peerDependencies',
+				'optionalDependencies',
+			].flatMap((section) => Object.keys(manifest[section] ?? {}))
+			expect(declared).toContain('astro')
+			expect(declared.filter((name) => REACT.test(name))).toEqual([])
+		}
+
+		const src = path.join(CORE_ROOT, 'src')
+		const imports = readdirSync(src, { recursive: true, encoding: 'utf8' })
+			.filter((file) => /\.(?:astro|[jt]sx?|mjs)$/.test(file))
+			.flatMap((file) =>
+				[
+					...readFileSync(path.join(src, file), 'utf8').matchAll(
+						/\b(?:from|import|import\()\s*['"]([^'"]+)['"]/g,
+					),
+				].map(([, specifier]) => ({ file, specifier: specifier! })),
+			)
+		expect(imports).toContainEqual({ file: 'lib/hero/slider-client.ts', specifier: 'swiper' })
+		expect(
+			imports.filter(
+				({ specifier }) => REACT.test(specifier) || specifier === 'swiper/react',
+			),
+		).toEqual([])
 	})
 
 	it('serves the site root from config.root, never from cwd', async () => {

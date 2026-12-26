@@ -4,7 +4,7 @@ import { z } from 'astro/zod'
 
 import { localeCodeSchema } from '../../config/locale-schema.ts'
 
-// one schema for the island and the Pages Function, and the server re-validates everything;
+// one schema for the form and the Pages Function, and the server re-validates everything;
 // `astro/zod` is a thin re-export of `zod/v4`, so the worker bundle gets zod, not the Astro runtime
 //
 // limits count bytes, not characters: abuse is payload bytes, and UTF-8 multiplies them for

@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 
 import { satteri } from '@astrojs/markdown-satteri'
 import mdx from '@astrojs/mdx'
-import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
 import tailwindcss from '@tailwindcss/vite'
 import type { AstroIntegration } from 'astro'
@@ -267,8 +266,8 @@ function assertFaviconFile(site: SiteConfig, siteRoot: string, publicDir: URL) {
 		])
 }
 
-// the React renderer is a peer: Astro resolves it from the site root, so a copy bundled with the core
-// would break the build (ADR-0016)
+// the integration a site adds to `astro.config`; it registers no UI framework, so a site with islands of
+// its own adds their renderer itself
 export default function astrumScena(): AstroIntegration {
 	let siteConfigFile: string | undefined
 	let watchFiles: string[] = []
@@ -362,7 +361,6 @@ export default function astrumScena(): AstroIntegration {
 						}),
 					},
 					integrations: [
-						react(),
 						mdx(),
 						sitemap({
 							filter: createSitemapFilter(unlisted),

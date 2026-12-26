@@ -14,8 +14,8 @@ Astrum Scena core: an Astro integration for photography sites, shipped as the np
 - `packages/core` — the integration: the engine ships as source in `src/` (Vite compiles it), and only what
   runs outside Vite is built with `tsc` into `dist/`: the graph Node loads with the config (`src/index.ts`, `src/collections.ts`), the CLI the bin runs
   (`src/cli/index.ts`), the contact entry a site's Pages Functions bundle (`src/contact.ts`) and the
-  ESLint preset (`src/eslint.ts`); the list is `packages/core/tsconfig.build.json`. `astro`, `react`, `react-dom` and
-  `@astrojs/react` are its peers, declared by every site itself. Core files resolve from the package
+  ESLint preset (`src/eslint.ts`); the list is `packages/core/tsconfig.build.json`. `astro` is its
+  peer, declared by every site itself. Core files resolve from the package
   (`CORE_ROOT`), site files from `config.root` (`siteRoot`); never from `process.cwd()`.
 - `demo/` — the synthetic site, one integration call in `astro.config.mjs`; the core's unit tests run
   against it, and CI builds it from the `pnpm pack` tarball installed outside the workspace.
