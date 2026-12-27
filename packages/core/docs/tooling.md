@@ -285,7 +285,10 @@ since GitHub checks the permissions of every job of the called workflow.
   `deploy`, which is production on `main`. It deploys the same `dist` of `gates` with the Wrangler
   of the site's lockfile and `wrangler pages deploy --branch=<pull request branch>` into the Pages
   project of `wrangler.toml`, then registers a GitHub Deployment of the `preview` environment with
-  the URL Wrangler printed, so the address shows on the pull request. Without
+  the URL Wrangler printed, so the address shows on the pull request. Before that it opens the home
+  page of a locale at that URL, for up to three minutes while the upload reaches the edge, and compares
+  its build label (`<meta name="astrum-scena-build">`) with the one in `dist`: another build, an empty
+  page, an error or a redirect to a login fails the job and the Deployment, with the reason. Without
   `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` (a fork, the core's demo) the job skips with a
   notice naming the secret. A push to `main` does not start it, and `gates` says so in a notice.
 

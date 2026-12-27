@@ -24,12 +24,16 @@ vi.mock('../lib/images/public-config.ts', async (importOriginal) => {
 	}
 })
 
+const build = vi.hoisted(() => ({ commit: undefined as string | undefined }))
+vi.mock('virtual:astrum-scena/build-info', () => ({ buildInfo: build }))
+
 let container: AstroContainer
 beforeAll(async () => {
 	container = await AstroContainer.create()
 })
 beforeEach(() => {
 	imageOrigin.current = undefined
+	build.commit = undefined
 })
 
 const render = () =>
@@ -43,6 +47,15 @@ describe('the html shell', () => {
 
 	it('has nothing to preconnect to when the site serves its images itself', async () => {
 		expect(await render()).not.toContain('rel="preconnect"')
+	})
+
+	it('names the commit of the build, and nothing when it is unknown', async () => {
+		expect(await render()).not.toContain('astrum-scena-build')
+		build.commit = 'c'.repeat(40)
+		// the preview check of site.yml reads the label by this very markup
+		expect(await render()).toContain(
+			`<meta name="astrum-scena-build" content="${build.commit}">`,
+		)
 	})
 
 	it('paints the favicon with the colors of the config', async () => {

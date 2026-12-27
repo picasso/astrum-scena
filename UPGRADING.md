@@ -106,6 +106,23 @@ footer.coreVersion: Version des Astrum-Scena-Kerns
 
 **Verify:** `astro build` passes without `i18n (<locale>): missing keys: footer.…`.
 
+### `preview` behind a login
+
+**Before:** The `preview` job of `site.yml` is green once Wrangler has uploaded the build, also when the
+Pages project puts its previews behind a login, such as a Cloudflare Access policy.
+
+**After:** The job then opens the home page of a locale at the address Wrangler printed and compares its
+build label with the one in `dist`. Behind a login it gets a redirect and fails, naming the host it leads
+to. A site with such a policy removes it from the previews, or runs its pull requests without the two
+Cloudflare secrets, which skips the job. A site with public previews needs no edit.
+
+**Order:** Before the first pull request on the `site.yml` of this release.
+
+**Writers:** none.
+
+**Verify:** The `preview` job of a pull request ends with the notice
+`preview: https://<hash>.<project>.pages.dev/<locale>/ serves the build <commit>`.
+
 ## [0.12.0] - 2026-12-26
 
 ### `react`, `react-dom`, `@astrojs/react`

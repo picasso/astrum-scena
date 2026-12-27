@@ -71,6 +71,11 @@ request of the same repository with `--branch` set to the pull request branch, e
 are public unless the Pages project turns on an Access policy for previews; a hash URL of an older
 deployment stays reachable until Cloudflare deletes that deployment.
 
+The `preview` job checks the published page: it opens the URL Wrangler printed and fails unless the page
+carries the commit of the `dist` it uploaded. It signs in nowhere, so with an Access policy on previews
+it gets the login page and is red: keep previews public, or leave the two Cloudflare secrets out of pull
+requests, which skips the job.
+
 ## The image bucket
 
 The derivatives live in an R2 bucket of their own:
