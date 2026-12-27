@@ -16,6 +16,15 @@ vi.mock('../config/site.ts', async () => ({
 		return config.site
 	},
 }))
+// the store of `astro:content` is filled only where `astro dev` has run, so the recent works come from
+// the demo's own entries
+vi.mock('astro:content', async () => {
+	const { siteRoot } = await import('../config/site-root.ts')
+	const { loadContentSnapshot } = await import('../lib/content/files.ts')
+	const { albums, photos } = await loadContentSnapshot(siteRoot)
+	const collections: Record<string, readonly unknown[]> = { albums, photos }
+	return { getCollection: async (name: string) => collections[name] ?? [] }
+})
 const overrides = vi.hoisted(() => ({}) as Record<string, unknown>)
 vi.mock('virtual:astrum-scena/overrides', () => ({ overrides }))
 vi.mock('virtual:astrum-scena/build-info', () => ({
