@@ -7,6 +7,10 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The contact form loads the Turnstile script again after a failed load, on the next focus or submit. Before, one failure left every submit answered with "complete the check" until the page was reloaded.
+
 ## [0.12.0] - 2026-12-26
 
 ### Changed
