@@ -738,6 +738,75 @@ jobs:
                   packageManager: pnpm
                   command: pages deploy --branch=${{ github.head_ref }}
 
+            # the published site has to be the build of this run: Cloudflare may answer with the build before
+            # it, with nothing, or with the login page of Access, and the upload is green all the same. The
+            # label is read from `dist`, since a build takes its commit where it runs, not from this event
+            - name: Check the published preview
+              if: steps.secrets.outputs.available == 'true'
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              env:
+                  WRANGLER_OUTPUT: ${{ steps.deploy.outputs.command-output }}
+              with:
+                  script: |
+                      const { existsSync, readdirSync, readFileSync } = require('node:fs')
+                      const { WRANGLER_OUTPUT = '' } = process.env
+                      const LIMIT_MS = 180_000
+                      const PAUSE_MS = 5_000
+                      const REQUEST_MS = 15_000
+                      const labelOf = (html) =>
+                          html.match(/<meta name="astrum-scena-build" content="([^"]+)"/)?.[1]
+
+                      const origin = WRANGLER_OUTPUT.match(/https:\/\/[a-z0-9.-]+\.pages\.dev/i)?.[0]
+                      if (!origin) throw new Error('preview: Wrangler printed no URL of the published site')
+                      const locale = readdirSync('dist').find((name) => {
+                          const page = `dist/${name}/index.html`
+                          return (
+                              existsSync(page) &&
+                              readFileSync(page, 'utf8').match(/<html[^>]*\slang="([^"]+)"/)?.[1] === name
+                          )
+                      })
+                      if (!locale) throw new Error('preview: dist has no home page of a locale to compare')
+                      const expected = labelOf(readFileSync(`dist/${locale}/index.html`, 'utf8'))
+                      if (!expected)
+                          throw new Error(
+                              `preview: dist/${locale}/index.html has no build label; build the site in a git checkout or with GITHUB_SHA set`,
+                          )
+
+                      const url = `${origin}/${locale}/`
+                      const deadline = Date.now() + LIMIT_MS
+                      // undefined once the page is the one of this build, else what is wrong with it
+                      const problem = async () => {
+                          try {
+                              const response = await fetch(url, {
+                                  redirect: 'manual',
+                                  signal: AbortSignal.timeout(
+                                      Math.max(1, Math.min(REQUEST_MS, deadline - Date.now())),
+                                  ),
+                              })
+                              if (response.status >= 300 && response.status < 400) {
+                                  const target = new URL(response.headers.get('location') ?? url, url).host
+                                  return `it redirects to ${target}; a preview behind a login, such as Cloudflare Access, cannot be checked`
+                              }
+                              if (response.status !== 200) return `it answers ${response.status}`
+                              const html = await response.text()
+                              if (html.trim() === '') return 'its answer is empty'
+                              const label = labelOf(html)
+                              if (!label) return 'its page has no build label'
+                              return label === expected ? undefined : `it serves the build ${label}`
+                          } catch (error) {
+                              return `the request failed: ${error.cause?.code ?? error.message}`
+                          }
+                      }
+                      // a new upload takes a while to reach the edge
+                      let reason = await problem()
+                      while (reason && Date.now() + PAUSE_MS < deadline) {
+                          await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
+                          reason = await problem()
+                      }
+                      if (reason)
+                          throw new Error(`preview: ${url} is not the build ${expected} of this run: ${reason}`)
+                      core.notice(`preview: ${url} serves the build ${expected}`)
+
             # always(), so a failed upload shows as failed in the panel instead of staying in progress
             - name: Finish GitHub deployment
               if: always() && steps.gh_deploy.outputs.deployment_id

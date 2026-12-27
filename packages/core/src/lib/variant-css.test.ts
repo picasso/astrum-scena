@@ -25,6 +25,7 @@ function site(
 		layout?: VariantCssSite['album']['layout']
 		portfolioCard?: CardPresentation
 		articleCard?: CardPresentation
+		marks?: ('badge' | 'version')[]
 	} = {},
 ): VariantCssSite {
 	const more = (card: CardPresentation) => ({ card })
@@ -37,6 +38,10 @@ function site(
 			article: more(overrides.articleCard ?? 'details'),
 			course: more('details'),
 			page: more('details'),
+		},
+		footer: {
+			badge: overrides.marks?.includes('badge') ? {} : 'off',
+			version: overrides.marks?.includes('version') ? {} : 'off',
 		},
 	} as unknown as VariantCssSite
 }
@@ -58,7 +63,18 @@ describe('selectVariantCss', () => {
 			'top-pattern': [],
 			'album-layout': ['src/components/portfolio/album-layouts/justified.css'],
 			'card-look': [],
+			'footer-mark': [],
 		})
+	})
+
+	it('selects the stylesheet of the footer badge and of the version chip only while it is on', () => {
+		const dir = VARIANT_CSS_DIRS['footer-mark']
+		expect(selectVariantCss(site({ marks: ['badge'] }), [])['footer-mark']).toEqual([
+			`${dir}/badge.css`,
+		])
+		expect(selectVariantCss(site({ marks: ['version'] }), [])['footer-mark']).toEqual([
+			`${dir}/version.css`,
+		])
 	})
 
 	it('leaves the effect and pattern modules empty when they are off', () => {

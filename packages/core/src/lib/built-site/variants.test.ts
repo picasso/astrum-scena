@@ -22,6 +22,7 @@ const EVERY: VariantFiles = {
 	'top-pattern': [],
 	'album-layout': [],
 	'card-look': [`${LOOK}/compact.css`, `${LOOK}/strip.css`],
+	'footer-mark': [],
 }
 const SOURCES: Record<string, string> = {
 	[EVERY['menu-effect'][0]!]: '.menu a:hover::after { scale: 1.1 }\n.shared { color: red }',
@@ -123,6 +124,7 @@ describe('everyVariantCss and expectedVariantCss', () => {
 				...files,
 				[`${dir('top-pattern')}/README.md`]: '',
 				[`${dir('album-layout')}/.keep`]: '',
+				[`${dir('footer-mark')}/.keep`]: '',
 			},
 			(core) => {
 				const every = everyVariantCss(core)

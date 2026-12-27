@@ -1,0 +1,118 @@
+@import '../../styles/layers.css';
+@import './mark.css';
+
+@layer components {
+	.footer-badge {
+		--badge-text: var(--color-footer-text);
+		--badge-strong: var(--color-contrast);
+		--badge-star: var(--color-accent-text);
+		--badge-plate: var(--color-accent-fixed);
+		--badge-on: var(--color-ink);
+		--badge-plate-star: var(--color-ink);
+		--badge-line: color-mix(in srgb, var(--color-footer-text) 40%, var(--color-surface));
+		--badge-backing: color-mix(in srgb, var(--color-shade) 30%, var(--color-surface));
+		--badge-frame: var(--badge-text);
+		--badge-star-fill: var(--badge-star);
+		--badge-ridge: var(--badge-text);
+		display: inline-block;
+		max-width: 100%;
+		color: var(--badge-text);
+		font-size: 14px;
+		line-height: 1.4;
+		text-decoration: none;
+	}
+
+	[data-theme='light'] .footer-badge {
+		--badge-strong: color-mix(in srgb, var(--color-contrast) 52%, var(--color-footer-text));
+		--badge-plate: var(--color-surface-fixed);
+		--badge-on: var(--color-paper);
+		--badge-plate-star: var(--color-accent-text);
+		--badge-backing: color-mix(in srgb, var(--color-paper) 72%, var(--color-surface));
+	}
+
+	.footer-badge.footer-badge--mono {
+		--badge-strong: var(--badge-text);
+		--badge-star: var(--badge-text);
+		--badge-plate: var(--badge-text);
+		--badge-on: var(--color-surface);
+		--badge-plate-star: var(--color-surface);
+	}
+
+	/* The --brand-* colors come from brand-colors.ts in the style attribute. */
+	.footer-badge.footer-badge--brand {
+		--badge-star: var(--brand-star);
+		--badge-plate: var(--brand-line);
+		--badge-on: var(--brand-strong);
+		--badge-plate-star: var(--brand-star);
+		--badge-backing: var(--brand-backing);
+	}
+
+	[data-theme='light'] .footer-badge--brand:not(.footer-badge--backed) {
+		--badge-plate: var(--brand-plate);
+	}
+
+	.footer-badge--brand.footer-badge--backed {
+		--badge-text: var(--brand-text);
+		--badge-strong: var(--brand-strong);
+		--badge-line: var(--brand-line);
+	}
+
+	.footer-badge.footer-badge--plate {
+		--badge-frame: var(--badge-on);
+		--badge-star-fill: var(--badge-plate-star);
+		--badge-ridge: var(--badge-plate);
+	}
+
+	/* The card draws its backing itself. */
+	.footer-badge--backed:not(.footer-badge--card) {
+		border: 1px solid var(--badge-line);
+		border-radius: 6px;
+		background-color: var(--badge-backing);
+		padding: 8px 10px;
+	}
+
+	.footer-badge:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 3px;
+	}
+
+	.footer-badge.footer-badge--line {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		text-align: start;
+	}
+
+	.footer-badge__star {
+		flex: none;
+	}
+
+	/* As tall as the capitals of the caption and on its baseline. */
+	.footer-badge__name {
+		display: inline-block;
+		width: auto;
+		max-width: 100%;
+		height: 0.723em;
+		vertical-align: -0.014em;
+	}
+
+	/* The widths of the design; in a narrower column the drawing shrinks with it. */
+	.footer-badge__drawing {
+		display: block;
+		width: var(--badge-width);
+		max-width: 100%;
+		height: auto;
+	}
+
+	.footer-badge--logo {
+		--badge-width: 190px;
+	}
+
+	.footer-badge--plate {
+		--badge-width: 270px;
+	}
+
+	.footer-badge--card {
+		--badge-width: 230px;
+	}
+}

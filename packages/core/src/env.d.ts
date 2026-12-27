@@ -21,3 +21,8 @@ declare module 'virtual:astrum-scena/overrides' {
 declare module 'virtual:astrum-scena/lucide-icons' {
 	export const lucideIconsDir: string
 }
+
+// served by the integration (src/index.ts): the commit and the versions its astro:config:setup read
+declare module 'virtual:astrum-scena/build-info' {
+	export const buildInfo: import('./lib/build-info.ts').BuildInfo
+}

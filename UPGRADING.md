@@ -38,6 +38,93 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
+### `site.footer.badge`, `site.footer.version`
+
+**Before:** `site.lock.yaml` has no such keys:
+
+```yaml
+# site.lock.yaml (excerpt)
+site:
+    footer:
+        recentWorks:
+            count: 6
+            favorites: 2
+            freshness: 10
+```
+
+**After:** The lock holds both, `off` unless `site.yaml` sets them, and the footer looks as before:
+
+```yaml
+# site.lock.yaml (excerpt)
+site:
+    footer:
+        recentWorks:
+            count: 6
+            favorites: 2
+            freshness: 10
+        badge: off
+        version: off
+```
+
+`site.yaml` needs no edit. To turn the two on, write `badge: {}` and `version: {}` under its `footer`;
+the chip shows the `version` of the site's `package.json`, which must have one.
+
+**Order:** Right after the bump of the core, before the first command or build: until then they fail
+with `site.lock.yaml: site.footer.badge: missing`.
+
+**Writers:** `astrum-scena config resolve` of this release rewrites `site.lock.yaml`.
+
+**Verify:** `astrum-scena check config-lock` passes, and the diff of the lock is the two keys.
+
+### `footer.madeWith`, `footer.siteVersion`, `footer.coreVersion`
+
+**Before:** A site whose `content.locales` include a locale the core has no dictionary for (the core
+ships `en` and `ru`) gives every key of the core in its `src/i18n/<locale>.yaml`, without these three:
+
+```yaml
+# src/i18n/de.yaml (excerpt)
+schemaVersion: 1
+footer.privacy: Datenschutz
+```
+
+**After:** That dictionary also gives the caption of the badge, which the name "Astrum Scena" follows,
+and the names of the two versions of the chip, even while both are off. A site whose locales all have a
+core dictionary needs no edit:
+
+```yaml
+# src/i18n/de.yaml (excerpt)
+schemaVersion: 1
+footer.privacy: Datenschutz
+footer.madeWith: Erstellt mit
+footer.siteVersion: Version der Website
+footer.coreVersion: Version des Astrum-Scena-Kerns
+```
+
+**Order:** Before the first build on this release; the edit needs nothing else first.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes without `i18n (<locale>): missing keys: footer.…`.
+
+### `preview` behind a login
+
+**Before:** The `preview` job of `site.yml` is green once Wrangler has uploaded the build, also when the
+Pages project puts its previews behind a login, such as a Cloudflare Access policy.
+
+**After:** The job then opens the home page of a locale at the address Wrangler printed and compares its
+build label with the one in `dist`. Behind a login it gets a redirect and fails, naming the host it leads
+to. A site with such a policy removes it from the previews, or runs its pull requests without the two
+Cloudflare secrets, which skips the job. A site with public previews needs no edit.
+
+**Order:** Before the first pull request on the `site.yml` of this release.
+
+**Writers:** none.
+
+**Verify:** The `preview` job of a pull request ends with the notice
+`preview: https://<hash>.<project>.pages.dev/<locale>/ serves the build <commit>`.
+
 ## [0.12.0] - 2026-12-26
 
 ### `react`, `react-dom`, `@astrojs/react`

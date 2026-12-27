@@ -159,6 +159,15 @@ site:
             count: 6
             favorites: 2
             freshness: 10
+        badge:
+            variant: card
+            color: theme
+            place: privacy
+        version:
+            place: copyrightInline
+            color: muted
+            size: small
+            radius: full
     articles:
         order: newest
     modules:

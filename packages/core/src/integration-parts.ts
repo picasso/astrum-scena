@@ -18,6 +18,7 @@ export const SITE_ROOT_MODULE = 'virtual:astrum-scena/site-root'
 export const SITE_CONFIG_MODULE = 'virtual:astrum-scena/site-config'
 export const OVERRIDES_MODULE = 'virtual:astrum-scena/overrides'
 export const LUCIDE_ICONS_MODULE = 'virtual:astrum-scena/lucide-icons'
+export const BUILD_INFO_MODULE = 'virtual:astrum-scena/build-info'
 
 // the components a site replaces points with, keyed by point; the core's components read it and fall
 // back to their own part for a point that is not there

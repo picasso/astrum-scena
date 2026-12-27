@@ -1,0 +1,9 @@
+@import '../../styles/layers.css';
+
+@layer components {
+	/* A block of its own, so the chip stands under the badge and both follow the alignment of their column. */
+	.footer-mark {
+		margin-block: 0.75rem;
+		line-height: 1;
+	}
+}

@@ -91,6 +91,11 @@ export const CONSUMER_ENV = {
 		scope: 'internal',
 		description: 'set by GitHub Actions: the fact-check warnings become annotations of the run',
 	},
+	GITHUB_SHA: {
+		scope: 'internal',
+		description:
+			'set by GitHub Actions: the commit the build labels its pages with; without it the commit comes from git',
+	},
 	GITHUB_OUTPUT: {
 		scope: 'internal',
 		description:

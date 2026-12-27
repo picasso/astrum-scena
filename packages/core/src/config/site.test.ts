@@ -12,6 +12,7 @@ import {
 	CARD_PRESENTATIONS,
 	PORTFOLIO_LAYOUTS,
 } from './variants.ts'
+import { validate } from './yaml-file.ts'
 
 const expectReject = (input: unknown) => expect(siteSchema.safeParse(input).success).toBe(false)
 const expectAccept = (input: unknown) => expect(siteSchema.safeParse(input).success).toBe(true)
@@ -544,6 +545,62 @@ describe('footer.curve', () => {
 			shape: 'downright',
 			height: 100,
 		})
+	})
+})
+
+describe('footer.badge and footer.version', () => {
+	const withMark = (mark: object) => withFooter({ ...validSite.footer, ...mark })
+
+	it('are off when the config leaves them out', () => {
+		const { badge, version } = parsed(withFooter({})).footer
+		expect({ badge, version }).toEqual({ badge: 'off', version: 'off' })
+	})
+
+	it('take their defaults from an empty block', () => {
+		const { badge, version } = parsed(withMark({ badge: {}, version: {} })).footer
+		expect(badge).toEqual({
+			variant: 'logo',
+			color: 'theme',
+			background: 'off',
+			place: 'privacy',
+		})
+		expect(version).toEqual({
+			place: 'copyrightInline',
+			color: 'muted',
+			size: 'small',
+			radius: 'full',
+		})
+	})
+
+	// `site.lock.yaml` is parsed again from what the first parse gave
+	it.each([
+		{ badge: {} },
+		{ badge: { variant: 'card' } },
+		{ badge: { variant: 'plate', background: 'on' } },
+		{ version: { radius: 4 } },
+	])('parse to a config that parses to itself: %j', (mark) => {
+		const once = parsed(withMark(mark))
+		expect(parsed(once)).toEqual(once)
+	})
+
+	it('refuse a backing on the card, which always has one, naming the field', () => {
+		const card = withMark({ badge: { variant: 'card', background: 'on' } })
+		expect(() => validate(siteSchema, card, 'config')).toThrow(
+			/^config: footer\.badge\.background: .*remove `background`$/,
+		)
+	})
+
+	it('refuse an unknown value or key', () => {
+		for (const mark of [
+			{ badge: 'on' },
+			{ badge: { variant: 'banner' } },
+			{ badge: { place: 'copyrightInline' } },
+			{ badge: { size: 'small' } },
+			{ version: 'on' },
+			{ version: { place: 'quote' } },
+			{ version: { radius: 6 } },
+		])
+			expectReject(withMark(mark))
 	})
 })
 

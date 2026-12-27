@@ -53,6 +53,19 @@ export function resolveCatalogEnv(
 	return { mode: 'local', manifestPath: localManifestPath, origin: localOrigin }
 }
 
+// the release the pages show: the active descriptor's, or in local mode the one of the manifest file
+// itself, which no descriptor names
+export function loadImageRelease(
+	root: string,
+	env: NodeJS.ProcessEnv = process.env,
+	options: { dev?: boolean } = {},
+): { active: boolean; manifest: Manifest } {
+	const resolved = resolveCatalogEnv(env, options)
+	return resolved.mode === 'local'
+		? { active: true, manifest: loadManifestFile(resolved.manifestPath).manifest }
+		: loadReleaseDescriptor(root).descriptor
+}
+
 // server-only; local mode swaps the manifest and origin but keeps copyright and credit from the
 // public config, which is deterministic and not secret
 export function loadImageCatalog(

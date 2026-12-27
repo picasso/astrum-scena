@@ -1,0 +1,90 @@
+@import '../../styles/layers.css';
+@import './mark.css';
+
+@layer components {
+	/* The chip follows the copyright line and drops under it when the line leaves no room. The gap is the
+	 * space between the two, which a line break drops: a margin would wrap the copyright line earlier. */
+	.site-footer__wrap:has(> .footer-mark--inline) {
+		word-spacing: 0.75rem;
+	}
+
+	.site-footer__wrap:has(> .footer-mark--inline) > * {
+		word-spacing: normal;
+	}
+
+	.site-footer__copyright:has(+ .footer-mark--inline) {
+		display: inline-block;
+	}
+
+	.footer-mark--inline {
+		display: inline-block;
+		margin-block: 0;
+		vertical-align: middle;
+	}
+
+	.footer-version {
+		--chip-line: var(--color-footer-text);
+		--chip-on: var(--color-surface);
+		position: relative;
+		display: inline-flex;
+		overflow: hidden;
+		border: 1px solid var(--chip-line);
+		color: var(--color-footer-text);
+		font-weight: var(--font-weight-medium);
+		font-size: 12px;
+		line-height: 1;
+		white-space: nowrap;
+	}
+
+	.footer-version--accent {
+		--chip-line: var(--color-accent-text);
+		--chip-on: var(--color-ink);
+	}
+
+	[data-theme='light'] .footer-version--accent {
+		--chip-on: var(--color-paper);
+	}
+
+	/* Quiet on purpose, below the contrast of text; it reads in full under the pointer. */
+	.footer-version--muted {
+		opacity: 0.3;
+		transition: opacity var(--duration-base) var(--ease-out);
+	}
+
+	[data-theme='light'] .footer-version--muted {
+		opacity: 0.4;
+	}
+
+	.footer-version.footer-version--muted:hover {
+		opacity: 1;
+	}
+
+	.footer-version__half {
+		padding: 5px 9px;
+	}
+
+	.footer-version__half + .footer-version__half {
+		background-color: var(--chip-line);
+		color: var(--chip-on);
+	}
+
+	.footer-version--medium {
+		font-size: 14px;
+	}
+
+	.footer-version--medium .footer-version__half {
+		padding: 7px 12px;
+	}
+
+	.footer-version--radius-4 {
+		border-radius: 4px;
+	}
+
+	.footer-version--radius-8 {
+		border-radius: 8px;
+	}
+
+	.footer-version--radius-full {
+		border-radius: 99px;
+	}
+}

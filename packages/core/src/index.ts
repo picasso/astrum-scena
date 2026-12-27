@@ -36,6 +36,7 @@ import {
 import { loadDictionaries } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import {
+	BUILD_INFO_MODULE,
 	coreRoutes,
 	coreSegments,
 	GLOBAL_CSS,
@@ -51,6 +52,7 @@ import {
 import { calloutMdastPlugin } from './lib/blocks/callout/plugin.ts'
 import { linksMdastPlugin } from './lib/blocks/links/plugin.ts'
 import { noteMdastPlugin } from './lib/blocks/note/plugin.ts'
+import { type BuildInfo, loadBuildInfo } from './lib/build-info.ts'
 import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
@@ -83,6 +85,7 @@ const RESOLVED_SITE_ROOT_MODULE = `\0${SITE_ROOT_MODULE}`
 const RESOLVED_SITE_CONFIG_MODULE = `\0${SITE_CONFIG_MODULE}`
 const RESOLVED_OVERRIDES_MODULE = `\0${OVERRIDES_MODULE}`
 const RESOLVED_LUCIDE_ICONS_MODULE = `\0${LUCIDE_ICONS_MODULE}`
+const RESOLVED_BUILD_INFO_MODULE = `\0${BUILD_INFO_MODULE}`
 
 // runtime modules import the site root from here (src/config/site-root.ts)
 function siteRootModule(siteRoot: string) {
@@ -121,6 +124,20 @@ function lucideIconsModule(dir: string) {
 		load: (id: string) =>
 			id === RESOLVED_LUCIDE_ICONS_MODULE
 				? `export const lucideIconsDir = ${JSON.stringify(dir)}`
+				: undefined,
+	}
+}
+
+// the commit of the build and the versions of the site and the core: neither package.json is a file the
+// bundled pages can find
+function buildInfoModule(info: BuildInfo) {
+	return {
+		name: 'astrum-scena:build-info',
+		resolveId: (id: string) =>
+			id === BUILD_INFO_MODULE ? RESOLVED_BUILD_INFO_MODULE : undefined,
+		load: (id: string) =>
+			id === RESOLVED_BUILD_INFO_MODULE
+				? `export const buildInfo = ${JSON.stringify(info)}`
 				: undefined,
 	}
 }
@@ -293,6 +310,11 @@ export default function astrumScena(): AstroIntegration {
 				const iconIssues = dimensionIconIssues(content.taxonomy.dimensions)
 				if (iconIssues.length > 0) throw siteConfigError(iconIssues)
 				assertFaviconFile(site, siteRoot, config.publicDir)
+				const buildInfo = loadBuildInfo({
+					siteRoot,
+					coreRoot: CORE_ROOT,
+					showsVersion: site.footer.version !== 'off',
+				})
 
 				// the modules the lock enables and the site's drafts, read once; their content, names,
 				// routes and menu segments are checked here, before anything compiles. A draft takes
@@ -378,6 +400,7 @@ export default function astrumScena(): AstroIntegration {
 							siteRootModule(siteRoot),
 							siteConfigModule(site),
 							lucideIconsModule(lucideIconsDir()),
+							buildInfoModule(buildInfo),
 							overridesModule(replacements),
 							draftRootModule(),
 							siteSources(siteRoot),
@@ -399,9 +422,6 @@ export default function astrumScena(): AstroIntegration {
 								config.vite?.build?.assetsInlineLimit,
 							),
 						},
-						...(process.env.IMAGES_LOCAL_MANIFEST
-							? { server: { strictPort: true } }
-							: {}),
 					},
 				})
 				for (const route of coreRoutes()) injectRoute(route)

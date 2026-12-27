@@ -112,10 +112,12 @@ async function settle(page: Page): Promise<void> {
 	await page.waitForLoadState('networkidle')
 }
 
-// the copyright year is the build year, so it is masked to keep the baselines from going stale
-const copyright = (page: Page): Locator[] => [
+// the copyright year is the build year and the chip shows the versions of the release, so both are
+// masked to keep the baselines from going stale
+const masked = (page: Page): Locator[] => [
 	page.locator('.fs-copyright'),
 	page.locator('.site-footer__copyright'),
+	page.locator('.footer-version'),
 ]
 
 // the home page is always dark (fullscreen.astro passes forceDark), so it has no light baseline
@@ -124,7 +126,7 @@ test('home (dark)', async ({ page }) => {
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 	await page.locator('.swiper-slide-active').waitFor()
 	await settle(page)
-	await expect(page).toHaveScreenshot('home-dark.png', { mask: copyright(page) })
+	await expect(page).toHaveScreenshot('home-dark.png', { mask: masked(page) })
 })
 
 for (const surface of THEMED_PAGES) {
@@ -137,7 +139,7 @@ for (const surface of THEMED_PAGES) {
 			await surface.drawn?.(page, theme)
 			await expect(page).toHaveScreenshot(`${surface.name}-${theme}.png`, {
 				fullPage: true,
-				mask: copyright(page),
+				mask: masked(page),
 			})
 		})
 	}

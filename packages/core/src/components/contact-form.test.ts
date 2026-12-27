@@ -293,16 +293,58 @@ describe('Turnstile', () => {
 		expect(fieldStates()).toEqual(['idle', 'idle', 'idle'])
 	})
 
-	it('unblocks the button when its script fails, and the token check rejects the submit', async () => {
+	it.each<[string, string]>([
+		['its script fails', 'error'],
+		['its script brings no API', 'load'],
+	])('loads again on the next submit when %s, and the message is sent', async (_, event) => {
 		const transport = stubFetch()
+		const user = userEvent.setup()
 		await fillValid()
-		expect(sendButton().disabled).toBe(true)
+		const failed = turnstileScript()!
+		failed.dispatchEvent(new Event(event))
+		await waitFor(() => expect(sendButton().disabled).toBe(false))
+		expect(turnstileScript()).toBeNull()
+
+		await user.click(sendButton())
+		expect(document.querySelectorAll('script[src*="turnstile"]')).toHaveLength(1)
+		expect(turnstileScript()).not.toBe(failed)
+		expect(sendButton().textContent).toBe(strings.verifying)
+		expect(transport).not.toHaveBeenCalled()
+
+		stubTurnstile('second-token')
+		turnstileScript()!.dispatchEvent(new Event('load'))
+		await waitFor(() => expect(sendButton().disabled).toBe(false))
+		await user.click(sendButton())
+		await waitFor(() => expect(screen.getByText(strings.success)).toBeTruthy())
+		expect(JSON.parse(transport.mock.calls[0]![1]!.body as string)).toMatchObject({
+			name: 'Alice',
+			email: 'alice@example.com',
+			message: 'Hello, I would like a print.',
+			token: 'second-token',
+		})
+	})
+
+	it('loads again on the next focus of a field after a failure, never by itself', async () => {
+		nameField().focus()
 		turnstileScript()!.dispatchEvent(new Event('error'))
 		await waitFor(() => expect(sendButton().disabled).toBe(false))
+		await new Promise((resolve) => setTimeout(resolve))
+		expect(turnstileScript()).toBeNull()
 
+		emailField().focus()
+		fireEvent.submit(root())
+		expect(document.querySelectorAll('script[src*="turnstile"]')).toHaveLength(1)
+	})
+
+	it('reports a load that a submit started and that failed', async () => {
+		const transport = stubFetch()
+		fillWithoutFocus()
 		await userEvent.setup().click(sendButton())
-		expect(screen.getByText(strings.challenge)).toBeTruthy()
+		turnstileScript()!.dispatchEvent(new Event('error'))
+		await waitFor(() => expect(screen.getByText(strings.challenge)).toBeTruthy())
 		expect(document.activeElement).toBe(summary())
+		expect(sendButton().disabled).toBe(false)
+		expect(messageField().value).toBe('Filled by a password manager without focus.')
 		expect(transport).not.toHaveBeenCalled()
 	})
 

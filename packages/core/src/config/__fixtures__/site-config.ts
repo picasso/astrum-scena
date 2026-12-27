@@ -179,6 +179,8 @@ const SITE_CONFIG: SiteConfig = {
 			favorites: 2,
 			freshness: 10,
 		},
+		badge: 'off',
+		version: 'off',
 	},
 	articles: {
 		order: 'newest',

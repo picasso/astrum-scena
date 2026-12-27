@@ -29,6 +29,11 @@ The callout icons in `src/lib/blocks/callout/icons.ts` are original (MIT), excep
 `image`, which are based on Typicons by Stephen Hutchings (`home-outline`, `image-outline`), CC BY-SA
 4.0.
 
+The letters of the footer badge in `src/components/footer-marks/outlines.ts` are glyph outlines of the
+Ubuntu font (Bold, and a lighter weight in the second line of the logo), Copyright 2010-2011 Canonical
+Ltd., licensed under the Ubuntu Font Licence 1.0, whose text is
+`templates/site/public/fonts/ubuntu/UFL.txt`. The star and the mountains of the badge are original (MIT).
+
 The icon of a taxonomy dimension (`site.yaml` `content.taxonomy.dimensions.<id>.icon`) is not shipped
 in `src/`: the core reads it at build time from its `lucide-static` dependency and embeds the SVG in
 the photo page of the site, so the site's output carries it under the Lucide licence below.

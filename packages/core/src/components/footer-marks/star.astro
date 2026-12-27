@@ -1,0 +1,21 @@
+---
+// the compass star of the Astrum Scena mark (docs/design/astrum-scena/footer-badge.html)
+type Props = { x?: number; y?: number; size: number }
+
+const { x, y, size } = Astro.props
+---
+
+<svg {x} {y} width={size} height={size} viewBox="40 40 400 400">
+	<g fill="none" stroke="var(--badge-frame)" stroke-linejoin="round">
+		<circle cx="240" cy="240" r="134" stroke-width="13"></circle>
+		<circle cx="240" cy="240" r="108" stroke-width="7"></circle>
+		<path
+			stroke-width="12"
+			d="M358.79 121.21Q266.88 240 358.79 358.79Q240 266.88 121.21 358.79Q213.12 240 121.21 121.21Q240 213.12 358.79 121.21Z"
+		></path>
+	</g>
+	<path
+		fill="var(--badge-star-fill)"
+		d="M240 44Q253.86 226.14 436 240Q253.86 253.86 240 436Q226.14 253.86 44 240Q226.14 226.14 240 44Z"
+	></path>
+</svg>

@@ -1291,6 +1291,119 @@
 						"default": {},
 						"description": "The footer.",
 						"properties": {
+							"badge": {
+								"anyOf": [
+									{
+										"const": "off",
+										"type": "string"
+									},
+									{
+										"oneOf": [
+											{
+												"additionalProperties": false,
+												"properties": {
+													"background": {
+														"default": "off",
+														"description": "Whether it stands on a backing with a border. Not with `variant: card`, which always has one.",
+														"enum": [
+															"off",
+															"on"
+														],
+														"type": "string"
+													},
+													"color": {
+														"default": "theme",
+														"description": "The colors: `theme` takes them from the theme of the site, `mono` draws everything in the footer text color, `brand` in the colors of Astrum Scena.",
+														"enum": [
+															"brand",
+															"mono",
+															"theme"
+														],
+														"type": "string"
+													},
+													"place": {
+														"default": "privacy",
+														"description": "Under which element of the footer it stands: `copyright`, `quote`, `social`, `menu`, `privacy`, `recentWorks`, or `columns` for a row of its own under the columns. When the page has no such element, it stands at the end of its column, and without the column under the columns.",
+														"enum": [
+															"columns",
+															"copyright",
+															"menu",
+															"privacy",
+															"quote",
+															"recentWorks",
+															"social"
+														],
+														"type": "string"
+													},
+													"variant": {
+														"default": "logo",
+														"description": "The look: `line` is the star with one line of text, `logo` the mark with the name and no caption, `plate` a two-part plate under the mountains, `card` a card with the star, the text and the mountains.",
+														"enum": [
+															"line",
+															"logo",
+															"plate"
+														],
+														"type": "string"
+													}
+												},
+												"required": [
+													"background",
+													"color",
+													"place",
+													"variant"
+												],
+												"type": "object"
+											},
+											{
+												"additionalProperties": false,
+												"properties": {
+													"background": {
+														"not": {}
+													},
+													"color": {
+														"default": "theme",
+														"description": "The colors: `theme` takes them from the theme of the site, `mono` draws everything in the footer text color, `brand` in the colors of Astrum Scena.",
+														"enum": [
+															"brand",
+															"mono",
+															"theme"
+														],
+														"type": "string"
+													},
+													"place": {
+														"default": "privacy",
+														"description": "Under which element of the footer it stands: `copyright`, `quote`, `social`, `menu`, `privacy`, `recentWorks`, or `columns` for a row of its own under the columns. When the page has no such element, it stands at the end of its column, and without the column under the columns.",
+														"enum": [
+															"columns",
+															"copyright",
+															"menu",
+															"privacy",
+															"quote",
+															"recentWorks",
+															"social"
+														],
+														"type": "string"
+													},
+													"variant": {
+														"enum": [
+															"card"
+														],
+														"type": "string"
+													}
+												},
+												"required": [
+													"color",
+													"place",
+													"variant"
+												],
+												"type": "object"
+											}
+										]
+									}
+								],
+								"default": "off",
+								"description": "The \"Made with Astrum Scena\" badge, a link to the npm page of the core: `off` or a block."
+							},
 							"columns": {
 								"anyOf": [
 									{
@@ -1422,15 +1535,87 @@
 									"on"
 								],
 								"type": "string"
+							},
+							"version": {
+								"anyOf": [
+									{
+										"const": "off",
+										"type": "string"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"color": {
+												"default": "muted",
+												"description": "`muted` is the footer text color, translucent until the pointer is over it; `accent` the accent text color.",
+												"enum": [
+													"accent",
+													"muted"
+												],
+												"type": "string"
+											},
+											"place": {
+												"default": "copyrightInline",
+												"description": "Where it stands: `copyrightInline` is right of the copyright line, or under it when it does not fit; the others are the places of `footer.badge`, below the badge when both share one.",
+												"enum": [
+													"columns",
+													"copyright",
+													"copyrightInline",
+													"privacy",
+													"recentWorks"
+												],
+												"type": "string"
+											},
+											"radius": {
+												"anyOf": [
+													{
+														"const": 4,
+														"type": "number"
+													},
+													{
+														"const": 8,
+														"type": "number"
+													},
+													{
+														"const": "full",
+														"type": "string"
+													}
+												],
+												"default": "full",
+												"description": "The corner radius in px, or `full` for round ends."
+											},
+											"size": {
+												"default": "small",
+												"description": "The size.",
+												"enum": [
+													"medium",
+													"small"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"color",
+											"place",
+											"radius",
+											"size"
+										],
+										"type": "object"
+									}
+								],
+								"default": "off",
+								"description": "The chip with two versions, the site on the left and the core on the right: `off` or a block. The site needs a `version` in its `package.json`."
 							}
 						},
 						"required": [
+							"badge",
 							"columns",
 							"curve",
 							"lang",
 							"quote",
 							"recentWorks",
-							"social"
+							"social",
+							"version"
 						],
 						"type": "object"
 					},
@@ -4168,6 +4353,111 @@
 				"default": {},
 				"description": "The footer.",
 				"properties": {
+					"badge": {
+						"anyOf": [
+							{
+								"const": "off",
+								"type": "string"
+							},
+							{
+								"oneOf": [
+									{
+										"additionalProperties": false,
+										"properties": {
+											"background": {
+												"default": "off",
+												"description": "Whether it stands on a backing with a border. Not with `variant: card`, which always has one.",
+												"enum": [
+													"off",
+													"on"
+												],
+												"type": "string"
+											},
+											"color": {
+												"default": "theme",
+												"description": "The colors: `theme` takes them from the theme of the site, `mono` draws everything in the footer text color, `brand` in the colors of Astrum Scena.",
+												"enum": [
+													"brand",
+													"mono",
+													"theme"
+												],
+												"type": "string"
+											},
+											"place": {
+												"default": "privacy",
+												"description": "Under which element of the footer it stands: `copyright`, `quote`, `social`, `menu`, `privacy`, `recentWorks`, or `columns` for a row of its own under the columns. When the page has no such element, it stands at the end of its column, and without the column under the columns.",
+												"enum": [
+													"columns",
+													"copyright",
+													"menu",
+													"privacy",
+													"quote",
+													"recentWorks",
+													"social"
+												],
+												"type": "string"
+											},
+											"variant": {
+												"default": "logo",
+												"description": "The look: `line` is the star with one line of text, `logo` the mark with the name and no caption, `plate` a two-part plate under the mountains, `card` a card with the star, the text and the mountains.",
+												"enum": [
+													"line",
+													"logo",
+													"plate"
+												],
+												"type": "string"
+											}
+										},
+										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"background": {
+												"not": {}
+											},
+											"color": {
+												"default": "theme",
+												"description": "The colors: `theme` takes them from the theme of the site, `mono` draws everything in the footer text color, `brand` in the colors of Astrum Scena.",
+												"enum": [
+													"brand",
+													"mono",
+													"theme"
+												],
+												"type": "string"
+											},
+											"place": {
+												"default": "privacy",
+												"description": "Under which element of the footer it stands: `copyright`, `quote`, `social`, `menu`, `privacy`, `recentWorks`, or `columns` for a row of its own under the columns. When the page has no such element, it stands at the end of its column, and without the column under the columns.",
+												"enum": [
+													"columns",
+													"copyright",
+													"menu",
+													"privacy",
+													"quote",
+													"recentWorks",
+													"social"
+												],
+												"type": "string"
+											},
+											"variant": {
+												"enum": [
+													"card"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"variant"
+										],
+										"type": "object"
+									}
+								]
+							}
+						],
+						"default": "off",
+						"description": "The \"Made with Astrum Scena\" badge, a link to the npm page of the core: `off` or a block."
+					},
 					"columns": {
 						"anyOf": [
 							{
@@ -4290,6 +4580,70 @@
 							"on"
 						],
 						"type": "string"
+					},
+					"version": {
+						"anyOf": [
+							{
+								"const": "off",
+								"type": "string"
+							},
+							{
+								"additionalProperties": false,
+								"properties": {
+									"color": {
+										"default": "muted",
+										"description": "`muted` is the footer text color, translucent until the pointer is over it; `accent` the accent text color.",
+										"enum": [
+											"accent",
+											"muted"
+										],
+										"type": "string"
+									},
+									"place": {
+										"default": "copyrightInline",
+										"description": "Where it stands: `copyrightInline` is right of the copyright line, or under it when it does not fit; the others are the places of `footer.badge`, below the badge when both share one.",
+										"enum": [
+											"columns",
+											"copyright",
+											"copyrightInline",
+											"privacy",
+											"recentWorks"
+										],
+										"type": "string"
+									},
+									"radius": {
+										"anyOf": [
+											{
+												"const": 4,
+												"type": "number"
+											},
+											{
+												"const": 8,
+												"type": "number"
+											},
+											{
+												"const": "full",
+												"type": "string"
+											}
+										],
+										"default": "full",
+										"description": "The corner radius in px, or `full` for round ends."
+									},
+									"size": {
+										"default": "small",
+										"description": "The size.",
+										"enum": [
+											"medium",
+											"small"
+										],
+										"type": "string"
+									}
+								},
+								"type": "object"
+							}
+						],
+						"default": "off",
+						"description": "The chip with two versions, the site on the left and the core on the right: `off` or a block. The site needs a `version` in its `package.json`."
 					}
 				},
 				"type": "object"
@@ -8028,6 +8382,14 @@
 				"pattern": "\\S",
 				"type": "string"
 			},
+			"footer.coreVersion": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"footer.madeWith": {
+				"pattern": "\\S",
+				"type": "string"
+			},
 			"footer.privacy": {
 				"pattern": "\\S",
 				"type": "string"
@@ -8037,6 +8399,10 @@
 				"type": "string"
 			},
 			"footer.recentWorks": {
+				"pattern": "\\S",
+				"type": "string"
+			},
+			"footer.siteVersion": {
 				"pattern": "\\S",
 				"type": "string"
 			},

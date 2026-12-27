@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
 import { R2_ENV_VARS } from '../packages/core/src/cli/images/r2-env.ts'
@@ -101,7 +101,12 @@ function evaluate(condition: string, scope: Record<string, unknown>): boolean {
 }
 
 // runs a github-script body as the action does: an async function of its globals
-async function runGithubScript(script: string, github: unknown, env: Record<string, string> = {}) {
+async function runGithubScript(
+	script: string,
+	github: unknown,
+	env: Record<string, string> = {},
+	globals: { require?: unknown; fetch?: unknown } = {},
+) {
 	const outputs: Record<string, unknown> = {}
 	const notices: string[] = []
 	const summary: string[] = []
@@ -129,9 +134,14 @@ async function runGithubScript(script: string, github: unknown, env: Record<stri
 	const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
 		...args: string[]
 	) => (...values: unknown[]) => Promise<unknown>
-	await new AsyncFunction('github', 'context', 'core', 'process', script)(github, context, core, {
-		env,
-	})
+	await new AsyncFunction('github', 'context', 'core', 'process', 'require', 'fetch', script)(
+		github,
+		context,
+		core,
+		{ env },
+		globals.require,
+		globals.fetch,
+	)
 	return { outputs, notices, summary }
 }
 
@@ -1187,6 +1197,172 @@ describe('site.yml', () => {
 						: {}),
 				})
 			}
+		})
+
+		describe('the check of the published preview', () => {
+			const URL_OF_PREVIEW = 'https://0a1b2c3d.astrum-scena-demo.pages.dev'
+			// neither is the `context.sha` of the script: the build names its commit itself
+			const BUILT = 'c'.repeat(40)
+			const OLDER = 'd'.repeat(40)
+			const page = (label?: string) =>
+				`<!DOCTYPE html><html class="x" lang="en"><head>${label ? `<meta name="astrum-scena-build" content="${label}">` : ''}</head></html>`
+			const answer = (status: number, body = '', headers: Record<string, string> = {}) => ({
+				status,
+				headers: new Headers(headers),
+				text: async () => body,
+			})
+			// no answer until the signal of the request aborts
+			const PENDING = 'pending'
+			type Answer = ReturnType<typeof answer> | Error | typeof PENDING
+
+			const check = () =>
+				steps('preview').find((step) => step.name === 'Check the published preview')!
+
+			beforeEach(() => {
+				vi.useFakeTimers()
+				// the timer of the real one is Node's own, which no fake clock moves
+				vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+					const controller = new AbortController()
+					setTimeout(() => controller.abort(new Error('timed out')), ms)
+					return controller.signal
+				})
+			})
+			afterEach(() => {
+				vi.restoreAllMocks()
+				vi.useRealTimers()
+			})
+
+			// the last answer repeats, and the clock runs as fast as the script waits
+			async function run(
+				answers: Answer[],
+				{ files = { 'dist/en/index.html': page(BUILT) }, output = URL_OF_PREVIEW } = {} as {
+					files?: Record<string, string>
+					output?: string
+				},
+			) {
+				const fetched: { url: string; init: RequestInit }[] = []
+				const fetch = async (url: string, init: RequestInit) => {
+					const next = answers[Math.min(fetched.length, answers.length - 1)]!
+					fetched.push({ url, init })
+					if (next instanceof Error) throw next
+					if (next === PENDING)
+						return new Promise((_, reject) => {
+							const signal = init.signal!
+							signal.addEventListener('abort', () => reject(signal.reason as Error))
+						})
+					return next
+				}
+				const started = Date.now()
+				const fs = {
+					readdirSync: () => ['404.html', '_astro', 'status', 'en'],
+					existsSync: (file: string) => file in files,
+					readFileSync: (file: string) => files[file]!,
+				}
+				const done = runGithubScript(
+					String(check().with!.script),
+					{},
+					{ WRANGLER_OUTPUT: output },
+					{ require: () => fs, fetch },
+				).then(
+					({ notices }) => ({ notices, error: undefined, elapsed: Date.now() - started }),
+					(error: Error) => ({
+						notices: [],
+						error: error.message,
+						elapsed: Date.now() - started,
+					}),
+				)
+				await vi.advanceTimersByTimeAsync(600_000)
+				return { ...(await done), fetched }
+			}
+
+			it('runs between the upload and the deployment status, on the output of Wrangler', () => {
+				const names = steps('preview').map((step) => step.name)
+				const at = names.indexOf('Check the published preview')
+				expect(names[at - 1]).toBe('Deploy to Cloudflare Pages')
+				expect(names[at + 1]).toBe('Finish GitHub deployment')
+				expect(check().if).toBe("steps.secrets.outputs.available == 'true'")
+				expect(check().env).toEqual({
+					WRANGLER_OUTPUT: '${{ steps.deploy.outputs.command-output }}',
+				})
+			})
+
+			it('passes when the home page of the Wrangler URL is the build of dist', async () => {
+				const { error, notices, fetched } = await run([answer(200, page(BUILT))], {
+					files: {
+						'dist/status/index.html': page('e'.repeat(40)),
+						'dist/en/index.html': page(BUILT),
+					},
+					output: `Uploading...\nDeployment complete! Take a peek over at ${URL_OF_PREVIEW}\n`,
+				})
+				expect(error).toBeUndefined()
+				expect(notices).toEqual([expect.stringContaining(BUILT)])
+				expect(fetched).toHaveLength(1)
+				expect(fetched[0]!.url).toBe(`${URL_OF_PREVIEW}/en/`)
+				expect(fetched[0]!.init.redirect).toBe('manual')
+				expect(fetched[0]!.init.signal).toBeInstanceOf(AbortSignal)
+			})
+
+			it('waits for a slow publication', async () => {
+				const { error, fetched } = await run([
+					answer(404),
+					answer(522),
+					new Error('getaddrinfo ENOTFOUND'),
+					answer(200, page(OLDER)),
+					answer(200, page(BUILT)),
+				])
+				expect(error).toBeUndefined()
+				expect(fetched).toHaveLength(5)
+			})
+
+			it.each<[string, Answer, string]>([
+				['another build', answer(200, page(OLDER)), `it serves the build ${OLDER}`],
+				[
+					'the build of the event',
+					answer(200, page('a'.repeat(40))),
+					'it serves the build',
+				],
+				['an empty answer', answer(200, ' \n'), 'its answer is empty'],
+				['a page without the label', answer(200, page()), 'its page has no build label'],
+				['an error status', answer(503), 'it answers 503'],
+				['a network error', new Error('socket hang up'), 'socket hang up'],
+			])('fails on %s after the time limit, naming it', async (_, last, reason) => {
+				const { error, fetched } = await run([last])
+				expect(error).toContain(`${URL_OF_PREVIEW}/en/ is not the build ${BUILT}`)
+				expect(error).toContain(reason)
+				expect(fetched.length).toBeGreaterThan(10)
+				expect(fetched.length).toBeLessThan(60)
+			})
+
+			// the two quick answers move the last request to 10 s before the limit, less than its own 15 s
+			it('cuts a request that hangs at the time limit, not after it', async () => {
+				const { error, elapsed } = await run([answer(404), answer(404), PENDING])
+				expect(error).toContain('the request failed: timed out')
+				expect(elapsed).toBeGreaterThan(170_000)
+				expect(elapsed).toBeLessThanOrEqual(180_000)
+			})
+
+			it('fails on a login page, naming its host but not the query', async () => {
+				const { error } = await run([
+					answer(302, '', { location: 'https://team.access.example/login?token=secret' }),
+				])
+				expect(error).toContain('it redirects to team.access.example;')
+				expect(error).toContain('Cloudflare Access')
+				expect(error).not.toContain('secret')
+			})
+
+			it.each([
+				['Wrangler printed no URL', { output: 'Success!' }, 'printed no URL'],
+				[
+					'dist has no label',
+					{ files: { 'dist/en/index.html': page() } },
+					'dist/en/index.html has no build label',
+				],
+				['dist has no page of a locale', { files: {} }, 'no home page of a locale'],
+			])('fails at once when %s', async (_, options, reason) => {
+				const { error, fetched } = await run([answer(200, page(BUILT))], options)
+				expect(error).toContain(reason)
+				expect(fetched).toEqual([])
+			})
 		})
 
 		it.each([

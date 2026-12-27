@@ -60,6 +60,8 @@ type TurnstileWindow = Window & {
 
 const turnstileWindow = (): TurnstileWindow => window
 
+// a load that failed, or brought no `window.turnstile`, leaves nothing behind, so the next call starts
+// a new one
 function loadTurnstile(): Promise<void> {
 	const w = turnstileWindow()
 	if (w.turnstile) return Promise.resolve()
@@ -68,8 +70,13 @@ function loadTurnstile(): Promise<void> {
 		script.src = TURNSTILE_SRC
 		script.async = true
 		script.defer = true
-		script.addEventListener('load', () => resolve())
-		script.addEventListener('error', () => reject(new Error('turnstile failed to load')))
+		const fail = () => {
+			script.remove()
+			delete w.__turnstileLoading
+			reject(new Error('turnstile failed to load'))
+		}
+		script.addEventListener('load', () => (w.turnstile ? resolve() : fail()))
+		script.addEventListener('error', fail)
 		document.head.appendChild(script)
 	})
 	return w.__turnstileLoading
@@ -204,20 +211,17 @@ export function mountContactForm(root: HTMLElement): Teardown {
 
 	// the Turnstile script loads on the first field focus, not on mount, keeping it off the critical
 	// path: Lighthouse never interacts with the page, so the script does not drag down /contacts/
-	// performance, while a real user has a token by the time the form is filled
-	const startTurnstile = () => {
+	// performance, while a real user has a token by the time the form is filled. A failed load is
+	// retried only by the visitor's next focus of a field or submit; one that a submit started reports
+	// the failure, which otherwise would look like a button that does nothing
+	const startTurnstile = ({ bySubmit = false } = {}) => {
 		if (turnstileStarted) return
 		turnstileStarted = true
 		setToken('', true)
 		loadTurnstile()
 			.then(() => {
 				if (!mounted) return
-				const { turnstile } = turnstileWindow()
-				if (!turnstile) {
-					setToken('', false) // the token check rejects the next submit
-					return
-				}
-				widgetId = turnstile.render(widget, {
+				widgetId = turnstileWindow().turnstile!.render(widget, {
 					sitekey: form.dataset.siteKey ?? '',
 					action: TURNSTILE_DEFAULT_ACTION,
 					callback: (value) => setToken(value, false),
@@ -225,8 +229,12 @@ export function mountContactForm(root: HTMLElement): Teardown {
 					'expired-callback': () => setToken(''),
 				})
 			})
-			// unblock anyway: the token check rejects the next submit
-			.catch(() => setToken('', false))
+			.catch(() => {
+				turnstileStarted = false
+				if (!mounted) return
+				setToken('', false)
+				if (bySubmit) settle('challenge')
+			})
 	}
 
 	const resetTurnstile = () => {
@@ -293,9 +301,9 @@ export function mountContactForm(root: HTMLElement): Teardown {
 				fields[firstInvalid].focus()
 			} else if (!turnstileStarted) {
 				// autofill can fill the fields without a focus, so Turnstile may not have started
-				// yet: start it here and let the user resend once the token arrives, rather than
-				// dead-ending on a challenge error that has no recovery
-				startTurnstile()
+				// yet, or its load failed: start it here and let the user resend once the token
+				// arrives, rather than dead-ending on a challenge error that has no recovery
+				startTurnstile({ bySubmit: true })
 			} else settle('challenge')
 			return
 		}

@@ -22,13 +22,14 @@ export const VARIANT_CSS_DIRS = {
 	'top-pattern': 'src/components/top-patterns',
 	'album-layout': 'src/components/portfolio/album-layouts',
 	'card-look': 'src/components/card-looks',
+	'footer-mark': 'src/components/footer-marks',
 } as const
 
 export type VariantCssFamily = keyof typeof VARIANT_CSS_DIRS
 
 export type VariantCssSite = Pick<
 	SiteConfig,
-	'menu' | 'topSection' | 'album' | 'portfolio' | 'moreDocs'
+	'menu' | 'topSection' | 'album' | 'portfolio' | 'moreDocs' | 'footer'
 >
 
 const files = (family: VariantCssFamily, names: Iterable<string>): string[] =>
@@ -56,6 +57,10 @@ export function selectVariantCss(
 			looks.flatMap((look) =>
 				look === 'details' ? [] : look === 'title-slide' ? [look, 'title-strip'] : [look],
 			),
+		),
+		'footer-mark': files(
+			'footer-mark',
+			(['badge', 'version'] as const).filter((mark) => site.footer[mark] !== 'off'),
 		),
 	}
 }
