@@ -15,17 +15,17 @@ pages:
       js: { raw: 113292, gzip: 35625 }
     - name: album
       route: /en/portfolio/coastal-light/
-      css: { raw: 74311, gzip: 17218 }
+      css: { raw: 78220, gzip: 17896 }
       js: { raw: 46608, gzip: 16946 }
     - name: photo
       route: /en/portfolio/coastal-light/boulder-beach-dusk/
-      css: { raw: 70825, gzip: 16509 }
+      css: { raw: 74734, gzip: 17187 }
       js: { raw: 45661, gzip: 16439 }
     - name: article
       route: /en/articles/waiting-for-the-tide/
-      css: { raw: 82038, gzip: 19458 }
+      css: { raw: 85947, gzip: 20136 }
       js: { raw: 52099, gzip: 18868 }
     - name: contacts
       route: /en/contacts/
-      css: { raw: 56479, gzip: 12998 }
-      js: { raw: 110159, gzip: 34353 }
+      css: { raw: 60388, gzip: 13676 }
+      js: { raw: 110258, gzip: 34398 }

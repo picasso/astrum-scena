@@ -157,6 +157,11 @@ moreDocs:
         gap: 16
         order: newest
         limit: all
+# the badge of the core and the chip with the versions of the site and the core
+footer:
+    badge:
+        variant: card
+    version: {}
 contacts:
     aside:
         image: snow-oak
