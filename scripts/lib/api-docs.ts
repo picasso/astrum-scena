@@ -260,6 +260,13 @@ export function schemaFields(schema: Json, collapse: ReadonlySet<string> = new S
 			const required = new Set((shape.required as string[] | undefined) ?? [])
 			if (isObject(shape.properties))
 				for (const [name, child] of Object.entries(shape.properties)) {
+					// a field another branch has and this one refuses
+					if (
+						isObject(child) &&
+						isObject(child.not) &&
+						Object.keys(child.not).length === 0
+					)
+						continue
 					const field = at === '' ? name : `${at}.${name}`
 					add(field, child, depth + 1, required.has(name))
 					if (!collapse.has(field)) walk(child, field, depth + 1)

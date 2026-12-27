@@ -337,6 +337,102 @@ const footerRecentWorksSchema = z
 			'The footer grid of photos the page has not shown yet, other albums first, a deterministic set per page; `off` leaves it out.',
 	})
 
+// the "Made with Astrum Scena" badge. `card` has its backing always, so it takes no `background`: a
+// branch of its own rejects the key instead of ignoring it. Without a `variant` the first branch, whose
+// default it is, takes the block
+const FOOTER_BADGE_PLACES = [
+	'copyright',
+	'quote',
+	'social',
+	'menu',
+	'privacy',
+	'recentWorks',
+	'columns',
+] as const
+const footerBadgeShape = {
+	color: z.enum(['theme', 'mono', 'brand']).default('theme').meta({
+		description:
+			'The colors: `theme` takes them from the theme of the site, `mono` draws everything in the footer text color, `brand` in the colors of Astrum Scena.',
+	}),
+	place: z.enum(FOOTER_BADGE_PLACES).default('privacy').meta({
+		description:
+			'Under which element of the footer it stands: `copyright`, `quote`, `social`, `menu`, `privacy`, `recentWorks`, or `columns` for a row of its own under the columns. When the page has no such element, it stands at the end of its column, and without the column under the columns.',
+	}),
+}
+const footerBadgeSchema = z
+	.union([
+		z.literal('off'),
+		z.discriminatedUnion(
+			'variant',
+			[
+				z
+					.object({
+						variant: z.enum(['line', 'logo', 'plate']).default('logo').meta({
+							description:
+								'The look: `line` is the star with one line of text, `logo` the mark with the name and no caption, `plate` a two-part plate under the mountains, `card` a card with the star, the text and the mountains.',
+						}),
+						...footerBadgeShape,
+						background: z.enum(['off', 'on']).default('off').meta({
+							description:
+								'Whether it stands on a backing with a border. Not with `variant: card`, which always has one.',
+						}),
+					})
+					.strict(),
+				z
+					.object({
+						variant: z.enum(['card']),
+						...footerBadgeShape,
+						background: z
+							.never({
+								error: '`variant: card` always has its backing; remove `background`',
+							})
+							.optional(),
+					})
+					.strict(),
+			],
+			{ unionFallback: true },
+		),
+	])
+	.default('off')
+	.meta({
+		description:
+			'The "Made with Astrum Scena" badge, a link to the npm page of the core: `off` or a block.',
+	})
+
+// the chip with the version of the site (package.json at its root) and of the installed core
+const footerVersionSchema = z
+	.union([
+		z.literal('off'),
+		z
+			.object({
+				place: z
+					.enum(['copyrightInline', 'copyright', 'privacy', 'recentWorks', 'columns'])
+					.default('copyrightInline')
+					.meta({
+						description:
+							'Where it stands: `copyrightInline` is right of the copyright line, or under it when it does not fit; the others are the places of `footer.badge`, below the badge when both share one.',
+					}),
+				color: z.enum(['muted', 'accent']).default('muted').meta({
+					description:
+						'`muted` is the footer text color, translucent until the pointer is over it; `accent` the accent text color.',
+				}),
+				size: z
+					.enum(['small', 'medium'])
+					.default('small')
+					.meta({ description: 'The size.' }),
+				radius: z
+					.union([z.literal(4), z.literal(8), z.literal('full')])
+					.default('full')
+					.meta({ description: 'The corner radius in px, or `full` for round ends.' }),
+			})
+			.strict(),
+	])
+	.default('off')
+	.meta({
+		description:
+			'The chip with two versions, the site on the left and the core on the right: `off` or a block. The site needs a `version` in its `package.json`.',
+	})
+
 const articlesSchema = z
 	.object({
 		order: articlesOrderSchema
@@ -1103,6 +1199,8 @@ export const siteSchema = z
 					.default('on')
 					.meta({ description: 'Whether the footer shows the `social` icons.' }),
 				recentWorks: footerRecentWorksSchema,
+				badge: footerBadgeSchema,
+				version: footerVersionSchema,
 			})
 			.strict()
 			.prefault({})
@@ -1170,6 +1268,9 @@ export type SiteConfig = z.infer<typeof siteSchema>
 export type ContentConfig = z.infer<typeof contentConfigSchema>
 
 export type FactcheckConfig = z.infer<typeof factcheckConfigSchema>
+
+export type FooterBadge = Exclude<SiteConfig['footer']['badge'], 'off'>
+export type FooterVersion = Exclude<SiteConfig['footer']['version'], 'off'>
 
 // the only source of Tier-1 document-level fields (ADR-0013)
 export type ReferenceLocale = ContentConfig['referenceLocale']

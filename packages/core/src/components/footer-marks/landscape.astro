@@ -1,0 +1,24 @@
+---
+// the mountains and the rising sun of the Astrum Scena mark (docs/design/astrum-scena/footer-badge.html)
+type Props = { x: number; y: number; width: number; height: number }
+
+const { x, y, width, height } = Astro.props
+---
+
+<svg {x} {y} {width} {height} viewBox="480 175 726 110">
+	<path fill="var(--badge-star)" d="M981 268.7A28 28 0 0 1 1037 268.7Z"></path>
+	<path
+		stroke="var(--badge-star)"
+		stroke-width="7"
+		stroke-linecap="round"
+		d="M1009 231.7v-20M1032.7 240.4l12.9-15.3M985.2 240.4l-12.9-15.3M1044.7 259.1l19.3-5.2M973.2 259.1l-19.3-5.2"
+	></path>
+	<path
+		fill="none"
+		stroke="var(--badge-ridge)"
+		stroke-width="7"
+		stroke-linejoin="round"
+		stroke-linecap="round"
+		d="M486 268.7H634.95L664.95 258.7L694.95 264.7L724.95 248.7L754.95 259.7L784.95 190.7L814.95 244.7L844.95 234.7L874.95 254.7L904.95 250.7L934.95 268.7H1200"
+	></path>
+</svg>

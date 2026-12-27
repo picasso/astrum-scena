@@ -7,6 +7,16 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Added
+
+- `footer.badge` in `site.yaml`, off by default: a "Made with Astrum Scena" badge in the footer that links to the npm page of the core. `variant` is `line`, `logo`, `plate` or `card`, `color` is `theme`, `mono` or `brand`, `background` adds a backing (`card` always has one) and `place` names the footer element it stands under. When the page has no such element, the badge moves to the end of its column or under the columns, so another setting never hides it. The look of the demo: `footer: { badge: { variant: card } }`; the defaults: `footer: { badge: {} }`.
+- `footer.version` in `site.yaml`, off by default: a small chip with the version of the site and of the core, so the page itself shows which release is out. The defaults, next to the copyright line: `footer: { version: {} }`. The site needs a `version` in its `package.json`; without it the build fails and names both. The default `muted` color is faded on purpose, and the accepted findings of the core cover its contrast in Lighthouse.
+
+### Changed
+
+- **Breaking:** the effective config of `site.lock.yaml` gains `site.footer.badge` and `site.footer.version`; run `astrum-scena config resolve` after the bump.
+- **Breaking:** the dictionaries gain `footer.madeWith`, `footer.siteVersion` and `footer.coreVersion`. The core has them in `en` and `ru`; a site with a locale of its own adds them to `src/i18n/<locale>.yaml`.
+
 ### Fixed
 
 - The contact form loads the Turnstile script again after a failed load, on the next focus or submit. Before, one failure left every submit answered with "complete the check" until the page was reloaded.

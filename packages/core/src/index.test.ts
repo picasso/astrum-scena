@@ -23,12 +23,14 @@ import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV } from './config/loader.
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from './config/lock.ts'
 import { site } from './config/site.ts'
 import { siteRoot } from './config/site-root.ts'
+import type { SiteConfig } from './config/site-schema.ts'
 import { CORE_ROOT } from './core-root.ts'
 import { LOCK_REPLAY_LOG } from './dev-lock.ts'
 import { CORE_DICTIONARIES } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import astrumScena from './index.ts'
 import {
+	BUILD_INFO_MODULE,
 	coreRoutes,
 	INTEGRATION_NAME,
 	modulePagesDir,
@@ -693,6 +695,45 @@ describe('astrumScena integration', () => {
 		await expect(setUp(root)).rejects.toThrow(
 			'src/overrides/footer.astro: unknown replacement point "footer"; known: footer-copyright, logo',
 		)
+	})
+
+	it('serves the commit of the build and the versions of the site and of the core', async () => {
+		const commit = 'c'.repeat(40)
+		vi.stubEnv('GITHUB_SHA', commit)
+		const { plugins } = await setUp(siteRoot)
+		vi.unstubAllEnvs()
+		const versionOf = (root: string) =>
+			(
+				JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+					version: string
+				}
+			).version
+		const module = plugins.find((plugin) => plugin.name === 'astrum-scena:build-info')!
+		const source = module.load!(module.resolveId!(BUILD_INFO_MODULE) as string) as string
+		const prefix = 'export const buildInfo = '
+		expect(source.startsWith(prefix)).toBe(true)
+		expect(JSON.parse(source.slice(prefix.length))).toEqual({
+			commit,
+			siteVersion: versionOf(siteRoot),
+			coreVersion: versionOf(CORE_ROOT),
+		})
+	})
+
+	it('fails the setup of a site that shows its version in the footer and has none', async () => {
+		const root = mkdtempSync(path.join(tmpdir(), 'astrum-scena-version-'))
+		scratch.push(root)
+		cpSync(siteRoot, root, {
+			recursive: true,
+			filter: (source) => !/(^|\/)(node_modules|dist|\.astro|\.cache)$/.test(source),
+		})
+		writeFileSync(path.join(root, 'package.json'), '{}')
+		const withVersion = (version: SiteConfig['footer']['version']) =>
+			writeSiteFiles(root, { ...site, footer: { ...site.footer, version } })
+		withVersion('off')
+		const { plugins } = await setUp(root)
+		expect(plugins.some((plugin) => plugin.resolveId?.(BUILD_INFO_MODULE))).toBe(true)
+		withVersion({ place: 'copyrightInline', color: 'muted', size: 'small', radius: 'full' })
+		await expect(setUp(root)).rejects.toThrow(/footer\.version of site\.yaml.*package\.json/)
 	})
 
 	it('gives the CSP no image host for a site that serves its images itself', async () => {

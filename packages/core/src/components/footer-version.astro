@@ -1,0 +1,37 @@
+---
+import { buildInfo } from 'virtual:astrum-scena/build-info'
+
+import type { FooterVersion } from '../config/site-schema.ts'
+import { type Lang, useTranslations } from '../i18n/ui'
+
+// the chip with the versions of the site and of the core (`footer.version`), read when the build starts
+// (lib/build-info.ts), which fails for a site without one. The look is in footer-marks/version.css, which
+// the footer loads only while the chip is on
+type Props = { lang: Lang; version: FooterVersion }
+
+const { lang, version } = Astro.props
+const { color, size, radius } = version
+const t = useTranslations(lang)
+const halves = [
+	{ label: t('footer.siteVersion'), value: buildInfo.siteVersion },
+	{ label: t('footer.coreVersion'), value: buildInfo.coreVersion },
+]
+---
+
+<span
+	class:list={[
+		'footer-version',
+		`footer-version--${color}`,
+		`footer-version--${size}`,
+		`footer-version--radius-${radius}`,
+	]}
+>
+	{
+		halves.map(({ label, value }) => (
+			<span class="footer-version__half" title={`${label}: ${value}`}>
+				<span class="sr-only">{`${label}: ${value}`}</span>
+				<span aria-hidden="true">{value}</span>
+			</span>
+		))
+	}
+</span>

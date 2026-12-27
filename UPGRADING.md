@@ -38,6 +38,74 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `site.footer.badge`, `site.footer.version`
+
+**Before:** `site.lock.yaml` has no such keys:
+
+```yaml
+# site.lock.yaml (excerpt)
+site:
+    footer:
+        recentWorks:
+            count: 6
+            favorites: 2
+            freshness: 10
+```
+
+**After:** The lock holds both, `off` unless `site.yaml` sets them, and the footer looks as before:
+
+```yaml
+# site.lock.yaml (excerpt)
+site:
+    footer:
+        recentWorks:
+            count: 6
+            favorites: 2
+            freshness: 10
+        badge: off
+        version: off
+```
+
+`site.yaml` needs no edit. To turn the two on, write `badge: {}` and `version: {}` under its `footer`;
+the chip shows the `version` of the site's `package.json`, which must have one.
+
+**Order:** Right after the bump of the core, before the first command or build: until then they fail
+with `site.lock.yaml: site.footer.badge: missing`.
+
+**Writers:** `astrum-scena config resolve` of this release rewrites `site.lock.yaml`.
+
+**Verify:** `astrum-scena check config-lock` passes, and the diff of the lock is the two keys.
+
+### `footer.madeWith`, `footer.siteVersion`, `footer.coreVersion`
+
+**Before:** A site whose `content.locales` include a locale the core has no dictionary for (the core
+ships `en` and `ru`) gives every key of the core in its `src/i18n/<locale>.yaml`, without these three:
+
+```yaml
+# src/i18n/de.yaml (excerpt)
+schemaVersion: 1
+footer.privacy: Datenschutz
+```
+
+**After:** That dictionary also gives the caption of the badge, which the name "Astrum Scena" follows,
+and the names of the two versions of the chip, even while both are off. A site whose locales all have a
+core dictionary needs no edit:
+
+```yaml
+# src/i18n/de.yaml (excerpt)
+schemaVersion: 1
+footer.privacy: Datenschutz
+footer.madeWith: Erstellt mit
+footer.siteVersion: Version der Website
+footer.coreVersion: Version des Astrum-Scena-Kerns
+```
+
+**Order:** Before the first build on this release; the edit needs nothing else first.
+
+**Writers:** none.
+
+**Verify:** `astro build` passes without `i18n (<locale>): missing keys: footer.…`.
+
 ## [0.12.0] - 2026-12-26
 
 ### `react`, `react-dom`, `@astrojs/react`

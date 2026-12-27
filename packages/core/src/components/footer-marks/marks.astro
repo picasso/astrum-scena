@@ -1,0 +1,31 @@
+---
+import 'virtual:variant-css/footer-mark'
+
+import { site } from '../../config/site.ts'
+import type { Lang } from '../../i18n/ui'
+import type { FooterSpot, FooterSpots } from '../../lib/footer-spots.ts'
+import FooterBadge from '../footer-badge.astro'
+import FooterVersion from '../footer-version.astro'
+
+// what stands at one spot of the footer: the badge, the chip under it, or nothing
+type Props = { lang: Lang; spots: FooterSpots; at: FooterSpot }
+
+const { lang, spots, at } = Astro.props
+const badge = spots.badge === at && site.footer.badge
+const version = spots.version === at && site.footer.version
+---
+
+{
+	badge && badge !== 'off' && (
+		<div class="footer-mark">
+			<FooterBadge lang={lang} badge={badge} />
+		</div>
+	)
+}
+{
+	version && version !== 'off' && (
+		<div class:list={['footer-mark', { 'footer-mark--inline': at === 'copyrightInline' }]}>
+			<FooterVersion lang={lang} version={version} />
+		</div>
+	)
+}

@@ -173,6 +173,46 @@ in [content](content.md), and the legal texts `src/content/legal/<key>.<locale>.
 ([reference](reference/site-files.md#srccontentlegalmdmdx-frontmatter)) render on routes of their
 own, such as `/rights/`.
 
+### The footer badge and the versions
+
+Two marks of the footer are off by default; `{}` turns one on with its defaults:
+
+```yaml
+# site.yaml
+footer:
+    badge: { variant: card }
+    version: {}
+```
+
+[`footer.badge`](reference/site-yaml.md#footer-badge) is a link "Made with Astrum Scena" to the npm page
+of the core:
+
+- `variant`: `line` is the star with one line of text, `logo` (default) the mark with the name alone,
+  `plate` a two-part plate, `card` a card with the star, the text and the mountains;
+- `color`: `theme` (default) follows the theme of the site in both its modes, `mono` takes the footer
+  text color, `brand` the colors of Astrum Scena;
+- `background: on` adds a backing with a border. `card` always has one, so the two together fail;
+- `place`: the element it stands under, one of `copyright`, `quote`, `social`, `menu`, `privacy`
+  (default), `recentWorks`, or `columns` for a row under the columns.
+
+[`footer.version`](reference/site-yaml.md#footer-version) is a chip with two versions, the site on the
+left and the core on the right, each with a tooltip that names it. The first is the `version` of the
+site's `package.json`, and a site without one fails the build. Its `place` is `copyrightInline`
+(default), right of the copyright line, or `copyright`, `privacy`, `recentWorks` or `columns`; `color`
+is `muted` (default), translucent until the pointer is over it, or `accent`; `size` is `small` or
+`medium`; `radius` is `4`, `8` or `full`. `muted` is below the 4.5:1 of the contrast rules on purpose;
+`accent` is the choice for a site that wants the versions readable by everyone.
+
+No other setting hides a mark. When a page lacks the element of its `place` (the quote is off, a page has
+no privacy link), the mark stands at the end of that column, and without the column under all of them.
+With both in one place the badge comes first. The marks add no script, and their CSS reaches only a site
+that turns one on. The texts are the [UI texts](#ui-texts) `footer.madeWith`, `footer.siteVersion` and
+`footer.coreVersion`.
+
+Whatever these settings are, every page names the commit it was built from in
+`<meta name="astrum-scena-build">`; the CI workflow
+[checks a preview](infrastructure.md#the-hosting-project) by it.
+
 ### The not-found page
 
 The core builds a not-found page for each locale, `/{locale}/404.html`, and one at the root,

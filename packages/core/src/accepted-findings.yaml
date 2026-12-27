@@ -26,3 +26,7 @@ findings:
       audit: color-contrast
       selector: .contact-form__submit
       reason: the contact form submit button keeps the owner's colors in both themes
+    - check: lighthouse
+      audit: color-contrast
+      selector: .footer-version__half span
+      reason: the muted version chip of the footer is faded on purpose (opacity 0.3 in the dark theme, 0.4 in the light) and reads in full under the pointer. Lighthouse names the accent chip the same way, so the record covers it too

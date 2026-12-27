@@ -339,6 +339,7 @@ describe('upgrade from the three-file shape', () => {
 		const site = without(loadSiteConfig(root), 'schemaVersion', 'seo', 'images') as {
 			theme: Record<string, unknown>
 			content: SiteConfig['content']
+			footer: SiteConfig['footer']
 		}
 		// defaults the core gained after the merge are not in the old file
 		const { favicon, ...theme } = site.theme
@@ -346,7 +347,9 @@ describe('upgrade from the three-file shape', () => {
 		const { catalog, taxonomy, ...content } = site.content
 		expect(catalog).toEqual(effectiveCatalog(content.locales, {}))
 		expect(taxonomy).toEqual({ ...DEFAULT_TAXONOMY, dimensions: {} })
-		expect({ ...site, theme, content }).toEqual(
+		const { badge, version, ...footer } = site.footer
+		expect({ badge, version }).toEqual({ badge: 'off', version: 'off' })
+		expect({ ...site, theme, content, footer }).toEqual(
 			without(withCoursesModule(unversioned('src/config/site.yaml')), 'schemaVersion'),
 		)
 		expect(seo).toEqual(unversioned('src/config/seo.yaml'))
@@ -354,7 +357,7 @@ describe('upgrade from the three-file shape', () => {
 		expect(images).toEqual(unversioned('config/images.yaml'))
 		expect(loadImageConfig(root)).toEqual(images)
 		// since the merge the demo has declared its own taxonomy, and later its own album
-		// layouts, banners, contacts aside, moreDocs, course banner, favicon file and its draft
+		// layouts, banners, contacts aside, moreDocs, course banner, favicon file, footer marks and its draft
 		const { drafts: _drafts, ...demo } = loadSiteConfig(siteRoot)
 		void _drafts
 		const after = loadSiteConfig(root)
@@ -364,6 +367,7 @@ describe('upgrade from the three-file shape', () => {
 			album,
 			banners,
 			contacts,
+			footer: after.footer,
 			moreDocs,
 			modules,
 			content: { ...demo.content, taxonomy },

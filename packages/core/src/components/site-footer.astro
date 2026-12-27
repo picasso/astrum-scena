@@ -10,6 +10,7 @@ import { site } from '../config/site.ts'
 import { siteRoot } from '../config/site-root.ts'
 import { type Lang, localizedHref, useTranslations } from '../i18n/ui'
 import { pageHref, photoHref } from '../lib/content/routes.ts'
+import { footerSpots } from '../lib/footer-spots.ts'
 import { loadImageCatalog } from '../lib/images/catalog.ts'
 import { buildPictureModel } from '../lib/images/media.ts'
 import { footerColumnCount } from '../lib/portfolio/footer-columns.ts'
@@ -22,6 +23,7 @@ import { resolvePhotoAlt } from '../lib/portfolio/locale.ts'
 import { SURFACE_SIZES } from '../lib/portfolio/sizes.ts'
 import { hasSurfaceMedia, resolveSurfaceMedia } from '../lib/portfolio/surface.ts'
 import FooterCurve from './footer-curve.astro'
+import Marks from './footer-marks/marks.astro'
 import LanguageSwitcher from './language-switcher.astro'
 import ResponsivePicture from './portfolio/responsive-picture.astro'
 import SocialIcons from './social-icons.astro'
@@ -97,6 +99,14 @@ const showRecent = recentItems.length > 0
 // the grid shrinks to the visible columns (the menu is always there), so a disabled block leaves no
 // empty gap
 const showFirst = quoteOn || socialOn
+// `footer.badge` and `footer.version`: the spot of this page each stands at
+const spots = footerSpots(site.footer, {
+	quote: quoteOn,
+	social: socialOn,
+	menu: menuLinks.length > 0,
+	privacy: !hidePrivacyLinks,
+	recentWorks: showRecent,
+})
 const columns = footerColumnCount(site.footer.columns, 1 + Number(showFirst) + Number(showRecent))
 ---
 
@@ -120,6 +130,8 @@ const columns = footerColumnCount(site.footer.columns, 1 + Number(showFirst) + N
 				)
 			}
 		</p>
+		<Marks {lang} {spots} at="copyrightInline" />
+		<Marks {lang} {spots} at="copyright" />
 
 		{/* the legacy footer-1/2/3 widget columns; `footer.columns` caps their number */}
 		<div class:list={['footer-columns', `footer-columns--${columns}`]}>
@@ -129,7 +141,9 @@ const columns = footerColumnCount(site.footer.columns, 1 + Number(showFirst) + N
 						{quoteOn && (
 							<blockquote class="footer-quote">{t('footer.quote')}</blockquote>
 						)}
+						<Marks {lang} {spots} at="quote" />
 						{socialOn && <SocialIcons lang={lang} variant="footer" />}
+						<Marks {lang} {spots} at="social" />
 					</div>
 				)
 			}
@@ -146,6 +160,7 @@ const columns = footerColumnCount(site.footer.columns, 1 + Number(showFirst) + N
 						}
 					</ul>
 				</nav>
+				<Marks {lang} {spots} at="menu" />
 				{langDisplay && <LanguageSwitcher lang={lang} display={langDisplay} />}
 				{
 					!hidePrivacyLinks && (
@@ -166,6 +181,7 @@ const columns = footerColumnCount(site.footer.columns, 1 + Number(showFirst) + N
 						</nav>
 					)
 				}
+				<Marks {lang} {spots} at="privacy" />
 			</div>
 
 			{
@@ -189,9 +205,11 @@ const columns = footerColumnCount(site.footer.columns, 1 + Number(showFirst) + N
 								))}
 							</ul>
 						</section>
+						<Marks {lang} {spots} at="recentWorks" />
 					</div>
 				)
 			}
 		</div>
+		<Marks {lang} {spots} at="columns" />
 	</div>
 </footer>

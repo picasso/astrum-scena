@@ -1,0 +1,122 @@
+---
+import type { FooterBadge } from '../config/site-schema.ts'
+import { type Lang, useTranslations } from '../i18n/ui'
+import { BRAND_STYLE } from './footer-marks/brand-colors.ts'
+import Landscape from './footer-marks/landscape.astro'
+import { LOGO, nameOutlines } from './footer-marks/outlines.ts'
+import Star from './footer-marks/star.astro'
+
+// the "Made with Astrum Scena" link of the footer (`footer.badge`). The caption is live text in the
+// site's font and the name is outlines; the geometry is that of docs/design/astrum-scena/footer-badge.html.
+// The look is in footer-marks/badge.css, which the footer loads only while the badge is on
+type Props = { lang: Lang; badge: FooterBadge }
+
+const HREF = 'https://www.npmjs.com/package/@picasso-ai/astrum-scena'
+
+const { lang, badge } = Astro.props
+const { variant, color } = badge
+const caption = useTranslations(lang)('footer.madeWith')
+const label = `${caption} Astrum Scena`
+const backed = badge.variant === 'card' || badge.background === 'on'
+// `line` spaces the letters by 0.1 em; the plate and the card fill the width of the drawing
+const { letters, width } = nameOutlines({ line: 100, logo: 0, plate: 175, card: 205 }[variant])
+---
+
+<a
+	class:list={[
+		'footer-badge',
+		`footer-badge--${variant}`,
+		`footer-badge--${color}`,
+		{ 'footer-badge--backed': backed },
+	]}
+	href={HREF}
+	target="_blank"
+	rel="noopener noreferrer"
+	aria-label={label}
+	title={variant === 'logo' ? label : undefined}
+	style={color === 'brand' ? BRAND_STYLE : undefined}
+>
+	{
+		variant === 'line' && (
+			<>
+				<span class="footer-badge__star" aria-hidden="true">
+					<Star size={36} />
+				</span>
+				<span>
+					{caption}{' '}
+					<svg
+						class="footer-badge__name"
+						viewBox={`0 -709 ${width} 723`}
+						fill="var(--badge-strong)"
+						aria-hidden="true"
+					>
+						{letters.map(({ x, d }) => (
+							<path transform={`translate(${x})`} d={d} />
+						))}
+					</svg>
+				</span>
+			</>
+		)
+	}
+	{
+		variant === 'logo' && (
+			<svg class="footer-badge__drawing" viewBox="40 40 1207 400" aria-hidden="true">
+				<Star x={40} y={40} size={400} />
+				<g fill="var(--badge-strong)">
+					{LOGO.map(({ x, y, d }) => (
+						<path transform={`translate(${x} ${y})`} d={d} />
+					))}
+				</g>
+				<Landscape x={480} y={175} width={726} height={110} />
+			</svg>
+		)
+	}
+	{
+		variant === 'plate' && (
+			<svg class="footer-badge__drawing" viewBox="0 0 270 68" aria-hidden="true">
+				<path d="M1 32V66H98" fill="none" stroke="var(--badge-plate)" stroke-width="1.5" />
+				<rect x="98" y="32" width="171" height="34.75" fill="var(--badge-plate)" />
+				<path
+					transform="translate(1 32) scale(.3754) translate(-486 -268.7)"
+					d="M744.4 268.7V255.8L754.95 259.7L784.95 190.7L814.95 244.7L844.95 234.7L874.95 254.7L904.95 250.7L934.95 268.7Z"
+					fill="var(--badge-plate)"
+				/>
+				<Landscape x={-1.25} y={-3.18} width={272.54} height={41.29} />
+				<text x="50" y="54" text-anchor="middle" font-size="13" fill="var(--badge-text)">
+					{caption}
+				</text>
+				<Star x={105} y={35} size={29} />
+				<g transform="translate(141 54) scale(.012)" fill="var(--badge-on)">
+					{letters.map(({ x, d }) => (
+						<path transform={`translate(${x})`} d={d} />
+					))}
+				</g>
+			</svg>
+		)
+	}
+	{
+		variant === 'card' && (
+			<svg class="footer-badge__drawing" viewBox="0 0 230 80" aria-hidden="true">
+				<rect
+					x=".5"
+					y=".5"
+					width="229"
+					height="79"
+					rx="6"
+					fill="var(--badge-backing)"
+					stroke="var(--badge-line)"
+				/>
+				<Star x={11} y={8} size={37} />
+				<text x="57" y="22" font-size="11" fill="var(--badge-text)">
+					{caption}
+				</text>
+				<g transform="translate(57 39) scale(.014)" fill="var(--badge-strong)">
+					{letters.map(({ x, d }) => (
+						<path transform={`translate(${x})`} d={d} />
+					))}
+				</g>
+				<Landscape x={10} y={43} width={210} height={32} />
+			</svg>
+		)
+	}
+</a>

@@ -858,6 +858,16 @@ const VARIANT_SETTERS: Record<VariantCssFamily, (config: SiteConfig, value: stri
 				) as SiteConfig['moreDocs'],
 			}
 		},
+		// one mark on with its defaults and the other off
+		'footer-mark': (config, value) => ({
+			...config,
+			footer: {
+				...config.footer,
+				badge: 'off',
+				version: 'off',
+				...(value === 'off' ? {} : { [value]: {} }),
+			},
+		}),
 	}
 
 // the values of a family the config may hold: the name of each stylesheet and the value without one
@@ -866,6 +876,7 @@ const NO_FILE_VALUES: Record<VariantCssFamily, readonly string[]> = {
 	'top-pattern': ['off'],
 	'album-layout': [],
 	'card-look': ['details'],
+	'footer-mark': ['off'],
 }
 
 export type SwitchedVariants = {
