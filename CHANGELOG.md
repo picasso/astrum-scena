@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
 ### Added
 
 - `footer.badge` in `site.yaml`, off by default: a "Made with Astrum Scena" badge in the footer that links to the npm page of the core. `variant` is `line`, `logo`, `plate` or `card`, `color` is `theme`, `mono` or `brand`, `background` adds a backing (`card` always has one) and `place` names the footer element it stands under. When the page has no such element, the badge moves to the end of its column or under the columns, so another setting never hides it. The look of the demo: `footer: { badge: { variant: card } }`; the defaults: `footer: { badge: {} }`.
