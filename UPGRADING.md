@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
 ### `site.footer.badge`, `site.footer.version`
 
 **Before:** `site.lock.yaml` has no such keys:
