@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { CORE_ROOT } from '../../core-root.ts'
 import type { PrettierImport } from '../content/prettier.ts'
-import type { ProcessRunner } from '../context.ts'
+import type { ProcessRunner, ProcessStarter } from '../context.ts'
 import type { HttpFetch } from '../http.ts'
 import type { BucketOpener } from '../images/r2-client.ts'
 import type { S3Import } from '../images/s3-client.ts'
@@ -24,6 +24,8 @@ export type RunOptions = {
 	importS3?: S3Import
 	// the child process a command starts, so no test launches lhci and Chrome
 	spawn?: ProcessRunner
+	// the child process a command works next to, so no test launches astro
+	start?: ProcessStarter
 }
 
 // the bin in-process: `argv` as typed after `astrum-scena`, run in `cwd`
@@ -43,6 +45,7 @@ export async function runAstrumScena(
 		...(options.importPrettier === undefined ? {} : { importPrettier: options.importPrettier }),
 		...(options.importS3 === undefined ? {} : { importS3: options.importS3 }),
 		...(options.spawn === undefined ? {} : { spawn: options.spawn }),
+		...(options.start === undefined ? {} : { start: options.start }),
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})

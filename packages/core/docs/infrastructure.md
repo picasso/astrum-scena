@@ -286,7 +286,8 @@ token in `.env`:
 1. `pnpm exec astrum-scena images build --release <id>` cuts the derivatives into
    `.cache/images/releases/<id>/`;
 2. `pnpm exec astrum-scena images check-derivatives --release <id>` checks them against the manifest,
-   rights and privacy metadata;
+   rights and privacy metadata; `pnpm exec astrum-scena images preview --release <id>` then shows the
+   site with them before anything is uploaded;
 3. `pnpm exec astrum-scena images sync --release <id>` uploads what the bucket lacks, verifies every
    object and records the release in `data/images/publication-ledger.jsonl` (`--dry-run` shows the
    plan first);

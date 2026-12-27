@@ -422,9 +422,6 @@ export default function astrumScena(): AstroIntegration {
 								config.vite?.build?.assetsInlineLimit,
 							),
 						},
-						...(process.env.IMAGES_LOCAL_MANIFEST
-							? { server: { strictPort: true } }
-							: {}),
 					},
 				})
 				for (const route of coreRoutes()) injectRoute(route)

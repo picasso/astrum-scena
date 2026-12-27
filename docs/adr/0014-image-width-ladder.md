@@ -39,7 +39,8 @@ Lanczos-ом до верхней ступени, не больше чем в `ma
 Переход прямой: runtime и tooling читают только config v2 / manifest v3. Сначала полный релиз
 собирается и проверяется локально, затем загружается в R2 и активируется одним переключением
 tracked-дескриптора. Старые R2-объекты остаются нетронутыми. Для локального просмотра служит
-`pnpm dev:local-images [--release <id>]`; `images:ladder-report --pixels` повторно проверяет пиксели.
+`astrum-scena images preview [--release <id>]`; `images ladder-report --pixels` повторно проверяет
+пиксели.
 
 ## Альтернативы
 

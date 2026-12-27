@@ -33,6 +33,8 @@ export type CliContext = {
 	// the child process of a command that hands over to another tool, such as lhci: the bin runs it
 	// with the output inherited, tests record the call
 	spawn?: ProcessRunner
+	// the child process a command works next to, such as `astro dev`: tests pass a fake
+	start?: ProcessStarter
 }
 
 export type ProcessRunner = (
@@ -40,6 +42,12 @@ export type ProcessRunner = (
 	args: readonly string[],
 	options: { cwd: string; env: Readonly<Record<string, string | undefined>> },
 ) => number
+
+export type ProcessStarter = (
+	command: string,
+	args: readonly string[],
+	options: { cwd: string; env: Readonly<Record<string, string | undefined>> },
+) => { exited: Promise<number>; stop: () => void }
 
 export const toLabel = (cwd: string, file: string): string =>
 	path.relative(cwd, file).split(path.sep).join('/') || '.'

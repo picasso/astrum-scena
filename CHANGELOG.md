@@ -12,6 +12,7 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 - `footer.badge` in `site.yaml`, off by default: a "Made with Astrum Scena" badge in the footer that links to the npm page of the core. `variant` is `line`, `logo`, `plate` or `card`, `color` is `theme`, `mono` or `brand`, `background` adds a backing (`card` always has one) and `place` names the footer element it stands under. When the page has no such element, the badge moves to the end of its column or under the columns, so another setting never hides it. The look of the demo: `footer: { badge: { variant: card } }`; the defaults: `footer: { badge: {} }`.
 - `footer.version` in `site.yaml`, off by default: a small chip with the version of the site and of the core, so the page itself shows which release is out. The defaults, next to the copyright line: `footer: { version: {} }`. The site needs a `version` in its `package.json`; without it the build fails and names both. The default `muted` color is faded on purpose, and the accepted findings of the core cover its contrast in Lighthouse.
 - Every page carries `<meta name="astrum-scena-build" content="<commit>">`, the commit it was built from: `GITHUB_SHA` in CI, `git rev-parse HEAD` elsewhere, no label where neither is known.
+- `astrum-scena images preview [--release <id>]` opens the site in `astro dev` with the photos of a release under `.cache/images/releases/`, before it is uploaded. Without `--release` it takes the release cut last. It changes no tracked file of the site.
 
 ### Changed
 

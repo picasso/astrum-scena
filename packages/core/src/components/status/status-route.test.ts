@@ -1,14 +1,16 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { SERVICE_COPY_LOCALE } from '../../config/locale-schema.ts'
 import { defaultLocale, site } from '../../config/site.ts'
 import { siteRoot } from '../../config/site-root.ts'
 import { loadContentSnapshot } from '../../lib/content/files.ts'
 import { articleHref } from '../../lib/content/routes.ts'
+import { type PhotoManifestEntry, serializeManifest } from '../../lib/images/manifest.ts'
 import { loadReleaseDescriptor } from '../../lib/images/release.ts'
 import { getPublishedAlbums, getPublishedPhotos } from '../../lib/portfolio/publication.ts'
 import Status from '../../pages/status.astro'
@@ -46,12 +48,15 @@ vi.mock('astro:content', async () => {
 
 // `/status/` is a language-neutral service page with a narrow SEO boundary; its model needs no network,
 // so the whole page renders in the vitest container
-let html: string
-beforeAll(async () => {
+async function renderStatus(): Promise<string> {
 	const container = await AstroContainer.create()
-	html = await container.renderToString(Status, {
+	return container.renderToString(Status, {
 		request: new Request('https://site.test/status/'),
 	})
+}
+let html: string
+beforeAll(async () => {
+	html = await renderStatus()
 })
 
 const badge = (tone: string, value: number | string) =>
@@ -107,5 +112,32 @@ describe('status route model', () => {
 			version: string
 		}
 		expect(html).toContain(`>v${version}</span`)
+	})
+})
+
+describe('status route in local image mode', () => {
+	const dir = mkdtempSync(path.join(tmpdir(), 'astrum-scena-status-'))
+	afterEach(() => {
+		vi.unstubAllEnvs()
+		rmSync(dir, { recursive: true, force: true })
+	})
+
+	it('shows the release of the local manifest, not the tracked descriptor', async () => {
+		const { manifest } = loadReleaseDescriptor(siteRoot).descriptor
+		// one photo more, a copy of another under its own id, which its object keys start with
+		const [id, entry] = Object.entries(manifest.photos)[0]!
+		const added = JSON.parse(
+			JSON.stringify(entry).replaceAll(`${id}/`, 'only-in-the-release/'),
+		) as PhotoManifestEntry
+		const file = path.join(dir, 'images-manifest.json')
+		const photos = { ...manifest.photos, 'only-in-the-release': added }
+		writeFileSync(file, serializeManifest({ ...manifest, photos }))
+		vi.stubEnv('IMAGES_LOCAL_MANIFEST', file)
+		vi.stubEnv('IMAGES_LOCAL_ORIGIN', 'http://127.0.0.1:4324')
+		const local = await renderStatus()
+		const tracked = Object.keys(manifest.photos).length
+		expect(local).toMatch(badge('assets', tracked + 1))
+		expect(local).not.toMatch(badge('assets', tracked))
+		expect(local).toMatch(/site-status__tone-active[^>]*>\s*Active\s*</)
 	})
 })

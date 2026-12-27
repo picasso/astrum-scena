@@ -1,12 +1,10 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-
 import { getCollection } from 'astro:content'
 
 import { defaultLocale, type SiteConfig } from '../../config/site-schema.ts'
 import { COURSES_MODULE_ID } from '../../modules/courses/manifest.ts'
 import { courseHref } from '../../modules/courses/routes.ts'
 import { isModuleEnabled } from '../../modules/registry.ts'
+import { readPackageVersion } from '../build-info.ts'
 import type { DocumentData } from '../content/documents.ts'
 import { articleHref, pageHref } from '../content/routes.ts'
 import type { Locale } from '../content/schemas.ts'
@@ -14,7 +12,7 @@ import {
 	resolveTranslationFreshness,
 	type TranslationFreshness,
 } from '../content/translation-freshness.ts'
-import { loadReleaseDescriptor } from '../images/release.ts'
+import { loadImageRelease } from '../images/catalog.ts'
 import { getPublishedAlbums, getPublishedPhotos } from '../portfolio/publication.ts'
 
 // server-only model of the `/status/` page, built from Content Collections and the tracked image
@@ -311,17 +309,7 @@ export function buildSiteStatusModel(input: SiteStatusInput): SiteStatusModel {
 	}
 }
 
-// the version shown is the site's own, from the site root's package.json
-function readSiteVersion(root: string): string {
-	const raw = readFileSync(path.join(root, 'package.json'), 'utf8')
-	const version = (JSON.parse(raw) as { version?: unknown }).version
-	if (typeof version !== 'string' || version.length === 0) {
-		throw new Error('package.json is missing a string "version"')
-	}
-	return version
-}
-
-// descriptor schema/invariant errors stay build failures (loadReleaseDescriptor throws) instead of
+// descriptor schema/invariant errors stay build failures (loadImageRelease throws) instead of
 // turning into a misleading red status
 export async function loadSiteStatus(
 	generatedAt: Date,
@@ -335,7 +323,7 @@ export async function loadSiteStatus(
 		getCollection('photos'),
 		getCollection('albums'),
 	])
-	const { descriptor } = loadReleaseDescriptor(root)
+	const release = loadImageRelease(root)
 	return buildSiteStatusModel({
 		articles,
 		pages,
@@ -343,11 +331,12 @@ export async function loadSiteStatus(
 		publishedPhotos: getPublishedPhotos(photos).length,
 		publishedAlbums: getPublishedAlbums(albums).length,
 		imageRelease: {
-			active: descriptor.active,
-			assetCount: Object.keys(descriptor.manifest.photos).length,
+			active: release.active,
+			assetCount: Object.keys(release.manifest.photos).length,
 		},
 		content: config.content,
 		generatedAt,
-		version: readSiteVersion(root),
+		// the version shown is the site's own
+		version: readPackageVersion(root),
 	})
 }

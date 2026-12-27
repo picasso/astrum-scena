@@ -50,6 +50,7 @@ import { imagesCheckDerivatives } from './images/commands/images-check-derivativ
 import { imagesCheckLive } from './images/commands/images-check-live.ts'
 import { imagesColormode } from './images/commands/images-colormode.ts'
 import { imagesLadderReport } from './images/commands/images-ladder-report.ts'
+import { imagesPreview } from './images/commands/images-preview.ts'
 import { imagesPrune } from './images/commands/images-prune.ts'
 import { imagesPublicInit } from './images/commands/images-public-init.ts'
 import { imagesSync } from './images/commands/images-sync.ts'
@@ -136,6 +137,7 @@ const RUNNERS: Record<string, Runner> = {
 	'images ladder-report': imagesLadderReport,
 	'images public-init': imagesPublicInit,
 	'images check-derivatives': imagesCheckDerivatives,
+	'images preview': imagesPreview,
 	'images sync': imagesSync,
 	'images prune': imagesPrune,
 	'images check-live': imagesCheckLive,

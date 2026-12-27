@@ -178,6 +178,12 @@ export const IMAGE_COMMANDS: readonly CommandSpec[] = [
 		options: [...SITE_OPTIONS, RELEASE_OPTION],
 	},
 	{
+		name: 'images preview',
+		summary:
+			'open the site in astro dev with the photos of a release under .cache/images/releases, before it is published; changes no tracked file of the site',
+		options: [...SITE_OPTIONS, RELEASE_OPTION],
+	},
+	{
 		name: 'images sync',
 		summary: 'publish a checked release to the bucket and record it in the publication ledger',
 		options: [...SITE_OPTIONS, RELEASE_OPTION, '--dry-run'],
@@ -351,7 +357,7 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--archive':
 		'The year-organized archive searched for a master the masters directory lacks; `IMAGES_ARCHIVE_ROOT` by default.',
 	'--release':
-		'The id of a release under `.cache/images/releases/`. `images build` writes it (the UTC time by default); `images activate` (unless `--recover` or `--redigest`), `images sync` and `images ladder-report` require it; `images check-derivatives` and `images check-live` read the release of the active descriptor without it, and `images prune` then counts only the objects the descriptor references.',
+		'The id of a release under `.cache/images/releases/`. `images build` writes it (the UTC time by default); `images activate` (unless `--recover` or `--redigest`), `images sync` and `images ladder-report` require it; `images check-derivatives` and `images check-live` read the release of the active descriptor without it, `images preview` takes the release cut last, and `images prune` then counts only the objects the descriptor references.',
 	'--photos': 'A comma-separated list of photo ids to cut; every photo by default.',
 	'--recover': 'Finishes or rolls back an interrupted activation.',
 	'--redigest':

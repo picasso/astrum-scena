@@ -145,6 +145,12 @@ sources from the installed package:
 - `astrum-scena images check-derivatives [--release <id>]` checks the files of a release against its
   manifest, their rights and privacy metadata included (without `--release`, the release the active
   descriptor was taken from);
+- `astrum-scena images preview [--release <id>]` opens the site in `astro dev` with the photos of a
+  release that is only in the local cache (without `--release`, the one cut last, whose id it prints):
+  the pages take the manifest and the files from the cache, not from the descriptor and the bucket. It
+  warns how many photos of the site a partial release lacks. The files are served on `127.0.0.1` alone,
+  nothing is uploaded or activated and no tracked file of the site changes; Ctrl+C stops both servers. Killed
+  with `SIGKILL`, the command cannot stop `astro dev`, which is then stopped by hand;
 - `astrum-scena images activate --release <id>` switches `src/generated/images-release.json` to a
   checked release, `--recover` finishes or rolls back an interrupted activation, and `--redigest`
   rewrites the descriptor's `configDigest` cut under the previous digest version of the same config

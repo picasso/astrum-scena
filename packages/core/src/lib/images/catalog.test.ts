@@ -5,7 +5,12 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import { siteRoot } from '../../config/site-root.ts'
-import { loadImageCatalog, loadProductionImageCatalog, resolveCatalogEnv } from './catalog'
+import {
+	loadImageCatalog,
+	loadImageRelease,
+	loadProductionImageCatalog,
+	resolveCatalogEnv,
+} from './catalog'
 import { parseManifest, serializeManifest } from './manifest'
 import {
 	IMAGES_PUBLIC_RELATIVE_PATH,
@@ -155,5 +160,23 @@ describe('loadImageCatalog (env-aware)', () => {
 		)
 		expect(catalog.originBase).toBe('http://127.0.0.1:4324')
 		expect(catalog.manifest).toEqual(loadProductionImageCatalog(root).manifest)
+	})
+})
+
+describe('loadImageRelease', () => {
+	it('reads the descriptor, or the local manifest as an active release', () => {
+		const { manifest } = loadProductionImageCatalog(root)
+		expect(loadImageRelease(root, {})).toMatchObject({ active: true, manifest })
+		const local = { ...manifest, photos: {} }
+		const manifestPath = releaseManifestPath(tempDir('release-local-'))
+		writeFileSync(manifestPath, serializeManifest(local))
+		const env = {
+			IMAGES_LOCAL_MANIFEST: manifestPath,
+			IMAGES_LOCAL_ORIGIN: 'http://127.0.0.1:4324',
+		}
+		expect(loadImageRelease(root, env, { dev: true })).toEqual({
+			active: true,
+			manifest: local,
+		})
 	})
 })
