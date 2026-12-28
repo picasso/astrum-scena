@@ -1028,3 +1028,18 @@
   evidence: После слияния релизного PR владелец не может по самим страницам понять, обновился ли сайт, и сверяет коммит по deployment в GitHub или Cloudflare. Страницы рисует ядро, поэтому показ версии делается в нём (где именно: видимая строка или разметка страницы, решается при планировании).
   target: backlog
   closed_by: spec-v0-13-0-footer-badge-and-debts.md -- чип версий `footer.version` и невидимая метка коммита `<meta name="astrum-scena-build">` на каждой странице.
+- source_spec: `_bmad-output/implementation-artifacts/spec-8-4b-import-agrees-with-normalize.md`
+  summary: Инвентарь decisions (`packages/migrate-wp/src/content-inventory.ts`, `galleryIds` и `aboutGalleries`) берёт медиа галерей документов и About только из `attachmentIds`, так что фото галерей из папок и по тегу не входят в сверку `documentMedia`/`aboutMedia`, а фильтр пустых галерей About сдвигает их позиции.
+  evidence: Codex-ревью 8.4b (blind); 8.4b свела состав галереи в `galleryPhotoIds` только для альбомов, инвентарь документов её не зовёт (`content-inventory.ts:37-38,63-65`), код не менялся с 8.1.
+  target: backlog
+  closed_by: spec-1-2-import-without-known-blockers.md -- 0.13.1, спека в репо сайта №2
+- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
+  summary: Digest `source.yaml` в манифесте корпуса покрывает все ключи, а normalize читает только `media`, `roots`, `skipPages`, `taxonomies`: правка `anchors` или `placeholderMarkers` после errata-правок корпуса валит `import`/`decisions:check` и требует `normalize --bootstrap`, который их затирает (правки остаются в git).
+  evidence: Повтор ретро эпика 8 (N1), `packages/migrate-wp/src/source-config-digest.ts:32-40,58`, `wordpress/normalize.ts:191`; решение владельца 2026-12-17 — чинить, когда встретится при миграции сайта №2.
+  target: backlog
+  closed_by: spec-1-2-import-without-known-blockers.md -- 0.13.1, спека в репо сайта №2
+- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
+  summary: `decisions:check` и `import` останавливаются на разных ошибках: `import` считает canonical-цели контракта импортированными (`importing: true`), `decisions:check` — нет, и до первого импорта падает на каждом `published`-решении («neither imported nor in the active image set»), хотя комментарий гейта обещает одинаковые ошибки; фаза 2 скилла `import-wp` запускает `decisions:check` до импорта.
+  evidence: Повтор ретро эпика 8 (N2), `packages/migrate-wp/src/decisions-gate.ts:12-13,36-41`, `decisions.ts:558`, `skills/import-wp/SKILL.md:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2.
+  target: backlog
+  closed_by: spec-1-2-import-without-known-blockers.md -- 0.13.1, спека в репо сайта №2
