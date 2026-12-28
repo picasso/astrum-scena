@@ -1286,6 +1286,32 @@ describe('site.yml', () => {
 				})
 			})
 
+			it('compares the page at the root of a site without the locale prefix', async () => {
+				const { error, fetched } = await run([answer(200, page(BUILT))], {
+					files: {
+						'dist/index.html': page(BUILT),
+						'dist/status/index.html': page(BUILT),
+					},
+				})
+				expect(error).toBeUndefined()
+				expect(fetched[0]!.url).toBe(`${URL_OF_PREVIEW}/`)
+				const unlabelled = await run([answer(200, page(BUILT))], {
+					files: { 'dist/index.html': page() },
+				})
+				expect(unlabelled.error).toContain('dist/index.html has no build label')
+			})
+
+			it('looks past a root page that only forwards to the locale', async () => {
+				const { error, fetched } = await run([answer(200, page(BUILT))], {
+					files: {
+						'dist/index.html': '<meta http-equiv="refresh" content="0;url=/en/">',
+						'dist/en/index.html': page(BUILT),
+					},
+				})
+				expect(error).toBeUndefined()
+				expect(fetched[0]!.url).toBe(`${URL_OF_PREVIEW}/en/`)
+			})
+
 			it('passes when the home page of the Wrangler URL is the build of dist', async () => {
 				const { error, notices, fetched } = await run([answer(200, page(BUILT))], {
 					files: {
@@ -1357,7 +1383,7 @@ describe('site.yml', () => {
 					{ files: { 'dist/en/index.html': page() } },
 					'dist/en/index.html has no build label',
 				],
-				['dist has no page of a locale', { files: {} }, 'no home page of a locale'],
+				['dist has no home page', { files: {} }, 'no home page to compare'],
 			])('fails at once when %s', async (_, options, reason) => {
 				const { error, fetched } = await run([answer(200, page(BUILT))], options)
 				expect(error).toContain(reason)
@@ -1496,19 +1522,29 @@ describe('ci.yml', () => {
 
 	// the ruleset requires `e2e` by name; a skipped job reports success, so the gate must run and fail
 	// whenever a shard did not pass
-	it('runs the e2e specs in shards behind one e2e check that fails unless every shard passed', () => {
+	it('runs the e2e specs in shards and on the root variant behind one e2e check that fails unless all passed', () => {
 		const shards = ci.jobs['e2e-shard']!
 		const count = (shards.strategy!.matrix.shard as number[]).length
 		expect(count).toBeGreaterThan(1)
 		const run = shards.steps!.find((step) => step.run?.includes('pnpm test:e2e'))!
 		expect(run.run!.trim()).toBe(`pnpm test:e2e --no-demo-checks --shard="$SHARD/${count}"`)
 		expect(run.env).toEqual({ SHARD: '${{ matrix.shard }}' })
+		const root = ci.jobs['e2e-root']!
+		expect(root).not.toHaveProperty('continue-on-error')
+		expect(root.container).toEqual(shards.container)
+		const rootRun = root.steps!.find((step) => step.run?.includes('pnpm test:e2e'))!
+		expect(rootRun.run!.trim()).toBe('pnpm test:e2e --root-addresses')
 		const gate = ci.jobs.e2e!
-		expect(gate.needs).toBe('e2e-shard')
+		expect(gate.needs).toEqual(['e2e-shard', 'e2e-root'])
 		expect(gate.if).toBe('always()')
 		expect(gate.steps).toHaveLength(1)
-		expect(gate.steps![0]!.run!.trim()).toBe('test "$SHARDS" = success')
-		expect(gate.steps![0]!.env).toEqual({ SHARDS: '${{ needs.e2e-shard.result }}' })
+		expect(gate.steps![0]!.run!.trim()).toBe(
+			'test "$SHARDS" = success && test "$ROOT" = success',
+		)
+		expect(gate.steps![0]!.env).toEqual({
+			SHARDS: '${{ needs.e2e-shard.result }}',
+			ROOT: '${{ needs.e2e-root.result }}',
+		})
 	})
 
 	it('runs on a PR event that changes its commits, and only pr-text on an edit of its text', () => {
