@@ -13,7 +13,7 @@ const LOCALES: readonly Locale[] = ['en', 'ru']
 
 const ALL_ROLES = new Set(['grid', 'hero', 'thumbnail', 'viewer'])
 
-// the inventory of the synthetic site after its import
+// the inventory of the synthetic site
 function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventory {
 	return {
 		albums: ['wp:album:1010', 'wp:album:1011', 'wp:album:1012'],
@@ -21,13 +21,6 @@ function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventor
 		articles: ['wp:article:1020', 'wp:article:1030'],
 		pages: ['wp:page:1001', 'wp:page:1002', 'wp:page:1003'],
 		masterMatched: new Set([1101, 1102, 1106, 1107].map((id) => `wp:attachment:${id}`)),
-		extraMastersCount: 34,
-		importedCanonical: new Set([
-			'albums/salt-flats',
-			'articles/field-notes',
-			'pages/about',
-			'photos/harbor-pier',
-		]),
 		activePhotoRoles: new Map([
 			['salt-dawn', ALL_ROLES],
 			['salt-crust', ALL_ROLES],
@@ -163,6 +156,99 @@ describe('reconcileDecisions', () => {
 			inventory({ activePhotoRoles: new Map([['salt-dawn', ALL_ROLES]]) }),
 		)
 		expect(report.errors.join('\n')).toContain('salt-crust')
+	})
+
+	// a published photo whose decision names no publication stage
+	const publishedPier = async (): Promise<ContentDecisions> => {
+		const decisions = await contract()
+		return {
+			...decisions,
+			attachments: decisions.attachments.map((attachment) =>
+				attachment.legacyId === 'wp:attachment:1101'
+					? {
+							...attachment,
+							publicationIntent: 'published',
+							provenance: { source: 'owner-review' },
+						}
+					: attachment,
+			),
+		}
+	}
+
+	it('needs every required role of a published photo in the active images', async () => {
+		const decisions = await publishedPier()
+		expect(reconcileDecisions(decisions, inventory()).errors).toEqual([
+			'published "wp:attachment:1101" → harbor-pier is not present in the active image descriptor',
+		])
+		const active = (roles: Set<string>) =>
+			inventory({
+				activePhotoRoles: new Map([
+					...inventory().activePhotoRoles,
+					['harbor-pier', roles],
+				]),
+			})
+		expect(reconcileDecisions(decisions, active(new Set(['grid', 'viewer']))).errors).toEqual([
+			'published "wp:attachment:1101" → harbor-pier is missing required surface roles: hero, thumbnail',
+		])
+		expect(reconcileDecisions(decisions, active(ALL_ROLES)).errors).toEqual([])
+	})
+
+	it('reports a published current-active photo without images once', async () => {
+		const report = reconcileDecisions(
+			await contract(),
+			inventory({ activePhotoRoles: new Map([['salt-dawn', ALL_ROLES]]) }),
+		)
+		expect(report.errors).toEqual([
+			'current-active "wp:attachment:1107" → salt-crust is not present in the active image descriptor',
+		])
+	})
+
+	it('binds an About gallery to its position among all galleries of the page', async () => {
+		const decisions = await contract()
+		const withGalleries = (...refs: string[]): ContentDecisions => ({
+			...decisions,
+			aboutMedia: {
+				...decisions.aboutMedia,
+				galleries: refs.map((ref) => ({
+					ref,
+					legacyAttachmentId: 1101,
+					disposition: 'exclude',
+					reason: 'a gallery the page no longer needs',
+					reviewItems: [],
+				})),
+			},
+		})
+		// the first gallery of the page shows no photo, so it needs no entry
+		const second = inventory({ aboutGalleries: [{ position: 1, photoIds: [1101, 1103] }] })
+		expect(reconcileDecisions(withGalleries('gallery[1] harbor'), second).errors).toEqual([])
+		expect(reconcileDecisions(withGalleries('gallery[0] harbor'), second).errors).toEqual([
+			'aboutMedia gallery at position 1 must have a ref starting with "gallery[1]", got "gallery[0] harbor"',
+		])
+		const both = inventory({
+			aboutGalleries: [
+				{ position: 1, photoIds: [1103] },
+				{ position: 2, photoIds: [1101] },
+			],
+		})
+		expect(
+			reconcileDecisions(withGalleries('gallery[1] harbor', 'gallery[2] salt'), both).errors,
+		).toEqual([
+			'aboutMedia gallery "gallery[1] harbor" references attachment 1101 not in source gallery 1 [1103]',
+		])
+		expect(reconcileDecisions(withGalleries(), second).errors).toEqual([
+			'aboutMedia expects 1 galleries, contract has 0',
+		])
+	})
+
+	it('takes the count of the masters no photo took from the contract alone', async () => {
+		const decisions = await contract()
+		const counted: ContentDecisions = {
+			...decisions,
+			extraMasters: { ...decisions.extraMasters, count: 412 },
+		}
+		const report = reconcileDecisions(counted, inventory())
+		expect(report.errors).toEqual([])
+		expect(report.counts.extraMasters).toBe(412)
 	})
 
 	it('accepts an About restore of an active photo placed in one locale', async () => {

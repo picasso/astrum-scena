@@ -14,6 +14,7 @@ const SITE_LITERALS: [name: string, pattern: RegExp, allowedIn?: string][] = [
 	['a root slug', /\b(?:slug|page)\s*(?:===|!==|==|:)\s*['"`](?:portfolio|articles)['"`]/],
 	['an anchor legacy id', /['"`]wp:[a-z_-]+:\d+['"`]/],
 	['the placeholder marker of the first site', /пока ничего не придумал/i],
+	['the count of unmatched masters', /(?=.*master)(?=.*\b34\b)/i],
 	['a literal locale', /(?<!lang=)['"`](?:ru|en)['"`]|\.(?:ru|en)\b(?!\s*\()/],
 ]
 
@@ -65,6 +66,7 @@ describe('site literals in the package code', () => {
 		["if (page.slug === 'articles') continue", 'a root slug'],
 		["const ABOUT = 'wp:page:1003'", 'an anchor legacy id'],
 		["const MARKER = 'Пока ничего не придумал'", 'the placeholder marker of the first site'],
+		['export const EXTRA_MASTERS_COUNT = 34', 'the count of unmatched masters'],
 		["const locale = 'en'", 'a literal locale'],
 		['const title = value.ru || value.en', 'a literal locale'],
 	])('catches the probe %s', (probe, name) => {
@@ -84,6 +86,7 @@ describe('site literals in the package code', () => {
 		'`wp:page:${id}`',
 		'<html lang="ru">',
 		'must be a legacy id such as wp:attachment:12',
+		'const MAX_TITLE_LENGTH = 34',
 	])('lets the code of the package through: %s', (line) => {
 		expect(findSiteLiterals(line)).toEqual([])
 	})

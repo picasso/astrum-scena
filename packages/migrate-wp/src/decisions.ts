@@ -358,6 +358,10 @@ export function parseContentDecisions(
 // a `current-active` target must carry every one of these roles in the active descriptor
 export const REQUIRED_ACTIVE_ROLES = ['grid', 'hero', 'thumbnail', 'viewer'] as const
 
+// a gallery of the About page that shows photos: its position among all galleries of the page, those
+// that show none included, and the sorted unique ids of its photos
+export type AboutGallery = { position: number; photoIds: number[] }
+
 export type DecisionInventory = {
 	albums: string[]
 	attachments: string[]
@@ -365,21 +369,17 @@ export type DecisionInventory = {
 	pages: string[]
 	// legacy ids of the photo attachments matched to masters
 	masterMatched: Set<string>
-	// extra (unmatched) masters from reconciliation
-	extraMastersCount: number
-	// canonical "collection/id" of already imported entities (ownership sidecar)
-	importedCanonical: Set<string>
 	// roles of each photo in the current active image descriptor
 	activePhotoRoles: Map<string, Set<string>>
 	// legacy ids of articles and pages (except About) with at least one gallery shortcode or inline
 	// image — the exact set for documentMedia
 	documentsWithMedia: string[]
-	// sorted unique gallery attachment ids per document, to reconcile documentMedia
+	// sorted unique gallery photo ids per document, to reconcile documentMedia
 	documentGalleryIds: Map<string, number[]>
 	// sorted unique inline `wp-image` attachment ids per document, to reconcile documentMedia
 	documentInProseIds: Map<string, number[]>
-	// ordered attachment ids per About gallery: position ↔ gallery ref, attachment ↔ source
-	aboutGalleries: number[][]
+	// the About galleries in page order: position ↔ gallery ref, attachment ↔ source
+	aboutGalleries: AboutGallery[]
 	// unique in-prose attachment ids of About in every locale — the exact set for aboutMedia.inProse
 	aboutInProseIds: number[]
 }
@@ -404,7 +404,7 @@ export type DecisionReport = {
 	counts: DecisionCounts
 }
 
-export function canonicalKey(ref: CanonicalRef): string {
+function canonicalKey(ref: CanonicalRef): string {
 	return `${ref.collection}/${ref.id}`
 }
 
@@ -540,22 +540,27 @@ export function reconcileDecisions(
 			}
 		}
 
-		// a published target must already exist (imported, or an active photo), otherwise publication
-		// would run ahead of readiness
+		// the import writes every target of the contract itself, but not the images: a published photo
+		// needs them in the active release already. A `current-active` one is checked above
 		if (decision.publicationIntent === 'published') {
 			if (!decision.provenance || !OWNER_PROVENANCE_SOURCES.has(decision.provenance.source)) {
 				errors.push(
 					`published "${decision.legacyId}" requires owner provenance (source ∈ ${[...OWNER_PROVENANCE_SOURCES].join(', ')}), got "${decision.provenance?.source ?? 'none'}"`,
 				)
 			}
-			if (decision.canonical) {
-				const key = canonicalKey(decision.canonical)
-				const isActivePhoto =
-					decision.canonical.collection === 'photos' &&
-					inventory.activePhotoRoles.has(decision.canonical.id)
-				if (!inventory.importedCanonical.has(key) && !isActivePhoto) {
+			if (
+				decision.canonical?.collection === 'photos' &&
+				decision.publicationStage !== 'current-active'
+			) {
+				const roles = inventory.activePhotoRoles.get(decision.canonical.id)
+				const missing = REQUIRED_ACTIVE_ROLES.filter((role) => !roles?.has(role))
+				if (!roles) {
 					errors.push(
-						`published "${decision.legacyId}" → ${key} is neither imported nor in the active image set`,
+						`published "${decision.legacyId}" → ${decision.canonical.id} is not present in the active image descriptor`,
+					)
+				} else if (missing.length > 0) {
+					errors.push(
+						`published "${decision.legacyId}" → ${decision.canonical.id} is missing required surface roles: ${missing.join(', ')}`,
 					)
 				}
 			}
@@ -604,10 +609,10 @@ export function reconcileDecisions(
 		for (const item of ref.reviewItems) blocking.push(`about ${ref.ref}: ${item}`)
 	}
 
-	// exact set for About: every source gallery needs a disposition and inProse must cover exactly the
-	// page's in-prose attachment IDs, otherwise dropping a reference would be a silent loss. Galleries
-	// are bound to the source by position: gallery[i] needs a ref starting with `gallery[i]` and an
-	// attachment from the i-th source gallery
+	// exact set for About: every source gallery that shows photos needs a disposition and inProse must
+	// cover exactly the page's in-prose attachment IDs, otherwise dropping a reference would be a silent
+	// loss. Galleries are bound to the source in page order: each needs a ref starting with
+	// `gallery[i]`, where i counts every gallery of the page, and an attachment that gallery shows
 	if (contract.aboutMedia.galleries.length !== inventory.aboutGalleries.length) {
 		errors.push(
 			`aboutMedia expects ${inventory.aboutGalleries.length} galleries, contract has ${contract.aboutMedia.galleries.length}`,
@@ -616,21 +621,20 @@ export function reconcileDecisions(
 	contract.aboutMedia.galleries.forEach((ref, index) => {
 		const source = inventory.aboutGalleries[index]
 		if (!source) {
-			errors.push(
-				`aboutMedia gallery "${ref.ref}" has no source gallery at position ${index}`,
-			)
+			errors.push(`aboutMedia gallery "${ref.ref}" has no source gallery with photos`)
 			return
 		}
-		if (!ref.ref.startsWith(`gallery[${index}]`)) {
+		const { position, photoIds } = source
+		if (!ref.ref.startsWith(`gallery[${position}]`)) {
 			errors.push(
-				`aboutMedia gallery at position ${index} must have a ref starting with "gallery[${index}]", got "${ref.ref}"`,
+				`aboutMedia gallery at position ${position} must have a ref starting with "gallery[${position}]", got "${ref.ref}"`,
 			)
 		}
 		if (ref.legacyAttachmentId === undefined) {
 			errors.push(`aboutMedia gallery "${ref.ref}" must set legacyAttachmentId`)
-		} else if (!source.includes(ref.legacyAttachmentId)) {
+		} else if (!photoIds.includes(ref.legacyAttachmentId)) {
 			errors.push(
-				`aboutMedia gallery "${ref.ref}" references attachment ${ref.legacyAttachmentId} not in source gallery ${index} [${source.join(', ')}]`,
+				`aboutMedia gallery "${ref.ref}" references attachment ${ref.legacyAttachmentId} not in source gallery ${position} [${photoIds.join(', ')}]`,
 			)
 		}
 	})
@@ -719,11 +723,6 @@ export function reconcileDecisions(
 		(article) => article.action !== 'exclude' && article.translationAction === 'translate',
 	)
 
-	if (contract.extraMasters.count !== inventory.extraMastersCount) {
-		errors.push(
-			`extraMasters count ${contract.extraMasters.count} disagrees with reconciliation (${inventory.extraMastersCount})`,
-		)
-	}
 	const importedPhotoMatched = contract.attachments.filter(
 		(a) => a.action === 'import' && a.canonical?.collection === 'photos',
 	).length

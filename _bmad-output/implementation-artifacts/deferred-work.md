@@ -24,18 +24,6 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Контракт переводов migrate-wp держит одну целевую локаль на ключ (`translations.ts`, `targetLocale`), поэтому сайт с тремя локалями переведёт только одну, а одноязычный не пройдёт `translationAction: translate` (`decisions.ts`).
   evidence: Ретро эпика 8, R9 (edge-case, проверено по `translations.ts:95-110`); адаптер qtranslate с 8.2b разрешает любое число локалей. Решает число локалей сайтов №2 и №3 по `sites-inventory.md`.
   target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-8-4b-import-agrees-with-normalize.md`
-  summary: Инвентарь decisions (`packages/migrate-wp/src/content-inventory.ts`, `galleryIds` и `aboutGalleries`) берёт медиа галерей документов и About только из `attachmentIds`, так что фото галерей из папок и по тегу не входят в сверку `documentMedia`/`aboutMedia`, а фильтр пустых галерей About сдвигает их позиции.
-  evidence: Codex-ревью 8.4b (blind); 8.4b свела состав галереи в `galleryPhotoIds` только для альбомов, инвентарь документов её не зовёт (`content-inventory.ts:37-38,63-65`), код не менялся с 8.1.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
-  summary: Digest `source.yaml` в манифесте корпуса покрывает все ключи, а normalize читает только `media`, `roots`, `skipPages`, `taxonomies`: правка `anchors` или `placeholderMarkers` после errata-правок корпуса валит `import`/`decisions:check` и требует `normalize --bootstrap`, который их затирает (правки остаются в git).
-  evidence: Повтор ретро эпика 8 (N1), `packages/migrate-wp/src/source-config-digest.ts:32-40,58`, `wordpress/normalize.ts:191`; решение владельца 2026-12-17 — чинить, когда встретится при миграции сайта №2.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
-  summary: `decisions:check` и `import` останавливаются на разных ошибках: `import` считает canonical-цели контракта импортированными (`importing: true`), `decisions:check` — нет, и до первого импорта падает на каждом `published`-решении («neither imported nor in the active image set»), хотя комментарий гейта обещает одинаковые ошибки; фаза 2 скилла `import-wp` запускает `decisions:check` до импорта.
-  evidence: Повтор ретро эпика 8 (N2), `packages/migrate-wp/src/decisions-gate.ts:12-13,36-41`, `decisions.ts:558`, `skills/import-wp/SKILL.md:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2.
-  target: backlog
 - source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
   summary: Предупреждение `translations:review` о протухших переводах велит поправить текст и вызвать `translations:refresh-digest`, а refresh сохраняет `approved`, так что агент может вернуть перевод в утверждённые без взгляда владельца.
   evidence: Повтор ретро эпика 8 (N3), `packages/migrate-wp/src/cli/commands/translations.ts:76-79`, `content-translations-io.ts:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2, если всплывёт.
@@ -77,4 +65,8 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   scope: Enum `layout` с дефолтом `list` и вариант `inline`: тот же `<ul>` с `.links--inline` (`display: flex; flex-wrap`), разделитель `·` или `•` через `::before`, зазор через `spacing`. Изменение аддитивное. Не входит: смена поведения по умолчанию.
   return_when: При реальной нужде в компактном ряду ссылок.
   done_when: `layout=inline` даёт ряд с разделителями, список остаётся настоящим `<ul>`, существующий контент не меняется.
+  target: backlog
+- source_spec: `spec-1-2-import-without-known-blockers.md` (спека в репо сайта №2)
+  summary: `decisions:check` не проверяет, что пара `action` и `canonical.collection` допустима для группы (альбомы, вложения, статьи, страницы): такой контракт проходит сверку, а `import` останавливается на первом решении с «Unhandled … decision».
+  evidence: Codex-ревью 0.13.1 (blind и edge-case); `packages/migrate-wp/src/full-mapping.ts` бросает ошибку в `buildDocuments` и `buildFullMapping`, `reconcileDecisions` в `decisions.ts` пару не смотрит; так было и до 0.13.1. Ошибка громкая и называет решение, но `import` показывает их по одной.
   target: backlog

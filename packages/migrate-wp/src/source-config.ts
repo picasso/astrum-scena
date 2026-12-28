@@ -96,7 +96,10 @@ export async function loadSourceConfig(root: string, paths: MigrationPaths): Pro
 	return parseSourceConfig(value, loadSiteSection(root, 'content'), name)
 }
 
-export function languageAdapter(config: SourceConfig, site: SiteLanguages): LanguageAdapter {
+export function languageAdapter(
+	config: Pick<SourceConfig, 'language'>,
+	site: SiteLanguages,
+): LanguageAdapter {
 	return config.language.adapter === 'monolingual'
 		? monolingualAdapter(site)
 		: qtranslateAdapter(site)

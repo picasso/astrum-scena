@@ -7,10 +7,24 @@ import { DATA_FILE, type MigrationPaths, sitePath } from './paths.ts'
 import type { SourceConfig } from './source-config.ts'
 
 // `normalize` records in the corpus manifest a digest of each top-level key of the parsed
-// `source.yaml`, so a config edited after the corpus was written is named instead of silently changing
-// the import; the parsed value is hashed, so comments and layout never count as a change
+// `source.yaml` it reads, so a config edited after the corpus was written is named instead of silently
+// leaving the corpus behind it; the parsed value is hashed, so comments and layout never count as a
+// change
 
 export const SOURCE_MANIFEST = 'source-manifest.json'
+
+// the keys the corpus depends on. `normalize` gets the config as `NormalizeConfig`, so reading a key
+// missing here fails the typecheck; the other keys act on the import alone and are free to change
+export const NORMALIZE_KEYS = [
+	'language',
+	'media',
+	'roots',
+	'skipPages',
+	'tablePrefix',
+	'taxonomies',
+] as const satisfies readonly (keyof SourceConfig)[]
+
+export type NormalizeConfig = Pick<SourceConfig, (typeof NORMALIZE_KEYS)[number]>
 
 export type SourceConfigDigest = { keys: Record<string, string> }
 
@@ -29,22 +43,22 @@ const sha256 = (value: unknown): string =>
 		.update(JSON.stringify(stable(value)))
 		.digest('hex')
 
-export function sourceConfigDigest(config: SourceConfig): SourceConfigDigest {
+export function sourceConfigDigest(config: NormalizeConfig): SourceConfigDigest {
 	return {
 		keys: Object.fromEntries(
-			Object.keys(config)
-				.sort()
-				.map((key) => [key, sha256(config[key as keyof SourceConfig])]),
+			NORMALIZE_KEYS.filter((key) => config[key] !== undefined).map((key) => [
+				key,
+				sha256(config[key]),
+			]),
 		),
 	}
 }
 
-// the top-level keys whose value differs, a key present on one side only included
-export function changedSourceKeys(recorded: SourceConfigDigest, config: SourceConfig): string[] {
+// the keys of `normalize` whose value differs, a key present on one side only included; a manifest of
+// an earlier version also records the other keys, which are ignored
+export function changedSourceKeys(recorded: SourceConfigDigest, config: NormalizeConfig): string[] {
 	const current = sourceConfigDigest(config).keys
-	return [...new Set([...Object.keys(recorded.keys), ...Object.keys(current)])]
-		.filter((key) => recorded.keys[key] !== current[key])
-		.sort()
+	return NORMALIZE_KEYS.filter((key) => recorded.keys[key] !== current[key])
 }
 
 const recordedDigest = (manifest: unknown): SourceConfigDigest | undefined => {
@@ -61,7 +75,7 @@ const RENORMALIZE = `run ${BIN} normalize again (with --bootstrap over the exist
 export async function assertSourceConfigUnchanged(
 	root: string,
 	paths: MigrationPaths,
-	config: SourceConfig,
+	config: NormalizeConfig,
 ): Promise<void> {
 	const file = path.join(paths.legacy, SOURCE_MANIFEST)
 	const name = sitePath(root, file)

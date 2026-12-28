@@ -72,9 +72,8 @@ pages:
       reason: the About page
       publicationIntent: published
       provenance: { source: import-confirmation }
-# the count `decisions:check` pins by default
 extraMasters:
-    count: 34
+    count: 5
     action: defer
     reason: unmatched masters stay outside the corpus
     provenance: { source: owner-review }

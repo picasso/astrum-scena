@@ -13,9 +13,8 @@ import {
 	SITE_LOCK,
 	writeSite,
 } from '../../__fixtures__/wordpress/dump.ts'
-import { loadContentInventory } from '../../content-inventory.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
-import { DATA_FILE, LEGACY_DIR, migrationPaths, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
+import { DATA_FILE, LEGACY_DIR, NORMALIZED_DIR, REPORT_FILE } from '../../paths.ts'
 import { SOURCE_MANIFEST } from '../../source-config-digest.ts'
 import {
 	CLOSED_PHASE,
@@ -317,8 +316,6 @@ describe('About restore', () => {
 		const check = await run('import', '--check')
 		expect(check.err).toBe('')
 		expect(check.code).toBe(0)
-		const inventory = await loadContentInventory(root, migrationPaths(root))
-		expect(inventory.importedCanonical.has('pages/about')).toBe(true)
 	})
 
 	it('fails on an anchor the page lacks and writes nothing', async () => {
@@ -469,6 +466,30 @@ describe('the inputs normalize and decisions:check saw', () => {
 		expect(result.code).toBe(0)
 	})
 
+	it('passes a change of the keys normalize never reads', async () => {
+		await bootstrap()
+		await edit(dataPath('source'), (text) =>
+			text
+				.replace(
+					"anchors: { about: 'wp:page:1003' }",
+					"anchors: { watermark: 'wp:attachment:1105' }",
+				)
+				.replace('[ничего не придумано]', '[ничего не придумано, lorem ipsum]')
+				.concat('postFormats: { video: skip }\n'),
+		)
+		const changed = parse(await readFile(dataPath('source'), 'utf8')) as object
+		expect(changed).toMatchObject({
+			anchors: { watermark: 'wp:attachment:1105' },
+			placeholderMarkers: ['ничего не придумано', 'lorem ipsum'],
+			postFormats: { video: 'skip' },
+		})
+		for (const args of [['import', '--check'], ['decisions:review'], ['decisions:check']]) {
+			const result = await run(...args)
+			expect(result.err).toBe('')
+			expect(result.code).toBe(0)
+		}
+	})
+
 	it('fails on a corpus manifest without a digest of the source config', async () => {
 		await bootstrap()
 		const manifest = JSON.parse(await readFile(manifestPath(), 'utf8')) as Record<
@@ -481,6 +502,68 @@ describe('the inputs normalize and decisions:check saw', () => {
 		expect(result.code).toBe(1)
 		expect(result.err).toContain(`records no digest of ${DATA_FILE.source}`)
 		expect(result.err).toContain('normalize')
+	})
+
+	it('lists the same errors as decisions:check before the first import', async () => {
+		await writeMigrationSite(workspace, root)
+		await edit(dataPath('decisions'), (text) =>
+			text
+				.replace('wp:attachment:1105', 'wp:attachment:1199')
+				.replace(
+					'canonical: { collection: photos, id: harbor-pier }',
+					'canonical: { collection: photos, id: harbor-pier }\n      publicationIntent: published\n      provenance: { source: owner-review }',
+				),
+		)
+		const imported = await run('import')
+		const checked = await run('decisions:check')
+		expect(imported.code).toBe(1)
+		expect(checked.code).toBe(1)
+		expect(reason(imported.err)).toBe(reason(checked.err))
+		expect(reason(checked.err).split('\n')).toEqual([
+			'reconciliation errors:',
+			'  - attachments: unknown legacy ID "wp:attachment:1199" (not in the legacy corpus)',
+			'  - attachments: missing disposition for legacy ID "wp:attachment:1105"',
+			'  - published "wp:attachment:1101" → harbor-pier is not present in the active image descriptor',
+		])
+	})
+
+	it('names a missing role of a published photo as decisions:check does', async () => {
+		await writeMigrationSite(workspace, root)
+		await edit(dataPath('decisions'), (text) =>
+			text.replace(
+				'canonical: { collection: photos, id: harbor-pier }',
+				'canonical: { collection: photos, id: harbor-pier }\n      publicationIntent: published\n      provenance: { source: owner-review }',
+			),
+		)
+		type Release = {
+			manifest: {
+				photos: Record<string, { derivatives: { objectKey: string; width: number }[] }>
+			}
+		}
+		await edit(sitePath('src/generated/images-release.json'), (text) => {
+			const release = JSON.parse(text) as Release
+			const { photos } = release.manifest
+			const active = photos['salt-dawn']!
+			// the thumbnail takes widths up to 400
+			photos['harbor-pier'] = {
+				...active,
+				derivatives: active.derivatives
+					.filter(({ width }) => width > 400)
+					.map((item) => ({
+						...item,
+						objectKey: item.objectKey.replace('salt-dawn/', 'harbor-pier/'),
+					})),
+			}
+			return JSON.stringify(release)
+		})
+		const imported = await run('import')
+		const checked = await run('decisions:check')
+		expect(imported.code).toBe(1)
+		expect(checked.code).toBe(1)
+		expect(reason(checked.err)).toBe(
+			'reconciliation errors:\n  - published "wp:attachment:1101" → harbor-pier is missing required surface roles: thumbnail',
+		)
+		expect(reason(imported.err)).toBe(reason(checked.err))
 	})
 
 	it('stops on an open blocking item with the text of decisions:check', async () => {

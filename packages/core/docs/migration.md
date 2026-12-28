@@ -113,7 +113,9 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
 2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
    becomes, its publication intent and translation
    ([keys and example](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#content-decisionsyaml)). `decisions:review` renders the review packet and
-   `decisions:check` fails on a structural error, an open blocking item or a stale packet. The editorial
+   `decisions:check` fails on a structural error, an open blocking item or a stale packet. It runs before
+   the first import too and finds the same contract errors as `import`; a published photo needs its
+   images in the active release. The editorial
    the import also needs is written the same way: the albums' categories in
    [`album-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#album-editorialyaml), the photos' capture dates and places in
    [`photo-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#photo-editorialyaml), the legacy terms' mapping in
