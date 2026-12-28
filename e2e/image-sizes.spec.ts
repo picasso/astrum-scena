@@ -1,7 +1,14 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import { albums, blocksPage, firstDocument } from './content.ts'
-import { demoConfig, href, imageSizesChecks, referenceLocale, viewportWidth } from './helpers.ts'
+import {
+	ALBUMS_SEGMENT,
+	demoConfig,
+	href,
+	imageSizesChecks,
+	referenceLocale,
+	viewportWidth,
+} from './helpers.ts'
 
 // the `sizes` of the card, gallery and album images never promises the browser less than the image
 // draws, so a 1x screen gets a file at least as wide as the image. Each surface is checked at its own
@@ -53,7 +60,7 @@ const SURFACES = [
 	},
 	{
 		name: 'Portfolio index cards',
-		path: href(lang, 'portfolio'),
+		path: href(lang, ALBUMS_SEGMENT),
 		images: '.gallery-aside__main img',
 	},
 	...INDEX_SURFACES,

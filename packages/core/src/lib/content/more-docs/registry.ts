@@ -7,7 +7,7 @@ import { COURSES_COLLECTION } from '../../../modules/courses/manifest.ts'
 import { courseHref } from '../../../modules/courses/routes.ts'
 import type { BannerDocumentCollection } from '../../banner/select.ts'
 import { type ContentSiteConfig, loadPublishedArticles, loadPublishedPages } from '../build-data.ts'
-import { articleHref, pageHref } from '../routes.ts'
+import type { SiteRoutes } from '../routes.ts'
 
 export type MoreDocsSiteConfig = ContentSiteConfig & Pick<SiteConfig, 'moreDocs' | 'modules'>
 
@@ -15,7 +15,7 @@ export type MoreDocsSiteConfig = ContentSiteConfig & Pick<SiteConfig, 'moreDocs'
 export const moreDocumentsRegistry = {
 	article: {
 		load: loadPublishedArticles,
-		href: articleHref,
+		href: (slug, locale, routes) => routes.article(slug, locale),
 		collection: 'articles',
 		config: (site) => site.moreDocs.article,
 		hasPublishedDate: true,
@@ -33,7 +33,7 @@ export const moreDocumentsRegistry = {
 	},
 	page: {
 		load: loadPublishedPages,
-		href: pageHref,
+		href: (slug, locale, routes) => routes.page(slug, locale),
 		collection: 'pages',
 		config: (site) => site.moreDocs.page,
 		hasPublishedDate: false,
@@ -44,7 +44,7 @@ export const moreDocumentsRegistry = {
 	MoreDocsKind,
 	{
 		load: (config: MoreDocsSiteConfig) => Promise<readonly unknown[]>
-		href: (slug: string, locale: Locale) => string
+		href: (slug: string, locale: Locale, routes: SiteRoutes) => string
 		collection: BannerDocumentCollection
 		config: (site: MoreDocsSiteConfig) => MoreDocumentsConfig
 		hasPublishedDate: boolean

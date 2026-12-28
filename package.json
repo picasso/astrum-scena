@@ -1,6 +1,6 @@
 {
 	"name": "astrum-scena-workspace",
-	"version": "0.13.1",
+	"version": "0.14.0",
 	"private": true,
 	"license": "MIT",
 	"type": "module",
@@ -44,6 +44,7 @@
 		"check:lighthouse-config": "pnpm --filter astrum-scena-demo check:lighthouse-config",
 		"check:accepted-findings": "pnpm --filter astrum-scena-demo check:accepted-findings",
 		"check:code-comments": "node --experimental-strip-types scripts/check-code-comments.ts",
+		"check:addresses": "node --experimental-strip-types scripts/check-addresses.ts",
 		"check:taxonomy-readers": "node --experimental-strip-types scripts/check-taxonomy-readers.ts",
 		"api:snapshot": "node --experimental-strip-types scripts/api-snapshot.ts --update",
 		"check:api-snapshot": "node --experimental-strip-types scripts/check-api-snapshot.ts",

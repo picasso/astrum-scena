@@ -4,6 +4,7 @@ import path from 'node:path'
 import { z } from 'astro/zod'
 
 import type { ConsumerEnvName } from '../consumer-env.ts'
+import { DEFAULT_ADDRESSES } from './addresses.ts'
 import { publicOriginSchema } from './image-location.ts'
 import { assertNoRetiredFiles, parseSiteLock, RESOLVE_HINT, SITE_LOCK_PATH } from './lock.ts'
 import { localesSchema, originSchema, type SiteConfig } from './site-schema.ts'
@@ -36,6 +37,13 @@ const deployedSiteSchema = z.object({
 	site: z.object({
 		origin: originSchema,
 		content: z.object({ locales: localesSchema }),
+		// a release up to 0.13 had these addresses and wrote no section
+		addresses: z
+			.object({
+				localePrefix: z.boolean().default(DEFAULT_ADDRESSES.localePrefix),
+				albumsSegment: z.string().default(DEFAULT_ADDRESSES.albumsSegment),
+			})
+			.prefault({}),
 		images: z.object({ publicOrigin: publicOriginSchema.optional() }),
 	}),
 })

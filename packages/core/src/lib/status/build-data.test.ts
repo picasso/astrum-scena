@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { DEFAULT_ADDRESSES } from '../../config/addresses.ts'
 import type { Locale } from '../content/schemas.ts'
 import { digestTranslationSource } from '../content/translation-freshness.ts'
 import {
@@ -58,6 +59,7 @@ function input(overrides: Partial<SiteStatusInput> = {}): SiteStatusInput {
 		publishedAlbums: 0,
 		imageRelease: { active: false, assetCount: 0 },
 		content: { locales: ['en', 'ru'], referenceLocale: 'ru' },
+		addresses: DEFAULT_ADDRESSES,
 		generatedAt: CLOCK,
 		version: '9.9.9',
 		...overrides,

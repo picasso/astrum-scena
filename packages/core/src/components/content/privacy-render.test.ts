@@ -5,6 +5,7 @@ import { loadRenderers } from 'astro:container'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { defaultLocale, site } from '../../config/site.ts'
+import { currentRoutes } from '../../i18n/site-routes.ts'
 import { type Lang, useTranslations } from '../../i18n/ui.ts'
 import { buildLocaleMeta } from '../../lib/portfolio/page-meta.ts'
 import { privacyControllerModel } from '../../lib/privacy/controller.ts'
@@ -46,7 +47,11 @@ beforeAll(async () => {
 describe('privacy pages', () => {
 	it('renders the controller and contact link in every language context', async () => {
 		for (const locale of locales) {
-			const controller = privacyControllerModel(site.privacy.controller, locale)
+			const controller = privacyControllerModel(
+				site.privacy.controller,
+				locale,
+				currentRoutes(),
+			)
 			const html = await container.renderToString(privacyPage(locale), {
 				props: { components: MDX_COMPONENTS },
 				request: new Request(`https://site.test/${locale}/privacy/`),
@@ -72,7 +77,7 @@ describe('privacy pages', () => {
 					href: `https://site.test/${other}/privacy/`,
 				})
 			}
-			expect(createSitemapFilter(new Set())(href)).toBe(true)
+			expect(createSitemapFilter(new Set(), currentRoutes())(href)).toBe(true)
 		}
 	})
 })

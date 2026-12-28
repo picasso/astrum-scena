@@ -65,6 +65,9 @@ site:
                 ogLocale: ru_RU
                 intl: ru-RU
                 charWidthPx: 8.1
+    addresses:
+        localePrefix: true
+        albumsSegment: portfolio
     factcheck:
         ownHosts: []
     privacy:

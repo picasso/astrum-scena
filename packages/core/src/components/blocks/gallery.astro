@@ -5,6 +5,7 @@ import { getCollection } from 'astro:content'
 
 import { defaultLocale, site } from '../../config/site.ts'
 import { siteRoot } from '../../config/site-root.ts'
+import { currentRoutes } from '../../i18n/site-routes.ts'
 import { useTranslations } from '../../i18n/ui.ts'
 import { contentGapVar } from '../../lib/blocks/content-gap.ts'
 import { resolveGallery } from '../../lib/blocks/gallery/build-data.ts'
@@ -43,6 +44,7 @@ const vm = resolveGallery(props, {
 	albums,
 	places,
 	locale,
+	routes: currentRoutes(),
 	imageSets,
 	proseOuterWidth: site.layout.prose,
 	contentGaps: loadContentGaps(siteRoot),

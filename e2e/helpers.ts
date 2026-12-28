@@ -13,12 +13,17 @@ import {
 	loadDictionaries,
 	type UIKey,
 } from '../packages/core/src/i18n/dictionaries.ts'
+import { siteRoutes } from '../packages/core/src/lib/content/routes.ts'
+import { loadDrafts } from '../packages/core/src/modules/drafts.ts'
 import { enabledModules } from '../packages/core/src/modules/registry.ts'
 
 // every expected value comes from the demo's config lock, its content and the core dictionaries, read
-// through the core loaders, so editing the demo changes what the suite expects without a copy here
+// through the core loaders, so editing the demo changes what the suite expects without a copy here.
+// `pnpm test:e2e --root-addresses` names the built variant of the demo instead, a site of one locale
+// with its pages at the root
 
-export const DEMO_ROOT = fileURLToPath(new URL('../demo/', import.meta.url))
+export const DEMO_ROOT =
+	process.env.E2E_SITE_ROOT ?? fileURLToPath(new URL('../demo/', import.meta.url))
 const CORE_SRC = new URL('../packages/core/src/', import.meta.url)
 export const demoConfig = loadSiteConfig(DEMO_ROOT)
 
@@ -74,8 +79,12 @@ export function navRoute(segment: string): RouteDef {
 	return route
 }
 
-// the demo's dictionaries as its build merges them: the core's texts with the demo's overrides
-const dictionaries = loadDictionaries(DEMO_ROOT, locales, enabledModules(demoConfig))
+// the demo's dictionaries as its build merges them: the core's texts with the demo's overrides, which may
+// hold the keys of its drafts
+const dictionaries = loadDictionaries(DEMO_ROOT, locales, [
+	...enabledModules(demoConfig),
+	...(await loadDrafts(DEMO_ROOT)),
+])
 
 export function t(lang: Lang): (key: UIKey) => string {
 	const dictionary = dictionaries[lang]
@@ -91,8 +100,12 @@ export function languageName(lang: Lang, code: Lang): string {
 	return name
 }
 
+// the site's addresses, from the builder its pages use
+export const routes = siteRoutes(demoConfig)
+export const ALBUMS_SEGMENT = demoConfig.addresses.albumsSegment
+
 export function href(lang: Lang, segment: string): string {
-	return segment ? `/${lang}/${segment}/` : `/${lang}/`
+	return routes.path(lang, ...segment.split('/').filter(Boolean))
 }
 
 export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

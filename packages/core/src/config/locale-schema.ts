@@ -90,11 +90,6 @@ export const LOCALE_FILE_PATTERN = new RegExp(
 	`^([a-z0-9]+(?:-[a-z0-9]+)*)\\.(${LOCALE_CODE})\\.(mdx?)$`,
 )
 
-// a leading `/<locale>` path segment of one of `locales`; group 1 is the locale. Built from the list,
-// since a two-letter segment such as `/my/` is not a locale of every site
-export const localePathPrefix = (locales: readonly Locale[]): RegExp =>
-	new RegExp(`^/(${locales.join('|')})(?=/|$)`)
-
 type CatalogOverrides = Readonly<Record<Locale, Partial<LocaleCatalogEntry>>>
 
 const hasDefault = (locale: Locale): locale is keyof typeof DEFAULT_LOCALE_CATALOG =>

@@ -82,6 +82,10 @@ spine and `EH-*` are items from the streamline catalog.
   the repo, naming the file and the line. It reads every `.md` and `.mdx` but `_bmad*`, the agent
   directories and the skills, whose links are paths of the site they are installed into; code blocks and
   code spans are skipped. When the target is gone, name it in the text without a link.
+- `pnpm check:addresses` (part of `pnpm check`) fails on an address of a site built outside `siteRoutes`
+  (`packages/core/src/lib/content/routes.ts`) in the core's sources and in `e2e/`: a locale put into a path,
+  a section written into one, the literal `portfolio`. Pages take addresses from `i18n/site-routes.ts`,
+  `lib/` and the CLI as an argument, specs from `e2e/helpers.ts`.
 - `pnpm check:publication-tree` checks the tree the public repo is created from: HEAD as the one
   orphan commit of a throwaway clone, scanned by the identity gate with the owner's list (required)
   and by gitleaks in its pinned Docker image. It is local only; the owner's steps are in
@@ -105,14 +109,18 @@ spine and `EH-*` are items from the streamline catalog.
 --require-list` (fails without the owner's list); it stops at the first failure. Build's release
   chain runs it before `pr`.
 - `pnpm demo:packed` builds the demo as CI does: from the `pnpm pack` tarball of the core, installed
-  in a temp directory outside the workspace, `astro build` with cwd at the site root.
+  in a temp directory outside the workspace, `astro build` with cwd at the site root. The addresses of its
+  pages are compared with `scripts/__fixtures__/demo-routes.txt`; a page added to or removed from the demo
+  changes that file by hand.
 - `pnpm test:e2e` builds the packed demo into `.cache/demo-packed/` and runs the Playwright specs of
   `e2e/` against its `astro preview`; the `pages` project (contact form, security headers) runs on
   `wrangler pages dev` of the same build, which runs `functions/` and applies `_headers`, with the
   form's Turnstile and Telegram upstreams on a local mock (`e2e/contact-upstream.ts`) and the widget
   script stubbed in the browser. `--no-build` reuses that build, `--no-demo-checks` builds it without
-  the packed demo's checks (CI's e2e shards; its `demo-site` job runs them), other arguments go to
-  Playwright. Expected values come from the demo's config, content and the core dictionaries, never
+  the packed demo's checks (CI's e2e shards; its `demo-site` job runs them), `--root-addresses` builds
+  the demo as a site of one locale with `addresses: { localePrefix: false, albumsSegment: albums }` into
+  `.cache/demo-packed-root/` and runs the functional specs on it (CI's `e2e-root` job), other arguments go
+  to Playwright. Expected values come from the demo's config, content and the core dictionaries, never
   literals. `pnpm test:e2e:docker` runs the same in the pinned Playwright image that CI's `e2e` job
   uses. E2e is not part of `pnpm check`.
 - Visual baselines (`e2e/visual.spec.ts`, PNGs in `e2e/__screenshots__/`) are rendered only in that

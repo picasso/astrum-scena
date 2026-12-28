@@ -1,12 +1,11 @@
 ---
 import NotFoundPage from '../components/not-found/not-found-page.astro'
-import { type Locale, localePathPrefix } from '../config/locale-schema.ts'
 import { defaultLocale, site } from '../config/site.ts'
+import { currentRoutes } from '../i18n/site-routes.ts'
 
 // the build serves this page as `/404.html` on the default locale; `astro dev` renders it for every
-// unknown path, `/ru/…` included, so the language comes from the path's locale prefix when it has one
-const prefixed = Astro.url.pathname.match(localePathPrefix(site.content.locales))?.[1] as
-	Locale | undefined
+// unknown path, `/ru/…` included, so the language comes from the path when it names one
+const locale = currentRoutes().localeOf(Astro.url.pathname) ?? defaultLocale(site)
 ---
 
-<NotFoundPage locale={prefixed ?? defaultLocale(site)} />
+<NotFoundPage locale={locale} />

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
+import { ROOT_ROUTES, routesOf } from './content/__fixtures__/routes.ts'
 import { headersFile, scriptHash } from './security-headers.ts'
 import {
 	type AssetsInlineLimit,
@@ -28,20 +29,36 @@ describe('robotsTxt', () => {
 
 describe('withRootRedirect', () => {
 	it('puts the root rule after the leading comment', () => {
-		expect(withRootRedirect('# root\n\n# legacy\n/old/ /ru/new/ 301\n', 'ru')).toBe(
-			'# root\n/ /ru/ 301\n\n# legacy\n/old/ /ru/new/ 301\n',
-		)
+		expect(
+			withRootRedirect('# root\n\n# legacy\n/old/ /ru/new/ 301\n', routesOf(['ru', 'en'])),
+		).toBe('# root\n/ /ru/ 301\n\n# legacy\n/old/ /ru/new/ 301\n')
 	})
 
 	it('starts a file without a leading comment with the root rule', () => {
-		expect(withRootRedirect('/old/ /en/new/ 301\n', 'en')).toBe(
+		expect(withRootRedirect('/old/ /en/new/ 301\n', routesOf())).toBe(
 			'/ /en/ 301\n/old/ /en/new/ 301\n',
 		)
-		expect(withRootRedirect('', 'en')).toBe('/ /en/ 301\n')
+		expect(withRootRedirect('', routesOf())).toBe('/ /en/ 301\n')
 	})
 
 	it('refuses a file that already redirects the root', () => {
-		expect(() => withRootRedirect('# root\n/ /en/ 301\n', 'ru')).toThrow('rule for "/"')
+		expect(() => withRootRedirect('# root\n/ /en/ 301\n', routesOf(['ru', 'en']))).toThrow(
+			'rule for "/"',
+		)
+	})
+})
+
+describe('withRootRedirect without the locale prefix', () => {
+	it('adds no rule, since the root is the home page', () => {
+		const redirects = '# legacy\n/old/ /new/ 301\n'
+		expect(withRootRedirect(redirects, ROOT_ROUTES)).toBe(redirects)
+		expect(withRootRedirect('', ROOT_ROUTES)).toBe('')
+	})
+
+	it("refuses the site's own rule for the root, naming what is there", () => {
+		expect(() => withRootRedirect('/ /albums/ 301\n', ROOT_ROUTES)).toThrow(
+			'_redirects has a rule for "/", which is a page of the site: its home page',
+		)
 	})
 })
 
@@ -101,13 +118,30 @@ describe('withScriptsExternal', () => {
 })
 
 describe('siteFiles integration', () => {
-	const run = async (dir: string) => {
-		const hook = siteFiles({ origin, defaultLocale: 'ru', locales: ['ru', 'en'], ...sources })
-			.hooks['astro:build:done']
+	const run = async (dir: string, routes = routesOf(['ru', 'en'])) => {
+		const hook = siteFiles({ origin, routes, ...sources }).hooks['astro:build:done']
 		await (hook as (options: { dir: URL }) => Promise<void>)({
 			dir: pathToFileURL(`${dir}${path.sep}`),
 		})
 	}
+
+	it('writes no _redirects and leaves the root 404.html as Astro wrote it without the locale prefix', async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'site-files-'))
+		try {
+			mkdirSync(path.join(dir, '404'))
+			writeFileSync(path.join(dir, '404.html'), 'not found')
+			// a file of the site's public/404/
+			writeFileSync(path.join(dir, '404', 'index.html'), 'of the site')
+			writeFileSync(path.join(dir, 'index.html'), 'home')
+			await run(dir, ROOT_ROUTES)
+			expect(existsSync(path.join(dir, '_redirects'))).toBe(false)
+			expect(readFileSync(path.join(dir, 'index.html'), 'utf8')).toBe('home')
+			expect(readFileSync(path.join(dir, '404.html'), 'utf8')).toBe('not found')
+			expect(existsSync(path.join(dir, 'ru'))).toBe(false)
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
 
 	it('writes robots.txt and appends the root rule to the copied _redirects', async () => {
 		const dir = mkdtempSync(path.join(tmpdir(), 'site-files-'))

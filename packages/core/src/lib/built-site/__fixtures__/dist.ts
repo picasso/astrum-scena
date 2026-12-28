@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+import { routesOf } from '../../content/__fixtures__/routes.ts'
 import type { SeoInput } from '../seo.ts'
 
 // a synthetic built site for the checks of `dist check`: a file map written into a temp directory,
@@ -33,6 +34,7 @@ const PUBLISHED = ['/en/', '/ru/', '/en/articles/tide/', '/ru/articles/tide/', .
 export const SEO_INPUT: Omit<SeoInput, 'publicDir'> = {
 	origin: ORIGIN,
 	locales: LOCALES,
+	routes: routesOf(LOCALES),
 	published: new Set(PUBLISHED),
 	unlisted: new Set(UNLISTED),
 	webStatement: `${ORIGIN}/rights/`,

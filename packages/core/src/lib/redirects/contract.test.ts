@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { loadSiteSection } from '../../config/loader.ts'
+import { DEFAULT_ADDRESSES } from '../../config/addresses.ts'
+import { loadSiteConfig } from '../../config/loader.ts'
 import { siteRoot } from '../../config/site-root.ts'
 import { defaultLocale } from '../../config/site-schema.ts'
 import { DEFAULT_TAXONOMY } from '../../config/taxonomy.ts'
@@ -8,12 +9,13 @@ import { coursesModule } from '../../modules/courses/manifest.ts'
 import { courseSchema } from '../../modules/courses/schema.ts'
 import { loadContentSnapshot, lockedModules } from '../content/files.ts'
 import type { ContentSnapshot } from '../content/model.ts'
+import { siteRoutes } from '../content/routes.ts'
 import { albumSchemaFor, articleSchema, pageSchema, photoSchemaFor } from '../content/schemas.ts'
 import { withRootRedirect } from '../site-files.ts'
 import { buildRedirectRouteSets, validateRedirects } from './contract.ts'
 
 const routes = {
-	locales: ['en', 'ru'] as const,
+	localeRoots: ['/en/', '/ru/'],
 	published: new Set([
 		'/',
 		'/en/',
@@ -85,13 +87,14 @@ describe('Cloudflare Pages redirect contract', () => {
 
 	// the demo ships no public/_redirects, so the deployed file is the root rule alone
 	it("accepts the root rule the build derives for the demo site's routes", async () => {
-		const content = loadSiteSection(siteRoot, 'content')
+		const config = loadSiteConfig(siteRoot)
+		const { content } = config
 		const routeSets = buildRedirectRouteSets(
 			await loadContentSnapshot(siteRoot),
-			content,
+			config,
 			lockedModules(siteRoot),
 		)
-		const redirects = withRootRedirect('', defaultLocale({ content }))
+		const redirects = withRootRedirect('', siteRoutes(config))
 
 		expect(redirects.trim()).toBe(`/ /${defaultLocale({ content })}/ 301`)
 		expect(validateRedirects(redirects, routeSets)).toEqual([])
@@ -197,8 +200,37 @@ describe('Cloudflare Pages redirect contract', () => {
 			dimensions: {},
 		}
 		const content = { locales: ['en', 'ru'] as const, referenceLocale: 'ru' as const }
-		const routeSets = buildRedirectRouteSets(snapshot, content, [coursesModule])
-		const withoutModule = buildRedirectRouteSets({ ...snapshot, courses: [] }, content, [])
+		const config = { addresses: DEFAULT_ADDRESSES, content }
+		const routeSets = buildRedirectRouteSets(snapshot, config, [coursesModule])
+		const withoutModule = buildRedirectRouteSets({ ...snapshot, courses: [] }, config, [])
+		const root = buildRedirectRouteSets(
+			snapshot,
+			{
+				addresses: { localePrefix: false, albumsSegment: 'albums' },
+				content: { locales: ['ru'], referenceLocale: 'ru' },
+			},
+			[coursesModule],
+		)
+
+		expect([...root.published].sort()).toEqual([
+			'/',
+			'/about/',
+			'/albums/',
+			'/albums/album/',
+			'/articles/',
+			'/articles/visible-article/',
+			'/contacts/',
+			'/courses/',
+			'/rights/',
+			'/status/',
+		])
+		expect(root.unlisted).toContain('/courses/course/')
+		expect(root.localeRoots).toEqual([])
+		// the home page is a content route, so no rule may take it
+		expect(validateRedirects('/ /about/ 301', root)).toContain(
+			'line 1: source collides with an existing content route',
+		)
+		expect(validateRedirects('/ru/about/ /about/ 301', root)).toEqual([])
 
 		for (const locale of ['en', 'ru'] as const) {
 			expect(routeSets.published).toContain(`/${locale}/articles/visible-article/`)

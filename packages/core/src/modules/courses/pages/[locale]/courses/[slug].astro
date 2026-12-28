@@ -4,12 +4,12 @@ import DocumentBody from '../../../../../components/content/document-body.astro'
 import MoreDocuments from '../../../../../components/content/more-documents.astro'
 import type { Locale } from '../../../../../config/locale-schema.ts'
 import { site } from '../../../../../config/site.ts'
+import { localizedStaticPaths } from '../../../../../i18n/site-routes.ts'
 import { useTranslations } from '../../../../../i18n/ui.ts'
 import Base from '../../../../../layouts/base.astro'
 import { resolveBanner } from '../../../../../lib/banner/build-data.ts'
 import { documentUnlisted } from '../../../../../lib/content/documents.ts'
 import { resolveMoreDocuments } from '../../../../../lib/content/more-docs/resolve.ts'
-import { localizedStaticPaths } from '../../../../../lib/content/routes.ts'
 import {
 	bannerPhotoId,
 	cardPhotoIds,
@@ -27,7 +27,7 @@ import { COURSES_COLLECTION } from '../../../manifest.ts'
 // the status badge (archive or open) sits above the text; there are no dates, prices or booking.
 // getStaticPaths emits only published course pairs, so a draft never lands here.
 export async function getStaticPaths() {
-	return localizedStaticPaths(site.content.locales, await courseStaticPaths(site))
+	return localizedStaticPaths(await courseStaticPaths(site))
 }
 
 type Props = { locale: Locale }

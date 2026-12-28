@@ -9,6 +9,7 @@ import {
 	type PublishedDocument,
 	selectListableDocuments,
 } from '../documents.ts'
+import { siteRoutes } from '../routes.ts'
 import type { Locale } from '../schemas.ts'
 import { getMoreDocumentsKind } from './registry.ts'
 
@@ -40,7 +41,7 @@ export async function resolveMoreDocuments({
 	t: Translation
 	siteConfig: Pick<
 		SiteConfig,
-		'moreDocs' | 'content' | 'banners' | 'modules' | 'layout' | 'portfolio'
+		'addresses' | 'moreDocs' | 'content' | 'banners' | 'modules' | 'layout' | 'portfolio'
 	>
 }): Promise<MoreDocumentsResult | undefined> {
 	if (frontmatter === 'off') return undefined
@@ -89,6 +90,7 @@ export async function resolveMoreDocuments({
 	}
 	if (selected.length === 0) return undefined
 	const count = selected.length
+	const routes = siteRoutes(siteConfig)
 	const sizes = (cropScale: number) =>
 		moreDocumentsSizes({
 			layout: config.layout,
@@ -104,7 +106,7 @@ export async function resolveMoreDocuments({
 		selected.map(({ document, kind: targetKind }) => {
 			const target = getMoreDocumentsKind(targetKind)
 			return resolveMoreDocumentCard(document, locale, {
-				href: (targetSlug) => target.href(targetSlug, locale),
+				href: (targetSlug) => target.href(targetSlug, locale, routes),
 				surface: documentCardSurface(config.layout),
 				collection: target.collection,
 				sizes,

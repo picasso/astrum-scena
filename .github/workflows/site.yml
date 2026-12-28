@@ -765,14 +765,21 @@ jobs:
                               readFileSync(page, 'utf8').match(/<html[^>]*\slang="([^"]+)"/)?.[1] === name
                           )
                       })
-                      if (!locale) throw new Error('preview: dist has no home page of a locale to compare')
-                      const expected = labelOf(readFileSync(`dist/${locale}/index.html`, 'utf8'))
+                      // without the locale prefix in the addresses the home page is at the root; a page there of a
+                      // site with the prefix only forwards to a locale and has no label
+                      const root = existsSync('dist/index.html')
+                          ? readFileSync('dist/index.html', 'utf8')
+                          : undefined
+                      const atRoot = root !== undefined && (labelOf(root) !== undefined || !locale)
+                      if (!atRoot && !locale) throw new Error('preview: dist has no home page to compare')
+                      const home = atRoot ? '' : `${locale}/`
+                      const expected = labelOf(readFileSync(`dist/${home}index.html`, 'utf8'))
                       if (!expected)
                           throw new Error(
-                              `preview: dist/${locale}/index.html has no build label; build the site in a git checkout or with GITHUB_SHA set`,
+                              `preview: dist/${home}index.html has no build label; build the site in a git checkout or with GITHUB_SHA set`,
                           )
 
-                      const url = `${origin}/${locale}/`
+                      const url = `${origin}/${home}`
                       const deadline = Date.now() + LIMIT_MS
                       // undefined once the page is the one of this build, else what is wrong with it
                       const problem = async () => {

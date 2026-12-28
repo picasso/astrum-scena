@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import type { AstroIntegration } from 'astro'
 
-import type { Locale } from '../config/locale-schema.ts'
-import { NOT_FOUND_SEGMENT } from './content/routes.ts'
+import { NOT_FOUND_SEGMENT, type SiteRoutes } from './content/routes.ts'
 import {
 	headersFile,
 	type HeaderSources,
@@ -22,19 +21,32 @@ export function robotsTxt(origin: string): string {
 	return `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap-index.xml\n`
 }
 
-export function rootRedirectRule(locale: Locale): string {
-	return `/ /${locale}/ 301`
+// the rule for `/`, to the default locale; none without the locale prefix, where `/` is the home page
+export function rootRedirectRule({
+	localeRoots,
+}: Pick<SiteRoutes, 'localeRoots'>): string | undefined {
+	return localeRoots[0] === undefined ? undefined : `/ ${localeRoots[0]} 301`
 }
 
 const isRootRule = (line: string): boolean => line.trim().split(/\s+/)[0] === '/'
 
 // the rule goes after the file's leading comment lines, which document it
-export function withRootRedirect(redirects: string, locale: Locale): string {
+export function withRootRedirect(
+	redirects: string,
+	routes: Pick<SiteRoutes, 'localeRoots'>,
+): string {
+	const rule = rootRedirectRule(routes)
 	const lines = redirects.split('\n')
-	if (lines.some(isRootRule)) throw new Error('_redirects already has a rule for "/"')
+	if (lines.some(isRootRule))
+		throw new Error(
+			rule === undefined
+				? '_redirects has a rule for "/", which is a page of the site: its home page'
+				: '_redirects already has a rule for "/"',
+		)
+	if (rule === undefined) return redirects
 	const header = lines.findIndex((line) => !line.startsWith('#'))
 	const at = header === -1 ? lines.length : header
-	return [...lines.slice(0, at), rootRedirectRule(locale), ...lines.slice(at)].join('\n')
+	return [...lines.slice(0, at), rule, ...lines.slice(at)].join('\n')
 }
 
 // a script or a font inlined by Vite becomes inline module code or a `data:` font, which the CSP's
@@ -107,13 +119,14 @@ async function writeHeaders(
 // has the file in place
 export async function placeLocaleNotFoundPages(
 	dir: URL,
-	locales: readonly Locale[],
+	{ localeRoots }: Pick<SiteRoutes, 'localeRoots'>,
 ): Promise<void> {
-	for (const locale of locales) {
-		const folder = new URL(`${locale}/${NOT_FOUND_SEGMENT}/`, dir)
+	for (const root of localeRoots) {
+		const page = `${root.slice(1)}${NOT_FOUND_SEGMENT}`
+		const folder = new URL(`${page}/`, dir)
 		const moved = await rename(
 			new URL('index.html', folder),
-			new URL(`${locale}/${NOT_FOUND_SEGMENT}.html`, dir),
+			new URL(`${page}.html`, dir),
 		).then(
 			() => true,
 			(error: unknown) => {
@@ -127,22 +140,16 @@ export async function placeLocaleNotFoundPages(
 
 export type SiteFilesConfig = HeaderSources & {
 	origin: string
-	defaultLocale: Locale
-	locales: readonly Locale[]
+	routes: SiteRoutes
 }
 
-export function siteFiles({
-	origin,
-	defaultLocale,
-	locales,
-	...headerSources
-}: SiteFilesConfig): AstroIntegration {
+export function siteFiles({ origin, routes, ...headerSources }: SiteFilesConfig): AstroIntegration {
 	return {
 		name: 'site-files',
 		hooks: {
 			'astro:build:done': async ({ dir }) => {
 				// first, so a failure below names each page by its final path
-				await placeLocaleNotFoundPages(dir, locales)
+				await placeLocaleNotFoundPages(dir, routes)
 				const { inlineModulePages, scriptHashes } = await scanBuiltPages(dir)
 				assertNoInlineModuleScripts(inlineModulePages)
 				await writeFile(new URL('robots.txt', dir), robotsTxt(origin))
@@ -151,7 +158,8 @@ export function siteFiles({
 					if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
 					throw error
 				})
-				await writeFile(redirects, withRootRedirect(source, defaultLocale))
+				const rules = withRootRedirect(source, routes)
+				if (rules !== source) await writeFile(redirects, rules)
 				await writeHeaders(dir, headerSources, scriptHashes)
 			},
 		},

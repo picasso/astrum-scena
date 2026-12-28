@@ -1,7 +1,9 @@
 import { readdirSync } from 'node:fs'
 import path from 'node:path'
 
+import { DEFAULT_ALBUMS_SEGMENT } from './config/addresses.ts'
 import { CORE_ROOT } from './core-root.ts'
+import type { SiteRoutes } from './lib/content/routes.ts'
 
 // the integration's pieces its tests reach directly; they are not part of the package's `exports`
 
@@ -30,9 +32,11 @@ export const overridesModuleSource = (replacements: ReadonlyMap<string, string>)
 	].join('\n')
 }
 
+export type PageRoute = { pattern: string; entrypoint: string }
+
 // file-based routing of the core's `src/pages`, replayed through injectRoute: `index` names its
 // directory and `[param]` segments stay as they are
-export function coreRoutes(pagesDir = PAGES_DIR): { pattern: string; entrypoint: string }[] {
+export function coreRoutes(pagesDir = PAGES_DIR): PageRoute[] {
 	return readdirSync(pagesDir, { recursive: true, encoding: 'utf8' })
 		.filter((file) => file.endsWith('.astro'))
 		.sort()
@@ -43,15 +47,38 @@ export function coreRoutes(pagesDir = PAGES_DIR): { pattern: string; entrypoint:
 		})
 }
 
+const ALBUM_PAGES = `/[locale]/${DEFAULT_ALBUMS_SEGMENT}`
+
+// the core's own pages with the album section under the name the site gives it. Only these: a module
+// may own the default name once the site has left it
+export const corePages = (albumsSegment: string): PageRoute[] =>
+	coreRoutes().map(({ pattern, entrypoint }) => ({
+		pattern:
+			pattern === ALBUM_PAGES || pattern.startsWith(`${ALBUM_PAGES}/`)
+				? `/[locale]/${albumsSegment}${pattern.slice(ALBUM_PAGES.length)}`
+				: pattern,
+		entrypoint,
+	}))
+
+// the routes as the site serves them (`addresses` of site.yaml); a page the site has not is left out
+export const servedRoutes = (
+	routes: readonly PageRoute[],
+	{ pattern: served }: Pick<SiteRoutes, 'pattern'>,
+): PageRoute[] =>
+	routes.flatMap(({ pattern, entrypoint }) => {
+		const address = served(pattern)
+		return address === undefined ? [] : [{ pattern: address, entrypoint }]
+	})
+
 // the absolute pages directory of a module; a draft's is absolute already
 export const modulePagesDir = (module: { pagesDir: string }): string =>
 	path.resolve(CORE_SRC, module.pagesDir)
 
-// the first segments under `/{locale}/` that the core's own pages serve (`portfolio`, `articles`, …);
-// a dynamic segment such as `[slug]` is not one
-export const coreSegments = (pagesDir = PAGES_DIR): string[] => [
+// the first segments after the locale that the core's own pages serve (`articles`, …), the album
+// section under the name the site gives it; a dynamic segment such as `[slug]` is not one
+export const coreSegments = (albumsSegment: string = DEFAULT_ALBUMS_SEGMENT): string[] => [
 	...new Set(
-		coreRoutes(pagesDir)
+		corePages(albumsSegment)
 			.map(({ pattern }) => pattern.split('/')[2])
 			.filter((segment): segment is string => !!segment && !segment.startsWith('[')),
 	),

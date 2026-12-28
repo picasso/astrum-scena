@@ -691,6 +691,29 @@
 				"additionalProperties": false,
 				"description": "The effective config: `site.yaml` with every default written out.",
 				"properties": {
+					"addresses": {
+						"additionalProperties": false,
+						"default": {},
+						"description": "The addresses of the pages.",
+						"properties": {
+							"albumsSegment": {
+								"default": "portfolio",
+								"description": "The path segment of the album section, its albums and photos: `albums` serves `/{locale}/albums/<album>/<photo>/`. A menu item names the same segment; the section's heading is the dictionary's `nav.portfolio`. Choose it before the launch: the core writes no redirects from the old addresses.",
+								"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+								"type": "string"
+							},
+							"localePrefix": {
+								"default": true,
+								"description": "Whether every address starts with its locale, `/en/articles/`. `false` drops it, `/articles/`, and needs a single locale in `content.locales`; a second language later needs the prefix back, which moves every page. Choose it before the launch: the core writes no redirects from the old addresses.",
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"albumsSegment",
+							"localePrefix"
+						],
+						"type": "object"
+					},
 					"album": {
 						"additionalProperties": false,
 						"default": {},
@@ -2264,7 +2287,7 @@
 											"type": "object"
 										},
 										"segment": {
-											"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.",
+											"description": "The section the item links to, the first path segment after the locale: a section of the core (`addresses.albumsSegment`, which is `portfolio` by default, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.",
 											"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 											"type": "string"
 										}
@@ -3765,6 +3788,7 @@
 					}
 				},
 				"required": [
+					"addresses",
 					"album",
 					"albumList",
 					"articles",
@@ -3796,7 +3820,7 @@
 				],
 				"type": "object",
 				"x-refinements": [
-					"e6dbc9b36901"
+					"202034186a10"
 				],
 				"x-transforms": [
 					"b968fb9b5d5e"
@@ -3814,6 +3838,25 @@
 		"additionalProperties": false,
 		"description": "The one config tree of the site: its own data is required, every other section has the core's defaults. A written object merges into its defaults key by key, a written scalar or array replaces the default whole, and an unknown key fails at any depth.",
 		"properties": {
+			"addresses": {
+				"additionalProperties": false,
+				"default": {},
+				"description": "The addresses of the pages.",
+				"properties": {
+					"albumsSegment": {
+						"default": "portfolio",
+						"description": "The path segment of the album section, its albums and photos: `albums` serves `/{locale}/albums/<album>/<photo>/`. A menu item names the same segment; the section's heading is the dictionary's `nav.portfolio`. Choose it before the launch: the core writes no redirects from the old addresses.",
+						"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+						"type": "string"
+					},
+					"localePrefix": {
+						"default": true,
+						"description": "Whether every address starts with its locale, `/en/articles/`. `false` drops it, `/articles/`, and needs a single locale in `content.locales`; a second language later needs the prefix back, which moves every page. Choose it before the launch: the core writes no redirects from the old addresses.",
+						"type": "boolean"
+					}
+				},
+				"type": "object"
+			},
 			"album": {
 				"additionalProperties": false,
 				"default": {},
@@ -5259,7 +5302,7 @@
 									"type": "object"
 								},
 								"segment": {
-									"description": "The section the item links to, the first path segment under `/{locale}/`: a section of the core (`portfolio`, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.",
+									"description": "The section the item links to, the first path segment after the locale: a section of the core (`addresses.albumsSegment`, which is `portfolio` by default, `articles`, `contacts`), of an enabled module or of a draft, or the slug of a published page.",
 									"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
 									"type": "string"
 								}
@@ -6656,7 +6699,7 @@
 		],
 		"type": "object",
 		"x-refinements": [
-			"e6dbc9b36901"
+			"202034186a10"
 		],
 		"x-transforms": [
 			"b968fb9b5d5e"
@@ -7635,7 +7678,7 @@
 	},
 	"src/content/pages/**/*.{md,mdx} frontmatter": {
 		"additionalProperties": false,
-		"description": "A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`; its slug may not take a segment of the core or of an enabled module.",
+		"description": "A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`, or at `/<slug>/` with `addresses.localePrefix: false`; its slug may not take a segment of the core or of an enabled module.",
 		"properties": {
 			"coverId": {
 				"description": "The id of its cover photo; on the reference locale only.",

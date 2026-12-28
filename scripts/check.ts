@@ -13,6 +13,7 @@ export const CHECK_GROUPS = [
 		'check:code-comments',
 		'check:doc-links',
 		'check:taxonomy-readers',
+		'check:addresses',
 		'check:upgrading',
 		'check:notices',
 		'check:badges',

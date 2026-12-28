@@ -18,6 +18,7 @@ import {
 	expectedVariantCss,
 	variantSignatures,
 } from '../../lib/built-site/variants.ts'
+import { siteRoutes } from '../../lib/content/routes.ts'
 import { headerSources } from '../../lib/header-sources.ts'
 import {
 	buildImagePublicConfig,
@@ -101,7 +102,7 @@ async function builtSite(redirects?: string): Promise<string> {
 			[...indexed, '/status/'].map((route) => [`${route.slice(1)}index.html`, page(route)]),
 		),
 		'sitemap-0.xml': urlset(indexed),
-		_redirects: withRootRedirect(redirects ?? '', 'en'),
+		_redirects: withRootRedirect(redirects ?? '', siteRoutes(config)),
 		_headers: headersFile({ ...headerSources(config, images), scriptHashes: [] }),
 		'_astro/site.css': [
 			`.${CORE_ONLY_CLASS} { color: red }`,

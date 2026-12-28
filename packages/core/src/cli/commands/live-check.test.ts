@@ -340,6 +340,7 @@ describe('live check', () => {
 	type Lock = {
 		collections: Record<string, unknown>
 		site: {
+			addresses?: unknown
 			origin?: unknown
 			content: { locales?: unknown }
 			images: { publicOrigin?: unknown }
@@ -365,6 +366,80 @@ describe('live check', () => {
 		expect(result.requests).toContain(`GET ${ORIGIN}/sitemap-index.xml`)
 		expect(result.status, result.stderr).toBe(0)
 		expect(result.stdout.match(/^ok {4}/gm)).toHaveLength(7)
+	})
+
+	// a core before 0.14 wrote no `addresses`, and the pages it deployed have the default ones
+	it('takes the default addresses for a lock without the section', async () => {
+		const root = editLock(site(), (lock) => delete lock.site.addresses)
+		expect(readFileSync(path.join(root, SITE_LOCK_PATH), 'utf8')).not.toContain('addresses')
+		const result = await check(root, sound(), '--www', '--analytics')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.requests).toContain(`GET ${ORIGIN}/en/portfolio/`)
+	})
+
+	it('asks a site without the locale prefix for its pages at the root', async () => {
+		const root = editLock(site(), (lock) => {
+			lock.site.content.locales = ['ru']
+			lock.site.addresses = { localePrefix: false, albumsSegment: 'albums' }
+		})
+		const answers = sound()
+		const result = await check(
+			root,
+			{
+				[`GET ${ORIGIN}/sitemap-index.xml`]: answers[`GET ${ORIGIN}/sitemap-index.xml`]!,
+				[`GET ${ORIGIN}/sitemap-0.xml`]: {
+					body: sitemap(`${ORIGIN}/`, `${ORIGIN}/albums/`),
+				},
+				[`GET ${ORIGIN}/`]: home(CSP),
+				[`GET ${ORIGIN}/albums/`]: answers[`GET ${ORIGIN}/en/portfolio/`]!,
+				[`HEAD ${MEDIA}/a/400w-1.avif`]: answers[`HEAD ${MEDIA}/a/400w-1.avif`]!,
+				[`POST ${ORIGIN}/api/contact`]: { status: 400 },
+				[`GET ${ORIGIN}/contacts/`]: { body: FORM },
+				[`GET ${WWW.replace('/en/portfolio/', '/albums/')}`]: redirect(
+					`${ORIGIN}/albums/?live-check=1`,
+				),
+			},
+			'--www',
+			'--analytics',
+		)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.requests).toEqual(
+			expect.arrayContaining(
+				['/', '/albums/', '/contacts/'].map((route) => `GET ${ORIGIN}${route}`),
+			),
+		)
+		expect(result.requests.filter((request) => /\/(ru|portfolio)\//.test(request))).toEqual([])
+		expect(result.stdout).toContain('redirects: / is the home page')
+	})
+
+	it('checks the legacy rules of a site without the locale prefix', async () => {
+		const root = editLock(site({ redirects: '/old/ /albums/ 301\n' }), (lock) => {
+			lock.site.content.locales = ['ru']
+			lock.site.addresses = { localePrefix: false, albumsSegment: 'albums' }
+		})
+		const answers = {
+			...sound(),
+			[`GET ${ORIGIN}/sitemap-0.xml`]: { body: sitemap(`${ORIGIN}/`) },
+			[`GET ${ORIGIN}/`]: home(CSP),
+			[`GET ${ORIGIN}/albums/`]: sound()[`GET ${ORIGIN}/en/portfolio/`]!,
+			[`GET ${ORIGIN}/contacts/`]: { body: FORM },
+			[`GET ${ORIGIN}/old/`]: redirect('/albums/'),
+		}
+		const passed = await check(root, answers)
+		expect(passed.status, passed.stderr).toBe(0)
+		expect(passed.requests).toContain(`GET ${ORIGIN}/old/`)
+		expect(passed.stdout).toContain('redirects: 301 to the target of each rule (1)')
+
+		for (const [answer, got] of [
+			[redirect('/'), `301 -> ${ORIGIN}/`],
+			[redirect('/albums/', 302), `302 -> ${ORIGIN}/albums/`],
+		] as const) {
+			const wrong = await check(root, { ...answers, [`GET ${ORIGIN}/old/`]: answer })
+			expect(wrong.status).toBe(1)
+			expect(wrong.failed).toEqual([
+				`redirect: ${ORIGIN}/old/: expected 301 -> ${ORIGIN}/albums/, got ${got}`,
+			])
+		}
 	})
 
 	it.each<[string, (lock: Lock) => void]>([

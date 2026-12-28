@@ -1,11 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
 import { localeEntry } from '../packages/core/src/config/locale-schema.ts'
-import { articlesIndexHref } from '../packages/core/src/lib/content/routes.ts'
 import { buildFooterCurve } from '../packages/core/src/lib/portfolio/footer-curve.ts'
 import { coursesIndexHref } from '../packages/core/src/modules/courses/routes.ts'
 import { documents, draftCourseSlugs, firstDocument } from './content.ts'
 import {
+	ALBUMS_SEGMENT,
 	demoConfig,
 	endsWith,
 	horizontalOverflow,
@@ -15,6 +15,7 @@ import {
 	navRoutes,
 	otherLocale,
 	referenceLocale,
+	routes,
 	switchLanguageVia,
 	t,
 	textFor,
@@ -52,7 +53,7 @@ test('the inverse footer curve overlaps the page above its band', async ({ page 
 test.describe('articles index and detail', () => {
 	test('index links the published article and omits the draft course', async ({ page }) => {
 		for (const lang of locales) {
-			await page.goto(articlesIndexHref(lang))
+			await page.goto(routes.articlesIndex(lang))
 			await expect(page.locator(`a[href$="${ARTICLE.href(lang)}"]`).first()).toBeVisible()
 			await expect(draftLinks(page)).toHaveCount(0)
 		}
@@ -82,7 +83,7 @@ test.describe('courses section', () => {
 		page,
 	}) => {
 		for (const lang of locales) {
-			await page.goto(coursesIndexHref(lang))
+			await page.goto(coursesIndexHref(lang, routes))
 			await expect(page.locator('h1')).toHaveCount(1)
 			for (const course of [ARCHIVED_COURSE, CURRENT_COURSE])
 				await expect(page.locator(`a[href$="${course.href(lang)}"]`).first()).toBeVisible()
@@ -159,7 +160,7 @@ test.describe('desktop top-menu legacy density', () => {
 			'range test drives its own viewport; run it once on desktop-1440',
 		)
 		test.skip(navRoutes.length < 3, 'the edge trim needs at least three menu items')
-		await page.goto(href(referenceLocale, 'portfolio'))
+		await page.goto(href(referenceLocale, ALBUMS_SEGMENT))
 		const nav = page.getByRole('navigation', { name: 'Primary' })
 		// items come from navRoutes so a menu edit does not break the density contract; the trim
 		// applies only to the edge items
@@ -237,7 +238,7 @@ test.describe('inner pages have no horizontal overflow', () => {
 			await expect(page.locator('h1').first()).toBeVisible()
 			expect(
 				await horizontalOverflow(page),
-				`no horizontal overflow on /${segment}/ at ${viewportWidth()}px`,
+				`no horizontal overflow on the ${segment} page at ${viewportWidth()}px`,
 			).toBeLessThanOrEqual(1)
 		})
 	}

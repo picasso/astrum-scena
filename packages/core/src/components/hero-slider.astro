@@ -7,6 +7,7 @@ import { getCollection } from 'astro:content'
 import { localizedLabel } from '../config/localized-label'
 import { site } from '../config/site'
 import { siteRoot } from '../config/site-root.ts'
+import { currentRoutes } from '../i18n/site-routes.ts'
 import { type Lang, useTranslations } from '../i18n/ui'
 import { deriveExcerpt } from '../lib/content/excerpt'
 import type { ContentSnapshot } from '../lib/content/model'
@@ -78,6 +79,7 @@ const resolved = resolveFeaturedSlides(snapshot, config, lang, heroCtaLabel, {
 	albumAccent: site.hero.galleryAccent,
 	referenceLocale: site.content.referenceLocale,
 	genericAlt: localizedLabel(site.identity.photoAlt, lang),
+	routes: currentRoutes(),
 })
 
 // one picture model per slide, built the same way as in top-section

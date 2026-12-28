@@ -6,9 +6,9 @@ import PhotoSwipeLoader from '../../../../components/portfolio/photoswipe-loader
 import ResponsivePicture from '../../../../components/portfolio/responsive-picture.astro'
 import type { Locale } from '../../../../config/locale-schema.ts'
 import { site } from '../../../../config/site.ts'
+import { albumHref, localizedStaticPaths, photoHref } from '../../../../i18n/site-routes.ts'
 import { useTranslations } from '../../../../i18n/ui.ts'
 import Base from '../../../../layouts/base.astro'
-import { albumHref, localizedStaticPaths, photoHref } from '../../../../lib/content/routes.ts'
 import { photoStaticPaths } from '../../../../lib/portfolio/build-data.ts'
 import { footerPromoContext } from '../../../../lib/portfolio/footer-promo-build.ts'
 import { buildLocaleMeta, unlistedRobots } from '../../../../lib/portfolio/page-meta.ts'
@@ -18,7 +18,7 @@ import { photoDescription } from '../../../../lib/seo/description.ts'
 // a photo page lives inside an album (`/{locale}/portfolio/{album}/{photo}/`), so the related grid
 // and back link point to that album; it follows the legacy `single-attachment.php`
 export async function getStaticPaths() {
-	return localizedStaticPaths(site.content.locales, await photoStaticPaths())
+	return localizedStaticPaths(await photoStaticPaths())
 }
 
 type Props = { locale: Locale }

@@ -1,9 +1,10 @@
-import { type Locale, localePathPrefix } from '../config/locale-schema.ts'
+import type { Locale } from '../config/locale-schema.ts'
 import type { MenuIcon } from '../config/menu.ts'
 import { site } from '../config/site.ts'
 import { siteRoot } from '../config/site-root.ts'
 import { enabledModules } from '../modules/registry.ts'
 import { languageKey, loadDictionaries, type UIKey } from './dictionaries.ts'
+import { currentRoutes } from './site-routes.ts'
 
 export type Lang = Locale
 export type { UIKey }
@@ -53,9 +54,9 @@ export function resolveNavIcon(icon: MenuIcon | undefined, exact: boolean): stri
 	return typeof icon === 'string' ? icon : exact ? icon[0] : icon[1]
 }
 
-// prefixDefaultLocale is on, so every locale, the default one included, gets its prefix
+// the address of a section, or of the home page for an empty segment
 export function localizedHref(lang: Lang, segment: string): string {
-	return segment ? `/${lang}/${segment}/` : `/${lang}/`
+	return currentRoutes().path(lang, ...(segment ? [segment] : []))
 }
 
 // dev and build disagree on the trailing slash, so /en/about and /en/about/ must be one route
@@ -71,7 +72,7 @@ export function isActive(pathname: string, lang: Lang, segment: string): boolean
 
 // the desktop top-menu's visual current section also covers nested routes (article → Articles,
 // album/photo → Portfolio), while `isActive` stays exact for `aria-current`. Home is current only on
-// its exact localized root; other sections match `/${lang}/${segment}` as a whole path segment, not a
+// its exact root; other sections match the section's address as whole path segments, not as a
 // string prefix, so `/en/articleship/` does not activate Articles. A route outside every menu segment,
 // such as the language-neutral `/rights/`, highlights nothing.
 export function isCurrentSection(pathname: string, lang: Lang, segment: string): boolean {
@@ -81,16 +82,12 @@ export function isCurrentSection(pathname: string, lang: Lang, segment: string):
 	return current === base || current.startsWith(`${base}/`)
 }
 
-// a path without a locale prefix (`/rights/`) has no other language version to switch to
+// a path of no locale (`/rights/`) has no other language version to switch to
 export function isLocaleNeutralPath(pathname: string): boolean {
-	return !localePathPrefix(site.content.locales).test(pathname)
+	return currentRoutes().localeOf(pathname) === undefined
 }
 
-// keeps the current section and its trailing slash as is; a language-neutral path is returned
-// unchanged, otherwise the link would lead to a missing /{lang}/… route
+// keeps the current section and its trailing slash as is
 export function switchLocalePath(pathname: string, target: Lang): string {
-	if (isLocaleNeutralPath(pathname)) return pathname
-	const rest = pathname.replace(localePathPrefix(site.content.locales), '')
-	const normalized = rest === '' ? '/' : rest
-	return `/${target}${normalized === '/' ? '/' : normalized}`
+	return currentRoutes().switchLocale(pathname, target)
 }

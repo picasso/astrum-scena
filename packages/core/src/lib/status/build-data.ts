@@ -6,7 +6,7 @@ import { courseHref } from '../../modules/courses/routes.ts'
 import { isModuleEnabled } from '../../modules/registry.ts'
 import { readPackageVersion } from '../build-info.ts'
 import type { DocumentData } from '../content/documents.ts'
-import { articleHref, pageHref } from '../content/routes.ts'
+import { type SiteRoutes, siteRoutes } from '../content/routes.ts'
 import type { Locale } from '../content/schemas.ts'
 import {
 	resolveTranslationFreshness,
@@ -107,6 +107,7 @@ type StatusLocales = {
 	displayLocale: Locale
 	referenceLocale: Locale
 	translatedLocales: readonly Locale[]
+	routes: SiteRoutes
 }
 
 // `complete` when every locale of the site has an entry; only a draft may lack one
@@ -180,14 +181,14 @@ function entryOr(pair: DocumentPair, locale: Locale, roles: StatusLocales): Stat
 // `home` is the homepage and has no document route even when published. slug and status come from
 // displayLocale
 function documentRouteHref(pair: DocumentPair, roles: StatusLocales): string | undefined {
-	const { displayLocale } = roles
+	const { displayLocale, routes } = roles
 	if (!pair.complete) return undefined
 	const display = entryIn(pair, displayLocale).data
 	if (display.status !== 'published') return undefined
-	if (pair.collection === 'articles') return articleHref(display.slug, displayLocale)
-	if (pair.collection === 'courses') return courseHref(display.slug, displayLocale)
+	if (pair.collection === 'articles') return routes.article(display.slug, displayLocale)
+	if (pair.collection === 'courses') return courseHref(display.slug, displayLocale, routes)
 	if (display.slug === 'home' || pair.translationKey === 'privacy') return undefined
-	return pageHref(display.slug, displayLocale)
+	return routes.page(display.slug, displayLocale)
 }
 
 // the first stale translation of the document; a one-locale site has nothing to translate
@@ -253,6 +254,7 @@ export type SiteStatusInput = {
 	imageRelease: StatusImageRelease
 	// the first locale is the page language; referenceLocale holds the Tier-1 fields (ADR-0013)
 	content: Pick<SiteConfig['content'], 'locales' | 'referenceLocale'>
+	addresses: SiteConfig['addresses']
 	// injected from the static build boundary to keep tests deterministic
 	generatedAt: Date
 	version: string
@@ -266,6 +268,7 @@ export function buildSiteStatusModel(input: SiteStatusInput): SiteStatusModel {
 		displayLocale: defaultLocale(input),
 		referenceLocale,
 		translatedLocales: locales.filter((locale) => locale !== referenceLocale),
+		routes: siteRoutes(input),
 	}
 	const pairs = [
 		...pairDocuments('articles', input.articles, roles.locales),
@@ -313,7 +316,7 @@ export function buildSiteStatusModel(input: SiteStatusInput): SiteStatusModel {
 // turning into a misleading red status
 export async function loadSiteStatus(
 	generatedAt: Date,
-	config: Pick<SiteConfig, 'content' | 'modules'>,
+	config: Pick<SiteConfig, 'content' | 'addresses' | 'modules'>,
 	root: string,
 ): Promise<SiteStatusModel> {
 	const [articles, pages, courses, photos, albums] = await Promise.all([
@@ -335,6 +338,7 @@ export async function loadSiteStatus(
 			assetCount: Object.keys(release.manifest.photos).length,
 		},
 		content: config.content,
+		addresses: config.addresses,
 		generatedAt,
 		// the version shown is the site's own
 		version: readPackageVersion(root),

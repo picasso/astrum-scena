@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 
 import type { CourseData } from '../modules/courses/schema.ts'
+import { routesOf } from './content/__fixtures__/routes.ts'
 import type { ContentEntry, ContentSnapshot } from './content/model'
 import {
 	type ArticleData,
@@ -42,6 +43,7 @@ const options: ResolveFeaturedOptions = {
 	resolveDocumentExcerpt: excerpt,
 	referenceLocale: REFERENCE,
 	genericAlt: 'Generic photo',
+	routes: routesOf(),
 }
 
 // only the reference-locale entry carries Tier-1 fields such as `coverId` (ADR-0013)

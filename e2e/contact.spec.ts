@@ -1,6 +1,14 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { endsWith, href, type Lang, locales, referenceLocale, t } from './helpers.ts'
+import {
+	ALBUMS_SEGMENT,
+	endsWith,
+	href,
+	type Lang,
+	locales,
+	referenceLocale,
+	t,
+} from './helpers.ts'
 import {
 	expectNoExternalRequests,
 	failUpstream,
@@ -88,7 +96,7 @@ test('the form works after a View Transition brings it and brings it back', asyn
 	request,
 }) => {
 	external = await guardNetwork(page)
-	await page.goto(href(referenceLocale, 'portfolio'))
+	await page.goto(href(referenceLocale, ALBUMS_SEGMENT))
 	// a full document load would drop the sentinel
 	type Probe = { __vtSentinel?: boolean }
 	await page.evaluate(() => {
@@ -111,7 +119,7 @@ test('the form works after a View Transition brings it and brings it back', asyn
 	await form.name(page).focus()
 	await waitForTurnstile(page)
 
-	await visit('portfolio')
+	await visit(ALBUMS_SEGMENT)
 	await expect(page.locator('.contact-form')).toHaveCount(0)
 	await visit('contacts')
 	await fillValid(page)

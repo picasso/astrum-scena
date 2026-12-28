@@ -43,7 +43,8 @@ export default defineDraft({
 when Astro loads the config, and `astrum-scena config resolve` reads it in plain Node, whose type
 stripping runs it without a build step. Its pages are `src/drafts/<id>/pages/`, routed like the
 core's `src/pages/` (`pages/[locale]/site-gear/index.astro` serves `/{locale}/site-gear/`); a draft
-may have none.
+may have none. The files stay in `pages/[locale]/` on a site without the locale in its
+[addresses](customization.md#addresses), where the same page is `/site-gear/`.
 
 ## Its pages
 
@@ -94,7 +95,10 @@ const gear = (await draftEntries(draft, 'site-gear')).toSorted((a, b) =>
   swap the locale prefix of the page's path, so every locale serves the same path below its prefix.
 - [`draftPaths`](reference/exports.md#draft-draftPaths) is the `getStaticPaths` of a page under
   `pages/[locale]/<segment>/`: one page per locale of `content.locales`, its locale in
-  `Astro.props.locale`.
+  `Astro.props.locale`. Take it from there, never from `Astro.params`, whose `locale` is undefined on a
+  site without the locale in its [addresses](customization.md#addresses). A nested page with parameters
+  of its own takes `params.locale` and `props` from `draftPaths()` too and adds only those parameters
+  ([example](#nested-pages)).
 - [`draftTranslations`](reference/exports.md#draft-draftTranslations) gives the draft's texts in a
   locale: its dictionary, with the keys of its namespace that the site's `src/i18n/<locale>.yaml`
   gives laid over it. A key of the namespace the draft does not declare, and a key no source gives in
@@ -104,6 +108,29 @@ const gear = (await draftEntries(draft, 'site-gear')).toSorted((a, b) =>
 - [`draftEntries`](reference/exports.md#draft-draftEntries) gives the entries of one of the draft's
   collections, each with its `id` (the id the collection's loader gives it: its `slug`, the path
   of its file below the collection's directory, or its localized id) and its `data`.
+
+### Nested pages
+
+```astro
+---
+// src/drafts/site-gear/pages/[locale]/site-gear/[slug].astro
+import { draftEntries, draftPaths } from '@picasso-ai/astrum-scena/draft'
+
+import draft from '../../../draft.ts'
+
+export const getStaticPaths = async () => {
+	const gear = await draftEntries(draft, 'site-gear')
+	return draftPaths().flatMap(({ params, props }) =>
+		gear.map(({ id }) => ({ params: { ...params, slug: id }, props })),
+	)
+}
+---
+```
+
+Never write the locale into `params` yourself: on a site without the locale in its addresses
+`params.locale: 'en'` builds the page under `/en/`, and no check reports it.
+
+### Types and edits
 
 Every type follows from the draft's manifest, which `defineDraft` keeps as written: `t` takes only
 the keys of the draft's dictionaries (`t('courses.title')` fails `astro check`), `draftConfig` returns

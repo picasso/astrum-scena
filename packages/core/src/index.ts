@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -8,6 +8,7 @@ import sitemap from '@astrojs/sitemap'
 import tailwindcss from '@tailwindcss/vite'
 import type { AstroIntegration } from 'astro'
 
+import { serviceNames } from './config/addresses.ts'
 import { loadSiteConfig, siteLockPath } from './config/loader.ts'
 import type { Locale } from './config/locale-schema.ts'
 import {
@@ -37,6 +38,7 @@ import { loadDictionaries } from './i18n/dictionaries.ts'
 import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import {
 	BUILD_INFO_MODULE,
+	corePages,
 	coreRoutes,
 	coreSegments,
 	GLOBAL_CSS,
@@ -45,6 +47,7 @@ import {
 	modulePagesDir,
 	OVERRIDES_MODULE,
 	overridesModuleSource,
+	servedRoutes,
 	SITE_CONFIG_MODULE,
 	SITE_ROOT_MODULE,
 	siteSourcesCss,
@@ -57,14 +60,14 @@ import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
-import { NOT_FOUND_SEGMENT } from './lib/content/routes.ts'
+import { NOT_FOUND_SEGMENT, siteRoutes } from './lib/content/routes.ts'
 import { headerSources } from './lib/header-sources.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH, loadImagePublicConfig } from './lib/images/public-config.ts'
 import { buildRedirectRouteSets } from './lib/redirects/contract.ts'
 import { siteFiles, withScriptsExternal } from './lib/site-files.ts'
 import { canonicalSitemapUrl, createSitemapFilter } from './lib/sitemap.ts'
 import { variantCssPlugin } from './lib/variant-css.ts'
-import { moduleCollisions, slugCollisions } from './modules/collisions.ts'
+import { coreNames, moduleCollisions, slugCollisions } from './modules/collisions.ts'
 import { disabledModuleContentErrors } from './modules/content-files.ts'
 import { draftFiles, draftRoutes, loadDrafts } from './modules/drafts.ts'
 import type { ModuleManifest } from './modules/manifest.ts'
@@ -206,6 +209,25 @@ async function assertModuleContent(siteRoot: string, modules: readonly ModuleMan
 	if (errors.length > 0) throw new Error(errors.join('\n'))
 }
 
+// without the locale prefix a page sits at the root, beside the service names and the directories of the
+// site's public/, whose files the host serves first; with it nothing there can meet a page. The locale's
+// own name is taken too: Astro reads it as a prefix the site has not, and `astro dev` answers 404
+function rootNames(site: SiteConfig, siteRoot: string, publicDir: URL): Map<string, string> {
+	if (site.addresses.localePrefix) return new Map()
+	const root = fileURLToPath(publicDir)
+	const directories = statSync(root, { throwIfNoEntry: false })?.isDirectory()
+		? readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+		: []
+	return new Map([
+		...directories.map(
+			({ name }) =>
+				[name, `the directory ${path.relative(siteRoot, path.join(root, name))}/`] as const,
+		),
+		...serviceNames(site.images),
+		[defaultLocale(site), `the locale "${defaultLocale(site)}" of the site`],
+	])
+}
+
 // a name of an enabled module or a draft that the core, a module or another draft owns, and a page the
 // `[slug]` route would build under a segment a static route serves, published or unlisted, fail
 // together
@@ -214,20 +236,30 @@ function assertNoCollisions(
 	modules: readonly ModuleManifest[],
 	drafts: readonly ModuleManifest[],
 	snapshot: ContentSnapshot,
+	atRoot: ReadonlyMap<string, string>,
 ) {
+	const { albumsSegment } = site.addresses
+	const albumsOwner = atRoot.get(albumsSegment)
+	if (albumsOwner !== undefined)
+		throw siteConfigError([
+			{
+				path: ['addresses', 'albumsSegment'],
+				message: `"${albumsSegment}" is taken by ${albumsOwner}`,
+			},
+		])
 	const pages = collectPublishedDocuments(
 		snapshot.pages,
 		site.content,
 		(data) => data.slug !== 'home',
 	).map((page) => ({ id: page.translationKey, slug: page.slug }))
 	const errors = [
-		...moduleCollisions(modules, undefined, drafts),
-		...slugCollisions(pages, modules, drafts),
+		...moduleCollisions(modules, coreNames(albumsSegment), drafts),
+		...slugCollisions(pages, modules, drafts, coreSegments(albumsSegment), atRoot),
 	]
 	if (errors.length > 0) throw new Error(`name collisions:\n  ${errors.join('\n  ')}`)
 }
 
-// a menu item links to `/{locale}/<segment>/`, which exists for a section of the core, an enabled
+// a menu item links to the address of its segment, which exists for a section of the core, an enabled
 // module's or a draft's section or a published page; the segment of a disabled module already fails
 // its schema
 function assertMenuSegments(
@@ -240,7 +272,9 @@ function assertMenuSegments(
 		.filter((slug) => slug !== 'home')
 	// the not-found page answers unknown paths; a menu item never links to it
 	const known = [
-		...coreSegments().filter((segment) => segment !== NOT_FOUND_SEGMENT),
+		...coreSegments(site.addresses.albumsSegment).filter(
+			(segment) => segment !== NOT_FOUND_SEGMENT,
+		),
 		...modules.flatMap((module) => module.menu),
 		...pages,
 	]
@@ -303,6 +337,7 @@ export default function astrumScena(): AstroIntegration {
 				const replacements = siteReplacements(siteRoot)
 				const site = loadSiteConfig(siteRoot)
 				const { content, origin } = site
+				const routes = siteRoutes(site)
 				watchFiles = setupWatchFiles(siteRoot, content.locales)
 				for (const file of watchFiles) addWatchFile(file)
 				const cspSources = headerSources(site, loadImagePublicConfig(siteRoot).config)
@@ -336,15 +371,21 @@ export default function astrumScena(): AstroIntegration {
 					content.locales,
 					content.taxonomy,
 				)
-				assertNoCollisions(site, modules, drafts, snapshot)
+				assertNoCollisions(
+					site,
+					modules,
+					drafts,
+					snapshot,
+					rootNames(site, siteRoot, config.publicDir),
+				)
 				assertMenuSegments(site, sections, snapshot)
 				// unlisted documents, albums and photos are built but kept out of the sitemap (ADR-0010)
-				const { unlisted } = buildRedirectRouteSets(snapshot, content, sections)
+				const { unlisted } = buildRedirectRouteSets(snapshot, site, sections)
 				// the default titles of the directive blocks come from the site's dictionaries
 				const dictionaries = loadDictionaries(siteRoot, content.locales, sections)
 
-				// every locale is prefixed (/{locale}/…); the production root redirect to the default
-				// locale is appended to `_redirects` at build time (siteFiles)
+				// with the locale prefix (/{locale}/…) nothing serves `/` itself: the production root
+				// redirect to the default locale is appended to `_redirects` at build time (siteFiles)
 				updateConfig({
 					site: origin,
 					// the default `compressHTML: true` removes the whitespace between text and an inline
@@ -358,7 +399,7 @@ export default function astrumScena(): AstroIntegration {
 						defaultLocale: defaultLocale({ content }),
 						// the other two are Astro's defaults; updateConfig takes the resolved shape
 						routing: {
-							prefixDefaultLocale: true,
+							prefixDefaultLocale: routes.localePrefix,
 							redirectToDefaultLocale: false,
 							fallbackType: 'redirect',
 						},
@@ -385,13 +426,12 @@ export default function astrumScena(): AstroIntegration {
 					integrations: [
 						mdx(),
 						sitemap({
-							filter: createSitemapFilter(unlisted),
+							filter: createSitemapFilter(unlisted, routes),
 							serialize: (item) => ({ ...item, url: canonicalSitemapUrl(item.url) }),
 						}),
 						siteFiles({
 							origin,
-							defaultLocale: defaultLocale({ content }),
-							locales: content.locales,
+							routes,
 							...cspSources,
 						}),
 					],
@@ -424,10 +464,12 @@ export default function astrumScena(): AstroIntegration {
 						},
 					},
 				})
-				for (const route of coreRoutes()) injectRoute(route)
-				for (const module of modules)
-					for (const route of coreRoutes(modulePagesDir(module))) injectRoute(route)
-				for (const route of routesOfDrafts) injectRoute(route)
+				const pages = [
+					...corePages(site.addresses.albumsSegment),
+					...modules.flatMap((module) => coreRoutes(modulePagesDir(module))),
+					...routesOfDrafts,
+				]
+				for (const route of servedRoutes(pages, routes)) injectRoute(route)
 			},
 			// the global MDX component types reach the site's tsconfig through .astro/types.d.ts
 			'astro:config:done': ({ injectTypes }) => {

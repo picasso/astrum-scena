@@ -41,6 +41,10 @@ const SITE_CONFIG: SiteConfig = {
 		},
 	},
 	content: contentConfig(['en', 'ru'], 'ru'),
+	addresses: {
+		localePrefix: true,
+		albumsSegment: 'portfolio',
+	},
 	factcheck: {
 		ownHosts: ['old-site.test'],
 	},

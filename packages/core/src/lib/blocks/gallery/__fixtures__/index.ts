@@ -1,3 +1,4 @@
+import { routesOf } from '../../../content/__fixtures__/routes.ts'
 import type { AlbumData, PhotoData, Place } from '../../../content/schemas.ts'
 import type { ImageCatalog } from '../../../images/catalog.ts'
 import { type ManifestV3, parseManifestV3 } from '../../../images/manifest.ts'
@@ -135,5 +136,15 @@ export const imageSets: ImageSetsConfig = {
 }
 
 export function galleryContext(overrides: Partial<GalleryBuildContext> = {}): GalleryBuildContext {
-	return { catalog, photos, photosById, albums, places, locale: 'en', imageSets, ...overrides }
+	return {
+		catalog,
+		photos,
+		photosById,
+		albums,
+		places,
+		locale: 'en',
+		routes: routesOf(),
+		imageSets,
+		...overrides,
+	}
 }

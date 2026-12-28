@@ -2,6 +2,8 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { ROOT_ROUTES, routesOf } from '../content/__fixtures__/routes.ts'
+import type { SiteRoutes } from '../content/routes.ts'
 import {
 	cleanSite,
 	type DistFiles,
@@ -23,6 +25,38 @@ const violations = (files: DistFiles, input: Partial<SeoInput> = {}): string[] =
 
 const PUBLIC_ROUTES = ['/en/', '/ru/', '/en/articles/tide/', '/ru/articles/tide/', '/rights/']
 
+// a page with the metadata of a one-locale site, which has no alternates
+const pageOf = (route: string, head = ''): string => page(route, { alternates: false, head })
+const siteOf = (routes: SiteRoutes, listed: string[], redirects?: string) => {
+	const locale = routes.localePrefix ? 'en' : 'ru'
+	const built = [...listed, '/status/']
+	const files: DistFiles = {
+		'sitemap-index.xml': cleanSite()['sitemap-index.xml'],
+		'robots.txt': cleanSite()['robots.txt'],
+		'sitemap-0.xml': urlset(listed),
+		_redirects: redirects,
+		...Object.fromEntries(routes.notFoundFiles.map((file) => [file, '<html></html>'])),
+		...Object.fromEntries(
+			built.map((route) => [
+				`${route.slice(1)}index.html`,
+				pageOf(route)
+					.replace(/<html lang="[a-z]+">/, `<html lang="${locale}">`)
+					.replace('<a href="/en/">', `<a href="${routes.path(locale)}">`),
+			]),
+		),
+	}
+	const input: Partial<SeoInput> = {
+		locales: [locale],
+		routes,
+		published: new Set(built),
+		unlisted: new Set(),
+	}
+	return { files, input }
+}
+const oneLocaleSite = () =>
+	siteOf(routesOf(['en']), ['/en/', '/en/articles/tide/', '/rights/'], '/ /en/ 301\n')
+const rootSite = () => siteOf(ROOT_ROUTES, ['/', '/albums/', '/albums/tide/', '/rights/'])
+
 describe('seoViolations', () => {
 	it('passes a clean build and counts its routes', () => {
 		withDist(cleanSite(), (dist) =>
@@ -32,6 +66,35 @@ describe('seoViolations', () => {
 				violations: [],
 			}),
 		)
+	})
+
+	it('expects no hreflang on a one-locale site and names one it finds', () => {
+		const { files, input } = oneLocaleSite()
+		expect(violations(files, input)).toEqual([])
+		const link = `<link rel="alternate" hreflang="en" href="${ORIGIN}/en/">`
+		expect(violations({ ...files, 'en/index.html': pageOf('/en/', link) }, input)).not.toEqual(
+			[],
+		)
+		// a two-locale site still needs them
+		expect(
+			violations(cleanSite({ 'en/index.html': page('/en/', { alternates: false }) })),
+		).not.toEqual([])
+	})
+
+	it('takes the home page at the root of a site without the locale prefix', () => {
+		const { files, input } = rootSite()
+		expect(violations(files, input)).toEqual([])
+		expect(violations({ ...files, 'index.html': undefined }, input)).toContain(
+			'the sitemap lists /, which is not built',
+		)
+		const withPrefixedLink = files['albums/index.html']!.replace(
+			'</body>',
+			'<a href="/ru/albums/">old</a></body>',
+		)
+		expect(violations({ ...files, 'albums/index.html': withPrefixedLink }, input)).toEqual([
+			'/albums/: links to /ru/albums/, which is not built',
+		])
+		expect(violations({ ...files, _redirects: '/ /albums/ 301\n' }, input)).not.toEqual([])
 	})
 
 	it('names a published route the sitemap lost', () => {

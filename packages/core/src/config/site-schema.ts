@@ -4,9 +4,11 @@ import { DRAFT_PREFIX } from '../modules/manifest.ts'
 import {
 	dependencyIssues,
 	disabledMenuSegmentIssues,
+	enabledModules,
 	MODULE_IDS,
 	MODULES,
 } from '../modules/registry.ts'
+import { addressesSchema, addressIssues } from './addresses.ts'
 import { bannersSchema } from './banners.ts'
 import {
 	articlesOrderSchema,
@@ -1107,6 +1109,7 @@ export const siteSchema = z
 		}),
 		identity: identitySchema,
 		content: contentConfigSchema,
+		addresses: addressesSchema,
 		factcheck: factcheckConfigSchema,
 		privacy: privacySchema,
 		theme: z
@@ -1253,7 +1256,16 @@ export const siteSchema = z
 		const enabled = Object.keys(value.modules)
 		for (const issue of [
 			...dependencyIssues(enabled),
-			...disabledMenuSegmentIssues(value.menu.items, enabled),
+			// the album section may take the segment of a module the site has not enabled
+			...disabledMenuSegmentIssues(value.menu.items, enabled).filter(
+				({ path }) =>
+					value.menu.items[path[2] as number]!.segment !== value.addresses.albumsSegment,
+			),
+			...addressIssues(value.addresses, {
+				locales: value.content.locales,
+				images: value.images,
+				modules: enabledModules(value),
+			}),
 		])
 			context.addIssue({ code: 'custom', ...issue })
 	})

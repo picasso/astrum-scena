@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 
 import { faviconType } from '../packages/core/src/config/site-schema.ts'
-import { coreRoutes, coreSegments, modulePagesDir } from '../packages/core/src/integration-parts.ts'
+import {
+	corePages,
+	coreRoutes,
+	coreSegments,
+	modulePagesDir,
+	servedRoutes,
+} from '../packages/core/src/integration-parts.ts'
 import {
 	NOT_FOUND_SEGMENT,
 	RIGHTS_PATH,
@@ -21,6 +27,7 @@ import { enabledModules } from '../packages/core/src/modules/registry.ts'
 import { PACKED_DEMO_DIR, packedSite } from '../scripts/build-demo-from-pack.ts'
 import { albums, documents } from './content.ts'
 import {
+	ALBUMS_SEGMENT,
 	demoConfig,
 	endsWith,
 	escapeRegExp,
@@ -32,6 +39,7 @@ import {
 	openMenu,
 	overlayPanel,
 	referenceLocale,
+	routes,
 	t,
 	textFor,
 } from './helpers.ts'
@@ -52,14 +60,19 @@ import { viewerShowsImageOf } from './viewer.ts'
 const lang = referenceLocale
 
 // the route templates the build serves: the core's pages and those of every enabled module, as
-// `/[locale]/portfolio/[album]`
+// `/[locale]/articles/[slug]`
 const modules = enabledModules(demoConfig)
-const templates = [
-	...coreRoutes(),
-	...modules.flatMap((module) => coreRoutes(modulePagesDir(module))),
-].map((route) => route.pattern)
+const templates = servedRoutes(
+	[
+		...corePages(ALBUMS_SEGMENT),
+		...modules.flatMap((module) => coreRoutes(modulePagesDir(module))),
+	],
+	routes,
+).map((route) => route.pattern)
 
-const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean)
+// the locale a site without the locale prefix leaves out of the address takes no segment
+const segmentsOf = (path: string): string[] =>
+	path.split('/').filter((segment) => segment !== '' && !segment.startsWith('[...'))
 const isParam = (segment: string): boolean => segment.startsWith('[')
 
 // the template that serves a path: of those matching it, the one with the most static segments, as
@@ -83,14 +96,16 @@ function templateOf(path: string): string | undefined {
 const UNKNOWN_SEGMENT = 'no-such-page'
 const notFoundSamples = new Map([
 	[`/${NOT_FOUND_SEGMENT}`, `/${UNKNOWN_SEGMENT}/`],
-	[`/[locale]/${NOT_FOUND_SEGMENT}`, href(lang, UNKNOWN_SEGMENT)],
+	...(routes.localePrefix
+		? [[`/[locale]/${NOT_FOUND_SEGMENT}`, href(lang, UNKNOWN_SEGMENT)] as const]
+		: []),
 ])
 
 // every page the demo content gives, in the reference locale; the first that a template serves is its
 // sample
 const candidates = [
 	href(lang, ''),
-	...[...coreSegments(), ...modules.flatMap((module) => module.segments)]
+	...[...coreSegments(ALBUMS_SEGMENT), ...modules.flatMap((module) => module.segments)]
 		.filter((segment) => segment !== NOT_FOUND_SEGMENT)
 		.map((segment) => href(lang, segment)),
 	...documents.map((document) => document.href(lang)),
@@ -152,7 +167,9 @@ test('every route of the core and its modules has a sample page', () => {
 // site-wide rule: a locale's page under its prefix, the default locale's outside every locale. It is
 // the site's shell (header, menu, footer) with no language switcher
 const unknownPaths = [
-	...locales.map((locale) => ({ path: href(locale, UNKNOWN_SEGMENT), locale })),
+	...(routes.localePrefix
+		? locales.map((locale) => ({ path: href(locale, UNKNOWN_SEGMENT), locale }))
+		: []),
 	{ path: `/${UNKNOWN_SEGMENT}/`, locale: demoConfig.content.locales[0]! },
 ]
 for (const { path, locale } of unknownPaths)

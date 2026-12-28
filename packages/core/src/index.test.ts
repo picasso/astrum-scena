@@ -15,10 +15,11 @@ import { pathToFileURL } from 'node:url'
 import { satteri } from '@astrojs/markdown-satteri'
 import type { AstroIntegration, AstroUserConfig, InjectedRoute } from 'astro'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 
 import { buildSiteConfig, contentConfig } from './config/__fixtures__/site-config.ts'
 import { writeSiteFiles } from './config/__fixtures__/site-files.ts'
+import type { Addresses } from './config/addresses.ts'
 import { loadSiteConfig, loadSiteSection, SITE_LOCK_ENV } from './config/loader.ts'
 import { SITE_CONFIG_PATH, SITE_LOCK_PATH } from './config/lock.ts'
 import { site } from './config/site.ts'
@@ -31,10 +32,12 @@ import { siteDictionaryPath } from './i18n/site-dictionary-path.ts'
 import astrumScena from './index.ts'
 import {
 	BUILD_INFO_MODULE,
+	corePages,
 	coreRoutes,
 	INTEGRATION_NAME,
 	modulePagesDir,
 	OVERRIDES_MODULE,
+	servedRoutes,
 	SITE_CONFIG_MODULE,
 	SITE_ROOT_MODULE,
 	siteSourcesCss,
@@ -42,8 +45,10 @@ import {
 import { calloutMdastPlugin } from './lib/blocks/callout/plugin.ts'
 import { linksMdastPlugin } from './lib/blocks/links/plugin.ts'
 import { noteMdastPlugin } from './lib/blocks/note/plugin.ts'
+import { routesOf } from './lib/content/__fixtures__/routes.ts'
 import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { loadContentSnapshot } from './lib/content/files.ts'
+import { siteRoutes } from './lib/content/routes.ts'
 import {
 	IMAGES_PUBLIC_RELATIVE_PATH,
 	loadImagePublicConfig,
@@ -1108,8 +1113,13 @@ describe('modules in the integration', () => {
 	})
 
 	// a page in both demo locales with the given slug, published unless told otherwise
-	const withPage = (root: string, slug: string, data = 'status: published'): string => {
-		for (const locale of ['en', 'ru'])
+	const withPage = (
+		root: string,
+		slug: string,
+		data = 'status: published',
+		locales = ['en', 'ru'],
+	): string => {
+		for (const locale of locales)
 			writeFileSync(
 				path.join(root, 'src', 'content', 'pages', `clash.${locale}.md`),
 				`---\ntranslationKey: clash\nlocale: ${locale}\nslug: ${slug}\ntitle: Clash\n${data}\n---\n\nText.\n`,
@@ -1124,6 +1134,156 @@ describe('modules in the integration', () => {
 		await expect(
 			setUp(withPage(copyDemo(), 'articles', 'status: published\nunlisted: true')),
 		).rejects.toThrow('page "clash": slug "articles" is the route segment of the core')
+	})
+
+	describe('with the addresses of site.yaml', () => {
+		const patternsOf = async (root: string) =>
+			(await setUp(root)).routes.map((route) => route.pattern)
+		const addressed = (
+			addresses: Partial<Addresses>,
+			change: (site: Tree) => void = () => {},
+		): string => {
+			const root = copyDemo()
+			const site = readSite(root)
+			site.addresses = { ...(site.addresses as Addresses), ...addresses }
+			site.menu.items = site.menu.items.map((item) =>
+				item.segment === 'portfolio' && addresses.albumsSegment
+					? { ...item, segment: addresses.albumsSegment }
+					: item,
+			)
+			change(site)
+			writeSiteFiles(root, site)
+			return root
+		}
+		// every text of the demo in its reference locale alone
+		const inEnglish = (value: unknown): unknown => {
+			if (Array.isArray(value)) return value.map(inEnglish)
+			if (typeof value !== 'object' || value === null) return value
+			const keys = Object.keys(value)
+			const texts = keys.length > 0 && keys.every((key) => key === 'en' || key === 'ru')
+			return Object.fromEntries(
+				Object.entries(value)
+					.filter(([key]) => !texts || key === 'en')
+					.map(([key, item]) => [key, inEnglish(item)]),
+			)
+		}
+		// the demo reduced to one locale: its config, its documents and its dictionaries
+		const atRoot = (addresses: Partial<Addresses> = {}): string => {
+			const root = copyDemo()
+			rmSync(path.join(root, siteDictionaryPath('ru')))
+			const contentDir = path.join(root, 'src', 'content')
+			for (const file of readdirSync(contentDir, { recursive: true, encoding: 'utf8' })) {
+				const target = path.join(contentDir, file)
+				if (/\.ru\.mdx?$/.test(file)) rmSync(target)
+				else if (/\.ya?ml$/.test(file))
+					writeFileSync(target, stringify(inEnglish(parse(readFileSync(target, 'utf8')))))
+			}
+			const site = inEnglish(readSite(root)) as Tree & { content: { locales: string[] } }
+			site.content.locales = ['en']
+			site.addresses = { localePrefix: false, albumsSegment: 'portfolio', ...addresses }
+			site.menu.items = site.menu.items.map((item) =>
+				item.segment === 'portfolio' && addresses.albumsSegment
+					? { ...item, segment: addresses.albumsSegment }
+					: item,
+			)
+			writeSiteFiles(root, site)
+			return root
+		}
+
+		it('serves the albums under the setting and frees `portfolio` for a page or a module', async () => {
+			const root = withPage(addressed({ albumsSegment: 'albums' }), 'portfolio')
+			const patterns = await patternsOf(root)
+			expect(patterns).toEqual(
+				expect.arrayContaining([
+					'/[locale]/albums',
+					'/[locale]/albums/[album]',
+					'/[locale]/albums/[album]/[photo]',
+				]),
+			)
+			expect(patterns.filter((pattern) => pattern.includes('portfolio'))).toEqual([])
+			// the segment of another owner is served as its files name it
+			expect(corePages('albums').map(({ pattern }) => pattern)).not.toContain(
+				'/[locale]/portfolio',
+			)
+			expect(
+				servedRoutes(
+					[{ pattern: '/[locale]/portfolio', entrypoint: 'module' }],
+					routesOf(['en'], { albumsSegment: 'albums' }),
+				),
+			).toEqual([{ pattern: '/[locale]/portfolio', entrypoint: 'module' }])
+		})
+
+		it('fails on a menu item that still names the old segment', async () => {
+			const root = addressed({ albumsSegment: 'albums' }, (site) => {
+				site.menu.items = site.menu.items.map((item) =>
+					item.segment === 'albums' ? { ...item, segment: 'portfolio' } : item,
+				)
+			})
+			await expect(setUp(root)).rejects.toThrow(
+				/"portfolio" is not a known segment; known: albums, articles, /,
+			)
+		})
+
+		it('fails on a page under the segment of the albums', async () => {
+			await expect(
+				setUp(withPage(addressed({ albumsSegment: 'albums' }), 'albums')),
+			).rejects.toThrow('page "clash": slug "albums" is the route segment of the core')
+		})
+
+		it('serves every page at the root without the prefix, under the default segment too', async () => {
+			const { routes, config } = await setUp(atRoot())
+			const patterns = routes.map((route) => route.pattern)
+			expect(patterns).toEqual(
+				expect.arrayContaining([
+					'/404',
+					'/rights',
+					'/status',
+					'/[...locale]',
+					'/[...locale]/[slug]',
+					'/[...locale]/portfolio/[album]/[photo]',
+					'/[...locale]/courses/[slug]',
+					'/[...locale]/site-gear',
+				]),
+			)
+			expect(patterns.filter((pattern) => pattern.includes('[locale]'))).toEqual([])
+			expect(patterns.filter((pattern) => pattern.endsWith('404'))).toEqual(['/404'])
+			expect(config.i18n).toMatchObject({
+				locales: ['en'],
+				defaultLocale: 'en',
+				routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false },
+			})
+		})
+
+		it.each([
+			['rights', "the core's /rights/ page"],
+			['media', 'the images (images.publicPath /media)'],
+			['downloads', 'the directory public/downloads/'],
+			// `astro dev` answers a path with the default locale in it with 404
+			['en', 'the locale "en" of the site'],
+		])(
+			'fails on the page %s at the root, naming the owner of the address',
+			async (slug, owner) => {
+				const root = atRoot()
+				mkdirSync(path.join(root, 'public', 'downloads'), { recursive: true })
+				await expect(
+					setUp(withPage(root, slug, 'status: published', ['en'])),
+				).rejects.toThrow(
+					`name collisions:\n  page "clash": slug "${slug}" is taken by ${owner}`,
+				)
+			},
+		)
+
+		it('builds a page under a service name when the locale is before it', async () => {
+			await expect(setUp(withPage(copyDemo(), 'rights'))).resolves.toBeDefined()
+		})
+
+		it('fails on an album segment that is a directory of public/', async () => {
+			const root = atRoot({ albumsSegment: 'albums' })
+			mkdirSync(path.join(root, 'public', 'albums'), { recursive: true })
+			await expect(setUp(root)).rejects.toThrow(
+				'site.yaml: addresses.albumsSegment: "albums" is taken by the directory public/albums/',
+			)
+		})
 	})
 
 	it('fails when an enabled module takes a name of the core', async () => {
@@ -1171,14 +1331,17 @@ describe('modules in the integration', () => {
 	// the sitemap filter is built from the route sets the setup computes with the drafts
 	it("puts a draft's index among the published routes the sitemap keeps", async () => {
 		const root = await withDraft()
-		const { content, origin } = loadSiteConfig(root, SITE_LOCK_PATH)
+		const config = loadSiteConfig(root, SITE_LOCK_PATH)
+		const { content, origin } = config
 		const { published, unlisted } = buildRedirectRouteSets(
 			await loadContentSnapshot(root, [coursesModule], content.locales, content.taxonomy),
-			content,
+			config,
 			await loadDrafts(root),
 		)
 		for (const locale of content.locales) expect(published).toContain(`/${locale}/site-gear/`)
-		expect(createSitemapFilter(unlisted)(`${origin}/en/site-gear/`)).toBe(true)
+		expect(createSitemapFilter(unlisted, siteRoutes(config))(`${origin}/en/site-gear/`)).toBe(
+			true,
+		)
 	})
 
 	it('fails a lock resolved before the draft came, naming the command', async () => {

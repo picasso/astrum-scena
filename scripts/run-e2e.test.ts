@@ -14,6 +14,7 @@ describe('parseE2EArgs', () => {
 		expect(parseE2EArgs(['home', '--project=mobile-375'])).toEqual({
 			build: true,
 			checks: true,
+			rootAddresses: false,
 			playwright: ['home', '--project=mobile-375'],
 		})
 	})
@@ -22,6 +23,7 @@ describe('parseE2EArgs', () => {
 		expect(parseE2EArgs(['--no-build', 'viewer'])).toEqual({
 			build: false,
 			checks: true,
+			rootAddresses: false,
 			playwright: ['viewer'],
 		})
 	})
@@ -30,7 +32,19 @@ describe('parseE2EArgs', () => {
 		expect(parseE2EArgs(['--no-demo-checks', '--shard=1/2'])).toEqual({
 			build: true,
 			checks: false,
+			rootAddresses: false,
 			playwright: ['--shard=1/2'],
+		})
+	})
+})
+
+describe('parseE2EArgs --root-addresses', () => {
+	it('builds the root variant without the demo checks and keeps the flag from Playwright', () => {
+		expect(parseE2EArgs(['--root-addresses', 'navigation'])).toEqual({
+			build: true,
+			checks: false,
+			rootAddresses: true,
+			playwright: ['navigation'],
 		})
 	})
 })
