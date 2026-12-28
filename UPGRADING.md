@@ -38,6 +38,8 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
 ### `site`, `site.addresses`, `site.yaml`
 
 **Before:** `site.lock.yaml` has no such section:
