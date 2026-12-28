@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-28
+
 ### Fixed
 
 - `astrum-scena-migrate-wp decisions:check`, `decisions:review` and `import` count the photos a gallery shows from its folders or by its tag, as albums do, so `documentMedia` and `aboutMedia` must list them. A gallery of the About page that shows no photo needs no entry and no longer shifts the `gallery[N]` of the ones after it.
