@@ -7,6 +7,8 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
 ### Added
 
 - `addresses` in `site.yaml`: `localePrefix: false` drops the locale from every address of a one-locale site (`/articles/<slug>/`, the home page at `/`), and `albumsSegment` names the section of the albums (`/en/albums/<album>/<photo>/`). Both keep the present addresses by default. Choose them before the launch: the core writes no redirects from the old addresses, and a second language needs the prefix back. The heading of the section stays the text `nav.portfolio` of the site's dictionary.
@@ -14,7 +16,7 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ### Changed
 
-- **Breaking:** the effective config of `site.lock.yaml` gains `site.addresses`; run `astrum-scena config resolve` after the bump. `site.yaml` and the `site` of the lock gain the checks of the section: `localePrefix: false` needs a single locale, and `albumsSegment` may not be a taken name.
+- **Breaking:** the effective config of `site.lock.yaml` gains `site.addresses`; run `astrum-scena config resolve` after the bump. `site.yaml` and the `site` of the lock gain the checks of the section: `localePrefix: false` needs a single locale, and `albumsSegment` may not be a taken name, so a site whose `images.publicPath` is `/portfolio` or under it must rename one of the two.
 - **Breaking:** `params.locale` of `DraftPath`, which `draftPaths` of `@picasso-ai/astrum-scena/draft` returns, is `string | undefined`: it is undefined without the locale prefix. A draft's page reads `Astro.props.locale`, which always has it.
 - The `preview` job of `site.yml` compares the home page at the root of a site without the locale prefix.
 
