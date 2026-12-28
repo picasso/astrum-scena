@@ -26,6 +26,7 @@ import {
 	variantViolations,
 } from '../../lib/built-site/variants.ts'
 import { loadContentSnapshot } from '../../lib/content/files.ts'
+import { siteRoutes } from '../../lib/content/routes.ts'
 import { headerSources } from '../../lib/header-sources.ts'
 import { loadImagePublicConfig } from '../../lib/images/public-config.ts'
 import {
@@ -69,7 +70,7 @@ async function routeSets(root: string, config: ReturnType<typeof loadSiteConfig>
 	const modules = enabledModules(config)
 	const { content } = config
 	const snapshot = await loadContentSnapshot(root, modules, content.locales, content.taxonomy)
-	return buildRedirectRouteSets(snapshot, content, [...modules, ...(await loadDrafts(root))])
+	return buildRedirectRouteSets(snapshot, config, [...modules, ...(await loadDrafts(root))])
 }
 
 // the contract is stricter than Cloudflare, which also serves a 302, a splat or a chain, so a rule that
@@ -164,6 +165,7 @@ export async function distCheck(context: CliContext): Promise<number> {
 	const seoReport = seoViolations(dist, {
 		origin,
 		locales: content.locales,
+		routes: siteRoutes(config),
 		published,
 		unlisted,
 		webStatement: images.rights.webStatement,

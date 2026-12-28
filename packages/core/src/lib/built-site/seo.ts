@@ -3,8 +3,7 @@ import path from 'node:path'
 import { parse } from 'parse5'
 
 import type { Locale } from '../../config/locale-schema.ts'
-import { RIGHTS_PATH } from '../../config/rights.ts'
-import { NOT_FOUND_SEGMENT, STATUS_PATH } from '../content/routes.ts'
+import { NEUTRAL_PATHS, RIGHTS_PATH, type SiteRoutes, STATUS_PATH } from '../content/routes.ts'
 import { robotsTxt, rootRedirectRule } from '../site-files.ts'
 import {
 	attribute,
@@ -27,6 +26,8 @@ export type SeoInput = {
 	origin: string
 	// the active locales, the default first: x-default and the language of the neutral routes
 	locales: readonly [Locale, ...Locale[]]
+	// the addresses of the site (siteRoutes)
+	routes: SiteRoutes
 	// the published and unlisted routes of the content (buildRedirectRouteSets)
 	published: ReadonlySet<string>
 	unlisted: ReadonlySet<string>
@@ -39,7 +40,6 @@ export type SeoReport = { indexed: number; emitted: number; violations: string[]
 
 export const SITEMAP_INDEX = 'sitemap-index.xml'
 const SITEMAP_PATH = /^\/sitemap-\d+\.xml$/
-const NEUTRAL_ROUTES = new Set([RIGHTS_PATH, STATUS_PATH])
 const NOINDEX = 'noindex,follow'
 // a text file of a production build names no analytics or preview host and no local server
 const FORBIDDEN_PAYLOAD =
@@ -62,12 +62,6 @@ export function routeFromUrl(url: string, origin: string): string {
 	if (!parsed.pathname.endsWith('/')) throw new Error('without a trailing slash')
 	return parsed.pathname
 }
-
-// the not-found pages where Cloudflare Pages looks for them: the root one and each locale's
-export const notFoundPages = (locales: readonly string[]): string[] => [
-	`${NOT_FOUND_SEGMENT}.html`,
-	...locales.map((locale) => `${locale}/${NOT_FOUND_SEGMENT}.html`),
-]
 
 // the routes the sitemap index lists, each on the origin, once, with a trailing slash
 export function sitemapRoutes(
@@ -112,9 +106,10 @@ export function sitemapRoutes(
 	return { routes, violations }
 }
 
-// the root redirect lives in `_redirects`; a root page, if a site builds one, only forwards there
-export function isRootRedirectStub(html: string, locale: Locale): boolean {
-	const target = new RegExp(`^\\s*0\\s*;\\s*url\\s*=\\s*['"]?/${locale}/['"]?\\s*$`, 'i')
+// with the locale prefix the root redirect lives in `_redirects`; a root page, if a site builds one,
+// only forwards there, to `root`, the default locale's
+export function isRootRedirectStub(html: string, root: string): boolean {
+	const target = new RegExp(`^\\s*0\\s*;\\s*url\\s*=\\s*['"]?${root}['"]?\\s*$`, 'i')
 	return elements(parse(html), 'meta').some(
 		(node) =>
 			attribute(node, 'http-equiv')?.toLowerCase() === 'refresh' &&
@@ -164,15 +159,15 @@ export function alternateIssues(
 }
 
 // one title, one description, a self-canonical, the html lang of its locale, an alternate per locale
-// plus x-default (none on a neutral route), and noindex exactly on /status/ and unlisted routes
+// plus x-default (none on a neutral route and on a one-locale site), and noindex exactly on /status/ and unlisted routes
 export function metadataIssues(
 	html: string,
 	route: string,
 	{ indexed, unlisted }: { indexed: boolean; unlisted: boolean },
-	{ origin, locales }: Pick<SeoInput, 'origin' | 'locales'>,
+	{ origin, locales, routes }: Pick<SeoInput, 'origin' | 'locales' | 'routes'>,
 ): string[] {
-	const routeLocale = locales.find((locale) => route.startsWith(`/${locale}/`))
-	const neutral = NEUTRAL_ROUTES.has(route)
+	const routeLocale = routes.localeOf(route)
+	const neutral = NEUTRAL_PATHS.has(route)
 	const issues: string[] = []
 	const document = parse(html)
 	const titles = elements(document, 'title')
@@ -201,12 +196,16 @@ export function metadataIssues(
 	if (neutral || !routeLocale) {
 		if (alternates.length > 0) issues.push('a neutral route has hreflang alternates')
 	} else {
-		const suffix = route.slice(`/${routeLocale}`.length)
-		const localeUrl = (locale: Locale) => new URL(`/${locale}${suffix}`, origin).href
-		const expected = new Map<string, string>([
-			...locales.map((locale) => [locale, localeUrl(locale)] as const),
-			['x-default', localeUrl(locales[0])],
-		])
+		const localeUrl = (locale: Locale) =>
+			new URL(routes.switchLocale(route, locale), origin).href
+		const expected = new Map<string, string>(
+			locales.length === 1
+				? []
+				: [
+						...locales.map((locale) => [locale, localeUrl(locale)] as const),
+						['x-default', localeUrl(locales[0])],
+					],
+		)
 		const seen = new Set<string>()
 		for (const alternate of alternates) {
 			const hreflang = attribute(alternate, 'hreflang') ?? ''
@@ -257,24 +256,24 @@ export function routeSetIssues(
 			issues.push(`the sitemap lacks the published ${route}`)
 	for (const route of [...unlisted].sort())
 		if (!emitted.has(route)) issues.push(`dist lacks the unlisted page ${route}`)
-	for (const route of NEUTRAL_ROUTES)
+	for (const route of NEUTRAL_PATHS)
 		if (!emitted.has(route)) issues.push(`dist lacks the neutral page ${route}`)
 	return issues
 }
 
-// `_redirects` sends `/` to the default locale with its first and only rule for `/`, sends no listed
-// route away and lands every rule on a built page
+// `_redirects` sends `/` to the default locale with its first and only rule for `/`, or has no such
+// rule when `/` is the home page, sends no listed route away and lands every rule on a built page
 export function redirectIssues(
 	redirects: string,
 	indexed: ReadonlySet<string>,
 	emitted: ReadonlySet<string>,
-	defaultLocale: Locale,
+	routes: Pick<SiteRoutes, 'localeRoots'>,
 ): string[] {
 	const issues: string[] = []
 	const rules = contentLines(redirects).filter((line) => !line.startsWith('#'))
-	const expected = rootRedirectRule(defaultLocale)
+	const expected = rootRedirectRule(routes)
 	const rootRules = rules.filter((rule) => rule.split(/\s+/)[0] === '/')
-	if (rules[0] !== expected || rootRules.length !== 1)
+	if (expected !== undefined && (rules[0] !== expected || rootRules.length !== 1))
 		issues.push(
 			`_redirects needs "${expected}" as its first and only rule for /, has: ${rootRules.length > 0 ? rootRules.map((rule) => `"${rule}"`).join(', ') : 'none'}`,
 		)
@@ -309,12 +308,13 @@ export function robotsIssues(robots: string | undefined, origin: string): string
 
 export function seoViolations(dist: string, input: SeoInput): SeoReport {
 	const origin = new URL(input.origin).origin
-	const defaultLocale = input.locales[0]
+	const { routes } = input
+	const [root] = routes.localeRoots
 	const violations: string[] = []
 	const { routes: indexed, violations: sitemapIssues } = sitemapRoutes(dist, origin)
 	violations.push(...sitemapIssues)
 
-	const notFound = new Set(notFoundPages(input.locales))
+	const notFound = new Set(routes.notFoundFiles)
 	const emitted = new Set<string>()
 	const pages = new Map<string, string>()
 	for (const file of distFiles(dist)) {
@@ -322,12 +322,12 @@ export function seoViolations(dist: string, input: SeoInput): SeoReport {
 		if (TEXT_FILE.test(file) && FORBIDDEN_PAYLOAD.test(readDist(dist, file)))
 			violations.push(`${file} names an analytics, preview or local host`)
 		if (!file.endsWith('.html') || notFound.has(file)) continue
-		if (file === 'index.html') {
-			if (!isRootRedirectStub(readDist(dist, file), defaultLocale))
-				violations.push(`index.html is not a redirect to /${defaultLocale}/`)
+		if (file === 'index.html' && root !== undefined) {
+			if (!isRootRedirectStub(readDist(dist, file), root))
+				violations.push(`index.html is not a redirect to ${root}`)
 			continue
 		}
-		if (!file.endsWith('/index.html')) {
+		if (!`/${file}`.endsWith('/index.html')) {
 			violations.push(`dist has the page ${file}, not a route's index.html`)
 			continue
 		}
@@ -348,13 +348,14 @@ export function seoViolations(dist: string, input: SeoInput): SeoReport {
 					html,
 					route,
 					{ indexed: indexed.has(route), unlisted: input.unlisted.has(route) },
-					{ origin, locales: input.locales },
+					{ origin, locales: input.locales, routes },
 				),
 			),
 			...named(alternateIssues(html, emitted, origin)),
 		)
 		for (const reference of new Set(localReferences(html, route, origin))) {
-			if (reference === '/') continue
+			// the root redirect answers it
+			if (reference === '/' && root !== undefined) continue
 			if (reference.endsWith('/')) {
 				if (!emitted.has(reference))
 					violations.push(`${route}: links to ${reference}, which is not built`)
@@ -369,7 +370,7 @@ export function seoViolations(dist: string, input: SeoInput): SeoReport {
 			readIfFile(path.join(dist, '_redirects')) ?? '',
 			indexed,
 			emitted,
-			defaultLocale,
+			routes,
 		),
 		...webStatementIssues(input.webStatement, origin),
 		...robotsIssues(readIfFile(path.join(dist, 'robots.txt')), origin),

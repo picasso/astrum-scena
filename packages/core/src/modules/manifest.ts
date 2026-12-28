@@ -23,7 +23,7 @@ export type ModuleManifest<Id extends string = string, Config extends z.ZodType 
 	// a directory routed like the core's `src/pages`: relative to the core's `src/` for a module of the
 	// core, absolute for a draft; integration-parts.ts `modulePagesDir` resolves it
 	pagesDir: string
-	// the first path segments under `/{locale}/` that the module's pages own
+	// the first path segments after the locale that the module's pages own
 	segments: readonly string[]
 	// the schema of `modules.<id>`, with the module's defaults; `{}` enables it with all of them
 	config: Config
@@ -67,7 +67,7 @@ export type DraftManifest<
 > = {
 	id: Id
 	collections: Readonly<Record<`site-${string}`, DraftCollection>>
-	// the first path segments under `/{locale}/` that the draft's pages own
+	// the first path segments after the locale that the draft's pages own
 	segments: readonly string[]
 	// the segments a site may put in `menu.items`
 	menu: readonly string[]

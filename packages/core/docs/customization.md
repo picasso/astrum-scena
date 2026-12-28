@@ -80,6 +80,46 @@ site as a diff of its lock, never silently.
   (`site.lock.yaml is stale; run astrum-scena config resolve`), which catches a forgotten resolve
   and a hand edit alike. A `site.yaml` that fails resolve leaves the lock as it was.
 
+### Addresses
+
+By default every address starts with its locale, and the albums are under `portfolio`:
+`/en/portfolio/<album>/<photo>/`, `/en/articles/<slug>/`, `/en/contacts/`. The section
+[`addresses`](reference/site-yaml.md#addresses) changes both:
+
+```yaml
+# site.yaml
+addresses:
+    localePrefix: false
+    albumsSegment: albums
+menu:
+    items:
+        - segment: albums
+          label: { en: Albums }
+```
+
+- `localePrefix: false` drops the locale: `/` is the home page, and the rest is `/articles/<slug>/`,
+  `/<page>/`, `/contacts/`. It needs a single locale in `content.locales`. The build then writes no rule
+  for `/` into `_redirects` and fails on one of the site, since `/` is a page.
+- `albumsSegment` names the section of the albums and photos: `/albums/<album>/<photo>/`. It may not be
+  a segment of the core (`articles`, `contacts`), of an enabled module, or a name the core keeps at the
+  root (`404`, `rights`, `status`, `api`, `cdn-cgi`, the first segment of `images.publicPath`). The
+  default name becomes free for a page.
+
+**Choose both before the launch.** The core writes no redirects from the old addresses, so a change
+afterwards breaks every link and search result, and a second language needs `localePrefix: true`
+back, which moves every page.
+
+A menu item names the segment itself (`segment: albums`); a leftover `portfolio` fails the build with
+the list of known segments. The heading and the browser title of the section are a text, not an
+address: the key `nav.portfolio` of `src/i18n/<locale>.yaml`. Templates such as
+`/{lang}/contacts/` in `site.yaml` work with the locale and without it. `/rights/`, `/status/`,
+`/404.html` and `/api/contact` never change.
+
+Without the locale the pages share the root with the site's other files, so a page may not take as its
+slug a name from the list above, a directory of the site's `public/`, or the code of the locale; the
+build names the page and the owner of the address. The routes of `page-budget.yaml` and
+`lighthouse.yaml` are addresses too and follow both settings.
+
 ## 2. Theme: tokens, fonts, logo and watermark
 
 The theme `src/theme/theme.css` declares the CSS custom properties the core reads but does not
@@ -219,7 +259,7 @@ The core builds a not-found page for each locale, `/{locale}/404.html`, and one 
 `/404.html`, on the default locale (the first of `content.locales`). Cloudflare Pages answers an
 unknown path with the nearest `404.html` up the tree and status 404, under the same `_headers` rule
 as any page, so `/ru/no-such-page` gets the Russian page and a path outside every locale the root
-one. The page is the site's shell, header, menu and footer, with a heading, one sentence and a link
+one. A site without the locale in its [addresses](#addresses) has `/404.html` alone. The page is the site's shell, header, menu and footer, with a heading, one sentence and a link
 to the home page of its locale; it has no language switcher, since the same path in another locale is
 just as missing, no canonical URL or language alternates, `noindex,follow`, and no sitemap entry.
 Its texts are the keys `notFound.title` (the browser tab), `notFound.heading`, `notFound.text` and

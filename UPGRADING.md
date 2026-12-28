@@ -38,6 +38,81 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+### `site`, `site.addresses`, `site.yaml`
+
+**Before:** `site.lock.yaml` has no such section:
+
+```yaml
+# site.lock.yaml (excerpt)
+site:
+    factcheck:
+        ownHosts: []
+```
+
+**After:** The lock holds the section with its defaults, and every address stays as it was:
+
+```yaml
+# site.lock.yaml (excerpt)
+site:
+    addresses:
+        localePrefix: true
+        albumsSegment: portfolio
+    factcheck:
+        ownHosts: []
+```
+
+`site.yaml` needs no edit, with one exception: the new checks of the config concern a site that sets
+`addresses` and one whose `images.publicPath` is `/portfolio` or under it, which fails with
+`addresses.albumsSegment: "portfolio" is taken by the images`. There, rename the path of the images in
+`images.publicPath`, together with the place the files are served from, or give the albums another
+`addresses.albumsSegment`, which moves their pages. Set other values of `addresses` only on a site that
+is not launched yet: the core writes no redirects from the old addresses.
+
+**Order:** the bump, the writer below, then the build and the commit.
+
+**Writers:** `pnpm exec astrum-scena config resolve` of this version.
+
+**Verify:** `pnpm exec astrum-scena check` and the build pass, and the pages of the build are at the same
+addresses as before it.
+
+### `DraftPath`
+
+**Before:** a page of a draft may read its locale from the route parameter:
+
+```astro
+---
+const { locale } = Astro.params
+---
+```
+
+**After:** it reads the locale from its props, which hold it with the locale prefix and without it:
+
+```astro
+---
+const { locale } = Astro.props
+---
+```
+
+A page with its own `getStaticPaths`, such as a nested `[slug].astro`, takes `params.locale` and `props`
+from `draftPaths()` and adds only its own parameters. A locale written there by hand
+(`params: { locale: 'en', slug }`) builds `/en/…` on a site without the prefix, and no check reports it:
+
+```ts
+export const getStaticPaths = async () => {
+	const gear = await draftEntries(draft, 'site-gear')
+	return draftPaths().flatMap(({ params, props }) =>
+		gear.map(({ id }) => ({ params: { ...params, slug: id }, props })),
+	)
+}
+```
+
+**Order:** independent of the other entry; a site whose drafts read only `Astro.props.locale` and
+take their paths from `draftPaths()` edits nothing.
+
+**Writers:** none.
+
+**Verify:** `astro check` passes, and the page of the draft in the build has the `lang` of its locale.
+
 ## [0.13.0] - 2026-12-27
 
 ### `site.footer.badge`, `site.footer.version`

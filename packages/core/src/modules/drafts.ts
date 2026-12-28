@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { z } from 'astro/zod'
 
 import { validate } from '../config/yaml-file.ts'
-import { coreRoutes } from '../integration-parts.ts'
+import { coreRoutes, type PageRoute } from '../integration-parts.ts'
 import { DRAFT_PREFIX, type ModuleManifest } from './manifest.ts'
 
 // the drafts of a site: each directory of `src/drafts/` is one, enabled while it is there, and its
@@ -130,10 +130,7 @@ const asModule = (root: string, draft: z.output<typeof draftManifestSchema>): Mo
 
 // the routes of the drafts' pages; a page outside `[locale]/<segment>/` of a segment its draft declares
 // would take a route no gate sees, so it fails naming the file
-export function draftRoutes(
-	root: string,
-	drafts: readonly ModuleManifest[],
-): { pattern: string; entrypoint: string }[] {
+export function draftRoutes(root: string, drafts: readonly ModuleManifest[]): PageRoute[] {
 	const errors: string[] = []
 	const routes = drafts.flatMap((draft) => {
 		if (!existsSync(draft.pagesDir)) return []

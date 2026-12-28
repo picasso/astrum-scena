@@ -1,4 +1,4 @@
-import { photoHref } from '../content/routes.ts'
+import type { SiteRoutes } from '../content/routes.ts'
 import type { Locale } from '../content/schemas.ts'
 import {
 	type AlbumEntry,
@@ -15,16 +15,17 @@ export type PhotoActionRouteInput = {
 	albums: readonly AlbumEntry[]
 	photosById: ReadonlyMap<string, PhotoEntry>
 	locale: Locale
+	routes: SiteRoutes
 	// names the block in build errors
 	block: string
 }
 
 export function resolvePhotoActionHref(input: PhotoActionRouteInput): string {
-	const { imageId, albums, photosById, locale, block } = input
+	const { imageId, albums, photosById, locale, routes, block } = input
 	const membership = buildPublishedMembershipIndex(albums, photosById)
 	const albumIds = membership.get(imageId) ?? []
 
-	if (albumIds.length === 1) return photoHref(albumIds[0]!, imageId, locale)
+	if (albumIds.length === 1) return routes.photo(albumIds[0]!, imageId, locale)
 
 	if (albumIds.length === 0) {
 		throw new Error(

@@ -7,6 +7,7 @@ import { getCollection } from 'astro:content'
 
 import { defaultLocale, site } from '../../config/site.ts'
 import { siteRoot } from '../../config/site-root.ts'
+import { currentRoutes } from '../../i18n/site-routes.ts'
 import { contentGapVar } from '../../lib/blocks/content-gap.ts'
 import { parseWrapAroundProps } from '../../lib/blocks/wrap-around/schema.ts'
 import { resolveWrapAround } from '../../lib/blocks/wrap-around/view-model.ts'
@@ -39,6 +40,7 @@ const vm = resolveWrapAround(props, {
 	photosById: indexById(photos),
 	places,
 	locale,
+	routes: currentRoutes(),
 	proseOuterWidth: site.layout.prose,
 })
 

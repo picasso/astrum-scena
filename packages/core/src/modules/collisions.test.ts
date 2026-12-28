@@ -1,6 +1,7 @@
 import { z } from 'astro/zod'
 import { describe, expect, it } from 'vitest'
 
+import { serviceNames } from '../config/addresses.ts'
 import { COLLECTION_SOURCES } from '../config/collection-sources.ts'
 import { coreSegments } from '../integration-parts.ts'
 import { type CoreNames, coreNames, moduleCollisions, slugCollisions } from './collisions.ts'
@@ -382,6 +383,29 @@ describe('slugCollisions', () => {
 
 	it('builds a page under the segment of a disabled module, which has no route', () => {
 		expect(slugCollisions(pages, [], [], ['portfolio'])).toEqual([])
+	})
+
+	it('frees the default album segment and takes the one the site gives it', () => {
+		const albums = { id: 'albums', slug: 'albums' }
+		const portfolio = { id: 'portfolio', slug: 'portfolio' }
+		expect(slugCollisions([albums, portfolio], [], [], coreSegments('albums'))).toEqual([
+			'page "albums": slug "albums" is the route segment of the core',
+		])
+		expect(slugCollisions([albums, portfolio], [], [], coreSegments())).toEqual([
+			'page "portfolio": slug "portfolio" is the route segment of the core',
+		])
+	})
+
+	it('names a page and the owner of the service name it takes at the root', () => {
+		const services = serviceNames({ publicPath: '/media' })
+		const taken = [...services.keys()].filter((name) => name !== '404')
+		expect(taken).toContain('media')
+		for (const slug of taken)
+			expect(slugCollisions([{ id: 'page', slug }], [], [], [], services)).toEqual([
+				`page "page": slug "${slug}" is taken by ${services.get(slug)}`,
+			])
+		// under a locale none of them is at the page's address
+		expect(slugCollisions([{ id: 'page', slug: 'rights' }], [])).toEqual([])
 	})
 
 	it("takes the core's segments from its pages by default", () => {

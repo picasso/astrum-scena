@@ -1,4 +1,4 @@
-import { albumHref } from '../../content/routes.ts'
+import type { SiteRoutes } from '../../content/routes.ts'
 import type { Locale, Place } from '../../content/schemas.ts'
 import type { ImageCatalog } from '../../images/catalog.ts'
 import type { PictureModel } from '../../images/media.ts'
@@ -62,6 +62,7 @@ export type WrapAroundContext = {
 	photosById: ReadonlyMap<string, PhotoEntry>
 	places: readonly Place[]
 	locale: Locale
+	routes: SiteRoutes
 	// the site's `layout.prose`, which bounds the block; the core default when absent
 	proseOuterWidth?: number
 }
@@ -110,6 +111,7 @@ function resolveAction(
 			albums: ctx.albums,
 			photosById: ctx.photosById,
 			locale: ctx.locale,
+			routes: ctx.routes,
 		})
 		return { kind: 'link', href, label }
 	}
@@ -121,7 +123,7 @@ function resolveAction(
 				`WrapAround: album action target "${action.albumId}" is not a published album`,
 			)
 		}
-		return { kind: 'link', href: albumHref(action.albumId, ctx.locale), label }
+		return { kind: 'link', href: ctx.routes.album(action.albumId, ctx.locale), label }
 	}
 
 	const safe = resolveSafeLink(action.href, { newTab: action.newTab })

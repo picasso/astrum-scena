@@ -32,8 +32,10 @@ export type DraftEntry<
 // the props of a route of the draft's pages under `[locale]`
 export type DraftRouteProps = { locale: string }
 
-// a static path of a route under `[locale]`: one per locale of `content.locales`
-export type DraftPath = { params: { locale: string }; props: DraftRouteProps }
+// a static path of a route under `[locale]`: one per locale of `content.locales`. The parameter is
+// undefined on a site without the locale prefix (`addresses.localePrefix`), so a page reads its locale
+// from `Astro.props`
+export type DraftPath = { params: { locale: string | undefined }; props: DraftRouteProps }
 
 // the props of `DraftPage`
 export type DraftPageProps = {
@@ -51,7 +53,8 @@ export type DraftPageProps = {
 
 // the page in the site's shell: header and menu, footer, `<title>`, the canonical URL and the language
 // alternates, the heading in a text hero and the page's content in its slot. The alternates swap the
-// locale prefix of the page's path, so every locale must serve the same path below its prefix
+// locale prefix of the page's path, so every locale must serve the same path below its prefix; a
+// one-locale site has none
 export declare const DraftPage: (props: DraftPageProps) => astroHTML.JSX.Element
 
 // the `getStaticPaths` of a page under `pages/[locale]/<segment>/`

@@ -1,13 +1,13 @@
 ---
-import { localePathPrefix } from '../../config/locale-schema.ts'
 import { site } from '../../config/site.ts'
+import { currentRoutes } from '../../i18n/site-routes.ts'
 import { useTranslations } from '../../i18n/ui'
 import { privacyControllerModel } from '../../lib/privacy/controller.ts'
 
-const locale = Astro.url.pathname.match(localePathPrefix(site.content.locales))?.[1]
-if (!locale || !Astro.url.pathname.startsWith(`/${locale}/`))
-	throw new Error('PrivacyController requires a localized route')
-const controller = privacyControllerModel(site.privacy.controller, locale)
+const routes = currentRoutes()
+const locale = routes.localeOf(Astro.url.pathname)
+if (locale === undefined) throw new Error('PrivacyController requires a localized route')
+const controller = privacyControllerModel(site.privacy.controller, locale, routes)
 const t = useTranslations(locale)
 ---
 

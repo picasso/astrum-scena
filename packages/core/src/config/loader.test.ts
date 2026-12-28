@@ -8,6 +8,7 @@ import { parse, stringify } from 'yaml'
 import { withCoursesModule } from './__fixtures__/courses-module-upgrade.ts'
 import { buildSiteConfig, contentConfig } from './__fixtures__/site-config.ts'
 import { writeSiteConfig, writeSiteFiles } from './__fixtures__/site-files.ts'
+import { DEFAULT_ADDRESSES } from './addresses.ts'
 import {
 	isMigrationClosed,
 	loadSiteConfig,
@@ -336,12 +337,19 @@ describe('upgrade from the three-file shape', () => {
 		const root = upgraded()
 		const { seo, images } = loadSiteConfig(root)
 
-		const site = without(loadSiteConfig(root), 'schemaVersion', 'seo', 'images') as {
+		const site = without(
+			loadSiteConfig(root),
+			'schemaVersion',
+			'seo',
+			'images',
+			'addresses',
+		) as {
 			theme: Record<string, unknown>
 			content: SiteConfig['content']
 			footer: SiteConfig['footer']
 		}
 		// defaults the core gained after the merge are not in the old file
+		expect(loadSiteConfig(root).addresses).toEqual(DEFAULT_ADDRESSES)
 		const { favicon, ...theme } = site.theme
 		expect(favicon).toEqual({ background: '#1b1b1f', foreground: '#fcbf00' })
 		const { catalog, taxonomy, ...content } = site.content

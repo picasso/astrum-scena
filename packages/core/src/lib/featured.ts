@@ -3,7 +3,7 @@ import { assertSchemaVersion } from '../config/schema-version.ts'
 import { readOptionalYaml, validate } from '../config/yaml-file.ts'
 import { FEATURED_HOME_PATH } from './content/files'
 import type { ContentEntry, ContentSnapshot } from './content/model'
-import { contentHref } from './content/routes'
+import type { SiteRoutes } from './content/routes.ts'
 import {
 	type AlbumData,
 	type ArticleData,
@@ -73,6 +73,7 @@ export type ResolveFeaturedOptions = {
 	referenceLocale: Locale
 	// the alt text of a slide with neither title nor description, already in the slide locale
 	genericAlt: string
+	routes: Pick<SiteRoutes, 'content'>
 }
 
 function requiredEntry<T>(
@@ -265,7 +266,7 @@ export function resolveFeaturedSlides(
 			}),
 			link: {
 				kind: slide.target.linkKind,
-				href: contentHref(slide.target, locale),
+				href: options.routes.content(slide.target, locale),
 				label: labelProvider(slide.target.linkKind, locale),
 			},
 		}

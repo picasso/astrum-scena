@@ -79,7 +79,7 @@
 			"kind": "type"
 		},
 		"DraftPath": {
-			"declaration": "{ params: { locale: string; }; props: DraftRouteProps; }",
+			"declaration": "{ params: { locale: string | undefined; }; props: DraftRouteProps; }",
 			"kind": "type"
 		},
 		"DraftRouteProps": {

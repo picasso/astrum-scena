@@ -1,9 +1,7 @@
 // only real public routes reach the sitemap: the noindex `/status/` page is public by URL but
 // deliberately left out, and so are the not-found pages, root and per locale
 
-import { NOT_FOUND_SEGMENT, STATUS_PATH } from './content/routes.ts'
-
-const NOT_FOUND_PATH = new RegExp(`^/(?:[^/]+/)?${NOT_FOUND_SEGMENT}(?:\\.html)?/$`)
+import { type SiteRoutes, STATUS_PATH } from './content/routes.ts'
 
 function pathnameOf(url: string): string {
 	const { pathname } = new URL(url)
@@ -12,13 +10,18 @@ function pathnameOf(url: string): string {
 
 // unlisted documents, albums and photos (ADR-0010) stay reachable by URL but out of the sitemap; the
 // caller passes their paths from the published/unlisted route split (buildRedirectRouteSets)
-export function createSitemapFilter(unlistedPaths: ReadonlySet<string>): (url: string) => boolean {
+export function createSitemapFilter(
+	unlistedPaths: ReadonlySet<string>,
+	{ notFoundFiles }: Pick<SiteRoutes, 'notFoundFiles'>,
+): (url: string) => boolean {
+	// astro names the root one by its file and the others by their route
+	const notFoundPaths = new Set(
+		notFoundFiles.flatMap((file) => [`/${file}/`, `/${file.replace(/\.html$/, '')}/`]),
+	)
 	return (url) => {
 		const pathname = pathnameOf(url)
 		return (
-			pathname !== STATUS_PATH &&
-			!NOT_FOUND_PATH.test(pathname) &&
-			!unlistedPaths.has(pathname)
+			pathname !== STATUS_PATH && !notFoundPaths.has(pathname) && !unlistedPaths.has(pathname)
 		)
 	}
 }

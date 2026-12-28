@@ -480,7 +480,7 @@ export const pageSchema = localizedDocumentBaseSchema
 	.superRefine(refineSourceIdentity)
 	.meta({
 		description:
-			'A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`; its slug may not take a segment of the core or of an enabled module.',
+			'A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`, or at `/<slug>/` with `addresses.localePrefix: false`; its slug may not take a segment of the core or of an enabled module.',
 	})
 
 // legal texts (`src/content/legal/<key>.<locale>.md`, e.g. the /rights/ page): rendered by their own

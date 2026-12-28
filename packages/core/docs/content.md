@@ -18,7 +18,8 @@ demo's `src/content/` has an example of each.
   ([fields](reference/site-files.md#srccontentalbumsyamlyml)): an ordered list of photos with a
   cover, a category and texts per locale. A photo is one record however many albums list it: its
   texts and place are written once, and each album gives it a page of its own,
-  `/{locale}/portfolio/<album>/<photo>/`. An album may not take the id `recent-works` or
+  `/{locale}/portfolio/<album>/<photo>/` unless the site sets
+  [other addresses](customization.md#addresses). An album may not take the id `recent-works` or
   `favorites`: the recent and the favorite photos are derived from `publishedAt` and `favorite` for the
   grid of [`footer.recentWorks`](reference/site-yaml.md#footer-recentworks), never kept as a list
   ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0007-photo-taxonomy.md)).
@@ -31,7 +32,9 @@ demo's `src/content/` has an example of each.
   ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0013-reference-locale-single-source.md)). `slug` and `status` are the
   exception: every file carries both, with the same values in every locale. A page is served at
   `/{locale}/<slug>/`, and its slug may not take a route segment of the core or of an enabled
-  module; `404` is one, the core's [not-found page](customization.md#the-not-found-page).
+  module; `404` is one, the core's [not-found page](customization.md#the-not-found-page). A site
+  without the locale in its [addresses](customization.md#addresses) serves the page at `/<slug>/`, where
+  more names are taken.
 - **Legal texts**, `src/content/legal/<key>.<locale>.md`
   ([fields](reference/site-files.md#srccontentlegalmdmdx-frontmatter)), such as the `/rights/` page.
 - **Featured slides**, `src/content/featured/home.yaml`

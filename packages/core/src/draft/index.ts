@@ -12,7 +12,8 @@ import { siteRoot } from '../config/site-root.ts'
 import { readOptionalYaml, validate } from '../config/yaml-file.ts'
 import { draftSiteTexts, mergeDictionaries, moduleKeys } from '../i18n/dictionaries.ts'
 import { siteDictionaryPath } from '../i18n/site-dictionary-path.ts'
-import { type LocalizedStaticPath, localizedStaticPaths } from '../lib/content/routes.ts'
+import { localizedStaticPaths } from '../i18n/site-routes.ts'
+import type { LocalizedStaticPath } from '../lib/content/routes.ts'
 import type { DraftManifest } from '../modules/manifest.ts'
 
 // the API of a draft's pages, `@picasso-ai/astrum-scena/draft`; its contract is `index.d.ts`, which the
@@ -20,8 +21,7 @@ import type { DraftManifest } from '../modules/manifest.ts'
 
 export { default as DraftPage } from './draft-page.astro'
 
-export const draftPaths = (): LocalizedStaticPath<Record<never, string>>[] =>
-	localizedStaticPaths(site.content.locales)
+export const draftPaths = (): LocalizedStaticPath[] => localizedStaticPaths()
 
 export function draftTranslations<Draft extends DraftManifest>(
 	draft: Draft,

@@ -2,8 +2,9 @@
 import './social-icons.css'
 
 import { localizedLabel } from '../config/localized-label'
-import { isLocalizedRouteTemplate, resolveLocalizedRoute } from '../config/localized-route'
+import { isLocalizedRouteTemplate } from '../config/localized-route'
 import { site } from '../config/site'
+import { currentRoutes } from '../i18n/site-routes.ts'
 import { type Lang } from '../i18n/ui'
 import { requireIcon } from '../lib/icons'
 
@@ -34,7 +35,7 @@ const icons = import.meta.glob<string>('../assets/icons/social/*.svg', {
 			const label = localizedLabel(entry.label, lang)
 			// a /{lang}/ route stays in the tab; an https link opens a new one without an opener
 			const internal = isLocalizedRouteTemplate(entry.href)
-			const href = internal ? resolveLocalizedRoute(entry.href, lang) : entry.href
+			const href = internal ? currentRoutes().template(entry.href, lang) : entry.href
 			const externalAttrs = internal ? {} : { target: '_blank', rel: 'noopener noreferrer' }
 			return (
 				<li class:list={['social-icon', `social-icon--${entry.id}`]}>

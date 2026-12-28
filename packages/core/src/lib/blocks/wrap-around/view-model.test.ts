@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { ROOT_ROUTES } from '../../content/__fixtures__/routes.ts'
 import { wrapContext } from './__fixtures__/index.ts'
 import { parseWrapAroundProps } from './schema.ts'
 import { resolveWrapAround } from './view-model.ts'
@@ -128,6 +129,17 @@ describe('resolveWrapAround', () => {
 			target: '_blank',
 			rel: 'noopener noreferrer',
 		})
+	})
+
+	it('links an album action by the addresses of the site', () => {
+		const vm = resolveWrapAround(
+			parseWrapAroundProps({
+				imageId: 'portrait-a',
+				action: { type: 'album', albumId: 'northland' },
+			}),
+			{ ...wrapContext, locale: 'ru', routes: ROOT_ROUTES },
+		)
+		expect(vm.items[0]!.action).toMatchObject({ kind: 'link', href: '/albums/northland/' })
 	})
 
 	it('rejects an unpublished album target and an unsafe custom href', () => {

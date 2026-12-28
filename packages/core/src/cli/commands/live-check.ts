@@ -5,6 +5,7 @@ import { loadDeployedSite } from '../../config/loader.ts'
 import type { Locale } from '../../config/locale-schema.ts'
 import { defaultLocale } from '../../config/site-schema.ts'
 import { isPagesDevHost } from '../../lib/contact/host.ts'
+import { type SiteRoutes, siteRoutes } from '../../lib/content/routes.ts'
 import { REDIRECTS_PATH } from '../../lib/redirects/contract.ts'
 import {
 	ANALYTICS_REPORT_ORIGIN,
@@ -55,6 +56,7 @@ type Live = {
 	siteOrigin: string
 	locales: readonly Locale[]
 	defaultLocale: Locale
+	routes: SiteRoutes
 	publicOrigin?: string
 	request: (url: string, init?: Partial<HttpInit>) => Promise<Answer>
 	ok: (message: string) => void
@@ -169,11 +171,12 @@ async function expectRedirect(live: Live, from: string, to: string): Promise<boo
 const isExactRule = ([from, to, status]: readonly string[]): boolean =>
 	status === '301' && to !== undefined && !/\*|\/:/.test(from!)
 
-// the rules as deployed: the site's file with the root rule the build adds
+// the rules as deployed: the site's file with the root rule the build adds to a site whose addresses
+// start with the locale
 function redirectRules(live: Live): { from: string; to: string }[] {
 	const file = path.join(live.root, REDIRECTS_PATH)
 	const source = existsSync(file) ? readFileSync(file, 'utf8') : ''
-	return withRootRedirect(source, live.defaultLocale)
+	return withRootRedirect(source, live.routes)
 		.split('\n')
 		.map((line) => line.trim())
 		.filter((line) => line !== '' && !line.startsWith('#'))
@@ -187,6 +190,10 @@ function redirectRules(live: Live): { from: string; to: string }[] {
 
 async function checkRedirects(live: Live): Promise<void> {
 	const rules = redirectRules(live)
+	if (rules.length === 0) {
+		live.skip(`redirects: / is the home page, and ${REDIRECTS_PATH} has no exact 301 rule`)
+		return
+	}
 	let passed = 0
 	await eachInParallel(rules, async ({ from, to }) => {
 		if (await expectRedirect(live, from, to)) passed++
@@ -197,7 +204,7 @@ async function checkRedirects(live: Live): Promise<void> {
 const wwwOrigin = (origin: string): string => origin.replace('://', '://www.')
 
 async function checkWww(live: Live): Promise<void> {
-	const target = `/${live.defaultLocale}/portfolio/?live-check=1`
+	const target = `${live.routes.albumsIndex(live.defaultLocale)}?live-check=1`
 	const from = `${wwwOrigin(live.origin)}${target}`
 	if (await expectRedirect(live, from, `${live.origin}${target}`))
 		live.ok(`www: ${from} answers one 301 to ${live.origin} with its path and query`)
@@ -223,7 +230,7 @@ async function checkAnalytics(live: Live): Promise<void> {
 	let passed = 0
 	let fromPagesProject = false
 	await eachInParallel(live.locales, async (locale) => {
-		const route = `/${locale}/`
+		const route = live.routes.path(locale)
 		try {
 			const { body, csp } = await pageAnswer(live, `${live.origin}${route}`)
 			if (body.includes(PAGES_ANALYTICS_COMMENT)) fromPagesProject = true
@@ -248,14 +255,14 @@ async function checkAnalytics(live: Live): Promise<void> {
 		)
 }
 
-// one image of the portfolio index: that every derivative is served is what `images check-live` checks
+// one image of the album section's index: that every derivative is served is what `images check-live` checks
 async function checkMedia(live: Live): Promise<void> {
 	const { publicOrigin } = live
 	if (publicOrigin === undefined) {
 		live.skip('media: the site serves its images itself (no images.publicOrigin)')
 		return
 	}
-	const url = `${live.origin}/${live.defaultLocale}/portfolio/`
+	const url = `${live.origin}${live.routes.albumsIndex(live.defaultLocale)}`
 	const html = await page(live, url)
 	const image = html
 		.split(`${publicOrigin}/`)
@@ -290,7 +297,7 @@ async function checkContactApi(live: Live): Promise<void> {
 async function checkContactPages(live: Live): Promise<void> {
 	let passed = 0
 	await eachInParallel(live.locales, async (locale) => {
-		const route = `/${locale}/contacts/`
+		const route = live.routes.contacts(locale)
 		try {
 			if (CONTACT_FORM.test(await page(live, `${live.origin}${route}`))) passed++
 			else live.fail(`form: ${route} has no contact form`)
@@ -310,7 +317,8 @@ function parseOrigin(value: string): string | undefined {
 }
 
 export async function liveCheck(context: CliContext): Promise<number> {
-	const { origin: siteOrigin, content, images } = loadDeployedSite(context.root)
+	const deployed = loadDeployedSite(context.root)
+	const { origin: siteOrigin, content, images } = deployed
 	const given = stringOption(context, ORIGIN_OPTION)
 	const origin = given === undefined ? siteOrigin : parseOrigin(given)
 	if (origin === undefined) {
@@ -331,6 +339,7 @@ export async function liveCheck(context: CliContext): Promise<number> {
 		siteOrigin,
 		locales: content.locales,
 		defaultLocale: defaultLocale({ content }),
+		routes: siteRoutes(deployed),
 		...(images.publicOrigin === undefined ? {} : { publicOrigin: images.publicOrigin }),
 		// the body is read whatever the check needs of the answer: the global fetch keeps the connection
 		// of an unread one open

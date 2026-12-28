@@ -113,13 +113,19 @@ entry of its domain ([how the two differ](infrastructure.md#web-analytics)):
 `analytics.cloudflare: true` in `site.yaml` stays as it is. The page views counted so far stay in the
 entry of `*.pages.dev`: Cloudflare does not move them between entries.
 
+## The build says `/` is a page of the site
+
+`_redirects has a rule for "/", which is a page of the site: its home page` means that `site.yaml` has
+[`addresses.localePrefix: false`](customization.md#addresses) and `public/_redirects` still sends `/`
+somewhere, usually to the locale root of an earlier setup. The home page is at `/` now: remove the rule.
+
 ## `dist check` warns about a rule of `public/_redirects`
 
 The core holds the site's own redirects to a contract stricter than what Cloudflare Pages accepts: one
 exact path to another, both with a trailing slash, status 301, each source once, no chain, no splat or
 placeholder, a published page as the target, and a source that is neither an existing page nor a
 protected path (`/rights/`, `/status/`, `/api/contact`, `/_astro/`, `/fonts/`, `/sitemap…` and
-everything under a locale of the site, such as `/en/…`). A rule outside it may still work on Cloudflare, so
+everything under a locale of the site, such as `/en/…`, when the addresses have it). A rule outside it may still work on Cloudflare, so
 [`astrum-scena dist check`](reference/cli.md#dist-check) prints a line per violation, such as
 `warn  redirects: public/_redirects line 3: only status 301 is allowed`, and does not fail on it. Correct
 the rule, or keep it knowingly: the warning then stays. A redirect to an unlisted page is accepted with

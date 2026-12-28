@@ -74,7 +74,8 @@ sources from the installed package:
   it; every page has one title and description, a self-canonical, the `lang` of its locale, an
   alternate per locale plus `x-default` (none on `/rights/` and `/status/`) and `noindex` exactly on
   `/status/` and the unlisted routes; every internal link, alternate and redirect lands on a built
-  page; `robots.txt` and the root rule of `_redirects` are what the core writes; a rule of
+  page; `robots.txt` and the root rule of `_redirects` are what the core writes (no such rule without the
+  locale in the [addresses](customization.md#addresses), where `/` is the home page); a rule of
   `public/_redirects` outside the redirect contract is named in a `warn` line and fails nothing
   ([troubleshooting](troubleshooting.md#dist-check-warns-about-a-rule-of-public_redirects));
   `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
@@ -91,7 +92,7 @@ sources from the installed package:
   nothing written;
 - `astrum-scena live check [--origin <url>] [--www] [--analytics]` checks the deployed site over the
   network, reading only: every URL of the sitemap answers 200; every exact 301 rule of
-  `public/_redirects`, and the root redirect the build adds, leads straight to its target; an image of
+  `public/_redirects`, and the root redirect the build adds to a site with the locale in its addresses, leads straight to its target; an image of
   the Portfolio index is served by `images.publicOrigin` (skipped, with a message, on a site that
   serves its images itself); `/api/contact` rejects an empty message with exactly 400, and the
   contacts page of each locale has the form. `--origin` asks another deployment of the site, such as a

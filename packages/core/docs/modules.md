@@ -45,7 +45,8 @@ namespace (`module "tours": segment "articles" is the core's`). A generic page t
 `/{locale}/<slug>/` route builds, published or unlisted, may not take the segment of the core or of
 an enabled module, whose route would hide it
 (`page "workshops": slug "courses" is the route segment of module "courses"`); the segment of a
-disabled module is free. A test in the core's `pnpm check` runs the same check over every module of
+disabled module is free. A site without the locale in its [addresses](customization.md#addresses)
+serves the page at `/<slug>/`, where the names at the root are taken too. A test in the core's `pnpm check` runs the same check over every module of
 the registry, so the core never ships a collision between its modules.
 
 ## Courses
@@ -57,5 +58,6 @@ whole like a `moreDocs.<kind>` block. The courses are the collection
 `src/content/courses/<translation-key>.<locale>.md`
 ([fields](reference/site-files.md#srccontentcoursesmdmdx-frontmatter)), with the fields of a page
 plus `courseStatus` (`archive` or `current`) on the reference locale, which every course needs; they
-are served at `/{locale}/courses/` and `/{locale}/courses/<slug>/`, and a `moreDocs.docs` target
+are served at `/{locale}/courses/` and `/{locale}/courses/<slug>/` (`/courses/` and
+`/courses/<slug>/` without the locale in the [addresses](customization.md#addresses)), and a `moreDocs.docs` target
 names one with `kind: course`. The module's texts are the [`courses.*` keys](reference/i18n.md#courses).

@@ -108,7 +108,7 @@ The site writes this file.
 
 ## `src/content/pages/**/*.{md,mdx}` frontmatter
 
-A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`; its slug may not take a segment of the core or of an enabled module.
+A page, `src/content/pages/<translation-key>.<locale>.md` or `.mdx`, served at `/{locale}/<slug>/`, or at `/<slug>/` with `addresses.localePrefix: false`; its slug may not take a segment of the core or of an enabled module.
 
 The site writes this file.
 

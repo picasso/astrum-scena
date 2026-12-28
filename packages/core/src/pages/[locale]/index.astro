@@ -4,12 +4,12 @@ import HomeFallback from '../../components/home-fallback.astro'
 import type { Locale } from '../../config/locale-schema.ts'
 import { site } from '../../config/site.ts'
 import { siteRoot } from '../../config/site-root.ts'
+import { localizedStaticPaths } from '../../i18n/site-routes.ts'
 import Fullscreen from '../../layouts/fullscreen.astro'
-import { localizedStaticPaths } from '../../lib/content/routes.ts'
 import { loadFeaturedHome } from '../../lib/featured.ts'
 
 export function getStaticPaths() {
-	return localizedStaticPaths(site.content.locales)
+	return localizedStaticPaths()
 }
 
 type Props = { locale: Locale }

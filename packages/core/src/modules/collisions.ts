@@ -17,7 +17,7 @@ import type { ModuleManifest } from './manifest.ts'
 export type CoreNames = {
 	// each collection with the directory its loader reads, relative to the site root
 	collections: Readonly<Record<string, { readonly base: string }>>
-	// the first segments under `/{locale}/` the core's pages serve
+	// the first segments after the locale the core's pages serve
 	segments: readonly string[]
 	mdx: readonly string[]
 	directives: readonly string[]
@@ -30,9 +30,9 @@ export type CoreNames = {
 const namespaceOf = (key: string): string => key.split('.')[0]!
 
 // the core's names from the sources the core already reads
-export const coreNames = (): CoreNames => ({
+export const coreNames = (albumsSegment?: string): CoreNames => ({
 	collections: COLLECTION_SOURCES,
-	segments: coreSegments(),
+	segments: coreSegments(albumsSegment),
 	mdx: Object.keys(MDX_COMPONENT_PROPS),
 	directives: Object.keys(DIRECTIVE_ATTRIBUTES),
 	tokens: Object.keys(parseTokenList(readFileSync(CORE_TOKENS_FILE, 'utf8'), CORE_TOKENS_FILE)),
@@ -146,12 +146,15 @@ export function moduleCollisions(
 }
 
 // a page the `[locale]/[slug]` route builds under a segment a static route of the core, of an enabled
-// module or of a draft serves would be silently shadowed by that route; a disabled module has no route
+// module or of a draft serves would be silently shadowed by that route; a disabled module has no
+// route. `services` are the names at the root the page would share it with on a site without the locale
+// prefix, each with its owner
 export function slugCollisions(
 	pages: readonly { id: string; slug: string }[],
 	modules: readonly ModuleManifest[],
 	drafts: readonly ModuleManifest[] = [],
 	segments: readonly string[] = coreSegments(),
+	services: ReadonlyMap<string, string> = new Map(),
 ): string[] {
 	const ownerOfSegment = (slug: string): string | undefined => {
 		if (segments.includes(slug)) return CORE
@@ -162,6 +165,8 @@ export function slugCollisions(
 	}
 	return pages.flatMap(({ id, slug }) => {
 		const owner = ownerOfSegment(slug)
-		return owner ? [`page "${id}": slug "${slug}" is the route segment of ${owner}`] : []
+		if (owner) return [`page "${id}": slug "${slug}" is the route segment of ${owner}`]
+		const service = services.get(slug)
+		return service ? [`page "${id}": slug "${slug}" is taken by ${service}`] : []
 	})
 }

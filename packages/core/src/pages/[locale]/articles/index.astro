@@ -2,6 +2,7 @@
 import CardCollection from '../../../components/card-collection.astro'
 import type { Locale } from '../../../config/locale-schema.ts'
 import { site } from '../../../config/site.ts'
+import { articleHref, localizedStaticPaths } from '../../../i18n/site-routes.ts'
 import { useTranslations } from '../../../i18n/ui.ts'
 import Base from '../../../layouts/base.astro'
 import { resolveBanner } from '../../../lib/banner/build-data.ts'
@@ -9,7 +10,6 @@ import { resolveDocumentCards } from '../../../lib/cards/build-data.ts'
 import { documentCardSurface } from '../../../lib/cards/select.ts'
 import { loadListableArticles } from '../../../lib/content/build-data.ts'
 import { orderDocuments } from '../../../lib/content/documents.ts'
-import { articleHref, localizedStaticPaths } from '../../../lib/content/routes.ts'
 import {
 	bannerPhotoId,
 	cardPhotoIds,
@@ -21,7 +21,7 @@ import { documentIndexSizes } from '../../../lib/portfolio/sizes.ts'
 // as in the legacy theme, a card carries no date or author; layout and order come from config
 // (`surfaces.articlesIndex.kind`, `articles.order`)
 export function getStaticPaths() {
-	return localizedStaticPaths(site.content.locales)
+	return localizedStaticPaths()
 }
 
 type Props = { locale: Locale }

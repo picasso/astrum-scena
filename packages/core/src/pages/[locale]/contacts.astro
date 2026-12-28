@@ -9,11 +9,11 @@ import ResponsivePicture from '../../components/portfolio/responsive-picture.ast
 import type { Locale } from '../../config/locale-schema.ts'
 import { site } from '../../config/site.ts'
 import { siteRoot } from '../../config/site-root.ts'
+import { localizedStaticPaths, pageHref } from '../../i18n/site-routes.ts'
 import { useTranslations } from '../../i18n/ui.ts'
 import Base from '../../layouts/base.astro'
 import { resolveBanner } from '../../lib/banner/build-data.ts'
 import { contactsAsideCropScale, contactsAsideFrameAspect } from '../../lib/contact/aside.ts'
-import { localizedStaticPaths, pageHref } from '../../lib/content/routes.ts'
 import { loadImageCatalog } from '../../lib/images/catalog.ts'
 import { buildPictureModel } from '../../lib/images/media.ts'
 import { bannerPhotoId, footerPromoContext } from '../../lib/portfolio/footer-promo-build.ts'
@@ -26,7 +26,7 @@ import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 // at the shipped aside width the form fills it with no gap on the right. The form posts to
 // the Cloudflare Pages Function `/api/contact` with Turnstile.
 export function getStaticPaths() {
-	return localizedStaticPaths(site.content.locales)
+	return localizedStaticPaths()
 }
 
 type Props = { locale: Locale }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { ROOT_ROUTES } from '../../content/__fixtures__/routes.ts'
 import {
 	gallerySizes,
 	justifiedGallerySizes,
@@ -247,6 +248,16 @@ describe('resolveGallery — overrides, focal point and captions', () => {
 		const square = vm.active[1]!
 		expect(square.caption).toBe('Square caption')
 		expect(square.action.kind).toBe('lightbox')
+	})
+
+	it('links an album action by the addresses of the site', () => {
+		const vm = resolveGallery(
+			parseGalleryProps({
+				images: [{ imageId: 'p-tall', action: { type: 'album', albumId: 'al-a' } }],
+			}),
+			galleryContext({ locale: 'ru', routes: ROOT_ROUTES }),
+		)
+		expect(vm.active[0]!.action).toMatchObject({ kind: 'link', href: '/albums/al-a/' })
 	})
 
 	it('reads focal point from the catalog for album/set sources and defaults to centre', () => {

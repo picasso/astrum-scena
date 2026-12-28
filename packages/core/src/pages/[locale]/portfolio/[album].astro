@@ -7,10 +7,10 @@ import PhotoSwipeLoader from '../../../components/portfolio/photoswipe-loader.as
 import type { Locale } from '../../../config/locale-schema.ts'
 import { site } from '../../../config/site.ts'
 import { siteRoot } from '../../../config/site-root.ts'
+import { localizedStaticPaths } from '../../../i18n/site-routes.ts'
 import { useTranslations } from '../../../i18n/ui.ts'
 import Base from '../../../layouts/base.astro'
 import { resolveAlbumBanner } from '../../../lib/banner/build-data.ts'
-import { localizedStaticPaths } from '../../../lib/content/routes.ts'
 import { loadImageCatalog } from '../../../lib/images/catalog.ts'
 import { albumStaticPaths, resolvePublishedAlbum } from '../../../lib/portfolio/build-data.ts'
 import { bannerPhotoId, footerPromoContext } from '../../../lib/portfolio/footer-promo-build.ts'
@@ -21,7 +21,7 @@ import { resolveAlbumCover } from '../../../lib/portfolio/publication.ts'
 // the album description sits in an intro above the grid by the owner's choice, where the legacy
 // theme put it below; an album without a description has no intro
 export async function getStaticPaths() {
-	return localizedStaticPaths(site.content.locales, await albumStaticPaths())
+	return localizedStaticPaths(await albumStaticPaths())
 }
 
 type Props = { locale: Locale }
