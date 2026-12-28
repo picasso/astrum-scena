@@ -7,6 +7,13 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `astrum-scena-migrate-wp decisions:check`, `decisions:review` and `import` count the photos a gallery shows from its folders or by its tag, as albums do, so `documentMedia` and `aboutMedia` must list them. A gallery of the About page that shows no photo needs no entry and no longer shifts the `gallery[N]` of the ones after it.
+- `decisions:check` and `decisions:review` pass before the first import on a contract that publishes documents, and `decisions:check` lists the same contract errors as `import`. A published photo without its images or a required role in the active release fails both with one text that names the photo.
+- An edit of `anchors`, `placeholderMarkers` or `postFormats` in `source.yaml` no longer asks for `normalize --bootstrap`, which overwrites the corrections of the corpus. The digest covers only the keys `normalize` reads; a corpus written by an earlier version stays valid.
+- `extraMasters.count` in `content-decisions.yaml` is the owner's number; it was compared with a constant in the package, so a site with another number of unmatched masters could not pass.
+
 ## [0.13.0] - 2026-12-27
 
 ### Added

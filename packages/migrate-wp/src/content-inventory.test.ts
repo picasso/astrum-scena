@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { writeMigrationSite } from './__fixtures__/migration/site.ts'
 import { makeTempDir, removeDir } from './__fixtures__/wordpress/dump.ts'
-import { runCli } from './cli/run.ts'
-import { EXTRA_MASTERS_COUNT, loadContentInventory } from './content-inventory.ts'
+import { loadContentInventory } from './content-inventory.ts'
+import { CORPUS_FILE } from './legacy-corpus.ts'
 import { migrationPaths } from './paths.ts'
+import type { GalleryRef } from './wordpress/normalize.ts'
 
 let workspace: string
 let root: string
@@ -18,6 +19,25 @@ beforeEach(async () => {
 })
 
 afterEach(() => removeDir(workspace))
+
+// gives one document of the corpus these galleries, as normalize would write them
+async function setGalleries(kind: 'articles' | 'pages', legacyId: string, galleries: GalleryRef[]) {
+	const file = path.join(migrationPaths(root).normalized, CORPUS_FILE[kind])
+	const rows = (await readFile(file, 'utf8'))
+		.trimEnd()
+		.split('\n')
+		.map((line) => JSON.parse(line) as { legacyId: string })
+	expect(rows.map((row) => row.legacyId)).toContain(legacyId)
+	const changed = rows.map((row) => (row.legacyId === legacyId ? { ...row, galleries } : row))
+	await writeFile(file, `${changed.map((row) => JSON.stringify(row)).join('\n')}\n`)
+}
+
+const gallery = (photos: Partial<GalleryRef>): GalleryRef => ({
+	attachmentIds: [],
+	folderIds: [],
+	tag: null,
+	...photos,
+})
 
 describe('loadContentInventory', () => {
 	it('loads the corpus, the registry and the release from the paths of `migration`', async () => {
@@ -31,30 +51,10 @@ describe('loadContentInventory', () => {
 			'wp:attachment:1106',
 			'wp:attachment:1107',
 		])
-		expect(inventory.extraMastersCount).toBe(EXTRA_MASTERS_COUNT)
 		expect([...inventory.activePhotoRoles.keys()].sort()).toEqual(['salt-crust', 'salt-dawn'])
-		// before the first import nothing is owned
-		expect(inventory.importedCanonical.size).toBe(0)
 	})
 
-	it('reads the imported entities from the ownership sidecar', async () => {
-		await writeMigrationSite(workspace, root)
-		const env = { cwd: workspace, out: () => {}, err: () => {} }
-		expect(await runCli(['import', '--root', root], env)).toBe(0)
-		const inventory = await loadContentInventory(root, migrationPaths(root))
-		expect([...inventory.importedCanonical].sort()).toEqual([
-			'albums/salt-flats',
-			'articles/field-notes',
-			'courses/first-snow',
-			'pages/about',
-			'photos/harbor-lighthouse',
-			'photos/harbor-pier',
-			'photos/salt-crust',
-			'photos/salt-dawn',
-		])
-	})
-
-	it('takes the About page and the extra master count as options', async () => {
+	it('takes the About page as an option', async () => {
 		await writeMigrationSite(workspace, root)
 		const paths = migrationPaths(root)
 		const corpus = path.join(paths.normalized, 'pages.jsonl')
@@ -66,11 +66,7 @@ describe('loadContentInventory', () => {
 				'Синтетическая страница. <img class=\\"wp-image-1106\\" src=\\"salt-01.jpg\\" />',
 			),
 		)
-		const about = await loadContentInventory(root, paths, {
-			aboutLegacyId: 'wp:page:1003',
-			extraMastersCount: 2,
-		})
-		expect(about.extraMastersCount).toBe(2)
+		const about = await loadContentInventory(root, paths, { aboutLegacyId: 'wp:page:1003' })
 		expect(about.aboutInProseIds).toEqual([1106])
 		// with the default anchor the page is an ordinary document
 		expect((await loadContentInventory(root, paths)).aboutInProseIds).toEqual([])
@@ -92,5 +88,41 @@ describe('loadContentInventory', () => {
 		expect(inventory.documentInProseIds).toEqual(new Map([['wp:article:1030', [1101, 1107]]]))
 		expect(inventory.documentGalleryIds.size).toBe(0)
 		expect(inventory.aboutInProseIds).toEqual([])
+	})
+
+	it('lists the photos a document shows from its folders or by its tag', async () => {
+		await writeMigrationSite(workspace, root)
+		await setGalleries('articles', 'wp:article:1020', [
+			gallery({ folderIds: [301], folderAttachmentIds: [1103, 1101] }),
+			gallery({ tag: 'recent', tagAttachmentIds: [1107] }),
+		])
+		// a gallery with attachments shows them alone, whatever its folders hold
+		await setGalleries('articles', 'wp:article:1030', [
+			gallery({ attachmentIds: [1106], folderIds: [301], folderAttachmentIds: [1101] }),
+		])
+		const inventory = await loadContentInventory(root, migrationPaths(root))
+		expect(inventory.documentsWithMedia).toEqual(['wp:article:1020', 'wp:article:1030'])
+		expect(inventory.documentGalleryIds).toEqual(
+			new Map([
+				['wp:article:1020', [1101, 1103, 1107]],
+				['wp:article:1030', [1106]],
+			]),
+		)
+	})
+
+	it('keeps the position of an About gallery behind one that shows no photo', async () => {
+		await writeMigrationSite(workspace, root)
+		await setGalleries('pages', 'wp:page:1003', [
+			gallery({ folderIds: [399] }),
+			gallery({ folderIds: [301], folderAttachmentIds: [1103, 1101] }),
+			gallery({ tag: 'recent', tagAttachmentIds: [1107] }),
+		])
+		const inventory = await loadContentInventory(root, migrationPaths(root), {
+			aboutLegacyId: 'wp:page:1003',
+		})
+		expect(inventory.aboutGalleries).toEqual([
+			{ position: 1, photoIds: [1101, 1103] },
+			{ position: 2, photoIds: [1107] },
+		])
 	})
 })

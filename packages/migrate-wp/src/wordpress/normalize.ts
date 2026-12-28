@@ -2,7 +2,7 @@ import type { Locale } from '@picasso-ai/astrum-scena/migration'
 
 import type { LanguageAdapter, ParseFieldResult, ParseResult } from '../language.ts'
 import { folderTaxonomy as folderTaxonomyOf, galleryFolders } from '../media.ts'
-import type { SourceConfig } from '../source-config.ts'
+import type { NormalizeConfig } from '../source-config-digest.ts'
 import type { ParsedTables, SqlRecord, SqlValue } from './mysql-dump.ts'
 import { type PhpValue, tryUnserializePhp } from './php-serialize.ts'
 
@@ -188,7 +188,10 @@ function nestedObjectValue(value: PhpValue | null, path: string[]): PhpValue | n
 }
 
 // what normalize takes from the migration source config, with the language adapter it chose
-export type NormalizeSource = Pick<SourceConfig, 'media' | 'roots' | 'skipPages' | 'taxonomies'> & {
+export type NormalizeSource = Pick<
+	NormalizeConfig,
+	'media' | 'roots' | 'skipPages' | 'taxonomies'
+> & {
 	adapter: LanguageAdapter
 }
 

@@ -12,8 +12,6 @@ const inventory: DecisionInventory = {
 	articles: ['wp:article:1020', 'wp:article:1030'],
 	pages: ['wp:page:1001', 'wp:page:1002', 'wp:page:1003'],
 	masterMatched: new Set([1101, 1102, 1106, 1107].map((id) => `wp:attachment:${id}`)),
-	extraMastersCount: 34,
-	importedCanonical: new Set(['albums/salt-flats', 'articles/field-notes', 'pages/about']),
 	activePhotoRoles: new Map([
 		['salt-dawn', ALL_ROLES],
 		['salt-crust', ALL_ROLES],

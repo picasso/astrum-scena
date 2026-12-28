@@ -71,9 +71,11 @@ and quality reports in `<reportsDir>`: missing translations, broken gallery link
 second run over an existing corpus needs `--bootstrap`, which re-creates it and drops the owner's
 edits to the corpus: ask for it by name and never add it on your own.
 
-The corpus records the `source.yaml` it was normalized with. A later edit of a key fails
-`decisions:check` and `import`, which name the keys: tell the owner, who either reverts the edit or
-asks for `normalize --bootstrap`. Relative paths of every option resolve from the current directory.
+The corpus records the keys of `source.yaml` it was normalized with: `language`, `media`, `roots`,
+`skipPages`, `tablePrefix` and `taxonomies`. A later edit of one fails `decisions:check` and `import`,
+which name the keys: tell the owner, who either reverts the edit or asks for `normalize --bootstrap`.
+`anchors`, `placeholderMarkers` and `postFormats` may change at any time without it. Relative paths of
+every option resolve from the current directory.
 
 ### Phase 2 — Decide
 
@@ -83,6 +85,11 @@ The owner writes `content-decisions.yaml` and the editorial in `<dataDir>`. Rend
 pnpm exec astrum-scena-migrate-wp decisions:review
 pnpm exec astrum-scena-migrate-wp decisions:check
 ```
+
+Both run before the first import too and list the contract errors `import` would stop on. A document may
+be `published` already; a photo only once its images are in the active release, so until then it stays a draft. The
+galleries in `documentMedia` and `aboutMedia` include the photos shown from folders and by tag. The
+owner sets `extraMasters.count`, the number of masters without a photo; no command checks it.
 
 Explain each failure of `decisions:check` with the entity it names and the choice it needs. An open
 blocking item is a question for the owner, never a default the skill picks.

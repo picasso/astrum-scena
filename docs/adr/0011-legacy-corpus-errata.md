@@ -16,8 +16,9 @@ JSONL. «Неизменность» эмерджентна из двух фак�
 
 - Сырой WordPress-дамп, из которого JSONL был сгенерирован (`migration/scripts/normalize-wordpress.ts`), в
   репозитории не хранится — есть только `migration/data/legacy/source-manifest.json` с его SHA-256 (и
-  digest каждого верхнего ключа `source.yaml`, с которым шёл normalize: `import` и `decisions:check`
-  падают, если конфиг с тех пор изменился). Значит
+  digest каждого ключа `source.yaml`, который читает normalize: `import` и `decisions:check`
+  падают, если такой ключ с тех пор изменился; остальные ключи можно править, не
+  пересоздавая корпус). Значит
   checked-in JSONL сам по себе является каноническим источником, а не воспроизводимым дериватом.
 - Каждый потребитель пересобирается из JSONL и байт-в-байт сверяется с ним. Правку RU ловят два
   всегда-включённых гейта в `pnpm check`: generated-content drift (`content:import:full:check`,

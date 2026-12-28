@@ -245,7 +245,6 @@ export async function checkFullCandidate(
 		paths,
 		inputs.decisions,
 		inputs.source,
-		{ importing: true },
 	)
 	const decisionFailure = decisionsFailure(decisionReport)
 	if (decisionFailure) throw new Error(decisionFailure)

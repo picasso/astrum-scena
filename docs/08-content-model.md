@@ -344,8 +344,9 @@ master hashes; хранит только disposition per legacy ID. Schema и re
 `reviewItems`. Инварианты, которые отклоняет контракт: неполное покрытие exact-set (6/31/19/10),
 пропущенный/повторный legacy ID, `import` без canonical, canonical ID collision, `published` без
 owner provenance, автоматическое наследование legacy publish, `current-active` без ID/ролей в active
-image descriptor, `published`, опережающий readiness. Отдельные группы: `extraMasters` (34 отложенных
-несопоставленных мастера), `aboutMedia` (единственное место с `restore`; `wp:page:38`), `documentMedia`
+image descriptor, `published`-фото без активного выпуска или обязательных ролей в нём. Отдельные
+группы: `extraMasters` (отложенные несопоставленные мастера; их число пишет сайт, сверить его не по
+чему), `aboutMedia` (единственное место с `restore`; `wp:page:38`), `documentMedia`
 (embedded gallery media остальных документов — только `defer | exclude`) и `ownerDecisions`
 (published subset, favorites, hero).
 

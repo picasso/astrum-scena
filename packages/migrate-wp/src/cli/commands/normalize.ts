@@ -10,8 +10,12 @@ import { CORPUS_FILE } from '../../legacy-corpus.ts'
 import { sha256File } from '../../masters/files.ts'
 import { folderTaxonomy } from '../../media.ts'
 import { migrationPaths, NORMALIZED_DIR } from '../../paths.ts'
-import { languageAdapter, loadSourceConfig, type SourceConfig } from '../../source-config.ts'
-import { SOURCE_MANIFEST, sourceConfigDigest } from '../../source-config-digest.ts'
+import { languageAdapter, loadSourceConfig } from '../../source-config.ts'
+import {
+	type NormalizeConfig,
+	SOURCE_MANIFEST,
+	sourceConfigDigest,
+} from '../../source-config-digest.ts'
 import { parseSqlZip } from '../../wordpress/mysql-dump.ts'
 import {
 	type LegacyContent,
@@ -141,7 +145,7 @@ function inventoryMarkdown(
 	normalized: NormalizedWordPress,
 	wxr: ReturnType<typeof analyzeWxr>,
 	tableCounts: Record<string, number>,
-	source: SourceConfig,
+	source: NormalizeConfig,
 ): string {
 	const taxonomies = Object.entries(
 		Object.groupBy(normalized.taxonomies, (taxonomy) => taxonomy.taxonomy),
@@ -191,7 +195,7 @@ ${JSON.stringify({ postTypes: wxr.postTypes, statuses: wxr.statuses }, null, 2)}
 function qualityMarkdown(
 	normalized: NormalizedWordPress,
 	localPreviewCount: number | null,
-	source: SourceConfig,
+	source: NormalizeConfig,
 	site: SiteLanguages,
 ): string {
 	const q = normalized.quality
@@ -440,7 +444,7 @@ export async function normalize(context: CliContext): Promise<number> {
 	}
 	const paths = migrationPaths(root)
 	// the config and its adapter are checked against the site before the dump is read
-	const source = await loadSourceConfig(root, paths)
+	const source: NormalizeConfig = await loadSourceConfig(root, paths)
 	const { locales, referenceLocale } = loadSiteSection(root, 'content')
 	const site: SiteLanguages = { locales, referenceLocale }
 	const adapter = languageAdapter(source, site)

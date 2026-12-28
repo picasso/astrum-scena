@@ -9,6 +9,8 @@ import {
 	DEFAULT_MIGRATION,
 	makeTempDir,
 	removeDir,
+	sourceText,
+	SQL_PATH,
 	writeSite,
 } from '../../__fixtures__/wordpress/dump.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
@@ -39,15 +41,12 @@ async function run(...args: string[]) {
 const reviewPath = (reportsDir = DEFAULT_MIGRATION.reportsDir) =>
 	path.join(root, reportsDir, REPORT_FILE.contentReview)
 
-// the contract publishes what the import owns, so the decisions are checked after it
-async function importedSite(migration = DEFAULT_MIGRATION) {
-	await writeMigrationSite(workspace, root, migration)
-	expect((await run('import')).code).toBe(0)
-}
-
 describe('decisions:review and decisions:check', () => {
-	it('renders the review and passes the check over a consistent contract', async () => {
-		await importedSite()
+	it('renders the review and passes the check before the first import', async () => {
+		await writeMigrationSite(workspace, root)
+		expect(existsSync(path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership))).toBe(
+			false,
+		)
 		const review = await run('decisions:review')
 		expect(review.err).toBe('')
 		expect(review.code).toBe(0)
@@ -61,11 +60,33 @@ describe('decisions:review and decisions:check', () => {
 		expect(check.code).toBe(0)
 		expect(check.out).toContain('decisions:check OK')
 		expect(check.out).toContain('coverage: 3/7/2/3')
-		expect(check.out).toContain('masters:  4 matched + 34 extra')
+		expect(check.out).toContain('masters:  4 matched + 5 extra')
+		expect(check.out).toContain('published: 5')
+	})
+
+	it('passes the same check after the import', async () => {
+		await writeMigrationSite(workspace, root)
+		expect((await run('decisions:review')).code).toBe(0)
+		const before = await run('decisions:check')
+		expect((await run('import')).code).toBe(0)
+		expect(await run('decisions:check')).toEqual(before)
+		expect(before.code).toBe(0)
+	})
+
+	it('never reads the ownership sidecar', async () => {
+		await writeMigrationSite(workspace, root)
+		const commands = async () => [await run('decisions:review'), await run('decisions:check')]
+		const without = await commands()
+		expect(without.map(({ code }) => code)).toEqual([0, 0])
+		await writeFile(
+			path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership),
+			'{ not a sidecar',
+		)
+		expect(await commands()).toEqual(without)
 	})
 
 	it('fails the check when the review no longer matches the contract', async () => {
-		await importedSite()
+		await writeMigrationSite(workspace, root)
 		expect((await run('decisions:review')).code).toBe(0)
 		const decisionsFile = path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
 		await writeFile(
@@ -82,7 +103,7 @@ describe('decisions:review and decisions:check', () => {
 	})
 
 	it('fails the check on a missing review', async () => {
-		await importedSite()
+		await writeMigrationSite(workspace, root)
 		const check = await run('decisions:check')
 		expect(check.code).toBe(1)
 		expect(check.err).toContain(
@@ -91,7 +112,7 @@ describe('decisions:review and decisions:check', () => {
 	})
 
 	it('fails on an open blocking item and on a legacy ID the corpus lacks', async () => {
-		await importedSite()
+		await writeMigrationSite(workspace, root)
 		const decisionsFile = path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
 		const contract = await readFile(decisionsFile, 'utf8')
 		await writeFile(
@@ -115,7 +136,7 @@ describe('decisions:review and decisions:check', () => {
 
 	it('reads and writes under its own migration layout', async () => {
 		const migration = { dataDir: 'data/wp', reportsDir: 'reports/wp' }
-		await importedSite(migration)
+		await writeMigrationSite(workspace, root, migration)
 		expect((await run('decisions:review')).code).toBe(0)
 		expect(existsSync(reviewPath('reports/wp'))).toBe(true)
 		expect((await run('decisions:check')).code).toBe(0)
@@ -132,9 +153,52 @@ describe('decisions:review and decisions:check', () => {
 	})
 })
 
+describe('galleries of a document', () => {
+	it('fails the check and the import until documentMedia lists the folder and tag photos', async () => {
+		const body = 'A blog post.'
+		const dump = await readFile(SQL_PATH, 'utf8')
+		expect(dump).toContain(body)
+		// folder 301 holds photo 1103, photo 1102 carries the tag
+		const sql = dump.replace(
+			body,
+			`${body}\\n[gallery albums=\\"301\\"]\\n[gallery tag=\\"dusk\\"]`,
+		)
+		await writeMigrationSite(workspace, root, DEFAULT_MIGRATION, 'bilingual', {
+			sql,
+			source: await sourceText(),
+		})
+		const decisionsFile = path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		const contract = await readFile(decisionsFile, 'utf8')
+		const list = (ids: string) =>
+			writeFile(
+				decisionsFile,
+				contract.replace(
+					'documentMedia: []',
+					`documentMedia:\n    - legacyId: wp:article:1030\n      galleryAttachmentIds: [${ids}]\n      disposition: defer\n      reason: the galleries return with the course`,
+				),
+			)
+		for (const id of ['1102', '1103']) {
+			await list(id)
+			for (const command of ['decisions:check', 'import']) {
+				const result = await run(command)
+				expect(result.code).toBe(1)
+				expect(result.err).toContain(
+					`documentMedia "wp:article:1030" galleryAttachmentIds [${id}] disagree with the normalized galleries [1102, 1103]`,
+				)
+			}
+		}
+		await list('1102, 1103')
+		for (const command of ['decisions:review', 'decisions:check']) {
+			const result = await run(command)
+			expect(result.err).toBe('')
+			expect(result.code).toBe(0)
+		}
+	})
+})
+
 describe('inline images of a document', () => {
 	it('fails the check until documentMedia covers them', async () => {
-		await importedSite()
+		await writeMigrationSite(workspace, root)
 		const corpus = path.join(
 			root,
 			DEFAULT_MIGRATION.dataDir,
