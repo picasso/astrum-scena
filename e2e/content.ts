@@ -13,12 +13,6 @@ import {
 	documentUnlisted,
 } from '../packages/core/src/lib/content/documents.ts'
 import { loadContentSnapshot } from '../packages/core/src/lib/content/files.ts'
-import {
-	albumHref,
-	articleHref,
-	pageHref,
-	photoHref,
-} from '../packages/core/src/lib/content/routes.ts'
 import type { PhotoData } from '../packages/core/src/lib/content/schemas.ts'
 import {
 	imageUrlBase,
@@ -31,7 +25,7 @@ import {
 	resolveAlbumPhotos,
 } from '../packages/core/src/lib/portfolio/publication.ts'
 import { courseHref } from '../packages/core/src/modules/courses/routes.ts'
-import { DEMO_ROOT, demoConfig, type Lang } from './helpers.ts'
+import { DEMO_ROOT, demoConfig, type Lang, routes } from './helpers.ts'
 
 // the demo content as the core reads it: published documents with their routes, albums with their
 // photos, and the public image config the pages were built with
@@ -52,7 +46,7 @@ const articles: DemoDocument[] = collectPublishedDocuments(snapshot.articles, co
 		kind: 'article',
 		slug: document.slug,
 		unlisted: documentUnlisted(documentIn(document, content.referenceLocale).data),
-		href: (lang) => articleHref(document.slug, lang),
+		href: (lang) => routes.article(document.slug, lang),
 	}),
 )
 
@@ -64,7 +58,7 @@ const courses: DemoDocument[] = collectPublishedDocuments(snapshot.courses, cont
 			slug: document.slug,
 			unlisted: documentUnlisted(reference),
 			courseStatus: documentCourseStatus(reference),
-			href: (lang) => courseHref(document.slug, lang),
+			href: (lang) => courseHref(document.slug, lang, routes),
 		}
 	},
 )
@@ -74,7 +68,7 @@ const pages: DemoDocument[] = collectPublishedDocuments(snapshot.pages, content)
 		kind: 'page',
 		slug: document.slug,
 		unlisted: documentUnlisted(documentIn(document, content.referenceLocale).data),
-		href: (lang) => pageHref(document.slug, lang),
+		href: (lang) => routes.page(document.slug, lang),
 	}),
 )
 
@@ -109,12 +103,12 @@ const photosById = indexById(snapshot.photos)
 export const albums: DemoAlbum[] = getPublishedAlbums(snapshot.albums).map((album) => ({
 	id: album.id,
 	unlisted: album.data.unlisted === true,
-	href: (lang) => albumHref(album.id, lang),
+	href: (lang) => routes.album(album.id, lang),
 	description: (lang) => projectAlbumText(album.data, lang).description,
 	photos: resolveAlbumPhotos(album, photosById).map((photo) => ({
 		id: photo.id,
 		data: photo.data,
-		href: (lang) => photoHref(album.id, photo.id, lang),
+		href: (lang) => routes.photo(album.id, photo.id, lang),
 	})),
 }))
 

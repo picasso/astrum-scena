@@ -32,12 +32,12 @@ import { AGENT_ROOTS, SKILL_ROOTS, stampVersion } from '../packages/core/src/cli
 import { HOOK_FILE } from '../packages/core/src/cli/install/commit-msg-hook.ts'
 import { BIN, GATES, IMAGE_COMMANDS } from '../packages/core/src/cli/registry.ts'
 import { writeSiteFiles } from '../packages/core/src/config/__fixtures__/site-files.ts'
+import { type Addresses, DEFAULT_ADDRESSES } from '../packages/core/src/config/addresses.ts'
 import {
 	loadSiteConfig,
 	loadSiteSection,
 	siteLockPath,
 } from '../packages/core/src/config/loader.ts'
-import { effectiveCatalog } from '../packages/core/src/config/locale-schema.ts'
 import { RESOLVE_HINT, SITE_CONFIG_PATH, SITE_LOCK_PATH } from '../packages/core/src/config/lock.ts'
 import {
 	defaultLocale,
@@ -66,12 +66,12 @@ import { FACTCHECK_RELATIVE_PATH } from '../packages/core/src/lib/content/factch
 import { FACTCHECK_REVIEW_RELATIVE_PATH } from '../packages/core/src/lib/content/factcheck-review.ts'
 import { loadContentSnapshot } from '../packages/core/src/lib/content/files.ts'
 import {
-	albumHref,
-	articleHref,
-	NOT_FOUND_SEGMENT,
-	photoHref,
+	CONTACTS_SEGMENT,
+	type SiteRoutes,
+	siteRoutes,
 } from '../packages/core/src/lib/content/routes.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../packages/core/src/lib/images/public-config.ts'
+import { LIGHTHOUSE_PATH } from '../packages/core/src/lib/lighthouse.ts'
 import {
 	getPublishedAlbums,
 	indexById,
@@ -113,7 +113,7 @@ export const siteWranglerBin = (site: string): string =>
 export const siteCoreBin = (site: string): string => join(site, 'node_modules', '.bin', BIN)
 const CORE = '@picasso-ai/astrum-scena'
 const NOT_COPIED = new Set(['node_modules', 'dist', '.astro'])
-const LOCALE_PAGES = ['', 'portfolio/', 'articles/', 'courses/', 'contacts/']
+const LOCALE_PAGES = ['', 'articles/', 'courses/', 'contacts/']
 const SERVICE_PAGES = ['rights/', 'status/']
 // the documents of the demo content: a page, an article and a course
 const DOCUMENT_PAGES = ['privacy/', 'articles/reading-the-light/', 'courses/night-sky-workshop/']
@@ -121,41 +121,87 @@ const DOCUMENT_PAGES = ['privacy/', 'articles/reading-the-light/', 'courses/nigh
 const run = (cwd: string, ...args: string[]) =>
 	execFileSync('pnpm', args, { cwd, stdio: 'inherit' })
 
-const localePages = (locales: readonly string[], pages: readonly string[]): string[] =>
-	locales.flatMap((locale) => pages.map((page) => `${locale}/${page}index.html`))
+// the addresses of a build with these locales; the demo itself has the defaults
+const buildRoutes = (locales: readonly string[], addresses: Addresses): SiteRoutes => {
+	const [first, ...others] = locales
+	if (first === undefined) throw new Error('a site without a locale has no address')
+	return siteRoutes({ addresses, content: { locales: [first, ...others] } })
+}
 
-// the not-found pages where Cloudflare Pages looks for them, the root one and each locale's
-const notFoundPages = (locales: readonly string[]): string[] => [
-	`${NOT_FOUND_SEGMENT}.html`,
-	...locales.map((locale) => `${locale}/${NOT_FOUND_SEGMENT}.html`),
-]
+const pageFileOf = (address: string): string => `${address.slice(1)}index.html`
+
+// the files of the pages below each locale's root, `''` being the home page
+const localePages = (
+	locales: readonly string[],
+	pages: readonly string[],
+	addresses: Addresses = DEFAULT_ADDRESSES,
+): string[] =>
+	locales.flatMap((locale) =>
+		pages.map((page) =>
+			pageFileOf(
+				buildRoutes(locales, addresses).path(locale, ...page.split('/').filter(Boolean)),
+			),
+		),
+	)
 
 // the pages every demo locale gets from the core, the locale-free service pages and the not-found
 // pages where Cloudflare Pages looks for them, the root one and each locale's
-export const expectedCorePages = (locales: readonly string[]): string[] => [
-	...localePages(locales, LOCALE_PAGES),
+export const expectedCorePages = (
+	locales: readonly string[],
+	addresses: Addresses = DEFAULT_ADDRESSES,
+): string[] => [
+	...localePages(locales, [...LOCALE_PAGES, addresses.albumsSegment], addresses),
 	...SERVICE_PAGES.map((page) => `${page}index.html`),
-	...notFoundPages(locales),
+	...buildRoutes(locales, addresses).notFoundFiles,
 ]
 
 export type DemoAlbum = { id: string; photoIds: readonly string[] }
 
 // each album page and the page of every photo inside it
-const portfolioPages = (albums: readonly DemoAlbum[]): string[] =>
+const albumPages = (
+	albums: readonly DemoAlbum[],
+	{ albumsSegment }: Addresses = DEFAULT_ADDRESSES,
+): string[] =>
 	albums.flatMap((album) => [
-		`portfolio/${album.id}/`,
-		...album.photoIds.map((photoId) => `portfolio/${album.id}/${photoId}/`),
+		`${albumsSegment}/${album.id}/`,
+		...album.photoIds.map((photoId) => `${albumsSegment}/${album.id}/${photoId}/`),
 	])
 
 // the core pages plus the demo documents, albums and photos in every locale
 export const expectedDemoPages = (
 	locales: readonly string[],
 	albums: readonly DemoAlbum[],
+	addresses: Addresses = DEFAULT_ADDRESSES,
 ): string[] => [
-	...expectedCorePages(locales),
-	...localePages(locales, DOCUMENT_PAGES),
-	...localePages(locales, portfolioPages(albums)),
+	...expectedCorePages(locales, addresses),
+	...localePages(locales, DOCUMENT_PAGES, addresses),
+	...localePages(locales, albumPages(albums, addresses), addresses),
 ]
+
+// every page of the demo's build, as its address, recorded from the core before `addresses` existed: a
+// change of the defaults, or of a route, moves the pages of every site. A page added to or removed from
+// the demo changes the file by hand
+export const DEMO_ROUTES_FILE = join(ROOT, 'scripts', '__fixtures__', 'demo-routes.txt')
+
+const lines = (text: string): string[] => text.split('\n').filter(Boolean)
+
+export function assertDemoRoutes(
+	dist: string,
+	recorded: readonly string[] = lines(readFileSync(DEMO_ROUTES_FILE, 'utf8')),
+): void {
+	if (recorded.length === 0) throw new Error(`${DEMO_ROUTES_FILE} lists no page`)
+	const built = htmlFiles(dist).map((file) =>
+		`/${file.split(sep).join('/')}`.replace(/\/index\.html$/, '/'),
+	)
+	const problems = [
+		...recorded.filter((route) => !built.includes(route)).map((route) => `lost ${route}`),
+		...built.filter((route) => !recorded.includes(route)).map((route) => `new ${route}`),
+	]
+	if (problems.length > 0)
+		throw new Error(
+			`the pages of the demo differ from ${relative(ROOT, DEMO_ROUTES_FILE)}:\n  ${problems.join('\n  ')}`,
+		)
+}
 
 const YAML_FILE = /\.ya?ml$/
 
@@ -703,6 +749,14 @@ export function assertDistCheck(site: string, runBin: BinRunner, dist?: string):
 	process.stdout.write(result.output)
 }
 
+// a changed demo weighs otherwise: its build is measured against its own budget, which the restore of
+// the site's files drops again
+function writeBudget(site: string, runBin: BinRunner, dist: string, what: string): void {
+	const result = runBin(site, [...BUDGET_WRITE_ARGS.slice(1), '--dist', dist], {})
+	if (result.status !== 0)
+		throw new Error(`${BUDGET_WRITE} failed on ${what}:\n${result.output.slice(-2000)}`)
+}
+
 // one byte over its page budget, recorded by `dist budget --write` since a fresh install may weigh
 // any page of the packed build otherwise than the demo's budget, a build that passes every other
 // check passes `dist check` within the default tolerance, naming the page as heavier, and with
@@ -758,6 +812,7 @@ async function assertBuiltFromTarball(site: string, runBin: BinRunner): Promise<
 	const dist = join(site, 'dist')
 	const { locales } = loadSiteSection(site, 'content')
 	const albums = loadDemoAlbums(site)
+	assertDemoRoutes(dist)
 	assertDemoPages(dist, locales, albums)
 	assertDemoImages(dist, locales, albums, loadFeaturedSlideCount(site))
 	assertNoIslands(dist, locales)
@@ -789,17 +844,18 @@ export async function unlistedRoutes(site: string, config: SiteConfig): Promise<
 		(album) => album.data.unlisted === true,
 	)
 	const photosById = indexById(snapshot.photos)
+	const routes = siteRoutes(config)
 	const inLocales = (paths: (locale: (typeof content.locales)[number]) => string[]) =>
 		content.locales.flatMap((locale) => paths(locale))
 	return {
 		article: inLocales((locale) =>
-			articles.map((document) => articleHref(document.slug, locale)),
+			articles.map((document) => routes.article(document.slug, locale)),
 		),
-		album: inLocales((locale) => albums.map((album) => albumHref(album.id, locale))),
+		album: inLocales((locale) => albums.map((album) => routes.album(album.id, locale))),
 		photo: inLocales((locale) =>
 			albums.flatMap((album) =>
 				resolveAlbumPhotos(album, photosById).map((photo) =>
-					photoHref(album.id, photo.id, locale),
+					routes.photo(album.id, photo.id, locale),
 				),
 			),
 		),
@@ -991,11 +1047,13 @@ export function assertDraftPages(
 	dist: string,
 	locales: readonly string[],
 	drafts: readonly Pick<ModuleManifest, 'id' | 'segments'>[],
+	addresses: Addresses = DEFAULT_ADDRESSES,
 ): void {
 	const pages = drafts.flatMap((draft) =>
 		localePages(
 			locales,
 			draft.segments.map((segment) => `${segment}/`),
+			addresses,
 		),
 	)
 	if (pages.length === 0) throw new Error('the demo has no draft page, so its pages go unchecked')
@@ -1085,7 +1143,7 @@ export function assertDemoImages(
 	slides: number,
 ): void {
 	const problems: string[] = []
-	for (const page of localePages(locales, portfolioPages(albums))) {
+	for (const page of localePages(locales, albumPages(albums))) {
 		const html = readFileSync(join(dist, page), 'utf8')
 		if (!html.includes('<picture')) problems.push(`${page} has no <picture>`)
 		for (const source of PICTURE_SOURCES)
@@ -1463,11 +1521,47 @@ export function asReferenceDocument(
 	return `---\n${stringifyYaml(data)}---\n${translation.slice(match[0].length)}`
 }
 
+// the one-locale builds: the album section renamed in both, the locale in the addresses and without it.
+// The demo itself is the default; the pair left, no prefix with `portfolio`, is in the core's unit tests
+export const ONE_LOCALE_ADDRESSES = {
+	prefixed: { localePrefix: true, albumsSegment: 'albums' },
+	root: { localePrefix: false, albumsSegment: 'albums' },
+} as const satisfies Record<string, Addresses>
+
+// a page of the demo's default addresses at its address in the one-locale site
+export function oneLocaleRoute(route: string, demo: SiteRoutes, addresses: Addresses): string {
+	const locale = demo.localeOf(route)
+	if (locale === undefined) return route
+	const [section, ...rest] = route.slice(demo.path(locale).length).split('/').filter(Boolean)
+	const segment = section === demo.albumsSegment ? addresses.albumsSegment : section
+	return buildRoutes([ONE_LOCALE], addresses).path(
+		ONE_LOCALE,
+		...(segment === undefined ? [] : [segment]),
+		...rest,
+	)
+}
+
 export function withOneLocale<T>(
 	site: string,
 	drafts: readonly ModuleManifest[],
+	addresses: Addresses,
 	action: () => T,
 ): T {
+	const restore = makeOneLocale(site, drafts, addresses)
+	try {
+		return action()
+	} finally {
+		restore()
+	}
+}
+
+// turns the demo into a site of ONE_LOCALE with these addresses and returns what turns it back; a
+// failure on the way turns it back itself
+export function makeOneLocale(
+	site: string,
+	drafts: readonly ModuleManifest[],
+	addresses: Addresses,
+): () => void {
 	const content = loadSiteSection(site, 'content')
 	const { locales, referenceLocale, catalog } = content
 	const translation = translationLocale(content)
@@ -1490,8 +1584,12 @@ export function withOneLocale<T>(
 		}))
 	const dictionaryFile = join(DICTIONARY_DIR, `${ONE_LOCALE}.yaml`)
 	const rootFiles = readdirSync(site).filter((file) => YAML_FILE.test(file))
+	// the findings of an earlier check, about the demo's own reference documents
+	const factcheck = [FACTCHECK_RELATIVE_PATH, FACTCHECK_REVIEW_RELATIVE_PATH].filter((file) =>
+		isFile(join(site, file)),
+	)
 	const saved = new Map(
-		[...rootFiles, ...yamlFiles, ...documents, ...dictionaries].map((file) => [
+		[...rootFiles, ...yamlFiles, ...documents, ...dictionaries, ...factcheck].map((file) => [
 			file,
 			readFileSync(join(site, file), 'utf8'),
 		]),
@@ -1499,42 +1597,88 @@ export function withOneLocale<T>(
 	const relocalized = (value: unknown): unknown =>
 		keepLocale(value, locales, translation, ONE_LOCALE)
 	const source = join(DICTIONARY_DIR, `${translation}.yaml`)
-	const config = relocalized(loadSiteConfig(site)) as SiteConfig
+	const demo = loadSiteConfig(site)
+	const demoRoutes = siteRoutes(demo)
+	const moved = (route: string) => oneLocaleRoute(route, demoRoutes, addresses)
+	// site.yaml as the demo writes it, without the defaults the lock spells out
+	const written = relocalized(parseYaml(saved.get(SITE_CONFIG_PATH)!)) as Pick<
+		SiteConfig,
+		'content' | 'menu'
+	>
 	const dictionary = {
-		...coreDictionaries([...enabledModules(config), ...drafts])[translation],
+		...coreDictionaries([...enabledModules(demo), ...drafts])[translation],
 		...(saved.has(source) ? (parseYaml(saved.get(source)!) as Record<string, unknown>) : {}),
 		schemaVersion: 1,
 		[languageKey(ONE_LOCALE)]: ONE_LOCALE_NAME,
 	}
+	const restore = () => {
+		for (const file of [...created.map(({ file }) => file), dictionaryFile])
+			rmSync(join(site, file), { force: true })
+		for (const [file, text] of saved) writeFileSync(join(site, file), text)
+	}
 	try {
 		writeSiteFiles(site, {
-			...config,
-			// the catalog keeps the service copy's language, which need not be the site's
+			...written,
+			// a key that repeats a default fails `check config-defaults`
+			addresses: Object.fromEntries(
+				Object.entries(addresses).filter(
+					([key, value]) => DEFAULT_ADDRESSES[key as keyof Addresses] !== value,
+				),
+			),
+			menu: {
+				...written.menu,
+				items: written.menu.items.map((item) =>
+					item.segment === demo.addresses.albumsSegment
+						? { ...item, segment: addresses.albumsSegment }
+						: item,
+				),
+			},
 			content: {
+				...written.content,
 				locales: [ONE_LOCALE],
 				referenceLocale: ONE_LOCALE,
-				catalog: effectiveCatalog([ONE_LOCALE], {
-					[ONE_LOCALE]: catalog[translation]!,
-				}),
-				// the dimensions' labels keep their text like any other config text
-				taxonomy: config.content.taxonomy,
+				catalog: { [ONE_LOCALE]: catalog[translation]! },
 			},
 		})
 		for (const file of yamlFiles)
 			writeFileSync(join(site, file), stringifyYaml(relocalized(parseYaml(saved.get(file)!))))
-		for (const file of [...documents, ...dictionaries]) rmSync(join(site, file))
+		for (const file of [...documents, ...dictionaries, ...factcheck]) rmSync(join(site, file))
 		for (const { file, from, reference } of created)
 			writeFileSync(
 				join(site, file),
 				asReferenceDocument(saved.get(from)!, saved.get(reference), ONE_LOCALE),
 			)
 		writeFileSync(join(site, dictionaryFile), stringifyYaml(dictionary))
-		return action()
-	} finally {
-		for (const file of [...created.map(({ file }) => file), dictionaryFile])
-			rmSync(join(site, file), { force: true })
-		for (const [file, text] of saved) writeFileSync(join(site, file), text)
+		movePageFiles(site, moved)
+		return restore
+	} catch (error) {
+		restore()
+		throw error
 	}
+}
+
+// the routes of the page budget and of Lighthouse at their new addresses, once each: the pages of two
+// locales fall together
+function movePageFiles(site: string, moved: (route: string) => string): void {
+	const seen = new Set<string>()
+	const first = (route: string) => !seen.has(route) && seen.add(route)
+	const edit = <T>(file: string, change: (data: T) => T) => {
+		const target = join(site, file)
+		writeFileSync(target, stringifyYaml(change(parseYaml(readFileSync(target, 'utf8')) as T)))
+	}
+	edit<{ pages: { route: string }[] }>(PAGE_BUDGET_PATH, (budget) => ({
+		...budget,
+		pages: budget.pages
+			.map((page) => ({ ...page, route: moved(page.route) }))
+			.filter(({ route }) => first(route)),
+	}))
+	seen.clear()
+	edit<{ groups: string[][] }>(LIGHTHOUSE_PATH, (lighthouse) => ({
+		...lighthouse,
+		groups: lighthouse.groups
+			.map((group) => group.map(moved).filter(first))
+			.filter((group) => group.length > 0),
+	}))
 }
 
 export const TRANSLATIONS_METRIC = 'site-status__tone-translations'
@@ -1543,18 +1687,20 @@ const RIGHTS_PAGE = join('rights', 'index.html')
 
 // the one-locale build has every page of its locale, no directory of the demo's locales, no hreflang
 // anywhere, no translation freshness on /status/, the site's name of its language on /rights/ and the
-// page of every draft; `site` is the restored demo, whose locales the build must lack
+// page of every draft; `site` is the restored demo, whose locales the build must lack. Without the locale
+// prefix the build has no directory of its own locale either
 export function assertOneLocaleBuild(
 	dist: string,
 	site: string,
 	drafts: readonly Pick<ModuleManifest, 'id' | 'segments'>[],
+	addresses: Addresses,
 ): void {
-	assertDraftPages(dist, [ONE_LOCALE], drafts)
+	assertDraftPages(dist, [ONE_LOCALE], drafts, addresses)
 	const { locales } = loadSiteSection(site, 'content')
-	const problems = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
+	const problems = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site), addresses)
 		.filter((page) => !existsSync(join(dist, page)))
 		.map((page) => `dist lacks ${page}`)
-	for (const locale of locales)
+	for (const locale of [...locales, ...(addresses.localePrefix ? [] : [ONE_LOCALE])])
 		if (existsSync(join(dist, locale))) problems.push(`dist has ${locale}/`)
 	for (const file of htmlFiles(dist))
 		if (/\shreflang=/.test(readFileSync(join(dist, file), 'utf8')))
@@ -2020,7 +2166,7 @@ export function assertInitSite(
 	if (locales.length === 0) throw new Error('site.yaml of the site from init names no locale')
 	const missing = [
 		...SERVICE_PAGES.map((page) => join('dist', page, 'index.html')),
-		...notFoundPages(locales).map((page) => join('dist', page)),
+		...buildRoutes(locales, DEFAULT_ADDRESSES).notFoundFiles.map((page) => join('dist', page)),
 		...fonts.map((font) => join('dist', 'fonts', 'ubuntu', font)),
 	].filter((file) => !existsSync(join(site, file)))
 	if (fonts.length === 0 || missing.length > 0)
@@ -2082,10 +2228,11 @@ export function assertInitSiteEdits(site: string, runners: InitSiteRunners): voi
 		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
 	)
 	step('astro build', runners.build(site))
-	const pageFile = join('dist', locale, 'contacts', 'index.html')
+	const contacts = buildRoutes([locale], DEFAULT_ADDRESSES).path(locale, CONTACTS_SEGMENT)
+	const pageFile = join('dist', pageFileOf(contacts))
 	const page = readIfFile(join(site, pageFile)) ?? ''
 	const missing: string[] = []
-	const canonical = `<link rel="canonical" href="${INIT_EDITS.origin}/${locale}/contacts/">`
+	const canonical = `<link rel="canonical" href="${INIT_EDITS.origin}${contacts}">`
 	if (!new RegExp(`<title>[^<]*${INIT_EDITS.title}</title>`).test(page))
 		missing.push(`"site.yaml" (no ${INIT_EDITS.title} title in ${pageFile})`)
 	if (!page.includes(canonical))
@@ -2540,6 +2687,7 @@ function lockError(site: string): string | undefined {
 
 // the page of a published article of the locale with a note titled from the dictionary
 export function defaultNotePage(site: string, locale: string): string {
+	const routes = siteRoutes(loadSiteConfig(site))
 	const dir = join(site, 'src', 'content', 'articles')
 	const files = existsSync(dir) ? readdirSync(dir).sort() : []
 	for (const file of files) {
@@ -2548,7 +2696,7 @@ export function defaultNotePage(site: string, locale: string): string {
 		const front = /^---\n([\s\S]*?)\n---\n/.exec(text)
 		const data = front ? (parseYaml(front[1]!) as { slug?: string; status?: string }) : {}
 		if (data.status === 'published' && data.slug && DEFAULT_NOTE.test(text))
-			return articleHref(data.slug, locale)
+			return routes.article(data.slug, locale)
 	}
 	throw new Error(
 		`no published ${locale} article in the packed demo has a :::note without a title`,
@@ -2627,7 +2775,7 @@ export async function assertDevReloadsLock(
 	const draft = readFileSync(draftFile, 'utf8')
 	console.log('checking that astro dev of the packed demo reloads an edit of the lock')
 	const server = await startDev(site)
-	const url = `${server.origin}/${locale}/`
+	const url = `${server.origin}${siteRoutes(config).path(locale)}`
 	const noteUrl = `${server.origin}${notePath}`
 	const log = () => server.output().slice(-2000)
 	const reload = (target: string, until: (html: string) => boolean) =>
@@ -2921,16 +3069,20 @@ export function outArg(argv: readonly string[]): string | undefined {
 
 // before building, `<out>/site` is removed recursively; `<out>` itself and its other entries stay.
 // `checks: false` only installs and builds the site, for e2e in CI, whose demo-site job runs the
-// checks on the same tarball
+// checks on the same tarball; `rootAddresses` builds there the one-locale site without the locale prefix
 export async function buildPackedDemo({
 	out,
 	initPnpm = initPnpmVersion([], repositoryPackageManager()),
 	checks = true,
+	rootAddresses = false,
 }: {
 	out: string
 	initPnpm?: string
 	checks?: boolean
+	rootAddresses?: boolean
 }): Promise<string> {
+	if (rootAddresses && checks)
+		throw new Error('the demo with its pages at the root is built only without its checks')
 	mkdirSync(out, { recursive: true })
 	const work = realpathSync(out)
 	rmSync(packedSite(work), { recursive: true, force: true })
@@ -2942,6 +3094,8 @@ export async function buildPackedDemo({
 			throw new Error(
 				`${BIN} install failed in the packed demo:\n${install.output.slice(-2000)}`,
 			)
+		// the site stays so: its specs read the config and the content it was built from
+		if (rootAddresses) makeOneLocale(site, await loadDrafts(site), ONE_LOCALE_ADDRESSES.root)
 		execFileSync(siteAstroBin(site), ['build', '--root', site], { cwd: work, stdio: 'inherit' })
 		console.log(`demo built from the packed ${CORE} without its checks in ${site}`)
 		return site
@@ -2994,11 +3148,18 @@ export async function buildPackedDemo({
 		assertDraftSchemaRebuild(site, defaultLocale(loadSiteConfig(site)), build, outDir)
 	})
 	const drafts = await loadDrafts(site)
-	scratch(site, 'one-locale-dist', (build, outDir) => {
-		console.log(`building the packed demo with the one locale ${ONE_LOCALE}`)
-		expectBuilt(withOneLocale(site, drafts, build), 'the packed demo with one locale')
-		assertOneLocaleBuild(outDir, site, drafts)
-	})
+	for (const [name, addresses] of Object.entries(ONE_LOCALE_ADDRESSES))
+		scratch(site, `one-locale-${name}-dist`, (build, outDir) => {
+			const what = `the packed demo with the one locale ${ONE_LOCALE} and ${name} addresses`
+			console.log(`building ${what}`)
+			withOneLocale(site, drafts, addresses, () => {
+				expectBuilt(build(), what)
+				writeBudget(site, runSiteBin, outDir, what)
+				assertSiteGates(site, runSiteScript)
+				assertDistCheck(site, runSiteBin, outDir)
+			})
+			assertOneLocaleBuild(outDir, site, drafts, addresses)
+		})
 	scratch(site, 'switched-variants-dist', (build, outDir) =>
 		withSwitchedVariants(site, everyVariantCss(installedCore(site)), ({ picks }) => {
 			console.log(
@@ -3007,13 +3168,7 @@ export async function buildPackedDemo({
 					.join(', ')}`,
 			)
 			expectBuilt(build(), 'the packed demo with switched variants')
-			// other stylesheets weigh otherwise: this build is measured against its own budget, which
-			// the restore of the site's files drops again
-			const budget = runSiteBin(site, ['dist', 'budget', '--write', '--dist', outDir], {})
-			if (budget.status !== 0)
-				throw new Error(
-					`${BIN} dist budget --write failed on the packed demo with switched variants:\n${budget.output.slice(-2000)}`,
-				)
+			writeBudget(site, runSiteBin, outDir, 'the packed demo with switched variants')
 			assertDistCheck(site, runSiteBin, outDir)
 		}),
 	)

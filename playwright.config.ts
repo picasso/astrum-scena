@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 
 import { defineConfig, devices } from '@playwright/test'
 
-import { demoConfig } from './e2e/helpers.ts'
+import { demoConfig, href } from './e2e/helpers.ts'
 import {
 	PAGES_BINDINGS,
 	PAGES_HOST,
@@ -29,6 +29,13 @@ const isCI = !!process.env.CI
 // not 4321: a running astro dev server there injects its dev toolbar (shadow DOM) into the markup
 const PORT = 4322
 const site = packedSite(PACKED_DEMO_DIR)
+const { referenceLocale } = demoConfig.content
+
+// `pnpm test:e2e --root-addresses`: what differs there is where the pages are, so it runs one compact and
+// one wide viewport and the Pages runtime, without the baselines and the font checks of the demo's design
+const ROOT_PROJECTS = ['mobile-375', 'desktop-1440', 'pages']
+const DESIGN_SPECS = ['**/visual.spec.ts', '**/fonts.spec.ts']
+const rootAddresses = process.env.E2E_SITE_ROOT !== undefined
 
 // touch input runs only on the touch device projects, and those run nothing else
 const TOUCH_SPEC = '**/viewer-touch.spec.ts'
@@ -42,7 +49,7 @@ const viewport = (name: string, width: number, height: number) => ({
 	name,
 	use: { ...devices['Desktop Chrome'], viewport: { width, height } },
 	metadata: { width },
-	testIgnore: [TOUCH_SPEC, ...PAGES_SPECS],
+	testIgnore: [TOUCH_SPEC, ...PAGES_SPECS, ...(rootAddresses ? DESIGN_SPECS : [])],
 })
 
 // isMobile and hasTouch devices of the Chromium family: the touch spec drives swipes through CDP
@@ -84,16 +91,16 @@ export default defineConfig({
 			metadata: { width: devices['Desktop Chrome'].viewport.width },
 			testMatch: PAGES_SPECS,
 		},
-	],
+	].filter(({ name }) => !rootAddresses || ROOT_PROJECTS.includes(name)),
 	webServer: [
-		// the root redirect lives in `_redirects`, which `astro preview` ignores, so readiness waits on
-		// the reference locale's home; cwd is the build's work dir, as in the build itself.
+		// with the locale prefix the root redirect lives in `_redirects`, which `astro preview` ignores, so
+		// readiness waits on the reference locale's home; cwd is the build's work dir, as in the build itself.
 		// `--ignore-lock` keeps the server in the foreground, where Playwright owns it: run by an AI
 		// agent, astro preview otherwise detaches into a background server and the command exits at once
 		{
 			command: `${JSON.stringify(siteAstroBin(site))} preview --root ${JSON.stringify(site)} --port ${PORT} --ignore-lock`,
 			cwd: PACKED_DEMO_DIR,
-			url: `http://localhost:${PORT}/${demoConfig.content.referenceLocale}/`,
+			url: `http://localhost:${PORT}${href(referenceLocale, '')}`,
 			// always the fresh packed build, never a stale or unrelated server on the port
 			reuseExistingServer: false,
 			timeout: 60_000,
@@ -124,7 +131,7 @@ export default defineConfig({
 				),
 			].join(' '),
 			cwd: site,
-			url: `${PAGES_ORIGIN}/${demoConfig.content.referenceLocale}/contacts/`,
+			url: `${PAGES_ORIGIN}${href(referenceLocale, 'contacts')}`,
 			env: { WRANGLER_SEND_METRICS: 'false' },
 			reuseExistingServer: false,
 			timeout: 120_000,

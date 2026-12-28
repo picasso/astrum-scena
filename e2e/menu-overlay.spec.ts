@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 
 import {
+	ALBUMS_SEGMENT,
 	endsWith,
 	expectCenteredMenu,
 	href,
@@ -15,7 +16,7 @@ import {
 	textFor,
 } from './helpers.ts'
 
-const PORTFOLIO = href(referenceLocale, 'portfolio')
+const PORTFOLIO = href(referenceLocale, ALBUMS_SEGMENT)
 const ARTICLES = href(referenceLocale, 'articles')
 const articlesLabel = textFor(navRoute('articles').labels, referenceLocale)
 const labels = t(referenceLocale)

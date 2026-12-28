@@ -36,8 +36,12 @@ import { CORE_ROOT } from '../packages/core/src/core-root.ts'
 import { LOCK_REPLAY_LOG } from '../packages/core/src/dev-lock.ts'
 import { type CoreManifest, declaredSpecifiers } from '../packages/core/src/eslint.ts'
 import { CORE_DICTIONARIES, loadDictionaries } from '../packages/core/src/i18n/dictionaries.ts'
-import { DEFAULT_BUDGET_TOLERANCE } from '../packages/core/src/lib/built-site/page-budget.ts'
+import {
+	DEFAULT_BUDGET_TOLERANCE,
+	PAGE_BUDGET_PATH,
+} from '../packages/core/src/lib/built-site/page-budget.ts'
 import { everyVariantCss } from '../packages/core/src/lib/built-site/variants.ts'
+import { LIGHTHOUSE_PATH } from '../packages/core/src/lib/lighthouse.ts'
 import { readAlbumLayouts, selectVariantCss } from '../packages/core/src/lib/variant-css.ts'
 import { slugCollisions } from '../packages/core/src/modules/collisions.ts'
 import { coursesModule } from '../packages/core/src/modules/courses/manifest.ts'
@@ -62,6 +66,7 @@ import {
 	assertCoreVersionGate,
 	assertDemoImages,
 	assertDemoPages,
+	assertDemoRoutes,
 	assertDevReloadsLock,
 	assertDistCheck,
 	assertDraftPages,
@@ -99,6 +104,7 @@ import {
 	CORE_VERSION_PROBE,
 	coreWrittenFiles,
 	defaultNotePage,
+	DEMO_ROUTES_FILE,
 	type DemoAlbum,
 	DEV_RELOAD_INVALID_KEY,
 	DEV_RELOAD_INVALID_TITLE,
@@ -143,6 +149,7 @@ import {
 	missingDocs,
 	missingLegalFiles,
 	ONE_LOCALE,
+	ONE_LOCALE_ADDRESSES,
 	ONE_LOCALE_NAME,
 	openMigrationConfig,
 	outArg,
@@ -571,18 +578,18 @@ describe('switched variants', () => {
 	})
 })
 describe('expectedCorePages', () => {
-	it('expects the home, portfolio, articles, courses and contacts of every locale, then rights, status and the not-found pages', () => {
+	it('expects the home, articles, courses, contacts and albums of every locale, then rights, status and the not-found pages', () => {
 		expect(expectedCorePages(['en', 'ru'])).toEqual([
 			'en/index.html',
-			'en/portfolio/index.html',
 			'en/articles/index.html',
 			'en/courses/index.html',
 			'en/contacts/index.html',
+			'en/portfolio/index.html',
 			'ru/index.html',
-			'ru/portfolio/index.html',
 			'ru/articles/index.html',
 			'ru/courses/index.html',
 			'ru/contacts/index.html',
+			'ru/portfolio/index.html',
 			'rights/index.html',
 			'status/index.html',
 			'404.html',
@@ -609,6 +616,42 @@ describe('expectedDemoPages', () => {
 			'ru/portfolio/dunes/dawn/index.html',
 			'ru/portfolio/dunes/dusk/index.html',
 		])
+	})
+})
+
+describe('assertDemoRoutes', () => {
+	const recorded = readFileSync(DEMO_ROUTES_FILE, 'utf8').split('\n').filter(Boolean)
+	const files = (routes: readonly string[]) =>
+		emptyPages(
+			routes.map((route) => (route.endsWith('/') ? `${route}index.html` : route).slice(1)),
+		)
+
+	it('records an album, a photo, a course and a page of every kind', () => {
+		const routes = recorded.join('\n')
+		for (const route of [
+			/^\/en\/portfolio\/[^/]+\/$/m,
+			/^\/ru\/portfolio\/[^/]+\/[^/]+\/$/m,
+			/^\/en\/courses\/[^/]+\/$/m,
+			/^\/en\/articles\/[^/]+\/$/m,
+			/^\/rights\/$/m,
+			/^\/404\.html$/m,
+		])
+			expect(routes).toMatch(route)
+	})
+
+	it('passes the recorded pages and names a lost and a new one', () => {
+		withDist(files(recorded), (dist) => expect(() => assertDemoRoutes(dist)).not.toThrow())
+		const moved = recorded.map((route) => route.replace('/en/portfolio/', '/en/albums/'))
+		withDist(files(moved), (dist) => {
+			expect(() => assertDemoRoutes(dist)).toThrow('lost /en/portfolio/\n')
+			expect(() => assertDemoRoutes(dist)).toThrow('new /en/albums/\n')
+		})
+	})
+
+	it('fails on an empty record', () => {
+		withDist(files(recorded), (dist) =>
+			expect(() => assertDemoRoutes(dist, [])).toThrow('lists no page'),
+		)
 	})
 })
 
@@ -1225,7 +1268,7 @@ describe('the demo without the courses module', () => {
 		withDemoCopy((site) => {
 			const { taxonomy } = loadSiteConfig(site).content
 			expect(Object.keys(taxonomy.dimensions)).not.toEqual([])
-			withOneLocale(site, [], () => {
+			withOneLocale(site, [], ONE_LOCALE_ADDRESSES.prefixed, () => {
 				expect(loadSiteConfig(site).content.taxonomy).toEqual({
 					...taxonomy,
 					dimensions: Object.fromEntries(
@@ -1302,10 +1345,27 @@ describe('the demo with one locale', () => {
 			const { locales } = loadSiteSection(site, 'content')
 			const before = snapshot(site)
 			const russian = readFileSync(join(site, 'src/content/legal/rights.ru.md'), 'utf8')
-			withOneLocale(site, drafts, () => {
+			withOneLocale(site, drafts, ONE_LOCALE_ADDRESSES.root, () => {
 				const config = loadSiteConfig(site)
 				expect(config.content.locales).toEqual([ONE_LOCALE])
 				expect(config.content.referenceLocale).toBe(ONE_LOCALE)
+				expect(config.addresses).toEqual({ localePrefix: false, albumsSegment: 'albums' })
+				const segments = config.menu.items.map(({ segment }) => segment)
+				expect(segments).toContain('albums')
+				expect(segments).not.toContain('portfolio')
+				// the routes the gates of the site read move with the pages, the two home pages as one
+				const budget = parseYaml(readFileSync(join(site, PAGE_BUDGET_PATH), 'utf8')) as {
+					pages: { route: string }[]
+				}
+				const budgetRoutes = budget.pages.map(({ route }) => route)
+				expect(budgetRoutes.filter((route) => route === '/')).toHaveLength(1)
+				expect(budgetRoutes.some((route) => route.startsWith('/albums/'))).toBe(true)
+				const lighthouse = parseYaml(readFileSync(join(site, LIGHTHOUSE_PATH), 'utf8')) as {
+					groups: string[][]
+				}
+				expect(lighthouse.groups.flat()).toContain('/contacts/')
+				for (const route of [...budgetRoutes, ...lighthouse.groups.flat()])
+					expect(route).not.toMatch(/^\/(?:en|ru|de|portfolio)\//)
 				// the catalog also keeps the language of the service pages
 				expect(Object.keys(config.content.catalog)).toEqual([
 					ONE_LOCALE,
@@ -1363,7 +1423,7 @@ describe('the demo with one locale', () => {
 		withDemoCopy((site) => {
 			const before = snapshot(site)
 			expect(() =>
-				withOneLocale(site, [], () => {
+				withOneLocale(site, [], ONE_LOCALE_ADDRESSES.prefixed, () => {
 					throw new Error('spawn failed')
 				}),
 			).toThrow('spawn failed')
@@ -1376,18 +1436,49 @@ describe('the demo with one locale', () => {
 
 	it('requires the page of every draft in its locale', () => {
 		withDemoCopy((site) => {
-			const pages = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
+			const pages = expectedDemoPages(
+				[ONE_LOCALE],
+				loadDemoAlbums(site),
+				ONE_LOCALE_ADDRESSES.prefixed,
+			)
 			const built = {
 				...emptyPages(pages),
 				'rights/index.html': `<h2>${ONE_LOCALE_NAME}</h2>`,
 			}
 			withDist({ ...built, [gearPage]: '' }, (dist) =>
-				expect(() => assertOneLocaleBuild(dist, site, GEAR)).not.toThrow(),
+				expect(() =>
+					assertOneLocaleBuild(dist, site, GEAR, ONE_LOCALE_ADDRESSES.prefixed),
+				).not.toThrow(),
 			)
 			withDist(built, (dist) =>
-				expect(() => assertOneLocaleBuild(dist, site, GEAR)).toThrow(
-					`dist lacks draft pages: ${gearPage}`,
-				),
+				expect(() =>
+					assertOneLocaleBuild(dist, site, GEAR, ONE_LOCALE_ADDRESSES.prefixed),
+				).toThrow(`dist lacks draft pages: ${gearPage}`),
+			)
+		})
+	})
+
+	it('finds a directory of the locale in the build without the locale prefix', () => {
+		withDemoCopy((site) => {
+			const pages = expectedDemoPages(
+				[ONE_LOCALE],
+				loadDemoAlbums(site),
+				ONE_LOCALE_ADDRESSES.root,
+			)
+			expect(pages).toEqual(expect.arrayContaining(['index.html', 'albums/index.html']))
+			const built = {
+				...emptyPages([...pages, 'site-gear/index.html']),
+				'rights/index.html': `<h2>${ONE_LOCALE_NAME}</h2>`,
+			}
+			withDist(built, (dist) =>
+				expect(() =>
+					assertOneLocaleBuild(dist, site, GEAR, ONE_LOCALE_ADDRESSES.root),
+				).not.toThrow(),
+			)
+			withDist({ ...built, [`${ONE_LOCALE}/index.html`]: '' }, (dist) =>
+				expect(() =>
+					assertOneLocaleBuild(dist, site, GEAR, ONE_LOCALE_ADDRESSES.root),
+				).toThrow(`dist has ${ONE_LOCALE}/`),
 			)
 		})
 	})
@@ -1395,7 +1486,11 @@ describe('the demo with one locale', () => {
 	it('finds an hreflang, a locale of the demo, the translation metric, a missing page or a missing language name in the build', () => {
 		withDemoCopy((site) => {
 			const { locales } = loadSiteSection(site, 'content')
-			const pages = expectedDemoPages([ONE_LOCALE], loadDemoAlbums(site))
+			const pages = expectedDemoPages(
+				[ONE_LOCALE],
+				loadDemoAlbums(site),
+				ONE_LOCALE_ADDRESSES.prefixed,
+			)
 			const status = 'status/index.html'
 			const rights = 'rights/index.html'
 			withDist(
@@ -1404,7 +1499,10 @@ describe('the demo with one locale', () => {
 					[status]: '<span class="site-status__metric-value">',
 					[rights]: `<h2>${ONE_LOCALE_NAME}</h2>`,
 				},
-				(dist) => expect(() => assertOneLocaleBuild(dist, site, GEAR)).not.toThrow(),
+				(dist) =>
+					expect(() =>
+						assertOneLocaleBuild(dist, site, GEAR, ONE_LOCALE_ADDRESSES.prefixed),
+					).not.toThrow(),
 			)
 			withDist(
 				{
@@ -1418,7 +1516,9 @@ describe('the demo with one locale', () => {
 					[gearPage]: '',
 				},
 				(dist) =>
-					expect(() => assertOneLocaleBuild(dist, site, GEAR)).toThrow(
+					expect(() =>
+						assertOneLocaleBuild(dist, site, GEAR, ONE_LOCALE_ADDRESSES.prefixed),
+					).toThrow(
 						[
 							'the packed demo with one locale:',
 							`dist lacks ${ONE_LOCALE}/privacy/index.html`,

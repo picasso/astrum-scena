@@ -1,17 +1,23 @@
 import { expect, type Page, test } from '@playwright/test'
 
-import { localePathPrefix } from '../packages/core/src/config/locale-schema.ts'
 import { parseGalleryProps } from '../packages/core/src/lib/blocks/gallery/schema.ts'
 import { RIGHTS_PATH } from '../packages/core/src/lib/content/routes.ts'
 import { albums, articleGalleries, firstDocument, galleryPool, photoIdOfImage } from './content.ts'
-import { demoConfig, escapeRegExp, href, locales, otherLocale, referenceLocale } from './helpers.ts'
+import {
+	ALBUMS_SEGMENT,
+	demoConfig,
+	escapeRegExp,
+	href,
+	locales,
+	otherLocale,
+	referenceLocale,
+	routes,
+} from './helpers.ts'
 
 // the promo shows only what the page has not shown yet; the invariant is checked without knowing the
 // algorithm or the corpus: footer photo ids never intersect the ids of every other image on the page.
 // With `recentWorks: off` there is no promo and the spec is skipped
 test.skip(demoConfig.footer.recentWorks === 'off', 'footer promo is switched off in site.yaml')
-
-const LOCALE_PREFIX = localePathPrefix(locales)
 
 const [firstAlbum] = albums
 const PHOTO_COUNT = new Set(albums.flatMap((album) => album.photos.map((photo) => photo.id))).size
@@ -31,7 +37,7 @@ const SECOND_LOCALE = otherLocale(referenceLocale) ?? referenceLocale
 const ROUTES = [
 	...albums.map((album, index) => album.href(locales[index % locales.length]!)),
 	firstAlbum!.photos[0]!.href(referenceLocale),
-	href(referenceLocale, 'portfolio'),
+	href(referenceLocale, ALBUMS_SEGMENT),
 	href(referenceLocale, 'articles'),
 	promoArticle.href(referenceLocale),
 	href(referenceLocale, 'contacts'),
@@ -73,7 +79,7 @@ test.describe('footer promo', () => {
 		await page.goto(firstAlbum!.href(referenceLocale))
 		const hrefs = await promoHrefs(page)
 		expect(hrefs.length).toBeGreaterThan(0)
-		const portfolio = escapeRegExp(href(referenceLocale, 'portfolio'))
+		const portfolio = escapeRegExp(href(referenceLocale, ALBUMS_SEGMENT))
 		for (const link of hrefs) {
 			expect(link).toMatch(new RegExp(`^${portfolio}[a-z0-9-]+/[a-z0-9-]+/$`))
 			expect(link.startsWith(firstAlbum!.href(referenceLocale))).toBe(false)
@@ -83,7 +89,9 @@ test.describe('footer promo', () => {
 	test('every locale of one page shows the same set', async ({ page }) => {
 		const setOf = async (route: string) => {
 			await page.goto(route)
-			return (await promoHrefs(page)).map((link) => link.replace(LOCALE_PREFIX, ''))
+			return (await promoHrefs(page)).map((link) =>
+				routes.switchLocale(link, referenceLocale),
+			)
 		}
 		const sets: string[][] = []
 		for (const lang of locales) sets.push(await setOf(firstAlbum!.href(lang)))
@@ -98,7 +106,7 @@ test.describe('footer promo', () => {
 			const hrefs = await promoHrefs(page)
 			sets.add(
 				hrefs
-					.map((link) => link.replace(LOCALE_PREFIX, ''))
+					.map((link) => routes.switchLocale(link, referenceLocale))
 					.sort()
 					.join(','),
 			)

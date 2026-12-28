@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { photoIdOfImage } from './content.ts'
-import { demoConfig, href, referenceLocale } from './helpers.ts'
+import { ALBUMS_SEGMENT, demoConfig, href, referenceLocale } from './helpers.ts'
 
 // the photos a site assigns to its index pages and its contacts page: the banner of each index that
 // has one, and the image beside the contact form. Every id comes from the demo's site.yaml
@@ -9,7 +9,7 @@ const lang = referenceLocale
 const { surfaces } = demoConfig.banners
 
 const BANNERS = [
-	['portfolio', surfaces.portfolioIndex],
+	[ALBUMS_SEGMENT, surfaces.portfolioIndex],
 	['articles', surfaces.articlesIndex],
 	['contacts', surfaces.contacts],
 	['courses', demoConfig.modules.courses?.banner],

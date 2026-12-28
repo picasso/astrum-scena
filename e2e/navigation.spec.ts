@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 
 import { switcherDisplay } from '../packages/core/src/config/language-switcher.ts'
-import { pageHref, RIGHTS_PATH, STATUS_PATH } from '../packages/core/src/lib/content/routes.ts'
+import { RIGHTS_PATH, STATUS_PATH } from '../packages/core/src/lib/content/routes.ts'
 import { documents, draftCourseSlugs, firstDocument } from './content.ts'
 import {
+	ALBUMS_SEGMENT,
 	DEMO_ROOT,
 	demoConfig,
 	endsWith,
@@ -23,6 +24,7 @@ import {
 	overlayPanel,
 	referenceLocale,
 	type RouteDef,
+	routes,
 	siteTitle,
 	switchLanguageVia,
 	t,
@@ -76,7 +78,7 @@ for (const lang of locales) {
 		await page.goto(href(lang, 'contacts'))
 		await expect(page.locator('.contact-form__subheading-copy a')).toHaveAttribute(
 			'href',
-			pageHref('privacy', lang),
+			routes.page('privacy', lang),
 		)
 	})
 }
@@ -210,8 +212,8 @@ test.describe('desktop top-menu current section', () => {
 	test('exposes one exact accessible name per link and is keyboard focusable', async ({
 		page,
 	}) => {
-		await page.goto(href(referenceLocale, 'portfolio'))
-		const link = sectionLink(page, 'portfolio')
+		await page.goto(href(referenceLocale, ALBUMS_SEGMENT))
+		const link = sectionLink(page, ALBUMS_SEGMENT)
 		await expect(link).toHaveCount(1)
 		await link.focus()
 		await expect(link).toBeFocused()
@@ -223,14 +225,14 @@ test('switches language while keeping the current section', async ({ page }) => 
 	const second = otherLocale(referenceLocale)
 	test.skip(!second, 'a one-locale site has no language switcher')
 	languageSwitchPlaceOrSkip()
-	await page.goto(href(referenceLocale, 'portfolio'))
+	await page.goto(href(referenceLocale, ALBUMS_SEGMENT))
 
 	for (const [from, to] of [
 		[referenceLocale, second!],
 		[second!, referenceLocale],
 	] as const) {
 		await switchLanguageVia(page, from, to)
-		await expect(page).toHaveURL(endsWith(href(to, 'portfolio')))
+		await expect(page).toHaveURL(endsWith(href(to, ALBUMS_SEGMENT)))
 		await expect(page.locator('html')).toHaveAttribute('lang', to)
 		await expect(
 			page.getByRole('heading', { level: 1, name: t(to)('nav.portfolio') }),
@@ -247,7 +249,7 @@ test('switches language through the footer switcher', async ({ page }) => {
 		!switcherDisplay(demoConfig.footer.lang, false),
 		'footer.lang is off: the footer has no language switcher',
 	)
-	await page.goto(href(referenceLocale, 'portfolio'))
+	await page.goto(href(referenceLocale, ALBUMS_SEGMENT))
 
 	for (const [from, to] of [
 		[referenceLocale, second!],
@@ -259,7 +261,7 @@ test('switches language through the footer switcher', async ({ page }) => {
 			.getByRole('navigation', { name: t(from)('nav.language.label'), exact: true })
 			.evaluateAll((navs) => navs.forEach((nav) => nav.remove()))
 		await switchLanguageVia(page, from, to, 'footer')
-		await expect(page).toHaveURL(endsWith(href(to, 'portfolio')))
+		await expect(page).toHaveURL(endsWith(href(to, ALBUMS_SEGMENT)))
 		await expect(page.locator('html')).toHaveAttribute('lang', to)
 	}
 })
@@ -350,10 +352,17 @@ test.describe('document SEO', () => {
 							link.getAttribute('href'),
 						]),
 					)
-				expect(alternates).toEqual([
-					...locales.map((locale) => [locale, absolute(document.href(locale))]),
-					['x-default', absolute(document.href(locales[0]))],
-				])
+				expect(alternates).toEqual(
+					locales.length > 1
+						? [
+								...locales.map((locale) => [
+									locale,
+									absolute(document.href(locale)),
+								]),
+								['x-default', absolute(document.href(locales[0]))],
+							]
+						: [],
+				)
 			})
 		}
 	}
