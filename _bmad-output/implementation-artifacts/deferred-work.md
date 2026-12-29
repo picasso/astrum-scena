@@ -86,3 +86,7 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Опубликованная страница «О нас» с restore на этапе `awaiting-images` проходит `decisions:check`, хотя у фото нет картинок в активном релизе и сборка упадёт.
   evidence: Codex-ревью 0.14.3; `packages/migrate-wp/src/decisions.ts`, ветка `aboutMedia`, так было и до 0.14.3. У `documentMedia` такая проверка есть.
   target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Отчёт импорта не называет ссылки текстов на страницы, которых на новом сайте не будет (исключённые или пропущенные): он говорит только «authored links preserved» и их число. Владелец узнаёт о них при публикации.
+  evidence: Пробный импорт сайта №2 на 0.14.3, 2026-12-29: семь таких ссылок на двух страницах, их назвал `dist check` после публикации. На черновиках сборка зелёная, поэтому импорту это не мешает.
+  target: backlog
