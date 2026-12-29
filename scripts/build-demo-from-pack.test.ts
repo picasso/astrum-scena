@@ -3480,6 +3480,7 @@ describe('the packed migrate-wp', () => {
 		openCheck: ok(
 			`check skills OK (9 skills, 4 agents of core ${VERSION}; ${MIGRATE_WP} ${VERSION}: 1 skills)\ncheck core-version OK (x)`,
 		),
+		openFormat: ok('All matched files use Prettier code style!'),
 		openCommand: ok('errata:check OK\n  corrections: 1'),
 		closedCheck: failed(
 			`check core-version FAIL:\n  ${MIGRATE_WP} ${VERSION} is installed, but ${CLOSED}`,
@@ -3499,6 +3500,7 @@ describe('the packed migrate-wp', () => {
 		const problems = migrationPhaseProblems(
 			{
 				...phase,
+				openFormat: failed('[warn] .claude/skills/import-wp/SKILL.md'),
 				openCommand: failed('errata:check FAIL: cannot read errata.yaml'),
 				closedCommand: ok('errata:check OK'),
 				closedInstall: failed(
@@ -3509,21 +3511,23 @@ describe('the packed migrate-wp', () => {
 			[VERSION, undefined],
 			VERSION,
 		)
-		expect(problems).toHaveLength(5)
+		expect(problems).toHaveLength(6)
 		expect(problems[0]).toContain(
 			`import-wp is not installed into .agents/skills and .claude/skills with the stamp ${VERSION}`,
 		)
-		expect(problems[1]).toContain(
+		expect(problems[1]).toContain('Prettier on the skills in the open phase: expected exit 0')
+		expect(problems[1]).toContain('.claude/skills/import-wp/SKILL.md')
+		expect(problems[2]).toContain(
 			'astrum-scena-migrate-wp errata:check in the open phase: expected exit 0',
 		)
-		expect(problems[1]).toContain(JSON.stringify('corrections: 1'))
-		expect(problems[2]).toContain('astrum-scena install in the closed phase: expected exit 1')
-		expect(problems[2]).toContain(JSON.stringify(RESOLVE_HINT))
-		expect(problems[3]).toContain(
+		expect(problems[2]).toContain(JSON.stringify('corrections: 1'))
+		expect(problems[3]).toContain('astrum-scena install in the closed phase: expected exit 1')
+		expect(problems[3]).toContain(JSON.stringify(RESOLVE_HINT))
+		expect(problems[4]).toContain(
 			'astrum-scena-migrate-wp in the closed phase: expected exit 1',
 		)
-		expect(problems[4]).toContain('astrum-scena check with import-wp left: expected exit 1')
-		expect(problems[4]).toContain(JSON.stringify(left('.claude/skills')))
+		expect(problems[5]).toContain('astrum-scena check with import-wp left: expected exit 1')
+		expect(problems[5]).toContain(JSON.stringify(left('.claude/skills')))
 	})
 
 	it('fails a bin that does not run, with its output', () => {

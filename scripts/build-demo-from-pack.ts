@@ -339,12 +339,13 @@ export function closedMigrationConfig(text: string): string {
 	return document.toString()
 }
 
-// the runs of the migration phase of the packed site: the install, the gates and a migrate-wp command
-// while it is open, the gates, the install and a migrate-wp command once it is closed, then the gates
+// the runs of the migration phase of the packed site: the install, the gates, the site's Prettier on
+// the installed skills and a migrate-wp command while it is open, the gates, the install and a migrate-wp command once it is closed, then the gates
 // with the package removed and its skill left, and with both removed
 export type MigrationPhaseRuns = {
 	openInstall: BuildResult
 	openCheck: BuildResult
+	openFormat: BuildResult
 	openCommand: BuildResult
 	closedCheck: BuildResult
 	closedInstall: BuildResult
@@ -386,6 +387,7 @@ export function migrationPhaseProblems(
 		`${MIGRATE_WP} ${version}: 1 skills)`,
 		'check core-version OK',
 	)
+	expect('Prettier on the skills in the open phase', runs.openFormat, 0)
 	expect(
 		`${MIGRATE_WP_BIN} errata:check in the open phase`,
 		runs.openCommand,
@@ -432,7 +434,7 @@ export function migrationPhaseProblems(
 // migrate-wp as a site gets it for its migration phase: its tarball and the core's installed in a copy
 // of the packed demo beside it, outside any workspace, where its bin lists every subcommand. The site
 // then goes through the phase: with a migration section and an errata log, install puts import-wp in
-// with the version stamp, the gates pass and errata:check reads the site through the packed core;
+// with the version stamp, the gates and the site's Prettier pass and errata:check reads the site through the packed core;
 // closed, the gates, the install and every migrate-wp command fail; with the package removed the
 // stamped skill left behind fails the gates, and with both removed they pass
 export function assertMigrateWpPacked(work: string, site: string): void {
@@ -490,6 +492,7 @@ export function assertMigrateWpPacked(work: string, site: string): void {
 		return existsSync(file) ? stampVersion(readFileSync(file, 'utf8')) : undefined
 	})
 	const openCheck = bin(['check'])
+	const openFormat = runSiteTool(migration, 'prettier', ['--check', ...SKILL_ROOTS])
 	const openCommand = migrateWp(['errata:check'])
 	writeFileSync(config, closedMigrationConfig(readFileSync(config, 'utf8')))
 	resolveConfig('closed')
@@ -513,6 +516,7 @@ export function assertMigrateWpPacked(work: string, site: string): void {
 		{
 			openInstall,
 			openCheck,
+			openFormat,
 			openCommand,
 			closedCheck,
 			closedInstall,

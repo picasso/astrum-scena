@@ -7,6 +7,16 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.14.4] - 2026-12-29
+
+### Fixed
+
+- A site that installs `@picasso-ai/astrum-scena-migrate-wp` keeps its `format:check` green: the Prettier preset leaves the skill `import-wp` as `astrum-scena install` writes it, like the skills of the core.
+
+### Changed
+
+- The upgrade guide says what to do when pnpm refuses a release younger than a day.
+
 ## [0.14.3] - 2026-12-29
 
 ### Added
