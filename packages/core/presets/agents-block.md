@@ -17,6 +17,9 @@ schemas and the `astrum-scena` command line. The rules below come with the core 
   of the core's CI check every message with `astrum-scena commit-msg`.
 - When something doesn't work, **don't fix silently**: describe the problem, propose 2–3 options with
   trade-offs, and say which you recommend.
+- A gap or a bug of the core or of `astrum-scena-migrate-wp` is never worked around in the site, by a
+  local patch, a copied file or a one-off script: it is fixed in the core's repository, and the site
+  is upgraded to the release with the fix. Whoever does not maintain the core opens an issue there.
 - A finding listed in the core's accepted findings or in the site's `accepted-findings.yaml` is an
   owner decision: do not fix it and do not report it. Report a new finding; only the owner writes a
   record into the registry.
