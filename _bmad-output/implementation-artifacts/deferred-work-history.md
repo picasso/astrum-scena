@@ -1043,3 +1043,8 @@
   evidence: Повтор ретро эпика 8 (N2), `packages/migrate-wp/src/decisions-gate.ts:12-13,36-41`, `decisions.ts:558`, `skills/import-wp/SKILL.md:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2.
   target: backlog
   closed_by: spec-1-2-import-without-known-blockers.md -- 0.13.1, спека в репо сайта №2
+- source_spec: `spec-1-2-import-without-known-blockers.md` (спека в репо сайта №2)
+  summary: `decisions:check` не проверяет, что пара `action` и `canonical.collection` допустима для группы (альбомы, вложения, статьи, страницы): такой контракт проходит сверку, а `import` останавливается на первом решении с «Unhandled … decision».
+  evidence: Codex-ревью 0.13.1 (blind и edge-case); `packages/migrate-wp/src/full-mapping.ts` бросает ошибку в `buildDocuments` и `buildFullMapping`, `reconcileDecisions` в `decisions.ts` пару не смотрит; так было и до 0.13.1. Ошибка громкая и называет решение, но `import` показывает их по одной.
+  target: backlog
+  closed_by: spec-v0-14-3-import-without-workarounds.md
