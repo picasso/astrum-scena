@@ -16,7 +16,15 @@ import {
 	serializeImagePublicConfig,
 } from '../../lib/images/public-config.ts'
 import { loadDrafts } from '../../modules/drafts.ts'
-import { AGENT_ROOTS, readCoreBundle, SKILL_ROOTS } from './bundle.ts'
+import {
+	AGENT_ROOTS,
+	filesUnder,
+	readCoreBundle,
+	SKILL_ROOTS,
+	SKILLS_DIR,
+	stamped,
+	subdirectories,
+} from './bundle.ts'
 import { HOOK_FILE } from './commit-msg-hook.ts'
 
 // a site's Prettier on the core's preset leaves the files the core's commands write as they are
@@ -57,6 +65,18 @@ const bundleFiles = bundle.items.flatMap((item) =>
 		file: item.kind === 'file' ? item.sitePath : `${item.sitePath}/${file}`,
 		text,
 	})),
+)
+
+// the skills migrate-wp ships, which install puts into a site beside the core's, by the same paths
+const migrationSkillsDir = path.resolve(CORE_ROOT, '..', 'migrate-wp', SKILLS_DIR)
+const migrationSkills = subdirectories(migrationSkillsDir)
+const migrationFiles = SKILL_ROOTS.flatMap((root) =>
+	migrationSkills.flatMap((skill) =>
+		[...filesUnder(path.join(migrationSkillsDir, skill))].map(([file, text]) => ({
+			file: `${root}/${skill}/${file}`,
+			text: stamped(file, text, bundle.version),
+		})),
+	),
 )
 
 // the options the site's Prettier formats `file` of `root` with; undefined for a file it does not format
@@ -100,6 +120,13 @@ describe('the Prettier preset on the files the core writes', () => {
 				])
 	})
 
+	it('leaves the skills of migrate-wp as install writes them', async () => {
+		expect(migrationFiles.length).toBeGreaterThan(0)
+		for (const root of [site, workspaceSite, extending])
+			for (const { file, text } of migrationFiles)
+				expect([root, file, await survives(file, text, root)]).toEqual([root, file, true])
+	})
+
 	it('formats a skill of the site', async () => {
 		const text = '#   My skill\n\n*   one\n'
 		for (const root of SKILL_ROOTS) {
@@ -108,13 +135,13 @@ describe('the Prettier preset on the files the core writes', () => {
 		}
 	})
 
-	it('names the skills and agents of the core under the roots install writes them to', () => {
+	it('names the skills and agents of the packages under the roots install writes them to', () => {
 		const pragma = preset.overrides.find((override) => 'requirePragma' in override.options)
 		expect(pragma?.files).toEqual([
 			'site.lock.yaml',
 			'pnpm-lock.yaml',
 			...SKILL_ROOTS.flatMap((root) =>
-				bundle.skills.map((skill) => `**/${root}/${skill}/**`),
+				[...bundle.skills, ...migrationSkills].map((skill) => `**/${root}/${skill}/**`),
 			),
 			...bundleFiles
 				.map(({ file }) => file)

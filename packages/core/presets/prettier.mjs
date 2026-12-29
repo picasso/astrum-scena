@@ -26,15 +26,21 @@ const packageEntries = (dir, directories) =>
 const CORE_SKILL_ROOTS = ['.agents/skills', '.claude/skills']
 const CORE_AGENT_ROOT = '.claude/agents'
 
+// the skills of migrate-wp, which install stamps and the gates compare the same way: the package is in a
+// site only while its migration runs, so the preset names them and cannot read them from it
+const MIGRATION_SKILLS = ['import-wp']
+
 // the files the core's commands write and its gates compare byte for byte, which Prettier formats only
 // with a pragma they never carry: the config lock, pnpm's lockfile, and the stamped skills and agents
-// of the core (a site's own skill is formatted); the Codex agents are TOML, which Prettier skips. The
-// paths match at any depth, since a workspace's config sits above the site root
+// of the core and migrate-wp (a site's own skill is formatted); the Codex agents are TOML, which
+// Prettier skips. The paths match at any depth, since a workspace's config sits above the site root
 const coreWrittenFiles = [
 	'site.lock.yaml',
 	'pnpm-lock.yaml',
 	...CORE_SKILL_ROOTS.flatMap((root) =>
-		packageEntries('../skills/', true).map((skill) => `**/${root}/${skill}/**`),
+		[...packageEntries('../skills/', true), ...MIGRATION_SKILLS].map(
+			(skill) => `**/${root}/${skill}/**`,
+		),
 	),
 	...packageEntries('../agents/claude/', false).map((agent) => `**/${CORE_AGENT_ROOT}/${agent}`),
 ]
