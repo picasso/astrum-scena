@@ -32,6 +32,8 @@
 	"astrum-scena check layout-tokens --root <dir>",
 	"astrum-scena check lighthouse-config",
 	"astrum-scena check lighthouse-config --root <dir>",
+	"astrum-scena check migration-data",
+	"astrum-scena check migration-data --root <dir>",
 	"astrum-scena check page-budget",
 	"astrum-scena check page-budget --root <dir>",
 	"astrum-scena check pages",

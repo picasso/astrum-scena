@@ -43,6 +43,7 @@
 		"check:page-budget": "pnpm --filter astrum-scena-demo check:page-budget",
 		"check:lighthouse-config": "pnpm --filter astrum-scena-demo check:lighthouse-config",
 		"check:accepted-findings": "pnpm --filter astrum-scena-demo check:accepted-findings",
+		"check:migration-data": "pnpm --filter astrum-scena-demo check:migration-data",
 		"check:code-comments": "node --experimental-strip-types scripts/check-code-comments.ts",
 		"check:addresses": "node --experimental-strip-types scripts/check-addresses.ts",
 		"check:taxonomy-readers": "node --experimental-strip-types scripts/check-taxonomy-readers.ts",

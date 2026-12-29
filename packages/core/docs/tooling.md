@@ -63,8 +63,10 @@ sources from the installed package:
   version, and once `migration.closed` is `true` a package of the migration phase is not installed
   at all), `page-budget` (`page-budget.yaml` parses and records the CSS and JS weight of each of its
   pages; a page without numbers, as `init` writes it, names `astrum-scena dist budget --write`) and
-  `lighthouse-config` (`lighthouse.yaml` parses) and `accepted-findings` (the core list and the
-  optional `accepted-findings.yaml` of the site parse). The SHA is not matched against the tag, and the skills
+  `lighthouse-config` (`lighthouse.yaml` parses), `accepted-findings` (the core list and the
+  optional `accepted-findings.yaml` of the site parse) and `migration-data` (while the migration phase is
+  open, no file of `migration.dataDir` and `migration.reportsDir` holds an email address; it names the
+  file and the line, never the address). The SHA is not matched against the tag, and the skills
   stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
   pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
 - `astrum-scena dist check [--dist <dir>]` checks the built site, which the gates cannot, since they
