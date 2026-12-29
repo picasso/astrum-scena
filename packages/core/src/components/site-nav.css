@@ -44,7 +44,7 @@
 
 	/* data-current-section, not aria-current, so nested routes also look active. */
 	nav[aria-label='Primary'] .top-menu-link[data-current-section] {
-		color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	nav[aria-label='Primary'] .top-menu-link:hover,

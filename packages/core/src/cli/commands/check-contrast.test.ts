@@ -66,6 +66,98 @@ it('fails a pair below 4.5:1 with the theme, the pair, the file and the ratio', 
 	)
 })
 
+it('names the pairs of the optional tokens the theme sets', async () => {
+	const withToken = (color: string) =>
+		theme('#9f5a26').replace(
+			'@theme {',
+			`@theme {\n\t--color-footer-link: ${color};\n\t--color-footer-link-hover: #ffffff;`,
+		)
+	write(
+		'site/src/theme/theme.css',
+		withToken('#ffffff').replace(
+			"[data-theme='light'] {",
+			"[data-theme='light'] {\n\t--color-footer-link: #000000;\n\t--color-footer-link-hover: #000000;",
+		),
+	)
+	const passed = await run()
+	expect(passed.status, passed.stderr).toBe(0)
+	expect(passed.stdout).toContain(
+		'check contrast OK (10 pairs: 3 in dark and light of src/theme/theme.css, and those the theme adds: --color-footer-link on --color-surface, --color-footer-link-hover on --color-surface)',
+	)
+
+	write('site/src/theme/theme.css', withToken('#363636'))
+	const failed = await run()
+	expect(failed.status).toBe(1)
+	expect(failed.stderr).toContain(
+		'  - src/theme/theme.css: dark --color-footer-link on --color-surface: 1.00:1, below 4.5:1',
+	)
+})
+
+it('fails a button whose one color of its own does not read with the default other', async () => {
+	write(
+		'site/src/theme/theme.css',
+		theme('#9f5a26').replace(
+			'@theme {',
+			'@theme {\n\t--color-shade: #000000;\n\t--color-paper: #ffffff;\n\t--cf-button-bg: #fb8f3d;',
+		),
+	)
+	const result = await run()
+	expect(result.status).toBe(1)
+	expect(result.stderr).toContain(
+		'  - src/theme/theme.css: dark --color-paper on --cf-button-bg: 2.30:1, below 4.5:1',
+	)
+})
+
+const acceptedIn = (themes: string[], text: string, background: string) =>
+	`schemaVersion: 1
+findings:
+${themes
+	.map(
+		(name) => `    - check: contrast
+      theme: ${name}
+      text: ${text}
+      background: ${background}
+      reason: an owner decision of this fixture
+`,
+	)
+	.join('')}`
+
+it('accepts a pair on a shaded background by its two tokens', async () => {
+	write(
+		'site/src/theme/theme.css',
+		theme('#9f5a26').replace(
+			'@theme {',
+			'@theme {\n\t--color-shade: #000000;\n\t--color-hero-heading: #777777;',
+		),
+	)
+	write(
+		'site/accepted-findings.yaml',
+		acceptedIn(['dark', 'light'], '--color-hero-heading', '--color-surface'),
+	)
+	const result = await run()
+	expect(result.status, result.stderr).toBe(0)
+	expect(result.stdout).toContain(
+		'accepted: dark --color-hero-heading on --color-surface with 30% --color-shade',
+	)
+})
+
+it('keeps a record of the button that only its hover still needs', async () => {
+	write(
+		'site/src/theme/theme.css',
+		theme('#9f5a26').replace(
+			'@theme {',
+			'@theme {\n\t--color-shade: #000000;\n\t--cf-button-bg: #777777;\n\t--cf-button-text: #000000;',
+		),
+	)
+	write(
+		'site/accepted-findings.yaml',
+		acceptedIn(['dark', 'light'], '--cf-button-text', '--cf-button-bg'),
+	)
+	const result = await run()
+	expect(result.status, result.stderr).toBe(0)
+	expect(result.stderr).not.toContain('now passes')
+})
+
 it('fails a site without a theme file', async () => {
 	const result = await run()
 	expect(result.status).toBe(1)

@@ -36,7 +36,8 @@ sources from the installed package:
   `astrum-scena check <gate>` runs one: `config-lock` (the lock is a fresh resolve of `site.yaml`),
   `config-defaults` (no key of `site.yaml` repeats a core default: deleting it would leave the lock
   as it is; each such key is named by its path), `layout-tokens` (the generated tokens match `layout.*`), `theme` (with `theme.matchCore`, the theme file is the core's template), `color-literals` (no color literal
-  outside the site's theme file), `contrast` (the body text, links and footer text of the theme reach
+  outside the site's theme file), `contrast` (the body text, links, footer text and the
+  [optional colors](customization.md#2-theme-tokens-fonts-logo-and-watermark) the theme sets reach
   4.5:1 on their background in the dark and the light theme), `css-layers` (every rule in a cascade
   layer, every entry stylesheet declaring the order first), `pages` (no test file under the core's, a module's or the site's
   `src/pages/`), `image-files` (the derivatives a site serves itself match its release),

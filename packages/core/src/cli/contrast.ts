@@ -9,13 +9,61 @@ import { blend, contrastRatio, parseColor, type Rgba, WCAG_AA_TEXT } from '../th
 
 // pure part of `astrum-scena check contrast`: the text of the site's theme reads on its background in
 // both themes. Only the values the theme file itself gives are read, so a pair whose token the core
-// defines elsewhere fails as undeclared rather than passing unseen.
+// defines elsewhere fails as undeclared rather than passing unseen. An optional token joins with a pair
+// of its own once the theme sets it; left out, it repeats a color the core draws by default.
 
 export const CONTRAST_PAIRS = [
 	{ text: '--color-foreground', background: '--color-background' },
 	{ text: '--color-link', background: '--color-background' },
 	{ text: '--color-footer-text', background: '--color-surface' },
 ] as const
+
+export type ContrastPair = {
+	text: string
+	background: string
+	// the share of `--color-shade` the core mixes into the background, 0 without it
+	shade?: number
+}
+
+// `.page-hero` in components/page-hero.css draws its band as 70% surface and 30% shade
+const HERO_SHADE = 0.3
+
+// `.contact-form__submit:hover` in components/contact-form.css mixes 10% shade into the fill
+const BUTTON_HOVER_SHADE = 0.1
+
+// the states of a footer link, each with the token the footer falls back to
+const FOOTER_LINK = [
+	['--color-footer-link', '--color-link'],
+	['--color-footer-link-hover', '--color-link-hover'],
+] as const
+
+// the pairs of the optional tokens the theme sets; a footer link or a button with one token of its own
+// is measured whole, the other color being the one the core falls back to
+function optionalPairs(tokens: ReadonlyMap<string, string>): ContrastPair[] {
+	const pairs: ContrastPair[] = []
+	if (FOOTER_LINK.some(([token]) => tokens.has(token)))
+		for (const [token, fallback] of FOOTER_LINK)
+			pairs.push({
+				text: tokens.has(token) ? token : fallback,
+				background: '--color-surface',
+			})
+	if (tokens.has('--color-accent-on-surface'))
+		pairs.push({ text: '--color-accent-on-surface', background: '--color-surface' })
+	if (tokens.has('--color-hero-heading'))
+		pairs.push({
+			text: '--color-hero-heading',
+			background: '--color-surface',
+			shade: HERO_SHADE,
+		})
+	if (tokens.has('--cf-button-bg') || tokens.has('--cf-button-text')) {
+		const button = {
+			text: tokens.has('--cf-button-text') ? '--cf-button-text' : '--color-paper',
+			background: tokens.has('--cf-button-bg') ? '--cf-button-bg' : '--color-alt-fixed',
+		}
+		pairs.push(button, { ...button, shade: BUTTON_HOVER_SHADE })
+	}
+	return pairs
+}
 
 export const THEMES = ['dark', 'light'] as const
 export type Theme = (typeof THEMES)[number]
@@ -73,12 +121,28 @@ function color(tokens: Tokens, name: string): Rgba | Error {
 	return parseColor(value) ?? new Error(`${name}: "${value}" is not a hex or rgb() color`)
 }
 
-export type ContrastResult = { theme: Theme; text: string; background: string; ratio: number }
+export type ContrastResult = ContrastPair & { theme: Theme; ratio: number }
 export type ContrastAccepted = ContrastResult & { file: string; reason: string }
 export type ContrastReport = {
 	results: ContrastResult[]
 	problems: string[]
 	accepted: ContrastAccepted[]
+}
+
+export const describePair = ({ text, background, shade }: ContrastPair): string =>
+	`${text} on ${background}${shade ? ` with ${shade * 100}% --color-shade` : ''}`
+
+// the color under the text, or the reason it is not one the text can be measured against
+function groundOf(tokens: Tokens, { background, shade }: ContrastPair): Rgba | Error {
+	const under = color(tokens, background)
+	if (under instanceof Error) return under
+	if (under.alpha < 1)
+		return new Error(`${background} is translucent; a background must be opaque`)
+	if (!shade) return under
+	const over = color(tokens, '--color-shade')
+	if (over instanceof Error) return over
+	if (over.alpha < 1) return new Error('--color-shade is translucent; a shade must be opaque')
+	return { ...blend({ ...over, alpha: shade }, under), alpha: 1 }
 }
 
 // to two places, a failing ratio rounded down so it never reads as the threshold
@@ -97,35 +161,22 @@ export function checkThemeContrast(
 	const problems: string[] = []
 	const accepted: ContrastAccepted[] = []
 	for (const theme of THEMES)
-		for (const { text, background } of CONTRAST_PAIRS) {
-			const pair = `${theme} ${text} on ${background}`
-			const under = color(themes[theme], background)
+		for (const checked of [...CONTRAST_PAIRS, ...optionalPairs(themes[theme])]) {
+			const { text, background } = checked
+			const pair = `${theme} ${describePair(checked)}`
+			const ground = groundOf(themes[theme], checked)
 			const over = color(themes[theme], text)
-			const failure = [under, over].find((value) => value instanceof Error)
-			if (failure) {
+			if (ground instanceof Error || over instanceof Error) {
+				const failure = ground instanceof Error ? ground : (over as Error)
 				problems.push(`${file}: ${pair}: ${failure.message}`)
 				continue
 			}
-			const ground = under as Rgba
-			if (ground.alpha < 1) {
-				problems.push(
-					`${file}: ${pair}: ${background} is translucent; a background must be opaque`,
-				)
-				continue
-			}
-			const ratio = contrastRatio(blend(over as Rgba, ground), ground)
-			results.push({ theme, text, background, ratio })
+			const ratio = contrastRatio(blend(over, ground), ground)
+			const result: ContrastResult = { ...checked, theme, ratio }
+			results.push(result)
 			if (ratio < WCAG_AA_TEXT) {
 				const record = matchContrastFinding(acceptedPairs, theme, text, background)
-				if (record)
-					accepted.push({
-						theme,
-						text,
-						background,
-						ratio,
-						file: record.file,
-						reason: record.reason,
-					})
+				if (record) accepted.push({ ...result, file: record.file, reason: record.reason })
 				else
 					problems.push(
 						`${file}: ${pair}: ${formatRatio(ratio)}, below ${WCAG_AA_TEXT}:1`,

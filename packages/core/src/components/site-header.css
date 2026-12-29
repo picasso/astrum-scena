@@ -75,7 +75,7 @@
 	/* The section icon uses the same height as the logo so the slot does not jump on swap. */
 	.site-header__icon {
 		display: inline-flex;
-		color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	/* Swap mode stacks icon and logo in one grid cell. The shift uses `left` in percent of the container,

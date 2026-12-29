@@ -70,7 +70,7 @@
 	.footer-menu a {
 		display: inline-block;
 		margin-bottom: 5px;
-		color: var(--color-link);
+		color: var(--color-footer-link, var(--color-link));
 		font-weight: var(--font-weight-medium);
 		text-decoration: none;
 		transition: color var(--duration-base) var(--ease-out);
@@ -78,7 +78,7 @@
 
 	.footer-menu a:hover,
 	.footer-menu a:focus-visible {
-		color: var(--color-link-hover);
+		color: var(--color-footer-link-hover, var(--color-link-hover));
 	}
 
 	.footer-legal {
@@ -90,12 +90,12 @@
 	}
 
 	.footer-legal a {
-		color: var(--color-link);
+		color: var(--color-footer-link, var(--color-link));
 	}
 
 	.footer-legal a:hover,
 	.footer-legal a:focus-visible {
-		color: var(--color-link-hover);
+		color: var(--color-footer-link-hover, var(--color-link-hover));
 	}
 
 	/* Aligned left like the menu (owner decision); the rule starts at the column's left edge. */
@@ -158,7 +158,7 @@
 	}
 
 	.footer-recent__link:focus-visible {
-		outline: 2px solid var(--color-accent);
+		outline: 2px solid var(--color-accent-on-surface, var(--color-accent));
 		outline-offset: 3px;
 	}
 

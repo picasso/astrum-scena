@@ -151,6 +151,38 @@ Beside the list, each dimension of `content.taxonomy.dimensions` requires the to
 `--color-dimension-*` token of a dimension the site does not declare is unknown. The plain tags take
 the optional `--color-tag`, else the faded link color.
 
+**Bands of another color.** The header, the footer and the heading of a page without a photo lie on
+`--color-surface`. When it is far from `--color-background`, such as a dark band on a light page, one
+color cannot read on both, so the elements of the bands take optional tokens of their own:
+
+| Token                                              | Without it                           | What it colors                        |
+| -------------------------------------------------- | ------------------------------------ | ------------------------------------- |
+| `--color-footer-link`, `--color-footer-link-hover` | `--color-link`, `--color-link-hover` | the footer menu and the legal links   |
+| `--color-hero-heading`                             | `--color-heading`                    | the heading of a page without a photo |
+| `--color-accent-on-surface`                        | `--color-accent`                     | the places listed below               |
+| `--cf-button-bg`, `--cf-button-text`               | `--color-alt-fixed`, `--color-paper` | the submit button of the contact form |
+
+`--color-accent-on-surface` colors the current menu item, the section icon, the focus ring in the
+footer, the photo link in the viewer, the icon of a card without an image, and in the full-screen menu
+the main links and the theme button under the pointer or in focus; the language links there keep a
+color of their own. It also colors the accented end of a heading without a photo, but only with
+`topSection.accent.section: accent`. The focus outline of the submit button stays `--color-alt-fixed`,
+since it lies on the page.
+
+[`check contrast`](reference/cli.md#check-contrast) measures what the theme sets:
+
+- the footer links in both states once either token is set, the other state with the color it falls
+  back to;
+- the hero heading on its band, `--color-surface` with 30% `--color-shade`;
+- the submit button at rest and under the pointer, where its fill takes 10% `--color-shade`, once
+  either of its tokens is set;
+- `--color-accent-on-surface` on `--color-surface` only.
+
+So check by eye that the accent also reads on `--color-surface-fixed` (the viewer, where the link is
+drawn at 70% opacity), on `--color-card-placeholder`, on the gradient of the full-screen menu from
+`--color-menu-overlay` to `--color-alt-fixed` and, when it colors the end of a heading, on the hero
+band, `--color-surface` with 30% `--color-shade`.
+
 **The core theme unchanged.** A site with no values of its own in the theme sets
 [`theme.matchCore`](reference/site-yaml.md#theme-matchcore) to `true` in `site.yaml` and runs
 `astrum-scena config resolve`. [`check theme`](reference/cli.md#check-theme), part of
