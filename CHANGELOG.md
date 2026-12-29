@@ -7,6 +7,12 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+### Added
+
+- Optional theme tokens for a header and a footer whose color is far from the page's, such as a dark band on a light page: `--color-footer-link` and `--color-footer-link-hover` (the footer menu and the legal links), `--color-hero-heading` (the heading of a page without a photo) and `--color-accent-on-surface` (the current menu item, the section icon, the main links and theme button of the full-screen menu, focus in the footer, the photo link in the viewer, a card without an image). `--cf-button-bg` and `--cf-button-text` color the submit button of the contact form. A theme that sets none of them looks as before.
+- `astrum-scena check contrast` measures each of these colors the theme sets on its background and names the pairs it added; a theme without them is checked as before.
+- The `facebook` icon for the links of `social` in `site.yaml`.
+
 ## [0.14.0] - 2026-12-28
 
 ### Added

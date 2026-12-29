@@ -145,7 +145,7 @@
 	.menu-overlay-panel nav a[aria-current]:hover,
 	.menu-overlay-panel nav a:hover,
 	.menu-overlay-panel nav a:focus-visible {
-		color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	.menu-overlay-panel nav[aria-label] + nav[aria-label] ul {
@@ -198,8 +198,8 @@
 
 	.menu-overlay-theme:hover,
 	.menu-overlay-theme:focus-visible {
-		color: var(--color-accent);
-		border-color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
+		border-color: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	@media (prefers-reduced-motion: reduce) {

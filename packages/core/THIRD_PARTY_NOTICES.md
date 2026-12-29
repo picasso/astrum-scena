@@ -20,6 +20,7 @@ listed: they carry their own licences, and the core only imports their code and 
 | `src/assets/icons/document-placeholder.svg` | based on Typicons by Stephen Hutchings (`image-outline`)       | CC BY-SA 4.0 |
 | `src/assets/icons/external-link.svg`        | original                                                       | MIT          |
 | `src/assets/icons/social/contacts.svg`      | original                                                       | MIT          |
+| `src/assets/icons/social/facebook.svg`      | original                                                       | MIT          |
 | `src/assets/icons/social/github.svg`        | Material Design Icons by Pictogrammers (`github`)              | Apache-2.0   |
 | `src/assets/icons/social/instagram.svg`     | original                                                       | MIT          |
 | `src/assets/icons/social/telegram.svg`      | Material Design Icons by Pictogrammers (`telegram`)            | Apache-2.0   |

@@ -735,7 +735,7 @@ describe('config-driven navigation, social links and copyright', () => {
 			id: 'flickr',
 			href: 'https://www.flickr.com/photos/example/',
 			label: { en: 'Flickr' },
-			icon: 'github',
+			icon: 'facebook',
 			hover: '#ff0084',
 		},
 		{
@@ -789,6 +789,14 @@ describe('config-driven navigation, social links and copyright', () => {
 		expect(html).toContain('Notes 41a')
 		expect(html).toContain('Gallery 41a')
 		expect(html).not.toContain('"/en/portfolio/"')
+	})
+
+	it('draws the icon a link names', async () => {
+		const file = path.join(CORE_ROOT, 'src/assets/icons/social/facebook.svg')
+		const drawing = / d="([^"]+)"/.exec(readFileSync(file, 'utf8'))![1]!
+		const html = await renderFooter()
+		const link = html.slice(html.indexOf(anchorOf(html, 'flickr')))
+		expect(link.slice(0, link.indexOf('</a>'))).toContain(drawing)
 	})
 
 	it('opens external links in a new tab, keeps internal ones, and sets each hover colour', async () => {

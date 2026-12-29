@@ -5,11 +5,13 @@ export const TOKEN_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--callout-*':
 		'The `:::callout` palette: `--callout-<tone>-fill` and `--callout-<tone>-text` for the `default`, `accent` and `alt` tones, plus `--callout-default-line`, `--callout-default-line-text` (the `line` variant) and `--callout-default-icon` (the icon disc). A fill and its text should keep WCAG contrast.',
 	'--cf-*':
-		'The contact form states: `--cf-error` and `--cf-error-label` (an invalid field and its label), `--cf-ok` (the success message), `--cf-field-bg` (the field fill) and `--cf-field-ring` (the focus ring).',
+		'The contact form states: `--cf-error` and `--cf-error-label` (an invalid field and its label), `--cf-ok` (the success message), `--cf-field-bg` (the field fill) and `--cf-field-ring` (the focus ring). The optional `--cf-button-bg` and `--cf-button-text` color the submit button; without them it takes `--color-alt-fixed` and `--color-paper`. Its focus outline is always `--color-alt-fixed`, which should read on the page.',
 	'--color-accent':
-		'The main accent: the current menu item, the default image color and accent buttons; it may differ per theme.',
+		'The main accent: the default image color, accent buttons and, unless `--color-accent-on-surface` is set, the current menu item; it may differ per theme.',
 	'--color-accent-fixed':
 		'The accent that keeps its color in both themes: over photos, in the viewer and on fixed calls to action.',
+	'--color-accent-on-surface':
+		'The accent on the header, the footer and the other dark or colored fills: the current menu item, the section icon, the main links and the theme button of the full-screen menu under the pointer or in focus (its language links keep their own color), the focus ring in the footer, the photo link in the viewer, the icon of a card without an image and, with `topSection.accent.section: accent`, the accented end of the heading of a page without a photo; `--color-accent` when the theme leaves it out.',
 	'--color-accent-text':
 		'The accent as text that must read: the current album in the album list and the accented end of a photo title; the accent where it reads at 4.5:1 on the page, another color that does where it does not.',
 	'--color-alt':
@@ -25,15 +27,21 @@ export const TOKEN_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--color-card-border': 'The border of a collection card.',
 	'--color-card-divider': 'The divider inside a collection card.',
 	'--color-card-placeholder':
-		'The fill of a card without an image, under the placeholder icon drawn in `--color-accent`; dark enough for that icon to read on it in each theme.',
+		'The fill of a card without an image, under the placeholder icon drawn in `--color-accent-on-surface`, else `--color-accent`; dark enough for that icon to read on it in each theme.',
 	'--color-contrast':
 		'A neutral that contrasts with the page, white on dark and black on light; the core mixes it with an alpha.',
 	'--color-cyan-500': 'Tailwind palette color of the assets badge on `/status/`.',
 	'--color-emerald-500':
 		'Tailwind palette color of a published document and of the photos badge on `/status/`.',
+	'--color-footer-link':
+		'A link of the footer menu and of the legal texts in the footer; `--color-link` when the theme leaves it out.',
+	'--color-footer-link-hover':
+		'The same link under the pointer; `--color-link-hover` when the theme leaves it out.',
 	'--color-footer-text': 'The text of the footer.',
 	'--color-foreground': 'The body text; the `text-foreground` utility is built on it.',
 	'--color-heading': 'The headings of the content.',
+	'--color-hero-heading':
+		'The heading of a page without a photo, on its band of the darkened `--color-surface`; `--color-heading` when the theme leaves it out.',
 	'--color-image-border-alt': 'The alternative image border of a gallery frame.',
 	'--color-ink': 'Dark text on light or accent fills.',
 	'--color-lime-500': 'Tailwind palette color of the courses badge on `/status/`.',

@@ -60,7 +60,7 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	},
 	contrast: {
 		contract:
-			'the body text, links and footer text of the theme reach 4.5:1 on their background in both themes',
+			'the body text, links, footer text and the optional colors the theme sets reach 4.5:1 on their background in both themes',
 		writer: OWNER,
 	},
 	'css-layers': {

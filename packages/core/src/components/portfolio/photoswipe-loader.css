@@ -205,7 +205,7 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 0.8125rem;
-		color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
 		opacity: 0.7;
 		text-decoration: none;
 		white-space: nowrap;

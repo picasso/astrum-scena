@@ -20,7 +20,7 @@
 
 	.page-hero__title h1 {
 		margin: 0;
-		color: var(--color-heading);
+		color: var(--color-hero-heading, var(--color-heading));
 		font-size: clamp(26px, 5vw, 60px);
 		font-weight: var(--font-weight-bold);
 		letter-spacing: var(--tracking-hero);
@@ -31,7 +31,7 @@
 	/* The text header is a state of the section banner, so the variant comes from
 	 * `topSection.accent.section`; theme tokens because the text sits on the theme. */
 	.page-hero__accent--accent {
-		color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	.page-hero__accent--alt {

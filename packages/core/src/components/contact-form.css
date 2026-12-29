@@ -20,7 +20,8 @@
 		--cf-field-text: var(--color-ink);
 		--cf-field-border: var(--color-paper);
 		--cf-error-ring: var(--cf-error); /* focus ring on an invalid field */
-		--cf-button-bg: var(--color-alt-fixed);
+		--cf-submit-fill: var(--cf-button-bg, var(--color-alt-fixed));
+		--cf-submit-text: var(--cf-button-text, var(--color-paper));
 		--cf-summary-bg: color-mix(in srgb, var(--color-shade) 10%, transparent);
 
 		/* Labels inherit this base size, errors and the summary are 0.875em of it; position: relative anchors
@@ -244,35 +245,35 @@
 		padding: 10px 20px;
 		border: 0;
 		border-radius: 3px;
-		background-color: var(--cf-button-bg);
-		color: var(--color-paper);
+		background-color: var(--cf-submit-fill);
+		color: var(--cf-submit-text);
 		font-family: inherit;
 		font-size: 0.875em;
 		font-weight: 500;
 		text-transform: uppercase;
 		letter-spacing: 1px;
 		cursor: pointer;
-		box-shadow: 1px 1px 0 color-mix(in srgb, var(--cf-button-bg) 80%, var(--color-shade));
+		box-shadow: 1px 1px 0 color-mix(in srgb, var(--cf-submit-fill) 80%, var(--color-shade));
 		transition:
 			background-color var(--duration-base) var(--ease-out),
 			opacity var(--duration-base) var(--ease-out);
 	}
 
 	.contact-form__submit:disabled {
-		background-color: color-mix(in srgb, var(--cf-button-bg) 50%, transparent);
-		color: color-mix(in srgb, var(--color-paper) 50%, transparent);
+		background-color: color-mix(in srgb, var(--cf-submit-fill) 50%, transparent);
+		color: color-mix(in srgb, var(--cf-submit-text) 50%, transparent);
 		box-shadow: none;
 		cursor: default;
 	}
 
 	.contact-form__submit:focus-visible {
-		outline: 2px solid var(--cf-button-bg);
+		outline: 2px solid var(--color-alt-fixed);
 		outline-offset: 3px;
 	}
 
 	@media (hover: hover) {
 		.contact-form__submit:not(:disabled):hover {
-			background-color: color-mix(in srgb, var(--cf-button-bg) 90%, var(--color-shade));
+			background-color: color-mix(in srgb, var(--cf-submit-fill) 90%, var(--color-shade));
 		}
 	}
 

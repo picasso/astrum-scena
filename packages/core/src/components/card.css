@@ -75,7 +75,7 @@
 		place-items: center;
 		padding-block: 1.5rem;
 		background-color: var(--color-card-placeholder);
-		color: var(--color-accent);
+		color: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	.card__media--placeholder svg {
@@ -83,7 +83,7 @@
 		height: 100%;
 		max-width: 240px;
 		max-height: 240px;
-		fill: var(--color-accent);
+		fill: var(--color-accent-on-surface, var(--color-accent));
 	}
 
 	.card__media--placeholder svg path {

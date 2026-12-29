@@ -6,11 +6,11 @@ import { WCAG_AA_TEXT } from '../../theme/contrast.ts'
 import { THEME_FILE } from '../../theme/tokens.ts'
 import { loadAcceptedFindings } from '../accepted-findings.ts'
 import { type CliContext, trees } from '../context.ts'
-import { checkThemeContrast, CONTRAST_PAIRS, THEMES } from '../contrast.ts'
+import { checkThemeContrast, CONTRAST_PAIRS, describePair, THEMES } from '../contrast.ts'
 import { sitePath } from '../trees.ts'
 
-// the body text, the links and the footer text of the site's theme read on their background in the
-// dark and the light theme (WCAG AA, 4.5:1). A pair the owner accepted is named and does not fail;
+// the body text, the links, the footer text and the optional colors the site's theme sets read on
+// their background in the dark and the light theme (WCAG AA, 4.5:1). A pair the owner accepted is named and does not fail;
 // a record whose pair now passes only warns
 
 const warningLine = (context: CliContext, text: string): void => {
@@ -52,19 +52,26 @@ export function checkContrast(context: CliContext): number {
 	const accepted =
 		report.accepted.length === 0
 			? ''
-			: `; accepted: ${report.accepted.map((pair) => `${pair.theme} ${pair.text} on ${pair.background}`).join(', ')}`
+			: `; accepted: ${report.accepted.map((pair) => `${pair.theme} ${describePair(pair)}`).join(', ')}`
+	const own = new Set(
+		report.results
+			.map(describePair)
+			.filter((pair) => !CONTRAST_PAIRS.some((always) => describePair(always) === pair)),
+	)
+	const optional = own.size === 0 ? '' : `, and those the theme adds: ${[...own].join(', ')}`
 	context.out(
-		`check contrast OK (${report.results.length} pairs: ${CONTRAST_PAIRS.length} in ${THEMES.join(' and ')} of ${file}${accepted})`,
+		`check contrast OK (${report.results.length} pairs: ${CONTRAST_PAIRS.length} in ${THEMES.join(' and ')} of ${file}${optional}${accepted})`,
 	)
 	for (const record of records) {
-		const result = report.results.find(
+		// the button at rest and under the pointer share their tokens, and one record answers for both
+		const matched = report.results.filter(
 			(entry) =>
 				entry.theme === record.theme &&
 				entry.text === record.text &&
 				entry.background === record.background,
 		)
-		if (result !== undefined) {
-			if (result.ratio >= WCAG_AA_TEXT)
+		if (matched.length > 0) {
+			if (matched.every((entry) => entry.ratio >= WCAG_AA_TEXT))
 				warningLine(
 					context,
 					`check contrast WARN: ${describeFinding(record)} matched a pair that now passes`,

@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest'
 import { siteRoot } from '../config/site-root.ts'
 import { CORE_ROOT } from '../core-root.ts'
 import { THEME_FILE } from '../theme/tokens.ts'
-import { checkThemeContrast, CONTRAST_PAIRS, formatRatio, THEMES } from './contrast.ts'
+import {
+	checkThemeContrast,
+	CONTRAST_PAIRS,
+	describePair,
+	formatRatio,
+	THEMES,
+} from './contrast.ts'
 
 const themes = {
 	demo: readFileSync(path.join(siteRoot, THEME_FILE), 'utf8'),
@@ -138,6 +144,101 @@ describe('theme contrast', () => {
 		).toContain(
 			'theme.css: dark --color-foreground on --color-background: --color-missing is not declared',
 		)
+	})
+
+	const optional = (declarations: string) =>
+		checkThemeContrast(theme(`${PASSING}\n${declarations}`), 'theme.css')
+
+	it('measures only the three pairs while the theme sets no optional token', () => {
+		expect(optional('').results.map(describePair)).toEqual(
+			THEMES.flatMap(() => CONTRAST_PAIRS.map(describePair)),
+		)
+	})
+
+	it.each([
+		['--color-footer-link', '--color-footer-link on --color-surface'],
+		['--color-footer-link-hover', '--color-footer-link-hover on --color-surface'],
+		['--color-accent-on-surface', '--color-accent-on-surface on --color-surface'],
+	])('measures %s on its band once the theme sets it', (token, pair) => {
+		const only = (color: string) => optional(`--color-link-hover: #ffffff; ${token}: ${color};`)
+		expect(only('#ffffff').results.map(describePair)).toContain(pair)
+		expect(only('#363636').problems).toEqual([
+			`theme.css: dark ${pair}: 1.00:1, below 4.5:1`,
+			`theme.css: light ${pair}: 1.00:1, below 4.5:1`,
+		])
+	})
+
+	it.each([
+		[
+			'--color-footer-link: #ffffff; --color-link-hover: #363636;',
+			'--color-link-hover on --color-surface',
+		],
+		[
+			'--color-footer-link-hover: #ffffff; --color-link: #363636;',
+			'--color-link on --color-surface',
+		],
+	])(
+		'measures the other state of the footer links with its fallback: %s',
+		(declarations, pair) => {
+			expect(optional(declarations).problems).toContain(
+				`theme.css: dark ${pair}: 1.00:1, below 4.5:1`,
+			)
+		},
+	)
+
+	it('measures the button under the pointer on its darkened fill', () => {
+		const pair = '--cf-button-text on --cf-button-bg with 10% --color-shade'
+		expect(
+			optional('--color-shade: #000000; --cf-button-bg: #777777; --cf-button-text: #000000;')
+				.problems,
+		).toEqual([
+			`theme.css: dark ${pair}: 3.94:1, below 4.5:1`,
+			`theme.css: light ${pair}: 3.94:1, below 4.5:1`,
+		])
+	})
+
+	it('measures the hero heading on the surface darkened as the band is', () => {
+		const heading = (text: string) =>
+			optional(`--color-shade: #000000; --color-hero-heading: ${text};`)
+		const pair = '--color-hero-heading on --color-surface with 30% --color-shade'
+		expect(heading('#ffffff').problems).toEqual([])
+		// 70% of #363636 is #262626
+		expect(heading('#262626').problems).toEqual([
+			`theme.css: dark ${pair}: 1.00:1, below 4.5:1`,
+			`theme.css: light ${pair}: 1.00:1, below 4.5:1`,
+		])
+		expect(optional('--color-hero-heading: #ffffff;').problems[0]).toBe(
+			`theme.css: dark ${pair}: --color-shade is not declared`,
+		)
+		expect(
+			optional('--color-shade: rgba(0, 0, 0, 0.5); --color-hero-heading: #ffffff;')
+				.problems[0],
+		).toBe(`theme.css: dark ${pair}: --color-shade is translucent; a shade must be opaque`)
+	})
+
+	it.each([
+		[
+			'--cf-button-bg: #fb8f3d; --cf-button-text: #222222;',
+			'--cf-button-text on --cf-button-bg',
+		],
+		['--cf-button-bg: #222222; --color-paper: #ffffff;', '--color-paper on --cf-button-bg'],
+		[
+			'--cf-button-text: #ffffff; --color-alt-fixed: #222222;',
+			'--cf-button-text on --color-alt-fixed',
+		],
+	])('measures the form button of %s as the form draws it', (declarations, pair) => {
+		const { results, problems } = optional(`--color-shade: #000000; ${declarations}`)
+		expect(problems).toEqual([])
+		expect(results.map(describePair)).toContain(pair)
+	})
+
+	it('measures a token only the light theme sets in that theme alone', () => {
+		const css = theme(PASSING, '--color-footer-link: #ffffff; --color-link-hover: #ffffff;')
+		expect(
+			checkThemeContrast(css, 'theme.css')
+				.results.filter(({ text }) => text === '--color-footer-link')
+				.map((result) => result.theme),
+		).toEqual(['light'])
 	})
 
 	it('fails a translucent background', () => {
