@@ -21,6 +21,8 @@ import {
 	monolingualDump,
 	singleLocale,
 	type SiteLanguagesVariant,
+	sourceText,
+	trialDump,
 	writeSite,
 	WXR_PATH,
 	zipDump,
@@ -136,6 +138,29 @@ async function writeSiteContent(root: string, languages: SiteLanguagesVariant): 
 // another WordPress source of a bilingual site: the text of its dump and of its source config
 export type SourceVariant = { sql: string; source: string }
 
+async function normalizeZip(workspace: string, root: string, zip: string): Promise<void> {
+	const err: string[] = []
+	const code = await runCli(['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH], {
+		cwd: workspace,
+		out: () => {},
+		err: (line) => err.push(line),
+	})
+	if (code !== 0) throw new Error(`normalize failed: ${err.join('\n')}`)
+}
+
+// a site of one locale at the start of its migration: the normalized corpus of the trial dump, whose
+// album root names a default category, and none of the files the owner writes later
+export async function writeTrialSite(workspace: string, root: string): Promise<void> {
+	const source = (await sourceText('ru')).replace(
+		'albums: [{ page: portfolio }]',
+		'albums: [{ page: portfolio, category: journeys }]',
+	)
+	await writeSite(root, DEFAULT_MIGRATION, { languages: 'ru', source })
+	await writeSiteContent(root, 'ru')
+	await normalizeZip(workspace, root, await zipDump(workspace, await trialDump()))
+	await writeRelease(root)
+}
+
 // normalizes the dump into the site, then writes the data the importer reads next to it; a site of
 // one locale gets the dump and the data of that language
 export async function writeMigrationSite(
@@ -151,13 +176,7 @@ export async function writeMigrationSite(
 		languages === 'bilingual'
 			? await zipDump(workspace, variant?.sql)
 			: await zipDump(workspace, await monolingualDump(languages))
-	const err: string[] = []
-	const code = await runCli(['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH], {
-		cwd: workspace,
-		out: () => {},
-		err: (line) => err.push(line),
-	})
-	if (code !== 0) throw new Error(`normalize failed: ${err.join('\n')}`)
+	await normalizeZip(workspace, root, zip)
 	const dataDir = path.join(root, migration.dataDir)
 	for (const key of DATA_FIXTURES) {
 		const target = path.join(dataDir, DATA_FILE[key])

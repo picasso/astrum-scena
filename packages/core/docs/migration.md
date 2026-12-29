@@ -103,6 +103,19 @@ strips.
 
 Each command takes `--root <dir>`, the site root, the current directory by default.
 
+Begin with a trial run: copy the site into a temporary directory outside the repository, with the
+export and without its git history, and go through steps 1, 2 and 4 there with the drafted decisions,
+then `astrum-scena check` and the build. On a site of several locales step 3 comes before step 4: while
+a decision is `translate`, the import stops without an entry for it in `import-translations.yaml`, and a
+draft entry is enough. The trial shows what the export holds and what the core or the
+package lacks before anything is written into the site. What it lacks is fixed there, not worked around
+in the site: open an issue in the core's repository, or make the change if you maintain it, and upgrade the site before the real
+run. Delete the copy afterwards, since the export holds personal data.
+
+The gate `astrum-scena check migration-data` fails while a file of `dataDir` or `reportsDir` holds an
+email address, which would stay in the git history, and names the file and the line. Remove the address from the
+corpus, or from the source before `normalize --bootstrap`.
+
 1. **Normalize.** `astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>` parses the SQL
    dump and the WXR export into the corpus in `<dataDir>/legacy/normalized/` and writes the
    inventory and quality reports into `<reportsDir>`. The corpus is edited by hand from then on, so
@@ -110,13 +123,14 @@ Each command takes `--root <dir>`, the site root, the current directory by defau
    other than `wp_` needs `tablePrefix` in the source config or `--table-prefix <prefix>`; a dump
    without rows of `<prefix>posts` or cut inside an `INSERT` fails without writing. With `--reconciliation <dir>` and `--uploads <dir>` it
    also prepares the catalog and previews for matching the masters.
-2. **Decide.** The owner writes `content-decisions.yaml` in `<dataDir>`: what each WordPress entity
-   becomes, its publication intent and translation
+2. **Decide.** `decisions:draft` writes `content-decisions.yaml` in `<dataDir>` over the whole corpus,
+   with a `reviewItems` entry wherever the owner has to choose; the owner edits it: what each WordPress
+   entity becomes, its publication intent and translation, the photos put back into a text
    ([keys and example](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#content-decisionsyaml)). `decisions:review` renders the review packet and
    `decisions:check` fails on a structural error, an open blocking item or a stale packet. It runs before
    the first import too and finds the same contract errors as `import`; a published photo needs its
-   images in the active release. The editorial
-   the import also needs is written the same way: the albums' categories in
+   images in the active release, while drafts need neither a master nor a release of their own. The editorial
+   is written the same way, each file only when there is something to put in it: the albums' categories in
    [`album-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#album-editorialyaml), the photos' capture dates and places in
    [`photo-editorial.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#photo-editorialyaml), the legacy terms' mapping in
    [`taxonomy-aliases.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#taxonomy-aliasesyaml) and the published album's text in

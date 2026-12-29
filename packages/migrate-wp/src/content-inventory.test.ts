@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -52,6 +52,35 @@ describe('loadContentInventory', () => {
 			'wp:attachment:1107',
 		])
 		expect([...inventory.activePhotoRoles.keys()].sort()).toEqual(['salt-crust', 'salt-dawn'])
+	})
+
+	it('matches only a registry row with both a file and a digest', async () => {
+		await writeMigrationSite(workspace, root)
+		const sha = '1'.repeat(64)
+		const row = (id: number, masterFilename: string | null, masterSha256: string | null) =>
+			JSON.stringify({
+				legacyId: `wp:attachment:${id}`,
+				masterFilename,
+				masterSha256,
+				status: 'matched',
+			})
+		const registry = path.join(root, 'data/images/masters.jsonl')
+		const load = async (...rows: string[]) => {
+			await writeFile(registry, `${['{"schemaVersion":1}', ...rows].join('\n')}\n`)
+			return (await loadContentInventory(root, migrationPaths(root))).masterMatched.size
+		}
+		expect(await load(row(1101, 'pier.jpg', null))).toBe(0)
+		expect(await load(row(1101, null, sha))).toBe(0)
+		expect(await load(row(1101, 'pier.jpg', sha))).toBe(1)
+	})
+
+	it('goes without a registry only when there is none, not when it cannot be read', async () => {
+		await writeMigrationSite(workspace, root)
+		const registry = path.join(root, 'data/images/masters.jsonl')
+		await rm(registry)
+		expect((await loadContentInventory(root, migrationPaths(root))).masterMatched.size).toBe(0)
+		await mkdir(registry)
+		await expect(loadContentInventory(root, migrationPaths(root))).rejects.toThrow('EISDIR')
 	})
 
 	it('takes the About page as an option', async () => {

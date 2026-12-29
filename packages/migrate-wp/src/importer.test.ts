@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { loadSyntheticInputs, type SyntheticInputs } from './__fixtures__/migration/site.ts'
 import { removeDir } from './__fixtures__/wordpress/dump.ts'
 import type { AboutMediaRef } from './decisions.ts'
-import { buildFullMapping } from './full-mapping.ts'
+import { buildFullDraftCandidate, buildFullMapping } from './full-mapping.ts'
 import {
 	buildImportCandidate,
 	parseDocumentData,
@@ -479,7 +479,7 @@ describe('inline images', () => {
 		)
 		const decisions = {
 			...synthetic.decisions,
-			aboutMedia: { ...synthetic.decisions.aboutMedia, inProse: [restore(placement)] },
+			aboutMedia: { ...synthetic.decisions.aboutMedia!, inProse: [restore(placement)] },
 		}
 		return buildImportCandidate(
 			corpus,
@@ -523,6 +523,167 @@ describe('inline images', () => {
 		expect(about(build(), 'ru')?.format).toBe('md')
 	})
 
+	type Media = SyntheticInputs['decisions']['documentMedia'][number]
+	const media = (legacyId: string, restores: [number, Record<string, string>][]): Media => ({
+		legacyId,
+		inProseAttachmentIds: restores.map(([id]) => id),
+		disposition: 'defer',
+		reason: 'back into the text',
+		restores: restores.map(([legacyAttachmentId, placement]) => ({
+			legacyAttachmentId,
+			placement,
+			reviewItems: [],
+		})),
+		reviewItems: [],
+	})
+	type Decisions = SyntheticInputs['decisions']
+	const importWith = (changes: Partial<Decisions>, corpus = synthetic.corpus) =>
+		buildFullDraftCandidate(
+			{
+				...synthetic.inputs,
+				corpus,
+				decisions: { ...synthetic.decisions, ...changes },
+				// an entry for a photo the changed decisions leave out would stop the import
+				photoEditorial: { ...synthetic.inputs.photoEditorial, photos: [] },
+			},
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+	const bodyOf = (candidate: ReturnType<typeof build>, key: string, locale: string) => {
+		const found = candidate.documents.find(
+			({ entry }) => entry.data.translationKey === key && entry.data.locale === locale,
+		)
+		return found && { format: found.format, body: found.body }
+	}
+	// the attachments with this one a second upload of the pier
+	const pierRepeated = (id: number): Decisions['attachments'] =>
+		synthetic.decisions.attachments.map((entry) =>
+			entry.legacyId === `wp:attachment:${id}`
+				? {
+						legacyId: entry.legacyId,
+						action: 'exclude',
+						duplicateOf: 'wp:attachment:1101',
+						reason: 'the pier again',
+						publicationIntent: 'draft',
+						reviewItems: [],
+					}
+				: entry,
+		)
+
+	it('puts the photos of an ordinary page and of a course back into their texts', () => {
+		// without `aboutMedia` the About page is an ordinary one
+		const decisions = { ...synthetic.decisions }
+		delete decisions.aboutMedia
+		const candidate = buildFullDraftCandidate(
+			{
+				...synthetic.inputs,
+				decisions: {
+					...decisions,
+					documentMedia: [
+						media('wp:page:1003', [[1106, { ru: 'Синтетическая' }]]),
+						media('wp:article:1030', [[1101, { ru: 'Запись', en: 'A blog' }]]),
+					],
+				},
+			},
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+		expect(bodyOf(candidate, 'about', 'ru')).toEqual({
+			format: 'mdx',
+			body: '<WrapAround imageId="salt-dawn" />\n\nСинтетическая страница.',
+		})
+		expect(bodyOf(candidate, 'first-snow', 'en')).toEqual({
+			format: 'mdx',
+			body: '<WrapAround imageId="harbor-pier" />\n\nA blog post.',
+		})
+	})
+
+	it('puts a photo of two uploads at the place of each of them, one a locale', () => {
+		const corpus = {
+			...synthetic.corpus,
+			articles: synthetic.corpus.articles.map((article) =>
+				article.legacyId === 'wp:article:1030'
+					? withBody(
+							article,
+							`${image(1101)}\n\nЗапись блога.`,
+							`${image(1103)}\n\nA blog post.`,
+						)
+					: article,
+			),
+		}
+		const candidate = importWith(
+			{
+				attachments: pierRepeated(1103),
+				documentMedia: [
+					media('wp:article:1030', [
+						[1101, { ru: 'Запись' }],
+						[1103, { en: 'A blog' }],
+					]),
+				],
+			},
+			corpus,
+		)
+		const block = '<WrapAround imageId="harbor-pier" />\n\n'
+		expect(bodyOf(candidate, 'first-snow', 'ru')?.body).toBe(`${block}Запись блога.`)
+		expect(bodyOf(candidate, 'first-snow', 'en')?.body).toBe(`${block}A blog post.`)
+		const rows = candidate.report.filter((item) => item.entity === 'wp:article:1030')
+		expect(rows.filter((item) => item.field === 'content.images')).toEqual([])
+		expect(rows.find((item) => item.field === 'content.restores')?.detail).toBe(
+			'attachment 1101, 1103 → photo harbor-pier before its anchor (en, ru)',
+		)
+	})
+
+	it('counts a restore only where a body got its block', () => {
+		const restored = (placement: Record<string, string>) =>
+			importWith({
+				documentMedia: [media('wp:article:1020', [[1106, placement]])],
+			}).report.filter((item) => item.field === 'content.restores')
+		// the English body of the published article waits for its translation
+		expect(restored({ en: 'The first paragraph' })).toEqual([])
+		expect(restored({ ru: 'Первый', en: 'The first paragraph' })).toMatchObject([
+			{ detail: 'attachment 1106 → photo salt-dawn before its anchor (ru)' },
+		])
+	})
+
+	it('shows the main photo where an album opens with its duplicate, as the cover too', () => {
+		const album = importWith({
+			attachments: pierRepeated(1106),
+			documentMedia: [media('wp:article:1030', [[1101, { ru: 'Запись' }]])],
+		}).snapshot.albums.find((entry) => entry.id === 'salt-flats')
+		expect(album?.data.photoIds).toEqual(['harbor-pier', 'salt-crust'])
+		expect(album?.data.coverId).toBe('harbor-pier')
+	})
+
+	it('does not publish a text that repeats an English reference but for a photo block', () => {
+		const site = { ...synthetic.site, referenceLocale: 'en' }
+		const corpus = withAboutBody('A synthetic page.', 'A synthetic page.')
+		const decisions = {
+			...synthetic.decisions,
+			aboutMedia: {
+				...synthetic.decisions.aboutMedia!,
+				inProse: [restore({ en: 'A synthetic' })],
+			},
+		}
+		const full = buildFullMapping(
+			{ ...synthetic.inputs, corpus, decisions },
+			site,
+			synthetic.source,
+		)
+		const pages = full.documents.pages.map((page) => ({ ...page }))
+		for (const page of pages) delete page.omittedBodies
+		expect(() =>
+			buildImportCandidate(
+				corpus,
+				{ ...full, documents: { articles: [], pages } },
+				synthetic.siteTaxonomy,
+				site,
+				synthetic.source,
+			),
+		).toThrow('Cannot publish wp:page:1003: ru content still holds en text')
+	})
+
 	it('matches an anchor across emphasis and a link label as a reader sees them', () => {
 		const corpus = withAboutBody(
 			'Синтетическая страница.\n\nСнимаю <strong>горы</strong> и <a href="https://example.test/sea">море_синее</a> зимой.',
@@ -531,7 +692,7 @@ describe('inline images', () => {
 		const decisions = {
 			...synthetic.decisions,
 			aboutMedia: {
-				...synthetic.decisions.aboutMedia,
+				...synthetic.decisions.aboutMedia!,
 				inProse: [restore({ ru: 'горы и море_синее зимой' })],
 			},
 		}

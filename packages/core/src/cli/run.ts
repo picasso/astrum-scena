@@ -12,6 +12,7 @@ import { checkCssLayers } from './commands/check-css-layers.ts'
 import { checkImageFiles } from './commands/check-image-files.ts'
 import { checkLayoutTokens } from './commands/check-layout-tokens.ts'
 import { checkLighthouseConfig } from './commands/check-lighthouse-config.ts'
+import { checkMigrationData } from './commands/check-migration-data.ts'
 import { checkPageBudget } from './commands/check-page-budget.ts'
 import { checkPages } from './commands/check-pages.ts'
 import { checkTheme } from './commands/check-theme.ts'
@@ -100,6 +101,7 @@ const GATE_RUNNERS: Record<Gate, Runner> = {
 	'page-budget': checkPageBudget,
 	'lighthouse-config': checkLighthouseConfig,
 	'accepted-findings': checkAcceptedFindings,
+	'migration-data': checkMigrationData,
 }
 
 // every gate, in order, even after one fails or throws

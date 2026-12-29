@@ -7,6 +7,27 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-12-29
+
+### Added
+
+- `astrum-scena-migrate-wp decisions:draft` writes a first `content-decisions.yaml` over the whole corpus: albums with photos, published articles and the photos they show are imported as drafts, photos uploaded twice are proposed as duplicates, and inline photos get the place in the text they stood at. What the corpus does not settle is a `reviewItems` entry for the owner. It names the texts a repeated upload would lose and never replaces an existing contract.
+- Decisions for what an export often holds: `albums[].missingAttachments` imports an album without the photos the corpus lacks, `attachments[].duplicateOf` shows one photo in place of its repeated uploads, and `documentMedia[].restores` puts the photos of any article or page back into its text, not only those of the About page. The review packet and the import report list them.
+- `astrum-scena check migration-data`: while the migration phase is open, the data and the reports of the migration may hold no email address, since the git history would keep it. The gate names the file and the line, or a path that holds an address, never the address itself.
+- The `AGENTS.md` block of a site gains a rule: a gap of the core or of `migrate-wp` is fixed in the core and the site is upgraded, never worked around in the site. Run `astrum-scena install` after the bump.
+
+### Changed
+
+- `import` and `decisions:check` run without a master registry, so a site can be imported as drafts before its masters are found; a published photo still needs its images in the active release. The number of matched masters counts only registry rows with a file and a digest.
+- The editorial, the taxonomy aliases, the translations and the publication input are optional: a missing file is an empty one, though an article marked `translate` still needs its entry in `import-translations.yaml`; `album-editorial.yaml` and `photo-editorial.yaml` may hold empty lists.
+- A `decisions:check` that passes names the imported photos no imported album or document shows, which stay after their document is excluded.
+- `aboutMedia` is optional: without it the About page is a document like any other. A site of one locale needs no `provenance` for `translationAction: not-needed`.
+
+### Fixed
+
+- A translation that repeats an English reference text is no longer published when only one of the two texts has a restored photo.
+- `decisions:check` names at once every place of the decision contract `import` would stop on, among them an action and a collection the import has no way for, which `import` named one at a time.
+
 ## [0.14.2] - 2026-12-29
 
 ### Added

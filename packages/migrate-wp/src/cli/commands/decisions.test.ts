@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -132,6 +132,68 @@ describe('decisions:review and decisions:check', () => {
 		expect(unknown.err).toContain('unknown legacy ID "wp:attachment:1199"')
 		expect(unknown.err).toContain('missing disposition for legacy ID "wp:attachment:1105"')
 		expect((await run('decisions:review')).code).toBe(1)
+	})
+
+	it('names the imported photos nothing imported shows, and is silent without them', async () => {
+		await writeMigrationSite(workspace, root)
+		const decisionsFile = path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		const contract = await readFile(decisionsFile, 'utf8')
+		expect((await run('decisions:review')).code).toBe(0)
+		const check = await run('decisions:check')
+		expect(check.code).toBe(0)
+		// the photos of the excluded harbor album
+		expect(check.out).toContain(
+			'not shown: 2 imported photos no imported album or document shows: wp:attachment:1101, wp:attachment:1102',
+		)
+		await writeFile(
+			decisionsFile,
+			contract.replace(
+				/action: import\n(\s+)canonical: \{ collection: photos, id: harbor-\w+ \}/g,
+				'action: exclude',
+			),
+		)
+		expect((await run('decisions:review')).code).toBe(0)
+		const clean = await run('decisions:check')
+		expect(clean.code).toBe(0)
+		expect(clean.out).not.toContain('not shown')
+	})
+
+	it('names an article marked not-needed whose translation repeats the reference text', async () => {
+		await writeMigrationSite(workspace, root)
+		const data = path.join(root, DEFAULT_MIGRATION.dataDir)
+		const articles = path.join(data, LEGACY_DIR, NORMALIZED_DIR, CORPUS_FILE.articles)
+		await writeFile(
+			articles,
+			(await readFile(articles, 'utf8')).replace('A blog post.', 'Запись блога.'),
+		)
+		const decisionsFile = path.join(data, DATA_FILE.decisions)
+		await writeFile(
+			decisionsFile,
+			(await readFile(decisionsFile, 'utf8')).replace(
+				/(archive course\n\s+)translationAction: translate/,
+				'$1translationAction: not-needed\n      provenance: { source: owner-review }',
+			),
+		)
+		const check = await run('decisions:check')
+		expect(check.code).toBe(1)
+		expect(check.err).toContain(
+			'not-needed article "wp:article:1030" has no genuine standalone en body',
+		)
+	})
+
+	it('drafts again after a failed reconciliation, which leaves no file', async () => {
+		await writeMigrationSite(workspace, root)
+		const data = path.join(root, DEFAULT_MIGRATION.dataDir)
+		await rm(path.join(data, DATA_FILE.decisions))
+		const files = await readdir(data)
+		const registry = path.join(root, 'data/images/masters.jsonl')
+		const rows = await readFile(registry, 'utf8')
+		await writeFile(registry, 'not a registry\n')
+		expect((await run('decisions:draft')).code).toBe(1)
+		expect(await readdir(data)).toEqual(files)
+		await writeFile(registry, rows)
+		expect((await run('decisions:draft')).code).toBe(0)
+		expect(await readdir(data)).toEqual([...files, DATA_FILE.decisions].sort())
 	})
 
 	it('reads and writes under its own migration layout', async () => {

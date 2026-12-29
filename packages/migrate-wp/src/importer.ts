@@ -14,6 +14,7 @@ import {
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
+import { attachmentLegacyId } from './decisions.ts'
 import {
 	countLetters,
 	isUntranslated,
@@ -60,15 +61,21 @@ const approvedTextSchema = z
 	.strict()
 const approvedTranslationsSchema = z.record(z.string(), approvedTextSchema).optional()
 
-// a photo put back into a page: before the first block of each locale whose text holds the anchor of
+// a photo put back into a document: before the first block of each locale whose text holds the anchor of
 // that locale; a locale without an anchor shows no image
 const restoreSchema = z
 	.object({
 		photoId: kebabIdSchema,
-		attachmentId: z.number().int().positive().optional(),
+		// the attachment it was inline as, more than one when the text shows a photo by its duplicates too
+		attachmentIds: z.array(z.number().int().positive()).min(1).optional(),
 		placement: z.record(z.string(), z.string().min(1)),
 	})
 	.strict()
+
+export type Restore = z.infer<typeof restoreSchema>
+
+// the restored photos stand as blocks of the core, which make the document an MDX one
+const restoresSchema = z.array(restoreSchema).min(1).optional()
 
 const ARTICLE_LEGACY_PREFIX = 'wp:article:'
 const PAGE_LEGACY_PREFIX = 'wp:page:'
@@ -94,8 +101,11 @@ const mappingSchema = z
 					category: z.string().min(1),
 					legacyCoverPhotoId: z.number().int().positive(),
 					coverProvenance: z.literal('legacy-gallery-first'),
-					// the photos of every gallery of the album in order, each at its first one
+					// the photos of every gallery of the album in order, each at its first one,
+					// a duplicate as the photo it repeats
 					photoIds: z.array(z.number().int().positive()).min(1),
+					// the photos its galleries name and the corpus lacks, which it goes without
+					missingPhotoIds: z.array(z.number().int().positive()).min(1).optional(),
 					status: publicationStatusSchema,
 				})
 				.strict(),
@@ -145,6 +155,18 @@ const mappingSchema = z
 					}
 				}),
 		),
+		// the attachments shown as the photo of another one
+		photoDuplicates: z
+			.array(
+				z
+					.object({
+						attachmentId: z.number().int().positive(),
+						duplicateOf: z.number().int().positive(),
+					})
+					.strict(),
+			)
+			.min(1)
+			.optional(),
 		documents: z
 			.object({
 				articles: z.array(
@@ -157,6 +179,7 @@ const mappingSchema = z
 							publishedAt: isoDateSchema.optional(),
 							omittedBodies: omittedBodiesSchema,
 							approvedTranslations: approvedTranslationsSchema,
+							restores: restoresSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -192,9 +215,7 @@ const mappingSchema = z
 							status: publicationStatusSchema,
 							omittedBodies: omittedBodiesSchema,
 							approvedTranslations: approvedTranslationsSchema,
-							// the photos the About page gets back as blocks of the core, which make
-							// it an MDX page
-							restores: z.array(restoreSchema).min(1).optional(),
+							restores: restoresSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -262,9 +283,18 @@ export type ImportedDocument = {
 	format: 'md' | 'mdx'
 }
 
+// a restored photo with the locales whose body got its block
+export type PlacedRestore = {
+	legacyId: string
+	photoId: string
+	attachmentIds: readonly number[]
+	locales: string[]
+}
+
 export type ImportCandidate = {
 	snapshot: ContentSnapshot
 	documents: ImportedDocument[]
+	restored: PlacedRestore[]
 	report: ImportReportItem[]
 }
 
@@ -520,6 +550,23 @@ export function serializeLegacyMarkdown(
 // the photos of an album: those of each of its galleries in order, a photo at its first gallery only
 export function albumPhotoIds(galleries: readonly GalleryRef[]): number[] {
 	return [...new Set(galleries.flatMap(galleryPhotoIds))]
+}
+
+// the photos an album of the import holds, by their legacy numbers: those of its galleries without the
+// ones the corpus lacks, each duplicate as the photo it repeats, a photo once
+export function albumMembers(
+	galleries: readonly GalleryRef[],
+	missing: readonly number[] = [],
+	duplicates: ContentImportMapping['photoDuplicates'] = [],
+): number[] {
+	const shownAs = new Map(duplicates.map((item) => [item.attachmentId, item.duplicateOf]))
+	return [
+		...new Set(
+			albumPhotoIds(galleries)
+				.filter((id) => !missing.includes(id))
+				.map((id) => shownAs.get(id) ?? id),
+		),
+	]
 }
 
 // the attachments a legacy body shows inline, by their `wp-image-<id>` class, in any locale
@@ -824,7 +871,7 @@ function legacyBodyEmbeds(
 	value: string,
 	source: LegacyContent,
 	locale: string,
-	report: ImportReportItem[],
+	report: ImportReportItem[] = [],
 ): string {
 	const isVideo = source.format === VIDEO_FORMAT
 	const field = `content.${locale}.embed`
@@ -851,15 +898,48 @@ function legacyBodyEmbeds(
 	})
 }
 
-type Restore = NonNullable<ContentImportMapping['documents']['pages'][number]['restores']>[number]
+// the body of one locale of a legacy document as the import writes it, before restored photos
+export const legacyDocumentBody = (
+	source: LegacyContent,
+	locale: string,
+	{ documentKey, report }: { documentKey?: string; report?: ImportReportItem[] } = {},
+): LegacyMarkdownSerialization =>
+	serializeLegacyMarkdownDetailed(
+		legacyBodyEmbeds(source.content.value[locale] ?? '', source, locale, report),
+		{
+			title: source.title.value[locale] ?? '',
+			...(documentKey === undefined ? {} : { documentKey }),
+		},
+	)
 
 // markdown text as a reader sees it, for matching an anchor the owner copied from the page: a link
 // keeps its label, emphasis marks go, escaped characters stay as text
-const readableText = (block: string): string =>
+export const readableText = (block: string): string =>
 	block
 		.replace(/(?<!\\)\[((?:\\.|[^\]\\])*)\]\((?:<[^>]*>|[^)]*)\)/g, '$1')
 		.replace(/(?<!\\)(?:\*\*|_)/g, '')
 		.replace(/\\(.)/g, '$1')
+
+export const markdownBlocks = (markdown: string): string[] =>
+	markdown === '' ? [] : markdown.split('\n\n')
+
+// the first block of a body whose text holds the anchor, -1 without one
+const anchorIndex = (blocks: readonly string[], anchor: string): number =>
+	blocks.findIndex((block) => readableText(block).includes(anchor))
+
+// why a restore cannot stand in the body of a locale, as the check of the decisions and the import
+// word it; a locale without an anchor needs no place
+export function restoreAnchorError(
+	markdown: string,
+	restore: Restore,
+	locale: string,
+	entity: string,
+): string | undefined {
+	const anchor = restore.placement[locale]
+	if (anchor === undefined || anchorIndex(markdownBlocks(markdown), anchor) !== -1)
+		return undefined
+	return `Restore of ${restore.photoId} on ${entity}: the ${locale} body has no block with the anchor "${anchor}"`
+}
 
 // a restored photo goes before the first block holding its anchor of the locale, as the core's
 // wrap-around block; an anchor the body lacks fails before anything is written
@@ -869,16 +949,14 @@ function placeRestores(
 	locale: string,
 	entity: string,
 ): string {
-	const blocks = markdown === '' ? [] : markdown.split('\n\n')
+	const blocks = markdownBlocks(markdown)
 	const before = new Map<number, string[]>()
 	for (const restore of restores) {
 		const anchor = restore.placement[locale]
 		if (anchor === undefined) continue
-		const index = blocks.findIndex((block) => readableText(block).includes(anchor))
-		if (index === -1)
-			throw new Error(
-				`Restore of ${restore.photoId} on ${entity}: the ${locale} body has no block with the anchor "${anchor}"`,
-			)
+		const error = restoreAnchorError(markdown, restore, locale, entity)
+		if (error) throw new Error(error)
+		const index = anchorIndex(blocks, anchor)
 		before.set(index, [
 			...(before.get(index) ?? []),
 			`<WrapAround imageId="${restore.photoId}" />`,
@@ -888,14 +966,15 @@ function placeRestores(
 }
 
 // each inline image the body loses, but one a restore puts back, and each locale a restore leaves
-// without its photo
+// without its photo, for want of an anchor or of the body itself
 function reportInlineImages(
 	source: LegacyContent,
 	restores: readonly Restore[],
 	locales: readonly string[],
+	omitted: readonly string[],
 	report: ImportReportItem[],
 ): void {
-	const restored = new Set(restores.map((restore) => restore.attachmentId))
+	const restored = new Set(restores.flatMap((restore) => restore.attachmentIds ?? []))
 	for (const id of inProseAttachmentIds(source.content)) {
 		if (restored.has(id)) continue
 		report.push({
@@ -906,13 +985,18 @@ function reportInlineImages(
 		})
 	}
 	for (const restore of restores)
-		for (const locale of locales.filter((value) => restore.placement[value] === undefined))
+		for (const locale of locales) {
+			const isAnchored = restore.placement[locale] !== undefined
+			if (isAnchored && !omitted.includes(locale)) continue
 			report.push({
 				entity: source.legacyId,
 				field: `content.${locale}.restore`,
 				action: 'review',
-				detail: `photo ${restore.photoId} restored without an anchor of ${locale}, which shows no image`,
+				detail: isAnchored
+					? `photo ${restore.photoId} waits for the omitted ${locale} body, which shows no image`
+					: `photo ${restore.photoId} restored without an anchor of ${locale}, which shows no image`,
 			})
+		}
 }
 
 // a page mapping of kind `course` becomes a document of the courses collection
@@ -928,6 +1012,7 @@ function importDocuments(
 	collection: 'articles' | 'pages',
 	corpus: NormalizedCorpus,
 	mappings: DocumentMapping[],
+	restored: PlacedRestore[],
 	report: ImportReportItem[],
 	site: SiteLanguages,
 ): ImportedDocument[] {
@@ -971,35 +1056,42 @@ function importDocuments(
 				.filter((locale) => !omitted.includes(locale) && !replaced.includes(locale))
 				.map((locale) => [
 					locale,
-					serializeLegacyMarkdownDetailed(
-						legacyBodyEmbeds(
-							source.content.value[locale] ?? '',
-							source,
-							locale,
-							report,
-						),
-						{
-							title: source.title.value[locale] ?? '',
-							documentKey: documentMap.translationKey,
-						},
-					),
+					legacyDocumentBody(source, locale, {
+						documentKey: documentMap.translationKey,
+						report,
+					}),
 				]),
 		)
-		const restores: readonly Restore[] =
-			'restores' in documentMap ? (documentMap.restores ?? []) : []
+		const restores: readonly Restore[] = documentMap.restores ?? []
+		const texts = Object.fromEntries(
+			locales.map((locale) => [
+				locale,
+				omitted.includes(locale)
+					? ''
+					: (approved[locale]?.body ?? serializedBodies[locale]?.markdown ?? ''),
+			]),
+		)
 		const bodies = Object.fromEntries(
 			locales.map((locale) => [
 				locale,
-				approved[locale]?.body ??
-					placeRestores(
-						serializedBodies[locale]?.markdown ?? '',
-						restores,
-						locale,
-						source.legacyId,
-					),
+				omitted.includes(locale)
+					? ''
+					: placeRestores(texts[locale] ?? '', restores, locale, source.legacyId),
 			]),
 		)
-		reportInlineImages(source, restores, locales, report)
+		for (const { photoId, attachmentIds = [], placement } of restores) {
+			const placed = locales.filter(
+				(locale) => !omitted.includes(locale) && placement[locale] !== undefined,
+			)
+			if (placed.length > 0)
+				restored.push({
+					legacyId: source.legacyId,
+					photoId,
+					attachmentIds,
+					locales: placed,
+				})
+		}
+		reportInlineImages(source, restores, locales, omitted, report)
 		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
 		// the legacy one instead of keeping it
 		const approvedField = (pick: (text: ApprovedText) => string): LocalizedValue =>
@@ -1015,9 +1107,11 @@ function importDocuments(
 			...approvedField((text) => (text.excerpt?.trim() ? text.excerpt : '')),
 		}
 		if (documentMap.status === 'published') {
+			// the texts without the photo blocks: a block of one locale would tell a translation that
+			// repeats the reference text apart from it
 			assertTranslated(
 				source.legacyId,
-				{ title: titles, excerpt: excerpts, content: bodies },
+				{ title: titles, excerpt: excerpts, content: texts },
 				site,
 			)
 		}
@@ -1106,25 +1200,32 @@ function importDocuments(
 // lacks, and a dynamic gallery of every folder, which is not expanded
 function reportGalleries(
 	corpus: NormalizedCorpus,
+	albums: ContentImportMapping['albums'],
 	rules: ImportRules,
 	report: ImportReportItem[],
 ): void {
 	const photoIds = new Set(corpus.photos.map((photo) => photo.wordpressId))
+	const missingOf = new Map(albums.map((album) => [album.legacyId, album.missingPhotoIds ?? []]))
 	const taxonomy = folderTaxonomy(rules)
 	const folderIds = new Set(
 		corpus.taxonomies.filter((term) => term.taxonomy === taxonomy).map((term) => term.id),
 	)
 	for (const item of [...corpus.albums, ...corpus.articles, ...corpus.pages]) {
 		item.galleries.forEach((gallery, index) => {
-			const add = (detail: string) =>
+			const add = (detail: string, action: 'drop' | 'review' = 'review') =>
 				report.push({
 					entity: item.legacyId,
 					field: `galleries[${index}]`,
-					action: 'review',
+					action,
 					detail,
 				})
-			for (const id of gallery.attachmentIds)
-				if (!photoIds.has(id)) add(`attachment ${id} is missing from the corpus`)
+			for (const id of gallery.attachmentIds.filter((value) => !photoIds.has(value)))
+				if (missingOf.get(item.legacyId)?.includes(id))
+					add(
+						`attachment ${id} is missing from the corpus; the album is imported without it (missingAttachments)`,
+						'drop',
+					)
+				else add(`attachment ${id} is missing from the corpus`)
 			if (taxonomy !== undefined)
 				for (const id of gallery.folderIds)
 					if (!folderIds.has(id)) add(`media folder ${id} is missing from ${taxonomy}`)
@@ -1157,6 +1258,14 @@ const entriesOf = <T extends DocumentData>(
 	documents
 		.filter((document) => document.collection === collection)
 		.map((document) => ({ id: document.entry.id, data: document.entry.data as T }))
+
+export const sortReport = (report: readonly ImportReportItem[]): ImportReportItem[] =>
+	[...report].sort(
+		(left, right) =>
+			left.entity.localeCompare(right.entity) ||
+			left.field.localeCompare(right.field) ||
+			left.detail.localeCompare(right.detail),
+	)
 
 export function buildImportCandidate(
 	corpus: NormalizedCorpus,
@@ -1255,7 +1364,12 @@ export function buildImportCandidate(
 		if (albumMap.status === 'published' && hasTranslationGap) {
 			throw new Error(`Cannot publish ${source.legacyId} with unconfirmed translation`)
 		}
-		if (JSON.stringify(albumPhotoIds(source.galleries)) !== JSON.stringify(albumMap.photoIds)) {
+		const members = albumMembers(
+			source.galleries,
+			albumMap.missingPhotoIds,
+			mapping.photoDuplicates,
+		)
+		if (JSON.stringify(members) !== JSON.stringify(albumMap.photoIds)) {
 			throw new Error(`Gallery order drift for ${source.legacyId}`)
 		}
 		const canonicalPhotoIds = albumMap.photoIds.map((legacyId) => {
@@ -1335,7 +1449,14 @@ export function buildImportCandidate(
 			detail: `post format ${drop.format} skipped by postFormats of the migration source config`,
 		})
 	}
-	reportGalleries(corpus, rules, report)
+	for (const { attachmentId, duplicateOf } of mapping.photoDuplicates ?? [])
+		report.push({
+			entity: attachmentLegacyId(attachmentId),
+			field: 'duplicateOf',
+			action: 'map',
+			detail: `not imported; shown as photo ${photoIdByLegacyNumber.get(duplicateOf)} of ${attachmentLegacyId(duplicateOf)}`,
+		})
+	reportGalleries(corpus, mapping.albums, rules, report)
 
 	for (const drop of mapping.albumDrops) {
 		requireByLegacyId(corpus.albums, drop.legacyId, 'album drop')
@@ -1347,18 +1468,19 @@ export function buildImportCandidate(
 		})
 	}
 
-	// a restored photo is one of the import, so the page never names a photo the site lacks
+	// a restored photo is one of the import, so the document never names a photo the site lacks
 	const mappedPhotoIds = new Set(mapping.photos.map((photo) => photo.id))
-	for (const page of mapping.documents.pages)
-		for (const restore of page.restores ?? [])
+	for (const document of [...mapping.documents.articles, ...mapping.documents.pages])
+		for (const restore of document.restores ?? [])
 			if (!mappedPhotoIds.has(restore.photoId))
 				throw new Error(
-					`Restore of ${restore.photoId} on ${page.legacyId} names a photo the import lacks`,
+					`Restore of ${restore.photoId} on ${document.legacyId} names a photo the import lacks`,
 				)
 
+	const restored: PlacedRestore[] = []
 	const documents = [
-		...importDocuments('articles', corpus, mapping.documents.articles, report, site),
-		...importDocuments('pages', corpus, mapping.documents.pages, report, site),
+		...importDocuments('articles', corpus, mapping.documents.articles, restored, report, site),
+		...importDocuments('pages', corpus, mapping.documents.pages, restored, report, site),
 	]
 	return {
 		snapshot: {
@@ -1370,11 +1492,7 @@ export function buildImportCandidate(
 			...taxonomy,
 		},
 		documents,
-		report: report.sort(
-			(left, right) =>
-				left.entity.localeCompare(right.entity) ||
-				left.field.localeCompare(right.field) ||
-				left.detail.localeCompare(right.detail),
-		),
+		restored,
+		report: sortReport(report),
 	}
 }

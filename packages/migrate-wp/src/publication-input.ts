@@ -76,13 +76,24 @@ export const publicationInputSchemaFor = (locales: readonly Locale[]) =>
 			}
 		})
 
-export type PublicationInput = z.infer<ReturnType<typeof publicationInputSchemaFor>>
+type AuthoredInput = z.infer<ReturnType<typeof publicationInputSchemaFor>>
+// the editorial of the album and its photos comes whole or not at all
+export type PublicationInput = Omit<AuthoredInput, 'album' | 'photos'> &
+	Partial<Pick<AuthoredInput, 'album' | 'photos'>>
+
+// a file without the editorial of an album sets the activation date alone
+const activationOnlySchema = z
+	.object({ version: z.literal(1), activationDate: isoDateSchema.optional() })
+	.strict()
+const hasEditorial = (value: unknown): boolean =>
+	typeof value !== 'object' || value === null || 'album' in value || 'photos' in value
 
 export function parsePublicationInput(
 	value: unknown,
 	locales: readonly Locale[],
 ): PublicationInput {
-	return publicationInputSchemaFor(locales).parse(value)
+	const schema = hasEditorial(value) ? publicationInputSchemaFor(locales) : activationOnlySchema
+	return schema.parse(value)
 }
 
 export function applyPublicationInput(
@@ -90,39 +101,41 @@ export function applyPublicationInput(
 	input: PublicationInput,
 	site: ImportSite,
 ): ContentSnapshot {
-	const album = snapshot.albums.find((entry) => entry.id === input.album.id)
+	const { album: authored, photos: authoredPhotos = [] } = input
+	if (!authored) return snapshot
+	const album = snapshot.albums.find((entry) => entry.id === authored.id)
 	if (!album) {
-		throw new Error(`publication input references unknown album "${input.album.id}"`)
+		throw new Error(`publication input references unknown album "${authored.id}"`)
 	}
-	if (album.data.category !== input.album.category) {
+	if (album.data.category !== authored.category) {
 		throw new Error(
-			`publication input category "${input.album.category}" disagrees with mapped album category "${album.data.category}" for "${input.album.id}"`,
+			`publication input category "${authored.category}" disagrees with mapped album category "${album.data.category}" for "${authored.id}"`,
 		)
 	}
-	if (album.data.coverId !== input.album.coverId) {
+	if (album.data.coverId !== authored.coverId) {
 		throw new Error(
-			`publication input coverId "${input.album.coverId}" disagrees with mapped coverId "${album.data.coverId}" for "${input.album.id}"`,
+			`publication input coverId "${authored.coverId}" disagrees with mapped coverId "${album.data.coverId}" for "${authored.id}"`,
 		)
 	}
 
 	// the input must cover album.photoIds exactly: otherwise a published album would reference an
 	// unedited draft photo, or editorial would land on a photo outside the album
 	const members = new Set(album.data.photoIds)
-	const inputIds = new Set(input.photos.map((photo) => photo.id))
+	const inputIds = new Set(authoredPhotos.map((photo) => photo.id))
 	const missing = album.data.photoIds.filter((id) => !inputIds.has(id))
 	if (missing.length > 0) {
 		throw new Error(
-			`publication input is missing editorial for album "${input.album.id}" members: ${missing.join(', ')}`,
+			`publication input is missing editorial for album "${authored.id}" members: ${missing.join(', ')}`,
 		)
 	}
-	const extra = input.photos.map((photo) => photo.id).filter((id) => !members.has(id))
+	const extra = authoredPhotos.map((photo) => photo.id).filter((id) => !members.has(id))
 	if (extra.length > 0) {
 		throw new Error(
-			`publication input includes photos outside album "${input.album.id}": ${extra.join(', ')}`,
+			`publication input includes photos outside album "${authored.id}": ${extra.join(', ')}`,
 		)
 	}
 
-	const overlayById = new Map(input.photos.map((photo) => [photo.id, photo]))
+	const overlayById = new Map(authoredPhotos.map((photo) => [photo.id, photo]))
 	const photoById = new Map(snapshot.photos.map((photo) => [photo.id, photo]))
 	for (const id of album.data.photoIds) {
 		if (!photoById.has(id)) {
@@ -154,8 +167,8 @@ export function applyPublicationInput(
 			id: entry.id,
 			data: albumSchema(site).parse({
 				...entry.data,
-				title: input.album.title,
-				description: input.album.description,
+				title: authored.title,
+				description: authored.description,
 			}),
 		}
 	})

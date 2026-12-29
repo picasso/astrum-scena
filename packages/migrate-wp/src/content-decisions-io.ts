@@ -1,11 +1,13 @@
-import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { link, readFile, rm, writeFile } from 'node:fs/promises'
 
 import type { Locale } from '@picasso-ai/astrum-scena/migration'
 import { format, resolveConfig } from 'prettier'
-import { parse as parseYaml } from 'yaml'
+import { parse as parseYaml, stringify } from 'yaml'
 
 import {
 	type ContentDecisions,
+	type ContentDecisionsInput,
 	type DecisionAnchors,
 	type DecisionInventory,
 	parseContentDecisions,
@@ -22,6 +24,29 @@ export async function loadDecisionsContract(
 ): Promise<ContentDecisions> {
 	const raw = await readFile(dataFile(paths, 'decisions'), 'utf8')
 	return parseContentDecisions(parseYaml(raw), locales)
+}
+
+const DRAFT_HEADER = `# The decision contract of the migration, drafted from the legacy corpus. Go through every reviewItems
+# entry: correct the decision it questions, then remove the entry
+`
+
+// writes a drafted contract whole or not at all; an existing file holds decisions of the owner, so it
+// is never replaced: a hard link, unlike a rename, fails with EEXIST
+export async function writeDecisionsDraft(
+	paths: MigrationPaths,
+	draft: ContentDecisionsInput,
+): Promise<void> {
+	const file = dataFile(paths, 'decisions')
+	const yaml = `${DRAFT_HEADER}${stringify(draft, { aliasDuplicateObjects: false, lineWidth: 0 })}`
+	const prettierConfig = await resolveConfig(file)
+	const output = await format(yaml, { ...prettierConfig, filepath: file })
+	const staged = `${file}.${randomUUID()}.tmp`
+	try {
+		await writeFile(staged, output, 'utf8')
+		await link(staged, file)
+	} finally {
+		await rm(staged, { force: true })
+	}
 }
 
 export async function renderDecisionsReview(

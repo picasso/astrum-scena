@@ -66,7 +66,23 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   return_when: При реальной нужде в компактном ряду ссылок.
   done_when: `layout=inline` даёт ряд с разделителями, список остаётся настоящим `<ul>`, существующий контент не меняется.
   target: backlog
-- source_spec: `spec-1-2-import-without-known-blockers.md` (спека в репо сайта №2)
-  summary: `decisions:check` не проверяет, что пара `action` и `canonical.collection` допустима для группы (альбомы, вложения, статьи, страницы): такой контракт проходит сверку, а `import` останавливается на первом решении с «Unhandled … decision».
-  evidence: Codex-ревью 0.13.1 (blind и edge-case); `packages/migrate-wp/src/full-mapping.ts` бросает ошибку в `buildDocuments` и `buildFullMapping`, `reconcileDecisions` в `decisions.ts` пару не смотрит; так было и до 0.13.1. Ошибка громкая и называет решение, но `import` показывает их по одной.
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Случайные галереи страниц. Галерея WordPress, которая при каждом открытии показывает случайные фото из всех папок (`randset="true"`), при импорте не переносится: отчёт только называет её (`dynamic gallery of every media folder, not expanded`).
+  evidence: Пробный импорт сайта №2, 2026-12-29; `packages/migrate-wp/src/wordpress/normalize.ts` (`GalleryRef.dynamic`), `importer.ts` (`reportGalleries`). В ядре уже есть блок `<Gallery>` со случайной выборкой (`randomCount`), импорт его не пишет.
+  target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: После первого импорта решение нельзя сменить так, чтобы файл исчез или сменил имя: исключить фото, статью или вернуть фото в текст (`.md` становится `.mdx`) не даёт даже `import --bootstrap`.
+  evidence: Проверено 2026-12-29 на временной копии сайта №2: «Ownership expansion must not remove owned path». Обход — вернуть `src/content` и файл владения из git и импортировать заново; нужен путь, который удаляет только файлы владения, не правленные после импорта.
+  target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Запись WordPress под паролем `decisions:draft` считает опубликованной и предлагает к импорту без вопроса, потому что `normalize` не сохраняет признак пароля.
+  evidence: Codex-ревью 0.14.3; у таких записей `post_status` равен `publish`. На сайте №2 их нет (проверено по выгрузке). Импорт всегда даёт черновик, но текст попадает в git.
+  target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: `check:api-breaking` считает ломающим любое изменение refinement схемы, даже послабление, поэтому снимок не показывает два послабления 0.14.3: publication input с одной датой и `not-needed` без provenance на сайте с одной локалью.
+  evidence: Codex-ревью 0.14.3 и отчёт реализации: послабления выбираются при разборе, схема для снимка осталась прежней.
+  target: backlog
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Опубликованная страница «О нас» с restore на этапе `awaiting-images` проходит `decisions:check`, хотя у фото нет картинок в активном релизе и сборка упадёт.
+  evidence: Codex-ревью 0.14.3; `packages/migrate-wp/src/decisions.ts`, ветка `aboutMedia`, так было и до 0.14.3. У `documentMedia` такая проверка есть.
   target: backlog

@@ -340,7 +340,7 @@ core's catalog is never edited in the site; a trap in the core's code is reporte
 ## /import-wp
 
 **Purpose.** Walks the WordPress migration of the site in its fixed order: normalize the export into
-the legacy corpus, render and check the owner's decisions, import into `src/content`, keep the
+the legacy corpus, draft, render and check the owner's decisions, import into `src/content`, keep the
 import-only translations and the errata current, then close the phase. It runs the errata loop of the
 corpus itself: the owner corrects the translations in `import-translations.yaml`, and the skill starts
 no translation agent. It ships with the migration package, not with the core, and leaves the site
@@ -360,9 +360,9 @@ an edited `src/content` and never deletes the migration data.
 **Commands.**
 
 - `astrum-scena check`
-- `astrum-scena check content`
 - `astrum-scena config resolve`
 - `astrum-scena-migrate-wp decisions:check`
+- `astrum-scena-migrate-wp decisions:draft`
 - `astrum-scena-migrate-wp decisions:review`
 - `astrum-scena-migrate-wp errata:check`
 - `astrum-scena-migrate-wp import`

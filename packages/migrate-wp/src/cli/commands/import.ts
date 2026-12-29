@@ -341,7 +341,10 @@ function reportMarkdown({
 	const courseStatus = documentStatus('courses')
 
 	// every legacy media reference is accounted for, so none is lost silently
-	const aboutRefs = [...decisions.aboutMedia.galleries, ...decisions.aboutMedia.inProse]
+	const aboutRefs = [
+		...(decisions.aboutMedia?.galleries ?? []),
+		...(decisions.aboutMedia?.inProse ?? []),
+	]
 	const aboutBy = (disposition: string): number =>
 		aboutRefs.filter((ref) => ref.disposition === disposition).length
 	const aboutRestores = aboutRefs
@@ -352,6 +355,38 @@ function reportMarkdown({
 	const inlineDrops = candidate.report.filter(
 		(item) => item.field === 'content.images' && item.action === 'drop',
 	).length
+
+	const aboutSection = decisions.aboutMedia
+		? `About-страница (\`${decisions.aboutMedia.legacyId}\`): **${aboutBy('restore')}** restore, **${aboutBy('defer')}** defer,
+**${aboutBy('exclude')}** exclude. Каждый restore стоит в странице блоком \`WrapAround\` перед
+блоком с якорем своей локали, и страница пишется как \`.mdx\`; локаль без якоря остаётся без
+фото (строка review в таблице):
+${aboutRestores.map((entry) => `- ${entry}`).join('\n')}\n\n`
+		: ''
+
+	// a contract without the feature keeps the text its report has had
+	const rowsOf = (field: string): number =>
+		candidate.report.filter((item) => item.field === field).length
+	const restored = rowsOf('content.restores')
+	const hasRestores = decisions.documentMedia.some((media) => media.restores.length > 0)
+	const restoresNote = !hasRestores
+		? 'exclude (restore для не-About запрещён контрактом).'
+		: `exclude; возвращено в тексты фото: **${restored}**, каждое стоит блоком \`WrapAround\` перед своим
+якорем, и документ пишется как \`.mdx\` (строки \`content.restores\`).`
+	const duplicates = rowsOf('duplicateOf')
+	const missing = decisions.albums.reduce(
+		(sum, album) => sum + (album.missingAttachments?.length ?? 0),
+		0,
+	)
+	const photosSection =
+		duplicates + missing === 0
+			? ''
+			: `## Повторы и пропуски фото
+
+- Повторы (\`duplicateOf\`), вместо которых показано основное фото: **${duplicates}**.
+- Фото альбомов, которых нет в корпусе (\`missingAttachments\`): **${missing}**.
+
+`
 
 	return `# Отчёт импорта
 
@@ -406,19 +441,13 @@ Translate-set (\`translationAction: translate\`) — **${translationCounts.trans
 
 ## Embedded-media reconciliation
 
-About-страница (\`${decisions.aboutMedia.legacyId}\`): **${aboutBy('restore')}** restore, **${aboutBy('defer')}** defer,
-**${aboutBy('exclude')}** exclude. Каждый restore стоит в странице блоком \`WrapAround\` перед
-блоком с якорем своей локали, и страница пишется как \`.mdx\`; локаль без якоря остаётся без
-фото (строка review в таблице):
-${aboutRestores.map((entry) => `- ${entry}`).join('\n')}
-
-Прочие документы (\`documentMedia\`): **${docMediaBy('defer')}** defer, **${docMediaBy('exclude')}**
-exclude (restore для не-About запрещён контрактом).
+${aboutSection}Прочие документы (\`documentMedia\`): **${docMediaBy('defer')}** defer, **${docMediaBy('exclude')}**
+${restoresNote}
 
 Инлайн-изображения (\`wp-image\`), снятые из тел документов: **${inlineDrops}**; каждое — строка
 \`content.images\` в таблице «Решения и потери»; фото, которое вернул restore, там не значится.
 
-## Решения и потери
+${photosSection}## Решения и потери
 
 | Сущность | Поле | Действие | Деталь |
 | --- | --- | --- | --- |

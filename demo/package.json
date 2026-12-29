@@ -34,7 +34,8 @@
 		"check:core-version": "astrum-scena check core-version",
 		"check:page-budget": "astrum-scena check page-budget",
 		"check:lighthouse-config": "astrum-scena check lighthouse-config",
-		"check:accepted-findings": "astrum-scena check accepted-findings"
+		"check:accepted-findings": "astrum-scena check accepted-findings",
+		"check:migration-data": "astrum-scena check migration-data"
 	},
 	"dependencies": {
 		"@picasso-ai/astrum-scena": "workspace:*",

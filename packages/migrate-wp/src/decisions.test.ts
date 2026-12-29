@@ -20,6 +20,10 @@ function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventor
 		attachments: [1101, 1102, 1103, 1104, 1105, 1106, 1107].map((id) => `wp:attachment:${id}`),
 		articles: ['wp:article:1020', 'wp:article:1030'],
 		pages: ['wp:page:1001', 'wp:page:1002', 'wp:page:1003'],
+		locales: ['ru', 'en'],
+		skippedArticles: new Set(),
+		unknownFormats: [],
+		albumAttachmentIds: new Map([['wp:album:1012', [1106, 1107]]]),
 		masterMatched: new Set([1101, 1102, 1106, 1107].map((id) => `wp:attachment:${id}`)),
 		activePhotoRoles: new Map([
 			['salt-dawn', ALL_ROLES],
@@ -208,7 +212,7 @@ describe('reconcileDecisions', () => {
 		const withGalleries = (...refs: string[]): ContentDecisions => ({
 			...decisions,
 			aboutMedia: {
-				...decisions.aboutMedia,
+				...decisions.aboutMedia!,
 				galleries: refs.map((ref) => ({
 					ref,
 					legacyAttachmentId: 1101,
@@ -256,7 +260,7 @@ describe('reconcileDecisions', () => {
 		const restored: ContentDecisions = {
 			...decisions,
 			aboutMedia: {
-				...decisions.aboutMedia,
+				...decisions.aboutMedia!,
 				inProse: [
 					{
 						ref: 'the portrait of the author',
@@ -294,12 +298,370 @@ describe('reconcileDecisions', () => {
 					inProseAttachmentIds: ids,
 					disposition: 'exclude',
 					reason: 'an inline image the article no longer needs',
+					restores: [],
+					reviewItems: [],
 				},
 			],
 		})
 		expect(reconcileDecisions(covered([7]), withImage).errors).toEqual([])
 		expect(reconcileDecisions(covered([7, 8]), withImage).errors).toEqual([
 			'documentMedia "wp:article:1020" inProseAttachmentIds [7, 8] disagree with the inline images of its body [7]',
+		])
+	})
+})
+
+// the parsed contract with one album, attachment or document decision changed
+async function edited(
+	group: 'albums' | 'articles' | 'attachments' | 'pages',
+	legacyId: string,
+	change: Record<string, unknown>,
+	rest: Record<string, unknown> = {},
+	locales: readonly Locale[] = LOCALES,
+): Promise<ContentDecisions> {
+	const raw = (await readDataFixture('decisions')) as Record<string, Record<string, unknown>[]>
+	const rows = raw[group]!.map((entry) =>
+		entry.legacyId === legacyId ? { ...entry, ...change } : entry,
+	)
+	return parseContentDecisions({ ...raw, [group]: rows, ...rest }, locales)
+}
+
+describe('what the import would stop on', () => {
+	it('imports a photo without a master as a draft', async () => {
+		const report = reconcileDecisions(await contract(), inventory({ masterMatched: new Set() }))
+		expect(report.errors).toEqual([])
+		expect(report.counts.masterMatched).toBe(0)
+	})
+
+	it('names every action and collection the import has no way for, at once', async () => {
+		const wrong = await edited(
+			'articles',
+			'wp:article:1020',
+			{ canonical: { collection: 'pages', id: 'field-notes' } },
+			{
+				pages: [
+					...['wp:page:1001', 'wp:page:1002'].map((legacyId) => ({
+						legacyId,
+						action: 'exclude',
+						reason: 'a root',
+					})),
+					{
+						legacyId: 'wp:page:1003',
+						action: 'transform',
+						canonical: { collection: 'courses', id: 'about' },
+						reason: 'a page',
+					},
+				],
+			},
+		)
+		wrong.albums[1] = { ...wrong.albums[1]!, action: 'transform' }
+		wrong.attachments[0]!.canonical!.collection = 'albums'
+		expect(reconcileDecisions(wrong, inventory()).errors).toEqual([
+			'albums "wp:album:1011": transform is only for the dynamic album (anchors.dynamicAlbum of the migration source config)',
+			'attachments "wp:attachment:1101": import → albums is not supported; use import → photos',
+			'articles "wp:article:1020": import → pages is not supported; use import → articles or transform → courses',
+			'pages "wp:page:1003": transform → courses is not supported; use import → pages',
+		])
+		// an article whose post format is skipped is not imported, whatever its decision
+		expect(
+			reconcileDecisions(
+				await edited('articles', 'wp:article:1020', {
+					canonical: { collection: 'pages', id: 'field-notes' },
+				}),
+				inventory({ skippedArticles: new Set(['wp:article:1020']) }),
+			).errors,
+		).toEqual([])
+	})
+
+	it('needs the exact list of the attachments an album lacks', async () => {
+		const withMissing = inventory({
+			albumAttachmentIds: new Map([['wp:album:1012', [1106, 1107, 1198, 1199]]]),
+		})
+		const errors = async (missingAttachments?: number[]) =>
+			reconcileDecisions(
+				await edited(
+					'albums',
+					'wp:album:1012',
+					missingAttachments ? { missingAttachments } : {},
+				),
+				withMissing,
+			).errors
+		expect(await errors()).toEqual([
+			'albums "wp:album:1012" shows attachments the corpus lacks: 1198, 1199; list them in missingAttachments to import the album without them',
+		])
+		expect(await errors([1198, 1199])).toEqual([])
+		expect(await errors([1199, 1107])).toEqual([
+			'albums "wp:album:1012" shows attachments the corpus lacks: 1198; list them in missingAttachments to import the album without them',
+			'albums "wp:album:1012" missingAttachments names attachments that are not missing from its galleries: 1107',
+		])
+		const excluded = (await contract()).albums.find((entry) => entry.action !== 'import')!
+		expect(
+			reconcileDecisions(
+				await edited('albums', excluded.legacyId, { missingAttachments: [1199] }),
+				inventory(),
+			).errors,
+		).toEqual([
+			`albums "${excluded.legacyId}": only an imported album may set missingAttachments`,
+		])
+	})
+
+	it('names an album without a photo, with one left out and with unpublished ones', async () => {
+		const albumOf = (ids: number[]) =>
+			inventory({ albumAttachmentIds: new Map([['wp:album:1012', ids]]) })
+		const decisions = await contract()
+		expect(reconcileDecisions(decisions, albumOf([])).errors).toEqual([
+			'albums "wp:album:1012" has no photo to show; exclude it',
+		])
+		expect(reconcileDecisions(decisions, albumOf([1106, 1103])).errors).toEqual([
+			'albums "wp:album:1012" shows attachments the contract does not import: 1103; import them or name the photo each repeats in duplicateOf',
+		])
+		expect(reconcileDecisions(decisions, albumOf([1106, 1101])).errors).toEqual([
+			'albums "wp:album:1012" is published with photos that are not: harbor-pier',
+		])
+	})
+
+	it('takes a duplicate as the imported photo it repeats, and only as that', async () => {
+		const album = inventory({
+			albumAttachmentIds: new Map([['wp:album:1012', [1106, 1103, 1107]]]),
+		})
+		const errors = async (duplicateOf: string) =>
+			reconcileDecisions(
+				await edited('attachments', 'wp:attachment:1103', { duplicateOf }),
+				album,
+			).errors.filter((error) => error.startsWith('attachments'))
+		expect(await errors('wp:attachment:1106')).toEqual([])
+		expect(await errors('wp:attachment:1104')).toEqual([
+			'attachments "wp:attachment:1103": duplicateOf "wp:attachment:1104" is not imported',
+		])
+		expect(await errors('wp:attachment:1103')).toEqual([
+			'attachments "wp:attachment:1103": duplicateOf "wp:attachment:1103" is the attachment itself',
+		])
+		const chain = await edited('attachments', 'wp:attachment:1103', {
+			duplicateOf: 'wp:attachment:1104',
+		})
+		chain.attachments[3]!.duplicateOf = 'wp:attachment:1106'
+		expect(reconcileDecisions(chain, inventory()).errors).toEqual([
+			'attachments "wp:attachment:1103": duplicateOf "wp:attachment:1104" is a duplicate itself; name the imported attachment',
+		])
+		expect(
+			reconcileDecisions(
+				await edited('attachments', 'wp:attachment:1101', {
+					duplicateOf: 'wp:attachment:1106',
+				}),
+				inventory(),
+			).errors,
+		).toEqual([
+			'attachments "wp:attachment:1101": only an excluded attachment may set duplicateOf',
+		])
+	})
+
+	it('restores only an imported photo of the document, once', async () => {
+		const withImages = inventory({
+			documentsWithMedia: ['wp:article:1030', 'wp:page:1001'],
+			documentInProseIds: new Map([
+				['wp:article:1030', [1101, 1103]],
+				['wp:page:1001', [1101]],
+			]),
+		})
+		const restore = (legacyAttachmentId: number) => ({
+			legacyAttachmentId,
+			placement: { ru: 'Запись' },
+		})
+		const media = (legacyId: string, ids: number[], restores: unknown[]) => ({
+			legacyId,
+			inProseAttachmentIds: ids,
+			disposition: 'defer',
+			reason: 'back into the text',
+			restores,
+		})
+		const decisions = await edited(
+			'articles',
+			'',
+			{},
+			{
+				documentMedia: [
+					media('wp:article:1030', [1101, 1103], [1101, 1101, 1103, 1107].map(restore)),
+					media('wp:page:1001', [1101], [restore(1101)]),
+				],
+			},
+		)
+		expect(reconcileDecisions(decisions, withImages).errors).toEqual([
+			'documentMedia "wp:article:1030" restores attachment 1101 more than once',
+			'documentMedia "wp:article:1030" restores attachment 1103, which the contract does not import',
+			'documentMedia "wp:article:1030" restores attachment 1107, which the document does not show',
+			'documentMedia "wp:page:1001" restores photos into a document that is not imported',
+		])
+	})
+
+	it('names two places of one photo in one locale, and takes one place in each', async () => {
+		const errors = async (first: object, second: object) =>
+			reconcileDecisions(
+				await edited(
+					'attachments',
+					'wp:attachment:1103',
+					{ duplicateOf: 'wp:attachment:1101' },
+					{
+						documentMedia: [
+							{
+								legacyId: 'wp:article:1030',
+								inProseAttachmentIds: [1101, 1103],
+								disposition: 'defer',
+								reason: 'back into the text',
+								restores: [
+									{ legacyAttachmentId: 1101, placement: first },
+									{ legacyAttachmentId: 1103, placement: second },
+								],
+							},
+						],
+					},
+				),
+				inventory({
+					documentsWithMedia: ['wp:article:1030'],
+					documentInProseIds: new Map([['wp:article:1030', [1101, 1103]]]),
+				}),
+			).errors
+		expect(await errors({ ru: 'Запись' }, { en: 'A blog' })).toEqual([])
+		expect(await errors({ ru: 'Запись' }, { ru: 'Запись' })).toEqual([])
+		expect(await errors({ ru: 'Запись' }, { ru: 'блога' })).toEqual([
+			'documentMedia "wp:article:1030" restores attachment 1103 → harbor-pier before "блога" of the ru text, where the same photo stands before "Запись"; keep one anchor',
+		])
+	})
+
+	it('needs an import decision for an About photo whose images are all active', async () => {
+		const raw = (await readDataFixture('decisions')) as { aboutMedia: object }
+		const decisions = parseContentDecisions(
+			{
+				...raw,
+				aboutMedia: {
+					...raw.aboutMedia,
+					inProse: [
+						{
+							ref: 'the portrait',
+							legacyAttachmentId: 1106,
+							disposition: 'restore',
+							canonicalPhotoId: 'portrait',
+							stage: 'current-active',
+							placement: { ru: 'Синтетическая' },
+							reason: 'the portrait of the author',
+							provenance: { source: 'owner-review' },
+						},
+					],
+				},
+			},
+			LOCALES,
+		)
+		const active = new Map([...inventory().activePhotoRoles, ['portrait', ALL_ROLES]] as const)
+		expect(
+			reconcileDecisions(
+				decisions,
+				inventory({ aboutInProseIds: [1106], activePhotoRoles: active }),
+			).errors,
+		).toEqual([
+			'about restore "the portrait" → portrait (current-active) has no matching photo import decision',
+		])
+	})
+
+	it('restores into a published document only a photo with active images', async () => {
+		const decisions = await edited(
+			'articles',
+			'',
+			{},
+			{
+				documentMedia: [
+					{
+						legacyId: 'wp:article:1020',
+						inProseAttachmentIds: [1101, 1106],
+						disposition: 'defer',
+						reason: 'back into the text',
+						restores: [1101, 1106].map((legacyAttachmentId) => ({
+							legacyAttachmentId,
+							placement: { ru: 'Первый' },
+						})),
+					},
+				],
+			},
+		)
+		expect(
+			reconcileDecisions(
+				decisions,
+				inventory({
+					documentsWithMedia: ['wp:article:1020'],
+					documentInProseIds: new Map([['wp:article:1020', [1101, 1106]]]),
+				}),
+			).errors,
+		).toEqual([
+			'documentMedia "wp:article:1020" restores attachment 1101 → harbor-pier into a published document without its active images: grid, hero, thumbnail, viewer',
+		])
+	})
+
+	it('keeps the open items of a restore and of the media of a document blocking', async () => {
+		const decisions = await edited(
+			'articles',
+			'',
+			{},
+			{
+				documentMedia: [
+					{
+						legacyId: 'wp:article:1030',
+						inProseAttachmentIds: [1101],
+						disposition: 'defer',
+						reason: 'back into the text',
+						restores: [{ legacyAttachmentId: 1101, reviewItems: ['find a place'] }],
+						reviewItems: ['look at the text'],
+					},
+				],
+			},
+		)
+		const report = reconcileDecisions(
+			decisions,
+			inventory({
+				documentsWithMedia: ['wp:article:1030'],
+				documentInProseIds: new Map([['wp:article:1030', [1101]]]),
+			}),
+		)
+		expect(report.errors).toEqual([])
+		expect(report.blocking).toEqual([
+			'wp:article:1030: look at the text',
+			'wp:article:1030 photo 1101: find a place',
+		])
+	})
+
+	it('needs no proof of a text of its own on a site of one locale, which translates nothing', async () => {
+		const change = { translationAction: 'not-needed', provenance: undefined }
+		await expect(edited('articles', 'wp:article:1030', change)).rejects.toThrow('provenance')
+		const single = await edited('articles', 'wp:article:1030', change, {}, ['ru'])
+		expect(reconcileDecisions(single, inventory({ locales: ['ru'] })).errors).toEqual([
+			'articles "wp:article:1020": a site of one locale has no translations; use translationAction not-needed',
+		])
+	})
+
+	it('names an unknown post format and an album ID the core derives', async () => {
+		const decisions = await edited('albums', 'wp:album:1012', {
+			canonical: { collection: 'albums', id: 'favorites' },
+		})
+		expect(
+			reconcileDecisions(
+				decisions,
+				inventory({ unknownFormats: ['wp:article:1030 (video)'] }),
+			).errors,
+		).toEqual([
+			'Post formats missing from postFormats of the migration source config, which names each as article or skip: wp:article:1030 (video)',
+			'albums "wp:album:1012": "favorites" is the ID of an album the core derives; choose another',
+		])
+	})
+
+	it('treats the About page as any document in a contract without aboutMedia', async () => {
+		const raw = (await readDataFixture('decisions')) as Record<string, unknown>
+		delete raw.aboutMedia
+		const decisions = parseContentDecisions(raw, LOCALES)
+		const report = reconcileDecisions(
+			decisions,
+			inventory({
+				documentsWithMedia: ['wp:page:1003'],
+				documentInProseIds: new Map([['wp:page:1003', [1106]]]),
+			}),
+		)
+		expect(report.errors).toEqual([
+			'documentMedia: missing disposition for legacy ID "wp:page:1003" (inline images 1106)',
 		])
 	})
 })

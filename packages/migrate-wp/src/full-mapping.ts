@@ -5,14 +5,22 @@ import {
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
-import type { ContentDecisions } from './decisions.ts'
 import {
+	attachmentLegacyId,
+	type ContentDecisions,
+	shownPhotoIds,
+	unknownFormatsMessage,
+} from './decisions.ts'
+import {
+	albumMembers,
 	albumPhotoIds,
 	buildImportCandidate,
 	type ContentImportMapping,
 	type ImportCandidate,
 	type ImportRules,
+	type Restore,
 	serializeLegacyMarkdown,
+	sortReport,
 } from './importer.ts'
 import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
@@ -38,8 +46,7 @@ export const albumEditorialSchema = z
 		version: z.literal(1),
 		albums: z
 			// a category of the site, which the album schema checks
-			.array(z.object({ id: kebabIdSchema, category: z.string().min(1) }).strict())
-			.min(1),
+			.array(z.object({ id: kebabIdSchema, category: z.string().min(1) }).strict()),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -65,26 +72,24 @@ export function parseAlbumEditorial(value: unknown): AlbumEditorial {
 export const photoEditorialSchema = z
 	.object({
 		version: z.literal(1),
-		photos: z
-			.array(
-				z
-					.object({
-						id: kebabIdSchema,
-						capturedAt: partialCapturedAtSchema.optional(),
-						placeId: kebabIdSchema.optional(),
-					})
-					.strict()
-					.superRefine((value, context) => {
-						if (!value.capturedAt && !value.placeId) {
-							context.addIssue({
-								code: 'custom',
-								message: 'photo editorial entry must set capturedAt and/or placeId',
-								path: ['id'],
-							})
-						}
-					}),
-			)
-			.min(1),
+		photos: z.array(
+			z
+				.object({
+					id: kebabIdSchema,
+					capturedAt: partialCapturedAtSchema.optional(),
+					placeId: kebabIdSchema.optional(),
+				})
+				.strict()
+				.superRefine((value, context) => {
+					if (!value.capturedAt && !value.placeId) {
+						context.addIssue({
+							code: 'custom',
+							message: 'photo editorial entry must set capturedAt and/or placeId',
+							path: ['id'],
+						})
+					}
+				}),
+		),
 	})
 	.strict()
 	.superRefine((value, context) => {
@@ -115,12 +120,12 @@ export type MappingRules = Pick<SourceConfig, 'anchors' | 'media' | 'postFormats
 
 const STANDARD_FORMAT = 'standard'
 
-// the articles whose post format `postFormats` skips, with their format; an article of a format the
-// config does not name fails before anything is imported, so no post is turned into an article unasked
-export function skippedArticleFormats(
+// the articles whose post format `postFormats` skips, with their format, and those of a format the
+// config does not name
+export function articleFormats(
 	corpus: Pick<NormalizedCorpus, 'articles'>,
 	rules: Pick<SourceConfig, 'postFormats'>,
-): Map<string, string> {
+): { skipped: Map<string, string>; unknown: string[] } {
 	const skipped = new Map<string, string>()
 	const unknown: string[] = []
 	for (const article of corpus.articles) {
@@ -132,10 +137,17 @@ export function skippedArticleFormats(
 		if (rule === undefined) unknown.push(`${article.legacyId} (${format})`)
 		else if (rule === 'skip') skipped.set(article.legacyId, format)
 	}
-	if (unknown.length > 0)
-		throw new Error(
-			`Post formats missing from postFormats of the migration source config, which names each as article or skip: ${unknown.join(', ')}`,
-		)
+	return { skipped, unknown }
+}
+
+// an article of an unnamed format fails before anything is imported, so no post is turned into an
+// article unasked
+function skippedArticleFormats(
+	corpus: Pick<NormalizedCorpus, 'articles'>,
+	rules: Pick<SourceConfig, 'postFormats'>,
+): Map<string, string> {
+	const { skipped, unknown } = articleFormats(corpus, rules)
+	if (unknown.length > 0) throw new Error(unknownFormatsMessage(unknown))
 	return skipped
 }
 
@@ -152,43 +164,76 @@ function untranslatedBodies(source: LegacyContent, site: SiteLanguages): string[
 	)
 }
 
-const omittedBodies = (source: LegacyContent, site: SiteLanguages) => {
-	const locales = untranslatedBodies(source, site)
-	return locales.length > 0 ? { omittedBodies: locales } : {}
-}
-
-// a published article the owner sends to translation omits every translated body, whatever its
-// script, until `withApprovedTranslations` puts the approved one in; another keeps a translated body
-// unless it is still reference text
-function omittedArticleBodies(
-	decision: ContentDecisions['articles'][number],
+// the locales whose legacy body a document of the import leaves out. A draft keeps every body; a
+// published article the owner sends to translation omits every translated body, whatever its script,
+// until `withApprovedTranslations` puts the approved one in; another published document keeps a
+// translated body unless it is still reference text
+export function omittedLocales(
+	decision: Pick<ContentDecisions['pages'][number], 'publicationIntent'> & {
+		translationAction?: string
+	},
 	source: LegacyContent,
 	site: SiteLanguages,
-) {
-	if (decision.translationAction !== 'translate') return omittedBodies(source, site)
-	const locales = translatedLocales(site)
+): string[] {
+	if (decision.publicationIntent !== 'published') return []
+	return decision.translationAction === 'translate'
+		? translatedLocales(site)
+		: untranslatedBodies(source, site)
+}
+
+const omittedBodies = (...args: Parameters<typeof omittedLocales>) => {
+	const locales = omittedLocales(...args)
 	return locales.length > 0 ? { omittedBodies: locales } : {}
 }
 
-// the About photos restored by the owner, each with its anchor in every locale that places it
-function aboutRestores(decisions: ContentDecisions): NonNullable<PageMapping['restores']> {
-	return [...decisions.aboutMedia.galleries, ...decisions.aboutMedia.inProse].flatMap((ref) => {
-		if (ref.disposition !== 'restore' || ref.canonicalPhotoId === undefined) return []
-		const placement = Object.fromEntries(
-			Object.entries(ref.placement ?? {}).filter(
-				(entry): entry is [string, string] => entry[1] !== undefined,
-			),
-		)
-		return [
-			{
-				photoId: ref.canonicalPhotoId,
-				...(ref.legacyAttachmentId === undefined
-					? {}
-					: { attachmentId: ref.legacyAttachmentId }),
-				placement,
-			},
-		]
-	})
+type Placement = NonNullable<
+	ContentDecisions['documentMedia'][number]['restores'][number]['placement']
+>
+
+const anchorsOf = (placement: Placement | undefined): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(placement ?? {}).filter(
+			(entry): entry is [string, string] => entry[1] !== undefined,
+		),
+	)
+
+// the photos the owner puts back into the text of each document, by its legacy ID, each with its
+// anchor in every locale that places it. A photo restored through its duplicates too stands once in a
+// locale; `decisions:check` rejects two anchors of one
+export function restoresByDocument(decisions: ContentDecisions): Map<string, Restore[]> {
+	const about = decisions.aboutMedia
+	const aboutRestores = [...(about?.galleries ?? []), ...(about?.inProse ?? [])].flatMap(
+		(ref): Restore[] =>
+			ref.disposition !== 'restore' || ref.canonicalPhotoId === undefined
+				? []
+				: [
+						{
+							photoId: ref.canonicalPhotoId,
+							...(ref.legacyAttachmentId === undefined
+								? {}
+								: { attachmentIds: [ref.legacyAttachmentId] }),
+							placement: anchorsOf(ref.placement),
+						},
+					],
+	)
+	const shown = shownPhotoIds(decisions)
+	const result = new Map<string, Restore[]>()
+	if (about && aboutRestores.length > 0) result.set(about.legacyId, aboutRestores)
+	for (const media of decisions.documentMedia) {
+		const restores = new Map<string, Restore>()
+		for (const { legacyAttachmentId, placement } of media.restores) {
+			const photoId = shown.get(attachmentLegacyId(legacyAttachmentId))
+			if (photoId === undefined) continue
+			const same = restores.get(photoId)
+			restores.set(photoId, {
+				photoId,
+				attachmentIds: [...(same?.attachmentIds ?? []), legacyAttachmentId],
+				placement: { ...anchorsOf(placement), ...same?.placement },
+			})
+		}
+		if (restores.size > 0) result.set(media.legacyId, [...restores.values()])
+	}
+	return result
 }
 
 // fail-closed: every document decision is classified explicitly, so an unhandled shape throws
@@ -203,6 +248,11 @@ function buildDocuments(
 	const pageByLegacyId = new Map(corpus.pages.map((entry) => [entry.legacyId, entry]))
 	const articles: ArticleMapping[] = []
 	const pages: PageMapping[] = []
+	const restores = restoresByDocument(decisions)
+	const restoresOf = (legacyId: string) => {
+		const own = restores.get(legacyId)
+		return own ? { restores: own } : {}
+	}
 
 	for (const decision of decisions.articles) {
 		if (decision.action === 'exclude' || skipped.has(decision.legacyId)) continue
@@ -215,7 +265,7 @@ function buildDocuments(
 			)
 		}
 		const published = decision.publicationIntent === 'published'
-		const omitted = published ? omittedArticleBodies(decision, source, site) : {}
+		const omitted = omittedBodies(decision, source, site)
 		if (decision.action === 'import' && canonical.collection === 'articles') {
 			articles.push({
 				legacyId: decision.legacyId,
@@ -225,6 +275,7 @@ function buildDocuments(
 					? { status: 'published' as const, publishedAt: source.date.slice(0, 10) }
 					: {}),
 				...omitted,
+				...restoresOf(decision.legacyId),
 			})
 			continue
 		}
@@ -237,6 +288,7 @@ function buildDocuments(
 				slug: canonical.id,
 				...(published ? { status: 'published' as const } : {}),
 				...omitted,
+				...restoresOf(decision.legacyId),
 			})
 			continue
 		}
@@ -245,16 +297,8 @@ function buildDocuments(
 		)
 	}
 
-	const restores = aboutRestores(decisions)
-	const aboutLegacyId = decisions.aboutMedia.legacyId
 	for (const decision of decisions.pages) {
-		if (decision.action === 'exclude') {
-			if (decision.legacyId === aboutLegacyId && restores.length > 0)
-				throw new Error(
-					`About page "${aboutLegacyId}" is excluded, so its restored photos have no page`,
-				)
-			continue
-		}
+		if (decision.action === 'exclude') continue
 		const canonical = decision.canonical
 		if (decision.action !== 'import' || canonical?.collection !== 'pages') {
 			throw new Error(
@@ -269,8 +313,8 @@ function buildDocuments(
 			translationKey: canonical.id,
 			slug: canonical.id,
 			...(published ? { status: 'published' as const } : {}),
-			...(published ? omittedBodies(source, site) : {}),
-			...(decision.legacyId === aboutLegacyId && restores.length > 0 ? { restores } : {}),
+			...omittedBodies(decision, source, site),
+			...restoresOf(decision.legacyId),
 		})
 	}
 
@@ -319,9 +363,19 @@ export function buildFullMapping(
 			.map((photo) => [photo.id, photo.placeId!]),
 	)
 	const photoByLegacyId = new Map(corpus.photos.map((photo) => [photo.legacyId, photo]))
+	const duplicates = decisions.attachments.flatMap((decision) =>
+		decision.duplicateOf === undefined
+			? []
+			: [
+					{
+						attachmentId: legacyNumber(decision.legacyId),
+						duplicateOf: legacyNumber(decision.duplicateOf),
+					},
+				],
+	)
 	const albumByLegacyId = new Map(corpus.albums.map((album) => [album.legacyId, album]))
 
-	const importedAlbumDecisions: { legacyId: string; id: string }[] = []
+	const importedAlbumDecisions: { legacyId: string; id: string; missing: number[] }[] = []
 	const albumDrops: { legacyId: string; reason: 'dynamic-recent' }[] = []
 	for (const decision of decisions.albums) {
 		// an excluded album is not imported; its photos record the membership as omitted
@@ -332,7 +386,11 @@ export function buildFullMapping(
 					`Album decision "${decision.legacyId}" imports to a non-album collection`,
 				)
 			}
-			importedAlbumDecisions.push({ legacyId: decision.legacyId, id: decision.canonical.id })
+			importedAlbumDecisions.push({
+				legacyId: decision.legacyId,
+				id: decision.canonical.id,
+				missing: decision.missingAttachments ?? [],
+			})
 			continue
 		}
 		if (decision.action === 'transform') {
@@ -435,7 +493,10 @@ export function buildFullMapping(
 				throw new Error(
 					`Album editorial is missing category for "${decision.id}", and its root sets no default category`,
 				)
-			const photoIds = albumPhotoIds(source.galleries)
+			const missingPhotoIds = albumPhotoIds(source.galleries).filter((id) =>
+				decision.missing.includes(id),
+			)
+			const photoIds = albumMembers(source.galleries, missingPhotoIds, duplicates)
 			if (photoIds.length === 0) {
 				throw new Error(`Album "${decision.legacyId}" has no gallery to derive membership`)
 			}
@@ -447,6 +508,7 @@ export function buildFullMapping(
 				legacyCoverPhotoId: photoIds[0]!,
 				coverProvenance: 'legacy-gallery-first' as const,
 				photoIds,
+				...(missingPhotoIds.length > 0 ? { missingPhotoIds } : {}),
 			}
 		})
 		.sort((left, right) => left.id.localeCompare(right.id))
@@ -456,6 +518,7 @@ export function buildFullMapping(
 		albums,
 		albumDrops,
 		photos,
+		...(duplicates.length > 0 ? { photoDuplicates: duplicates } : {}),
 		documents: withApprovedTranslations(
 			buildDocuments(decisions, corpus, site, skippedArticles),
 			translations,
@@ -495,7 +558,26 @@ export function buildFullDraftCandidate(
 				.join('\n')}`,
 		)
 	}
-	return candidate
+	return withDocumentRestores(candidate, inputs.decisions)
+}
+
+// a row for each photo `documentMedia` put back into a body, so the report names it where a photo left out is
+// named
+function withDocumentRestores(
+	candidate: ImportCandidate,
+	decisions: ContentDecisions,
+): ImportCandidate {
+	const documents = new Set(decisions.documentMedia.map((media) => media.legacyId))
+	const rows = candidate.restored
+		.filter(({ legacyId }) => documents.has(legacyId))
+		.map(({ legacyId, photoId, attachmentIds, locales }) => ({
+			entity: legacyId,
+			field: 'content.restores',
+			action: 'map' as const,
+			detail: `attachment ${attachmentIds.join(', ')} → photo ${photoId} before its anchor (${locales.join(', ')})`,
+		}))
+	if (rows.length === 0) return candidate
+	return { ...candidate, report: sortReport([...candidate.report, ...rows]) }
 }
 
 // puts the owner-approved translation into the mapping of its document, so the importer builds the

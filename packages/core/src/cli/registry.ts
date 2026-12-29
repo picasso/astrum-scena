@@ -28,6 +28,7 @@ export const GATES = [
 	'page-budget',
 	'lighthouse-config',
 	'accepted-findings',
+	'migration-data',
 ] as const
 export type Gate = (typeof GATES)[number]
 
@@ -123,6 +124,10 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	'accepted-findings': {
 		contract:
 			'the core accepted-findings list and the optional site accepted-findings.yaml parse',
+		writer: OWNER,
+	},
+	'migration-data': {
+		contract: 'the data and the reports of an open migration phase hold no email address',
 		writer: OWNER,
 	},
 }

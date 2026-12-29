@@ -1,12 +1,9 @@
-import { readFile } from 'node:fs/promises'
-
 import {
 	type ContentEntry,
 	type ContentSnapshot,
 	loadReleaseDescriptor,
 	validateContentSnapshot,
 } from '@picasso-ai/astrum-scena/migration'
-import { parse as parseYaml } from 'yaml'
 
 import { type ContentDecisions, parseContentDecisions } from './decisions.ts'
 import { decisionsFailure, reconcileSiteDecisions } from './decisions-gate.ts'
@@ -53,12 +50,13 @@ import {
 	translationFailures,
 	type Translations,
 } from './translations.ts'
+import { EMPTY_TRANSLATIONS, readOptionalYaml, readYaml } from './yaml-data.ts'
 
 // the importer reads the normalized corpus with the decision contract and the owner's editorial, and
 // builds the whole candidate in memory; nothing here writes
 
-// applies the owner's album editorial on top of the candidate and checks the result; pure, the input
-// snapshot is never mutated
+// applies the owner's album editorial, when the publication input has one, on top of the candidate and
+// checks the result; pure, the input snapshot is never mutated
 export function applyPublicationOverlay(
 	candidate: ImportCandidate,
 	input: PublicationInput,
@@ -81,8 +79,10 @@ export function applyPublicationOverlay(
 				.join('\n')}`,
 		)
 	}
-	const album = overlaid.snapshot.albums.find((entry) => entry.id === input.album.id)
-	if (!album) throw new Error(`Overlaid album "${input.album.id}" is missing`)
+	const authored = input.album
+	if (!authored) return overlaid
+	const album = overlaid.snapshot.albums.find((entry) => entry.id === authored.id)
+	if (!album) throw new Error(`Overlaid album "${authored.id}" is missing`)
 	const members = album.data.photoIds.map((id) => {
 		const photo = overlaid.snapshot.photos.find((entry) => entry.id === id)
 		if (!photo) throw new Error(`Overlaid album member "${id}" is missing`)
@@ -184,7 +184,25 @@ type FullInputs = {
 	source: SourceConfig
 }
 
-const readYaml = async (file: string): Promise<unknown> => parseYaml(await readFile(file, 'utf8'))
+// what each file of the owner's editorial is when the site has none: a term or a category that needs a
+// decision still stops the import
+const EMPTY = {
+	albumEditorial: { version: 1, albums: [] },
+	photoEditorial: { version: 1, photos: [] },
+	taxonomyAliases: {
+		version: 1,
+		tagAliases: {},
+		tagDrops: [],
+		geographicTagDrops: [],
+		locationAliases: {},
+		locationDrops: [],
+	},
+	publicationInput: { version: 1 },
+	translations: EMPTY_TRANSLATIONS,
+}
+
+const readEditorial = (paths: MigrationPaths, name: keyof typeof EMPTY): Promise<unknown> =>
+	readOptionalYaml(dataFile(paths, name), EMPTY[name])
 
 async function loadFullInputs(root: string, paths: MigrationPaths): Promise<FullInputs> {
 	const [
@@ -200,11 +218,11 @@ async function loadFullInputs(root: string, paths: MigrationPaths): Promise<Full
 	] = await Promise.all([
 		loadNormalizedCorpus(paths.normalized, loadSiteLanguages(root)),
 		readYaml(dataFile(paths, 'decisions')),
-		readYaml(dataFile(paths, 'albumEditorial')),
-		readYaml(dataFile(paths, 'photoEditorial')),
-		readYaml(dataFile(paths, 'taxonomyAliases')),
-		readYaml(dataFile(paths, 'publicationInput')),
-		readYaml(dataFile(paths, 'translations')),
+		readEditorial(paths, 'albumEditorial'),
+		readEditorial(paths, 'photoEditorial'),
+		readEditorial(paths, 'taxonomyAliases'),
+		readEditorial(paths, 'publicationInput'),
+		readEditorial(paths, 'translations'),
 		loadImportSite(root),
 		loadSourceConfig(root, paths),
 	])

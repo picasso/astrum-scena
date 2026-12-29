@@ -1,0 +1,47 @@
+{
+	"bilingual": {
+		"<reportsDir>/import-report.md": "0c96e9285e84acbde2ed0a8f18ae55275152f88c37c8a6fd311c29801d4a1e7e",
+		"<dataDir>/import-report.json": "ce8ee2eb750dc1fcb0ae8fce3e2994adeadf893f483c7243a44f125b4ca84bb2",
+		"src/content/albums/salt-flats.yaml": "1cf179223d91bd6b1950c16b82e451fe70714a2577653967c95e6c099a2d019d",
+		"src/content/articles/field-notes.en.md": "195d4bc1477c406369b0779033081093e61976edbb920a19d0eaea0d4564a8eb",
+		"src/content/articles/field-notes.ru.md": "cc7931421892f000de8940e9726a211f720157f39bb1f1fa871eef5567683dc2",
+		"src/content/courses/first-snow.en.md": "ca27f1498e7ad8f40c39e54afbdf11c16230d5104ed97029a15ef2393f0348dc",
+		"src/content/courses/first-snow.ru.md": "fb3070501efd191a43e5646ad1576b3138ec06a28fae5c540712cffcd8fb9016",
+		"src/content/pages/about.en.md": "3965a9ab444ff9a12efb7cd917677b1281c4b42141270ad9899ad289050e9562",
+		"src/content/pages/about.ru.md": "b9618efa8f24308ffe178980dfe5ed6f8032786bedc7a06b8250b5c0131492e0",
+		"src/content/photos/harbor-lighthouse.yaml": "6a8a460313de1e25f16db6831ecf49e2cf7ac84c0626ea95b6120e13ccdc7c10",
+		"src/content/photos/harbor-pier.yaml": "16e8c3a5160cc4d6e506db7774edca9c0a6020a69fedd32356edbf15fa37d82c",
+		"src/content/photos/salt-crust.yaml": "afe9210f8868d5d3de5c4bbae65155770586535c3c9f1762341f3008eb1ee13e",
+		"src/content/photos/salt-dawn.yaml": "849634a96167b20318bf99c244aa945c8cbc61f0bd424bcf4e19065bd5f001c5",
+		"<reportsDir>/content-review.md": "668af2b41c1ee30ee0ae0edd63473b9621a91f377e0ae8ebef295a51a2da05aa"
+	},
+	"with inline photos": {
+		"<reportsDir>/import-report.md": "586d255005b58133a78cbfda1587b7cf777da3b119e4b59f12048d73be2bc5ef",
+		"<dataDir>/import-report.json": "2dc80ddc21cac6532b16b520956148a76f124e34bcf6ae44e57ef41739b0e416",
+		"src/content/albums/salt-flats.yaml": "1cf179223d91bd6b1950c16b82e451fe70714a2577653967c95e6c099a2d019d",
+		"src/content/articles/field-notes.en.md": "195d4bc1477c406369b0779033081093e61976edbb920a19d0eaea0d4564a8eb",
+		"src/content/articles/field-notes.ru.md": "cc7931421892f000de8940e9726a211f720157f39bb1f1fa871eef5567683dc2",
+		"src/content/courses/first-snow.en.md": "ca27f1498e7ad8f40c39e54afbdf11c16230d5104ed97029a15ef2393f0348dc",
+		"src/content/courses/first-snow.ru.md": "fb3070501efd191a43e5646ad1576b3138ec06a28fae5c540712cffcd8fb9016",
+		"src/content/pages/about.en.mdx": "3965a9ab444ff9a12efb7cd917677b1281c4b42141270ad9899ad289050e9562",
+		"src/content/pages/about.ru.mdx": "98e60bd452209cd35ccb357f53ff35811f3d9e21fd02852e35d77817e62973b9",
+		"src/content/photos/harbor-lighthouse.yaml": "6a8a460313de1e25f16db6831ecf49e2cf7ac84c0626ea95b6120e13ccdc7c10",
+		"src/content/photos/harbor-pier.yaml": "16e8c3a5160cc4d6e506db7774edca9c0a6020a69fedd32356edbf15fa37d82c",
+		"src/content/photos/salt-crust.yaml": "afe9210f8868d5d3de5c4bbae65155770586535c3c9f1762341f3008eb1ee13e",
+		"src/content/photos/salt-dawn.yaml": "849634a96167b20318bf99c244aa945c8cbc61f0bd424bcf4e19065bd5f001c5",
+		"<reportsDir>/content-review.md": "a1e8578a0a789c0dffaf31d7bc43f48ae95a190f93db8d57a2b5002a1b0b1d6f"
+	},
+	"of one locale": {
+		"<reportsDir>/import-report.md": "eee9452ebe05f7fc3b860a601898cfef14ae8ede571aec2787419a05d675e4d9",
+		"<dataDir>/import-report.json": "ce8ee2eb750dc1fcb0ae8fce3e2994adeadf893f483c7243a44f125b4ca84bb2",
+		"src/content/albums/salt-flats.yaml": "13e2ef558427e9112ddd11214865d9258082f87d8a3f3477162691a349a3a86c",
+		"src/content/articles/field-notes.ru.md": "d2c139fb810fc7f1f2438645c7b1988b69c7f4e6cb5fe88e1fff746d3d40fe5c",
+		"src/content/courses/first-snow.ru.md": "fb3070501efd191a43e5646ad1576b3138ec06a28fae5c540712cffcd8fb9016",
+		"src/content/pages/about.ru.md": "b9618efa8f24308ffe178980dfe5ed6f8032786bedc7a06b8250b5c0131492e0",
+		"src/content/photos/harbor-lighthouse.yaml": "6ab9981bf43574d3d1aed896e63caa759c8c44477887583a85ec8fa20dd4e17b",
+		"src/content/photos/harbor-pier.yaml": "ec4ec430adee17202cd0077ee8e5579bd868e3d7c973071a525136e1946feab6",
+		"src/content/photos/salt-crust.yaml": "03a9b747dec07ce5be79779c686c6daaf4464c6d4a618f5370047e3e4afba1cc",
+		"src/content/photos/salt-dawn.yaml": "639c4742fbc481bbcdf589e7c1fe5992f90c519850f928a6dd6e3f6f43aba28c",
+		"<reportsDir>/content-review.md": "b2ab4087d010e7fc5750c3304451cba2e3a28917ccc164c70167532de5cd8258"
+	}
+}
