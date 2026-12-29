@@ -9,13 +9,13 @@ sources from the installed package:
 
 - `astrum-scena init`, the one command whose root needs no `site.yaml`, only to exist, writes the
   skeleton of a new site after `pnpm add` of the core and its peers ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)): one `en`
-  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, `lighthouse.yaml`
+  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, a starting privacy page, `lighthouse.yaml`
   and `page-budget.yaml`, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and
   `.github/workflows/ci.yml` pinned to the commit the installed core was built from (`<sha>` and a
   warning when it records none), then runs `config resolve`, `layout-tokens`, `images public-init`,
   writes the empty release descriptor and the "Commits" section of `AGENTS.md`
   ([commit messages](#commit-messages)) and runs `install`; after `pnpm install`, `astro build`
-  passes, and `astrum-scena check` once `astrum-scena dist budget --write` has recorded the page
+  passes, and `astrum-scena check` and `astrum-scena dist check` once `astrum-scena dist budget --write` has recorded the page
   budget after that build (and a `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it, or a
   warning), scripts (`"prepare": "husky"`, `format`, `format:check` and `lint:md` among them) and
   the devDependencies `husky`, `@aws-sdk/client-s3`, `prettier`, `prettier-plugin-astro` and
@@ -82,7 +82,8 @@ sources from the installed package:
   ([troubleshooting](troubleshooting.md#dist-check-warns-about-a-rule-of-public_redirects));
   `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
   build; no source map, analytics, preview or local host is in a text file; the CSS ships the
-  variant stylesheets the config selects and none other; `_headers` is what the core writes for the
+  variant stylesheets the config selects and none other, those of the album layouts only once an album
+  is published; `_headers` is what the core writes for the
   config and the inline scripts of the pages; every absolute image URL is on the image host of
   `src/generated/images-public.json` or the origin; a class only the core's markup uses is in the
   CSS, so the core's sources reached Tailwind; and every page of `page-budget.yaml` is built and

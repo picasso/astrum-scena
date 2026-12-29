@@ -263,6 +263,18 @@ in [content](content.md), and the legal texts `src/content/legal/<key>.<locale>.
 ([reference](reference/site-files.md#srccontentlegalmdmdx-frontmatter)) render on routes of their
 own, such as `/rights/`.
 
+**The privacy page.** The contact form and the footer link to `/{locale}/privacy/`, or `/privacy/`
+[without the locale prefix](#addresses), an ordinary page of the site,
+`src/content/pages/privacy.<locale>.mdx`, which every locale needs. With no published privacy page at
+all `astro build` passes, and [`dist check`](reference/cli.md#dist-check) fails on the links; a page
+published in only some of the locales fails the build itself. `astrum-scena init` writes a
+starting text in `en` that says only what the core itself does: what the form asks for, the Turnstile
+check, the delivery to Telegram and the stored choice of the theme. **Replace it before the launch**
+with the site's own policy: how long messages are kept, the rights of a visitor and how to use them,
+web analytics and any other service of the site. A site that changes its locale renames the file and
+its `locale`. [`<PrivacyController />`](reference/mdx-components.md) in it prints
+[`privacy.controller`](reference/site-yaml.md#privacy-controller).
+
 ### The footer badge and the versions
 
 Two marks of the footer are off by default; `{}` turns one on with its defaults:

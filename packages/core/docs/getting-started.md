@@ -65,20 +65,21 @@ list the core under `Packages awaiting approval` with `skills`; nothing needs ap
 
 [`astrum-scena init`](reference/cli.md#init), the one command whose root needs no `site.yaml`, only to
 exist, writes the skeleton of a new site: one `en` locale, example values in `site.yaml`, the theme,
-the taxonomy and legal files, `lighthouse.yaml` ([Lighthouse](tooling.md#lighthouse)) and
+the taxonomy and legal files, a starting privacy page, `lighthouse.yaml` ([Lighthouse](tooling.md#lighthouse)) and
 `page-budget.yaml` ([page budget](tooling.md#page-budget)), `.env.example`, `.gitignore`, `.nvmrc`,
 `pnpm-workspace.yaml` and `.github/workflows/ci.yml` pinned to the commit the installed core was
 built from (`<sha>` and a warning when it records none), then runs `config resolve`, `layout-tokens`,
 `images public-init`, writes the empty release descriptor and the "Commits" section of `AGENTS.md`
 with the commit types and scopes ([commit messages](tooling.md#commit-messages)) and runs `install`.
-After `pnpm install`, `astro build` passes; `astrum-scena check` passes once
+After `pnpm install`, `astro build` passes; `astrum-scena check` and `astrum-scena dist check` pass once
 `pnpm exec astrum-scena dist budget --write` has recorded the weights of the pages the budget names
-(until then it fails on the gate `page-budget` alone, naming that command), and once a `<sha>` is
-replaced:
+(until then each fails on the page budget alone, naming that command), and `check` also once a
+`<sha>` is replaced:
 
 ```sh
 pnpm exec astro build
 pnpm exec astrum-scena dist budget --write
+pnpm exec astrum-scena dist check
 pnpm exec astrum-scena check
 ```
 
@@ -107,7 +108,9 @@ the site's name and owner in several fields, each of which the site replaces:
 [`privacy.controller.name`](reference/site-yaml.md#privacy-controller-name),
 [`seo.description`](reference/site-yaml.md#seo-description) and the
 [`images.rights`](reference/site-yaml.md#images-rights) embedded in every photo (`copyright`,
-`credit`, `licensor`, `imageId`). Until the site has content, `astro build` warns that each content
+`credit`, `licensor`, `imageId`). Before the launch, replace the text of
+`src/content/pages/privacy.en.mdx` with the site's own policy: the skeleton's says only what the core
+does ([the privacy page](customization.md#3-content-dictionaries-and-legal-texts)). Until the site has content, `astro build` warns that each content
 collection does not exist or is empty ([troubleshooting](troubleshooting.md#the-build-warns-that-a-collection-does-not-exist-or-is-empty)).
 
 ### TypeScript stays on 6
@@ -192,7 +195,11 @@ in a `package.json` with `"type": "module"`:
    needing them; a site with an image bucket needs `@aws-sdk/client-s3`, and the gate
    `images-bucket-peer` fails without it ([the image bucket](infrastructure.md#the-image-bucket)).
 
-8. Name the typical pages of the site in `page-budget.yaml` and record their weights after the build,
+8. Write the privacy page `src/content/pages/privacy.<locale>.mdx` in every locale: the contact form and
+   the footer link to it, and `dist check` fails without it
+   ([the privacy page](customization.md#3-content-dictionaries-and-legal-texts)).
+
+9. Name the typical pages of the site in `page-budget.yaml` and record their weights after the build,
    and name the pages and thresholds of Lighthouse CI in `lighthouse.yaml`
    ([page budget](tooling.md#page-budget), [Lighthouse](tooling.md#lighthouse) show both files); the
    gates and the site's CI fail without them. Add `.lighthouseci/`, where a local Lighthouse run

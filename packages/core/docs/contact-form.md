@@ -30,8 +30,8 @@ export const onRequest = ({ request, next }: PagesContext) => guardApiHost(reque
 
 The core stores no message: the handler passes it to the Telegram bot and answers. The message then
 stays in the Telegram chat until someone deletes it there, so how long it is kept is the site's
-decision. The site states that period in its privacy page, which the form links to
-(`/{locale}/privacy/`), and deletes old messages by hand
+decision. The site states that period in its [privacy page](customization.md#3-content-dictionaries-and-legal-texts),
+which the form links to (`/{locale}/privacy/`), and deletes old messages by hand
 ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0002-hosting-and-form.md)).
 
 The middleware answers 403 on every `*.pages.dev` host, which lies outside the site's zone and its

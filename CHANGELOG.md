@@ -10,6 +10,11 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 ### Added
 
 - Optional theme tokens for the menu button of a phone, which stays in place while light and dark bands scroll under it: `--color-menu-button` colors its lines, closed and open, and `--color-menu-button-bg` lays a backing under the closed button of an inner page. A theme that sets neither looks as before. `astrum-scena check contrast` holds the lines to 3:1 on the backing the theme sets, at the opacity the button is drawn at.
+- `astrum-scena init` writes a starting privacy page, `src/content/pages/privacy.en.mdx`, to which the contact form and the footer link. It says only what the core does; replace it with the site's own policy before the launch.
+
+### Fixed
+
+- `astrum-scena dist check` asks for the CSS of the album layouts only when the site has a published album, so a site without albums passes, the untouched skeleton of `init` among them.
 
 ## [0.14.1] - 2026-12-29
 
