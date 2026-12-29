@@ -9,13 +9,13 @@ sources from the installed package:
 
 - `astrum-scena init`, the one command whose root needs no `site.yaml`, only to exist, writes the
   skeleton of a new site after `pnpm add` of the core and its peers ([getting started](getting-started.md#a-new-site-with-astrum-scena-init)): one `en`
-  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, `lighthouse.yaml`
+  locale, example values in `site.yaml`, the theme, the taxonomy and legal files, a starting privacy page, `lighthouse.yaml`
   and `page-budget.yaml`, `.env.example`, `.gitignore`, `.nvmrc`, `pnpm-workspace.yaml` and
   `.github/workflows/ci.yml` pinned to the commit the installed core was built from (`<sha>` and a
   warning when it records none), then runs `config resolve`, `layout-tokens`, `images public-init`,
   writes the empty release descriptor and the "Commits" section of `AGENTS.md`
   ([commit messages](#commit-messages)) and runs `install`; after `pnpm install`, `astro build`
-  passes, and `astrum-scena check` once `astrum-scena dist budget --write` has recorded the page
+  passes, and `astrum-scena check` and `astrum-scena dist check` once `astrum-scena dist budget --write` has recorded the page
   budget after that build (and a `<sha>` is replaced). It adds the missing `type`, `version`, `packageManager` (the pnpm running it, or a
   warning), scripts (`"prepare": "husky"`, `format`, `format:check` and `lint:md` among them) and
   the devDependencies `husky`, `@aws-sdk/client-s3`, `prettier`, `prettier-plugin-astro` and
@@ -38,7 +38,8 @@ sources from the installed package:
   as it is; each such key is named by its path), `layout-tokens` (the generated tokens match `layout.*`), `theme` (with `theme.matchCore`, the theme file is the core's template), `color-literals` (no color literal
   outside the site's theme file), `contrast` (the body text, links, footer text and the
   [optional colors](customization.md#2-theme-tokens-fonts-logo-and-watermark) the theme sets reach
-  4.5:1 on their background in the dark and the light theme), `css-layers` (every rule in a cascade
+  4.5:1 on their background in the dark and the light theme, the lines of the menu button 3:1 on a
+  backing it gives them), `css-layers` (every rule in a cascade
   layer, every entry stylesheet declaring the order first), `pages` (no test file under the core's, a module's or the site's
   `src/pages/`), `image-files` (the derivatives a site serves itself match its release),
   `images-policy` (the release descriptor is canonical, current with the `images` section and
@@ -81,7 +82,8 @@ sources from the installed package:
   ([troubleshooting](troubleshooting.md#dist-check-warns-about-a-rule-of-public_redirects));
   `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
   build; no source map, analytics, preview or local host is in a text file; the CSS ships the
-  variant stylesheets the config selects and none other; `_headers` is what the core writes for the
+  variant stylesheets the config selects and none other, those of the album layouts only once an album
+  is published; `_headers` is what the core writes for the
   config and the inline scripts of the pages; every absolute image URL is on the image host of
   `src/generated/images-public.json` or the origin; a class only the core's markup uses is in the
   CSS, so the core's sources reached Tailwind; and every page of `page-budget.yaml` is built and

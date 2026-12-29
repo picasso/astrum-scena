@@ -176,12 +176,30 @@ since it lies on the page.
 - the hero heading on its band, `--color-surface` with 30% `--color-shade`;
 - the submit button at rest and under the pointer, where its fill takes 10% `--color-shade`, once
   either of its tokens is set;
-- `--color-accent-on-surface` on `--color-surface` only.
+- `--color-accent-on-surface` on `--color-surface` only;
+- the lines of the menu button on their backing once `--color-menu-button-bg` is set, at 3:1: the
+  button is no text.
 
 So check by eye that the accent also reads on `--color-surface-fixed` (the viewer, where the link is
 drawn at 70% opacity), on `--color-card-placeholder`, on the gradient of the full-screen menu from
 `--color-menu-overlay` to `--color-alt-fixed` and, when it colors the end of a heading, on the hero
 band, `--color-surface` with 30% `--color-shade`.
+
+**The menu button on a phone.** Below 1024 px the menu button of an inner page stays in place while the
+page scrolls, so it passes over the header, the page and the footer. By default its lines take
+`--color-on-image` in the dark theme and, in the light one, `--color-logo` while the menu is closed and
+`--color-surface` while it is open. On a light page with dark bands no one color reads on both, so two
+optional tokens go together:
+
+- `--color-menu-button` colors the lines, closed and open, on the home page too;
+- `--color-menu-button-bg` lays a backing under the closed button of an inner page. It is a little
+  larger than the button, takes no clicks and moves nothing; the open menu and the home page have none.
+
+The closed button is drawn at 70% opacity, so the page shows through both colors. `check contrast`
+counts that in and measures the lines on the backing over `--color-background` and over
+`--color-surface`, at 3:1. Without a backing it measures nothing. Check by eye that the lines also read
+in the open menu, on the gradient from `--color-menu-overlay` to `--color-alt-fixed`, and on the photos
+of the home page.
 
 **The core theme unchanged.** A site with no values of its own in the theme sets
 [`theme.matchCore`](reference/site-yaml.md#theme-matchcore) to `true` in `site.yaml` and runs
@@ -244,6 +262,18 @@ The content is the site's: its collections, taxonomy, featured slides and MDX bl
 in [content](content.md), and the legal texts `src/content/legal/<key>.<locale>.md`
 ([reference](reference/site-files.md#srccontentlegalmdmdx-frontmatter)) render on routes of their
 own, such as `/rights/`.
+
+**The privacy page.** The contact form and the footer link to `/{locale}/privacy/`, or `/privacy/`
+[without the locale prefix](#addresses), an ordinary page of the site,
+`src/content/pages/privacy.<locale>.mdx`, which every locale needs. With no published privacy page at
+all `astro build` passes, and [`dist check`](reference/cli.md#dist-check) fails on the links; a page
+published in only some of the locales fails the build itself. `astrum-scena init` writes a
+starting text in `en` that says only what the core itself does: what the form asks for, the Turnstile
+check, the delivery to Telegram and the stored choice of the theme. **Replace it before the launch**
+with the site's own policy: how long messages are kept, the rights of a visitor and how to use them,
+web analytics and any other service of the site. A site that changes its locale renames the file and
+its `locale`. [`<PrivacyController />`](reference/mdx-components.md) in it prints
+[`privacy.controller`](reference/site-yaml.md#privacy-controller).
 
 ### The footer badge and the versions
 

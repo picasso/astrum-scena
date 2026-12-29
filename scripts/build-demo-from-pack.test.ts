@@ -382,7 +382,7 @@ describe('assertDistCheck', () => {
 			return { status: 0, output: BUDGET_LINE }
 		}
 		assertDistCheck('site', ok)
-		assertDistCheck('site', ok, '/work/site/scratch')
+		assertDistCheck('site', ok, { dist: '/work/site/scratch' })
 		expect(calls).toEqual(['site dist check', 'site dist check --dist /work/site/scratch'])
 	})
 
@@ -396,6 +396,14 @@ describe('assertDistCheck', () => {
 		expect(() =>
 			assertDistCheck('site', () => ({ status: 0, output: 'dist check OK (dist)\n' })),
 		).toThrow('dist check on the packed demo reported no page budget')
+	})
+
+	it('names the site it checked', () => {
+		expect(() =>
+			assertDistCheck('site', () => ({ status: 1, output: 'dist check FAIL (dist, 1)' }), {
+				what: 'another site',
+			}),
+		).toThrow('dist check failed on another site:')
 	})
 })
 
@@ -2999,6 +3007,8 @@ describe('assertInitSite', () => {
 		`Error: ${IGNORED_BUILDS}\n\n  × adding a new package\n  ╰─▶ Ignored build scripts: ${packages}\n`
 	const ok = (output = '') => ({ status: 0, output })
 	const workflow = (uses: string) => `jobs:\n  site:\n    uses: ${uses}\n    permissions: {}\n`
+	const CONTROLLER = '<p><span>Example</span> – <a href="/en/contacts/"> contact form </a></p>'
+	const DIST_CHECK = 'exec astrum-scena dist check'
 	const expectedUses = (commit: string) =>
 		`${REPOSITORY}/.github/workflows/site.yml@${commit} # v${VERSION}`
 
@@ -3013,6 +3023,9 @@ describe('assertInitSite', () => {
 		failGate?: string
 		fonts?: readonly string[]
 		notFound?: readonly string[]
+		noPrivacy?: boolean
+		privacyBody?: string
+		distCheck?: BuildResult
 		lost?: InitEdit
 		// the gates pass before the budget is recorded, or the failure names another command
 		budgetPasses?: boolean
@@ -3066,6 +3079,11 @@ describe('assertInitSite', () => {
 					return ok(fake.initOutput ?? 'init OK')
 				}
 				if (args.join(' ') === `exec ${BUDGET_WRITE_ARGS.join(' ')}`) recorded = true
+				if (args.join(' ') === DIST_CHECK)
+					return (
+						fake.distCheck ??
+						ok('dist check OK (dist)\n  budget: 2 pages within page-budget.yaml\n')
+					)
 				if (args[0] === 'run') {
 					const unbuilt = !recorded && !fake.budgetPasses
 					const failGate = unbuilt ? fake.failEarlyGate : fake.failGate
@@ -3088,6 +3106,8 @@ describe('assertInitSite', () => {
 				for (const page of ['rights', 'status'])
 					write(join(site, 'dist', page, 'index.html'))
 				for (const page of fake.notFound ?? NOT_FOUND) write(join(site, 'dist', page))
+				if (!fake.noPrivacy)
+					write(join(site, 'dist/en/privacy/index.html'), fake.privacyBody ?? CONTROLLER)
 				for (const font of fake.fonts ?? FONTS) write(join(site, 'dist/fonts/ubuntu', font))
 				buildSkeleton(site, fake.lost)
 				return ok()
@@ -3116,7 +3136,7 @@ describe('assertInitSite', () => {
 		)
 	})
 
-	it('runs add, approve-builds, init, install, check:site in CI, the build, the budget, check:site and the format scripts, then the edits', () =>
+	it('runs add, approve-builds, init, install, check:site in CI, the build, the budget, dist check, check:site and the format scripts, then the edits', () =>
 		runFake({ recorded: COMMIT }, (site, runners, calls) => {
 			assertInitSite(site, TARBALL, DEMO, COMMIT, runners)
 			expect(calls).toEqual([
@@ -3128,6 +3148,7 @@ describe('assertInitSite', () => {
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				'build',
 				'pnpm exec astrum-scena dist budget --write',
+				`pnpm ${DIST_CHECK}`,
 				`pnpm run ${SITE_GATES_SCRIPT} {"CI":"true"}`,
 				...SITE_FORMAT_SCRIPTS.map((script) => `pnpm run ${script}`),
 				'pnpm exec astrum-scena config resolve',
@@ -3210,6 +3231,25 @@ describe('assertInitSite', () => {
 	it('fails without the contact wrappers', () =>
 		rejects({ wrappers: CONTACT_WRAPPERS.slice(1) }, CONTACT_WRAPPERS[0]))
 
+	it('fails when the build of the untouched skeleton fails dist check, or has no privacy page', () => {
+		rejects(
+			{ distCheck: { status: 1, output: 'dist check FAIL (dist, 1):\n  - seo: a link' } },
+			'dist check failed on the site from init:\ndist check FAIL (dist, 1):\n  - seo: a link',
+		)
+		rejects({ noPrivacy: true }, 'wrote no dist/en/privacy/index.html')
+	})
+
+	it('fails when the privacy page does not name the data controller with the contact link', () => {
+		const message = 'does not name the data controller Example with a link to /en/contacts/'
+		// the footer's own holder and contact link are not the controller
+		rejects(
+			{ privacyBody: '<span>Example</span></p><a href="/en/contacts/">Contacts</a>' },
+			message,
+		)
+		rejects({ privacyBody: CONTROLLER.replace('Example', 'Other') }, message)
+		rejects({ privacyBody: CONTROLLER.replace('/en/contacts/', '/en/') }, message)
+	})
+
 	it('fails when a gate reports no OK', () => rejects({ failGate: 'content' }, 'content'))
 
 	it('fails unless check:site before the budget is recorded fails on page-budget alone, naming its writer', () => {
@@ -3237,7 +3277,7 @@ const SKELETON_ACCENT = '#fcbf00'
 function writeSkeleton(site: string): void {
 	writeFileSync(
 		join(site, 'site.yaml'),
-		'origin: https://example.com\nidentity:\n    title:\n        en: Example\ncontent:\n    locales:\n        - en\n',
+		'origin: https://example.com\nidentity:\n    title:\n        en: Example\ncontent:\n    locales:\n        - en\nprivacy:\n    controller:\n        name:\n            en: Example\n        contact:\n            kind: internal\n            href: /{lang}/contacts/\n',
 	)
 	mkdirSync(join(site, 'src', 'theme'), { recursive: true })
 	writeFileSync(

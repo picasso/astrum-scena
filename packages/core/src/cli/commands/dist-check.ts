@@ -29,6 +29,7 @@ import { loadContentSnapshot } from '../../lib/content/files.ts'
 import { siteRoutes } from '../../lib/content/routes.ts'
 import { headerSources } from '../../lib/header-sources.ts'
 import { loadImagePublicConfig } from '../../lib/images/public-config.ts'
+import { getPublishedAlbums } from '../../lib/portfolio/publication.ts'
 import {
 	buildRedirectRouteSets,
 	type RedirectRouteSets,
@@ -66,11 +67,15 @@ export function coreSelectors(coreRoot: string): Map<string, Set<string>> {
 	)
 }
 
-async function routeSets(root: string, config: ReturnType<typeof loadSiteConfig>) {
+async function siteContent(root: string, config: ReturnType<typeof loadSiteConfig>) {
 	const modules = enabledModules(config)
 	const { content } = config
 	const snapshot = await loadContentSnapshot(root, modules, content.locales, content.taxonomy)
-	return buildRedirectRouteSets(snapshot, config, [...modules, ...(await loadDrafts(root))])
+	return {
+		routes: buildRedirectRouteSets(snapshot, config, [...modules, ...(await loadDrafts(root))]),
+		// an unlisted album has its page too
+		hasAlbumPages: getPublishedAlbums(snapshot.albums).length > 0,
+	}
 }
 
 // the contract is stricter than Cloudflare, which also serves a 302, a splat or a chain, so a rule that
@@ -158,7 +163,7 @@ export async function distCheck(context: CliContext): Promise<number> {
 	const { origin, content, seo, images } = config
 	const cspSources = headerSources(config, loadImagePublicConfig(context.root).config)
 	const { imagesOrigin } = cspSources
-	const routes = await routeSets(context.root, config)
+	const { routes, hasAlbumPages } = await siteContent(context.root, config)
 	const { published, unlisted } = routes
 	warnAboutRedirects(context, routes)
 
@@ -174,12 +179,15 @@ export async function distCheck(context: CliContext): Promise<number> {
 	})
 
 	const every = everyVariantCss(context.coreRoot)
+	const selected = selectVariantCss(config, readAlbumLayouts(context.root))
 	const variants = variantViolations({
 		shipped: distSelectors(dist),
 		every,
 		expected: expectedVariantCss(
 			context.coreRoot,
-			selectVariantCss(config, readAlbumLayouts(context.root)),
+			// only an album page brings the layouts into a build. The content says whether there is one: a
+			// page missing from dist must not hide the missing CSS
+			hasAlbumPages ? selected : { ...selected, 'album-layout': [] },
 			every,
 		),
 		signatures: variantSignatures(coreSelectors(context.coreRoot), every),

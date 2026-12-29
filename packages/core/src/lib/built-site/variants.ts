@@ -6,7 +6,8 @@ import postcss, { type Root } from 'postcss'
 import { VARIANT_CSS_DIRS, type VariantCssFamily } from '../variant-css.ts'
 import { distFiles, readDist } from './files.ts'
 
-// a build ships the CSS of exactly the variants selectVariantCss picks. Variants are bundled into
+// a build ships the CSS of exactly the variants selectVariantCss picks, the album layouts only once an
+// album is published. Variants are bundled into
 // shared chunks under no name of their own, so a variant is found in dist by its signature: the
 // selectors only its own stylesheet declares among the core's sources, compared after both sides are
 // normalized the way the minifier rewrites them

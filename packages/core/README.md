@@ -29,7 +29,7 @@ pnpm exec astrum-scena init
 ```
 
 `astrum-scena init` writes the skeleton of a buildable site: `site.yaml`, the theme, the taxonomy,
-the CI workflow and the configs; [getting started](docs/getting-started.md) describes it and the same
+a starting privacy page, the CI workflow and the configs; [getting started](docs/getting-started.md) describes it and the same
 setup by hand.
 
 ## A minimal site

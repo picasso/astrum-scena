@@ -1,0 +1,29 @@
+---
+# A starting point: it says only what the core itself does. Before the launch replace it with the site's
+# own policy: how long messages are kept, the visitor's rights, analytics and other services.
+translationKey: privacy
+locale: en
+slug: privacy
+title: Privacy Policy
+excerpt: What this site does with the data you send through its contact form.
+status: published
+---
+
+## Data controller
+
+<PrivacyController />
+
+## The contact form
+
+The contact form asks for your name, your email address and a message. The site passes them, with the
+language of the page, to a private Telegram chat and stores no copy of its own. A message stays in
+that chat until it is deleted there.
+
+Cloudflare Turnstile protects the form from automated messages. Your browser loads it from Cloudflare
+when you first select a field of the form, before you send anything. When you send the form, the site asks
+Cloudflare to verify the check and passes it your IP address.
+
+## Your browser
+
+The site itself sets no cookies. If you switch between the light and the dark theme, your browser
+remembers the choice in its local storage, and it is not sent to the site.

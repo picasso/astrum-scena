@@ -17,7 +17,7 @@
 								},
 								"check": {
 									"const": "lighthouse",
-									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.",
+									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below its ratio.",
 									"type": "string"
 								},
 								"reason": {
@@ -61,7 +61,7 @@
 								},
 								"check": {
 									"const": "contrast",
-									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.",
+									"description": "The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below its ratio.",
 									"type": "string"
 								},
 								"reason": {

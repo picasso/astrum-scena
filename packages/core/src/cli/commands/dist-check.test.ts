@@ -41,8 +41,8 @@ function writeFiles(root: string, files: Readonly<Record<string, string>>): void
 	}
 }
 
-// a site without content and a build of it that passes every check, its `_redirects` made of the
-// rules in `public/` as the build makes it
+// a site without content, so without the CSS of an album layout, and a build of it that passes every
+// check, its `_redirects` made of the rules in `public/` as the build makes it
 let builtSites = 0
 async function builtSite(redirects?: string): Promise<string> {
 	const root = path.join(scratch, `built-site-${builtSites++}`)
@@ -68,7 +68,7 @@ async function builtSite(redirects?: string): Promise<string> {
 	const every = everyVariantCss(CORE_ROOT)
 	const variants = expectedVariantCss(
 		CORE_ROOT,
-		selectVariantCss(config, readAlbumLayouts(root)),
+		{ ...selectVariantCss(config, readAlbumLayouts(root)), 'album-layout': [] },
 		every,
 	)
 	const site = cleanSite()
@@ -114,6 +114,31 @@ async function builtSite(redirects?: string): Promise<string> {
 	const budget = await runAstrumScena(root, ['dist', 'budget', '--write'])
 	expect(budget.status, budget.stderr).toBe(0)
 	return root
+}
+
+// an album of one photo in the site, without its page in the build
+function addAlbum(root: string, fields: { status: string; unlisted?: boolean }): void {
+	const text = (en: string) => ({ en, ru: en })
+	writeFiles(root, {
+		'src/content/albums/album.yaml': stringify({
+			category: buildSiteConfig().content.taxonomy.categories[0],
+			title: text('Album'),
+			description: text(''),
+			coverId: 'photo',
+			photoIds: ['photo'],
+			...fields,
+		}),
+		'src/content/photos/photo.yaml': stringify({
+			title: text('Photo'),
+			status: fields.status,
+			publishedAt: '2026-01-02',
+		}),
+	})
+}
+
+const variantProblems = async (root: string): Promise<string[]> => {
+	const { stderr } = await runAstrumScena(root, ['dist', 'check'])
+	return stderr.split('\n').filter((line) => line.startsWith('  - variants: '))
 }
 
 describe('dist check', () => {
@@ -213,6 +238,35 @@ describe('dist check', () => {
 			'warn  redirects: public/_redirects line 1: target "/en/gone/" is not a published route',
 			'dist check FAIL (dist, 1):',
 			'  - seo: _redirects sends /old/ to /en/gone/, which is not built',
+		])
+	})
+
+	const LAYOUT = buildSiteConfig().album.layout
+
+	it('asks for the CSS of the album layout once an album has a page', async () => {
+		const root = await builtSite()
+		expect((await runAstrumScena(root, ['dist', 'check'])).status).toBe(0)
+		addAlbum(root, { status: 'draft' })
+		expect((await runAstrumScena(root, ['dist', 'check'])).status).toBe(0)
+		const missing = [
+			expect.stringContaining(`album-layout: the selected variant ${LAYOUT} is missing`),
+		]
+		addAlbum(root, { status: 'published' })
+		expect(await variantProblems(root)).toEqual(missing)
+		addAlbum(root, { status: 'published', unlisted: true })
+		expect(await variantProblems(root)).toEqual(missing)
+	})
+
+	it('fails on the CSS of an album layout in a build without album pages', async () => {
+		const root = await builtSite()
+		const file = everyVariantCss(CORE_ROOT)['album-layout'].find((name) =>
+			name.endsWith(`/${LAYOUT}.css`),
+		)!
+		writeFiles(path.join(root, 'dist'), {
+			'_astro/album.css': readFileSync(path.join(CORE_ROOT, file), 'utf8'),
+		})
+		expect(await variantProblems(root)).toEqual([
+			expect.stringContaining(`album-layout: the unselected variant ${LAYOUT} is in dist`),
 		])
 	})
 

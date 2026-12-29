@@ -232,6 +232,88 @@ describe('theme contrast', () => {
 		expect(results.map(describePair)).toContain(pair)
 	})
 
+	describe('the menu button', () => {
+		const BACKED = '--color-menu-button on --color-menu-button-bg at 70% opacity over'
+		const MENU_PAGE = `${PASSING}
+			--color-background: #d5ecf5;
+			--color-surface: #21658f;
+			--color-foreground: #000000;
+			--color-link: #000000;
+			--color-footer-text: #ffffff;`
+		const button = (declarations: string, light = '') =>
+			checkThemeContrast(theme(`${MENU_PAGE}\n${declarations}`, light), 'theme.css')
+
+		it('is measured on its backing as it is faded over the page and the bands, to 3:1', () => {
+			const { results, problems } = button(
+				'--color-menu-button: #ffffff; --color-menu-button-bg: #21658f;',
+			)
+			expect(problems).toEqual([])
+			// at full opacity the pair reads 6.32:1
+			expect(
+				results
+					.filter(({ text, theme }) => text === '--color-menu-button' && theme === 'dark')
+					.map((pair) => [describePair(pair), formatRatio(pair.ratio)]),
+			).toEqual([
+				[`${BACKED} --color-background`, '3.35:1'],
+				[`${BACKED} --color-surface`, '4.00:1'],
+			])
+		})
+
+		it('fails below 3:1, though the pair reads at full opacity', () => {
+			expect(
+				button('--color-menu-button: #ffffff; --color-menu-button-bg: #4a86ab;').problems,
+			).toEqual(
+				THEMES.flatMap((name) => [
+					`theme.css: ${name} ${BACKED} --color-background: 2.49:1, below 3:1`,
+					`theme.css: ${name} ${BACKED} --color-surface: 2.88:1, below 3:1`,
+				]),
+			)
+		})
+
+		it('counts the alpha of translucent lines on the backing', () => {
+			const { problems } = button(
+				'--color-background: #ffffff; --color-menu-button: rgba(255, 255, 255, 0.5); --color-menu-button-bg: #21658f;',
+			)
+			expect(problems).toContain(
+				`theme.css: dark ${BACKED} --color-background: 1.92:1, below 3:1`,
+			)
+		})
+
+		it('is not measured without a backing', () => {
+			expect(button('--color-menu-button: #d5ecf5;').results).toHaveLength(
+				CONTRAST_PAIRS.length * THEMES.length,
+			)
+		})
+
+		it('takes the lines the core draws in each theme when the theme gives only the backing', () => {
+			const { results } = button(
+				'--color-on-image: #ffffff; --color-logo: #ffffff; --color-menu-button-bg: #21658f;',
+			)
+			const lines = (name: string) => [
+				...new Set(
+					results
+						.filter(
+							({ theme, background }) =>
+								theme === name && background === '--color-menu-button-bg',
+						)
+						.map(({ text }) => text),
+				),
+			]
+			expect(lines('dark')).toEqual(['--color-on-image'])
+			expect(lines('light')).toEqual(['--color-logo'])
+		})
+
+		it('needs opaque colors behind its lines', () => {
+			expect(
+				button(
+					'--color-menu-button: #ffffff; --color-menu-button-bg: rgba(33, 101, 143, 0.5);',
+				).problems[0],
+			).toBe(
+				`theme.css: dark ${BACKED} --color-background: --color-menu-button-bg is translucent; a background must be opaque`,
+			)
+		})
+	})
+
 	it('measures a token only the light theme sets in that theme alone', () => {
 		const css = theme(PASSING, '--color-footer-link: #ffffff; --color-link-hover: #ffffff;')
 		expect(

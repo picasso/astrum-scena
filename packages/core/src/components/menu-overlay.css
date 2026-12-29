@@ -26,6 +26,24 @@
 		transition: opacity var(--duration-base) var(--ease-out);
 	}
 
+	/* The closed button of an inner page stays in place while light and dark bands scroll under it, and
+	 * no one color reads on both, so a theme may lay a backing under the bars. `initial` leaves the
+	 * variable unset, so each reader takes its own fallback; the open X and the home page have none. */
+	.menu-overlay-toggle--collapsible:not([data-open]) {
+		--menu-button-backing: var(--color-menu-button-bg, initial);
+	}
+
+	/* Larger than the button, which the bars fill, but no part of its hit area. */
+	.menu-overlay-toggle::before {
+		content: '';
+		position: absolute;
+		inset: -8px;
+		z-index: -1;
+		border-radius: var(--radius, 4px);
+		background-color: var(--menu-button-backing, transparent);
+		pointer-events: none;
+	}
+
 	.menu-overlay-toggle:hover,
 	.menu-overlay-toggle:focus-visible,
 	.menu-overlay-toggle[data-open] {
@@ -45,8 +63,10 @@
 		width: 35px;
 		height: 5px;
 		border-radius: 2px;
-		background-color: var(--color-on-image);
-		box-shadow: 0 1px 5px color-mix(in srgb, var(--color-shade) 40%, transparent);
+		background-color: var(--color-menu-button, var(--color-on-image));
+		/* On a backing the halo takes its color, or it would blur the bars into the gaps between them. */
+		box-shadow: 0 1px 5px
+			var(--menu-button-backing, color-mix(in srgb, var(--color-shade) 40%, transparent));
 		transition:
 			transform var(--duration-base) var(--ease-out),
 			opacity var(--duration-base) var(--ease-out),
@@ -54,14 +74,15 @@
 	}
 
 	[data-theme='light'] .menu-overlay-toggle .bar {
-		background-color: var(--color-surface);
+		background-color: var(--color-menu-button, var(--color-surface));
 	}
 
 	/* The closed toggle sits over the light page; the open X stays light on the dark panel. A light
 	 * halo instead of the dark shadow keeps the bars apart from a dark photo behind them. */
 	[data-theme='light'] .menu-overlay-toggle:not([data-open]) .bar {
-		background-color: var(--color-logo);
-		box-shadow: 0 0 4px color-mix(in srgb, var(--color-paper) 70%, transparent);
+		background-color: var(--color-menu-button, var(--color-logo));
+		box-shadow: 0 0 4px
+			var(--menu-button-backing, color-mix(in srgb, var(--color-paper) 70%, transparent));
 	}
 
 	/* Container center is 12.5px, outer bar centers 2.5/22.5px, hence ±10px. */
