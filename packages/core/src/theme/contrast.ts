@@ -1,10 +1,11 @@
 // WCAG 2 contrast of sRGB colors: the relative luminance of each and the ratio of the lighter to the
-// darker, from 1 to 21; body text needs 4.5
+// darker, from 1 to 21; body text needs 4.5, the parts of a control 3
 
 export type Rgb = { r: number; g: number; b: number }
 export type Rgba = Rgb & { alpha: number }
 
 export const WCAG_AA_TEXT = 4.5
+export const WCAG_AA_NON_TEXT = 3
 
 function channel(value: number): number {
 	const c = value / 255

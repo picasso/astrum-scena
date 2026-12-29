@@ -48,6 +48,10 @@ export const TOKEN_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--color-link': 'A link in the text.',
 	'--color-link-hover': 'A link in the text under the pointer.',
 	'--color-logo': 'The `currentColor` of the brand logo layers that keep `fill="currentColor"`.',
+	'--color-menu-button':
+		'The lines of the menu button, closed and open; without it they take `--color-on-image` in the dark theme and, in the light one, `--color-logo` closed and `--color-surface` open. It must also read on the gradient of the full-screen menu, from `--color-menu-overlay` to `--color-alt-fixed`, and on the photos of the home page, where the button has no backing.',
+	'--color-menu-button-bg':
+		'The backing of the closed menu button of an inner page, which stays in place while light and dark bands scroll under it; none when the theme leaves it out. The color must be opaque, or `check contrast` fails. The lines keep 3:1 on it at the 70% opacity the button is drawn at, which `check contrast` measures.',
 	'--color-menu-overlay': 'The start of the gradient of the full-screen menu.',
 	'--color-menulink':
 		'A menu link; the `text-menulink` utility is built on it, so the theme declares it inside `@theme`.',

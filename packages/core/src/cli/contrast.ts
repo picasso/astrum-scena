@@ -5,7 +5,15 @@ import {
 	matchContrastFinding,
 	type ResolvedFinding,
 } from '../lib/accepted-findings.ts'
-import { blend, contrastRatio, parseColor, type Rgba, WCAG_AA_TEXT } from '../theme/contrast.ts'
+import {
+	blend,
+	contrastRatio,
+	parseColor,
+	type Rgb,
+	type Rgba,
+	WCAG_AA_NON_TEXT,
+	WCAG_AA_TEXT,
+} from '../theme/contrast.ts'
 
 // pure part of `astrum-scena check contrast`: the text of the site's theme reads on its background in
 // both themes. Only the values the theme file itself gives are read, so a pair whose token the core
@@ -23,13 +31,28 @@ export type ContrastPair = {
 	background: string
 	// the share of `--color-shade` the core mixes into the background, 0 without it
 	shade?: number
+	// the opacity the core draws both colors at and the color that shows through them
+	faded?: { opacity: number; over: string }
+	// the ratio to reach, that of text without it
+	minimum?: number
 }
+
+export const minimumOf = ({ minimum = WCAG_AA_TEXT }: ContrastPair): number => minimum
 
 // `.page-hero` in components/page-hero.css draws its band as 70% surface and 30% shade
 const HERO_SHADE = 0.3
 
 // `.contact-form__submit:hover` in components/contact-form.css mixes 10% shade into the fill
 const BUTTON_HOVER_SHADE = 0.1
+
+// `.menu-overlay-toggle` in components/menu-overlay.css draws the closed button at this opacity
+const MENU_BUTTON_OPACITY = 0.7
+
+// the pages and the bands the fixed menu button passes over
+const MENU_BUTTON_GROUNDS = ['--color-background', '--color-surface'] as const
+
+// what the lines of the closed menu button take in each theme while the site's theme gives them no color
+const MENU_BUTTON_LINES: Record<Theme, string> = { dark: '--color-on-image', light: '--color-logo' }
 
 // the states of a footer link, each with the token the footer falls back to
 const FOOTER_LINK = [
@@ -39,7 +62,7 @@ const FOOTER_LINK = [
 
 // the pairs of the optional tokens the theme sets; a footer link or a button with one token of its own
 // is measured whole, the other color being the one the core falls back to
-function optionalPairs(tokens: ReadonlyMap<string, string>): ContrastPair[] {
+function optionalPairs(tokens: ReadonlyMap<string, string>, theme: Theme): ContrastPair[] {
 	const pairs: ContrastPair[] = []
 	if (FOOTER_LINK.some(([token]) => tokens.has(token)))
 		for (const [token, fallback] of FOOTER_LINK)
@@ -62,6 +85,17 @@ function optionalPairs(tokens: ReadonlyMap<string, string>): ContrastPair[] {
 		}
 		pairs.push(button, { ...button, shade: BUTTON_HOVER_SHADE })
 	}
+	// without a backing the lines lie on whatever the page scrolls under them
+	if (tokens.has('--color-menu-button-bg'))
+		for (const over of MENU_BUTTON_GROUNDS)
+			pairs.push({
+				text: tokens.has('--color-menu-button')
+					? '--color-menu-button'
+					: MENU_BUTTON_LINES[theme],
+				background: '--color-menu-button-bg',
+				faded: { opacity: MENU_BUTTON_OPACITY, over },
+				minimum: WCAG_AA_NON_TEXT,
+			})
 	return pairs
 }
 
@@ -129,8 +163,10 @@ export type ContrastReport = {
 	accepted: ContrastAccepted[]
 }
 
-export const describePair = ({ text, background, shade }: ContrastPair): string =>
-	`${text} on ${background}${shade ? ` with ${shade * 100}% --color-shade` : ''}`
+export const describePair = ({ text, background, shade, faded }: ContrastPair): string =>
+	`${text} on ${background}${shade ? ` with ${shade * 100}% --color-shade` : ''}${
+		faded ? ` at ${faded.opacity * 100}% opacity over ${faded.over}` : ''
+	}`
 
 // the color under the text, or the reason it is not one the text can be measured against
 function groundOf(tokens: Tokens, { background, shade }: ContrastPair): Rgba | Error {
@@ -145,9 +181,31 @@ function groundOf(tokens: Tokens, { background, shade }: ContrastPair): Rgba | E
 	return { ...blend({ ...over, alpha: shade }, under), alpha: 1 }
 }
 
+// the color that shows through a faded pair, or the reason it cannot be told
+function throughOf(tokens: Tokens, over: string): Rgba | Error {
+	const through = color(tokens, over)
+	if (through instanceof Error || through.alpha === 1) return through
+	return new Error(`${over} is translucent; a background must be opaque`)
+}
+
+// the ratio of a pair as the screen shows it, or the reason it has none
+function measure(tokens: Tokens, pair: ContrastPair): number | Error {
+	const ground = groundOf(tokens, pair)
+	if (ground instanceof Error) return ground
+	const over = color(tokens, pair.text)
+	if (over instanceof Error) return over
+	const text = blend(over, ground)
+	if (!pair.faded) return contrastRatio(text, ground)
+	const { opacity } = pair.faded
+	const through = throughOf(tokens, pair.faded.over)
+	if (through instanceof Error) return through
+	const shown = (drawn: Rgb) => blend({ ...drawn, alpha: opacity }, through)
+	return contrastRatio(shown(text), shown(ground))
+}
+
 // to two places, a failing ratio rounded down so it never reads as the threshold
-export const formatRatio = (ratio: number): string =>
-	`${((ratio < WCAG_AA_TEXT ? Math.floor : Math.round)(ratio * 100) / 100).toFixed(2)}:1`
+export const formatRatio = (ratio: number, minimum: number = WCAG_AA_TEXT): string =>
+	`${((ratio < minimum ? Math.floor : Math.round)(ratio * 100) / 100).toFixed(2)}:1`
 
 // every pair in each theme: a translucent text is blended over its background first, a background
 // must be opaque; `problems` names the theme, the pair and the file of each failure
@@ -161,25 +219,23 @@ export function checkThemeContrast(
 	const problems: string[] = []
 	const accepted: ContrastAccepted[] = []
 	for (const theme of THEMES)
-		for (const checked of [...CONTRAST_PAIRS, ...optionalPairs(themes[theme])]) {
+		for (const checked of [...CONTRAST_PAIRS, ...optionalPairs(themes[theme], theme)]) {
 			const { text, background } = checked
 			const pair = `${theme} ${describePair(checked)}`
-			const ground = groundOf(themes[theme], checked)
-			const over = color(themes[theme], text)
-			if (ground instanceof Error || over instanceof Error) {
-				const failure = ground instanceof Error ? ground : (over as Error)
-				problems.push(`${file}: ${pair}: ${failure.message}`)
+			const minimum = minimumOf(checked)
+			const ratio = measure(themes[theme], checked)
+			if (ratio instanceof Error) {
+				problems.push(`${file}: ${pair}: ${ratio.message}`)
 				continue
 			}
-			const ratio = contrastRatio(blend(over, ground), ground)
 			const result: ContrastResult = { ...checked, theme, ratio }
 			results.push(result)
-			if (ratio < WCAG_AA_TEXT) {
+			if (ratio < minimum) {
 				const record = matchContrastFinding(acceptedPairs, theme, text, background)
 				if (record) accepted.push({ ...result, file: record.file, reason: record.reason })
 				else
 					problems.push(
-						`${file}: ${pair}: ${formatRatio(ratio)}, below ${WCAG_AA_TEXT}:1`,
+						`${file}: ${pair}: ${formatRatio(ratio, minimum)}, below ${minimum}:1`,
 					)
 			}
 		}

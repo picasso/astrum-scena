@@ -176,12 +176,30 @@ since it lies on the page.
 - the hero heading on its band, `--color-surface` with 30% `--color-shade`;
 - the submit button at rest and under the pointer, where its fill takes 10% `--color-shade`, once
   either of its tokens is set;
-- `--color-accent-on-surface` on `--color-surface` only.
+- `--color-accent-on-surface` on `--color-surface` only;
+- the lines of the menu button on their backing once `--color-menu-button-bg` is set, at 3:1: the
+  button is no text.
 
 So check by eye that the accent also reads on `--color-surface-fixed` (the viewer, where the link is
 drawn at 70% opacity), on `--color-card-placeholder`, on the gradient of the full-screen menu from
 `--color-menu-overlay` to `--color-alt-fixed` and, when it colors the end of a heading, on the hero
 band, `--color-surface` with 30% `--color-shade`.
+
+**The menu button on a phone.** Below 1024 px the menu button of an inner page stays in place while the
+page scrolls, so it passes over the header, the page and the footer. By default its lines take
+`--color-on-image` in the dark theme and, in the light one, `--color-logo` while the menu is closed and
+`--color-surface` while it is open. On a light page with dark bands no one color reads on both, so two
+optional tokens go together:
+
+- `--color-menu-button` colors the lines, closed and open, on the home page too;
+- `--color-menu-button-bg` lays a backing under the closed button of an inner page. It is a little
+  larger than the button, takes no clicks and moves nothing; the open menu and the home page have none.
+
+The closed button is drawn at 70% opacity, so the page shows through both colors. `check contrast`
+counts that in and measures the lines on the backing over `--color-background` and over
+`--color-surface`, at 3:1. Without a backing it measures nothing. Check by eye that the lines also read
+in the open menu, on the gradient from `--color-menu-overlay` to `--color-alt-fixed`, and on the photos
+of the home page.
 
 **The core theme unchanged.** A site with no values of its own in the theme sets
 [`theme.matchCore`](reference/site-yaml.md#theme-matchcore) to `true` in `site.yaml` and runs

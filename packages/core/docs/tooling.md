@@ -38,7 +38,8 @@ sources from the installed package:
   as it is; each such key is named by its path), `layout-tokens` (the generated tokens match `layout.*`), `theme` (with `theme.matchCore`, the theme file is the core's template), `color-literals` (no color literal
   outside the site's theme file), `contrast` (the body text, links, footer text and the
   [optional colors](customization.md#2-theme-tokens-fonts-logo-and-watermark) the theme sets reach
-  4.5:1 on their background in the dark and the light theme), `css-layers` (every rule in a cascade
+  4.5:1 on their background in the dark and the light theme, the lines of the menu button 3:1 on a
+  backing it gives them), `css-layers` (every rule in a cascade
   layer, every entry stylesheet declaring the order first), `pages` (no test file under the core's, a module's or the site's
   `src/pages/`), `image-files` (the derivatives a site serves itself match its release),
   `images-policy` (the release descriptor is canonical, current with the `images` section and

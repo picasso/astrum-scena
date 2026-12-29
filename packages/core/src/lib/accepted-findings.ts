@@ -37,7 +37,7 @@ const theme = z.enum(FINDING_THEMES).meta({
 })
 
 const CHECK_DESCRIPTION =
-	'The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below 4.5:1.'
+	'The check the record answers: `lighthouse` for a Lighthouse accessibility finding, `contrast` for a `check contrast` pair below its ratio.'
 
 const lighthouseFindingSchema = z
 	.object({

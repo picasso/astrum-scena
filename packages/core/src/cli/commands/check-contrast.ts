@@ -2,15 +2,15 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { contrastFindings, describeFinding } from '../../lib/accepted-findings.ts'
-import { WCAG_AA_TEXT } from '../../theme/contrast.ts'
 import { THEME_FILE } from '../../theme/tokens.ts'
 import { loadAcceptedFindings } from '../accepted-findings.ts'
 import { type CliContext, trees } from '../context.ts'
-import { checkThemeContrast, CONTRAST_PAIRS, describePair, THEMES } from '../contrast.ts'
+import { checkThemeContrast, CONTRAST_PAIRS, describePair, minimumOf, THEMES } from '../contrast.ts'
 import { sitePath } from '../trees.ts'
 
 // the body text, the links, the footer text and the optional colors the site's theme sets read on
-// their background in the dark and the light theme (WCAG AA, 4.5:1). A pair the owner accepted is named and does not fail;
+// their background in the dark and the light theme (WCAG AA, 4.5:1;
+// 3:1 for the lines of the menu button on their backing). A pair the owner accepted is named and does not fail;
 // a record whose pair now passes only warns
 
 const warningLine = (context: CliContext, text: string): void => {
@@ -44,9 +44,11 @@ export function checkContrast(context: CliContext): number {
 		return 1
 	}
 	if (report.problems.length > 0) {
-		context.err('check contrast FAILED — theme text below WCAG AA on its background:')
+		context.err('check contrast FAILED — theme colors below WCAG AA on their background:')
 		for (const problem of report.problems) context.err(`  - ${problem}`)
-		context.err(`Darken or lighten the text token in ${file} until each pair reaches 4.5:1.`)
+		context.err(
+			`Darken or lighten the first token of each pair in ${file} until it reaches the ratio named.`,
+		)
 		return 1
 	}
 	const accepted =
@@ -71,7 +73,7 @@ export function checkContrast(context: CliContext): number {
 				entry.background === record.background,
 		)
 		if (matched.length > 0) {
-			if (matched.every((entry) => entry.ratio >= WCAG_AA_TEXT))
+			if (matched.every((entry) => entry.ratio >= minimumOf(entry)))
 				warningLine(
 					context,
 					`check contrast WARN: ${describeFinding(record)} matched a pair that now passes`,

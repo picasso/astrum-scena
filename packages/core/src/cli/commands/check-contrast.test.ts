@@ -223,6 +223,40 @@ findings:
 	expect(result.stderr).toContain('matched a pair that now passes')
 })
 
+it('holds the menu button to 3:1 on its backing and warns of a record it does not need', async () => {
+	const button = (backing: string) =>
+		theme('#9f5a26').replace(
+			'@theme {',
+			`@theme {\n\t--color-menu-button: #ffffff;\n\t--color-menu-button-bg: ${backing};`,
+		)
+	write(
+		'site/accepted-findings.yaml',
+		acceptedIn(['light'], '--color-menu-button', '--color-menu-button-bg'),
+	)
+	// 3.31:1 over the white page of the light theme, below what text needs
+	write('site/src/theme/theme.css', button('#21658f'))
+	const passed = await run()
+	expect(passed.status, passed.stderr).toBe(0)
+	expect(passed.stdout).toContain(
+		'--color-menu-button on --color-menu-button-bg at 70% opacity over --color-background',
+	)
+	expect(passed.stderr).toContain('matched a pair that now passes')
+
+	write('site/src/theme/theme.css', button('#4a86ab'))
+	const accepted = await run()
+	expect(accepted.status, accepted.stderr).toBe(0)
+	expect(accepted.stdout).toContain(
+		'accepted: light --color-menu-button on --color-menu-button-bg',
+	)
+
+	rmSync(path.join(root, 'site/accepted-findings.yaml'))
+	const failed = await run()
+	expect(failed.status).toBe(1)
+	expect(failed.stderr).toContain(
+		'light --color-menu-button on --color-menu-button-bg at 70% opacity over --color-background: 2.48:1, below 3:1',
+	)
+})
+
 it('reads the theme of the site --root names', async () => {
 	write('site/src/theme/theme.css', theme('#9f5a26'))
 	write('other/src/theme/theme.css', theme('#e59254'))

@@ -1,10 +1,13 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import sharp from 'sharp'
 
 import { albums, firstDocument } from './content.ts'
 import {
 	demoConfig,
+	escapeRegExp,
 	href,
 	isCompactViewport,
+	menuToggle,
 	navRoute,
 	openMenu,
 	overlayPanel,
@@ -27,11 +30,15 @@ const COLORS = {
 	'--color-accent-on-surface': 'rgb(10, 11, 12)',
 	'--cf-button-bg': 'rgb(13, 14, 15)',
 	'--cf-button-text': 'rgb(16, 17, 18)',
+	'--color-menu-button': 'rgb(19, 20, 21)',
+	'--color-menu-button-bg': 'rgb(22, 23, 24)',
 } as const
 type Token = keyof typeof COLORS
+// the menu button draws another color in each theme and state, so its tests name it themselves
+type MenuButtonToken = '--color-menu-button' | '--color-menu-button-bg'
 
 // what the element draws while the theme leaves the token out, as the demo's does
-const FALLBACKS: Record<Token, string> = {
+const FALLBACKS: Record<Exclude<Token, MenuButtonToken>, string> = {
 	'--color-footer-link': '--color-link',
 	'--color-footer-link-hover': '--color-link-hover',
 	'--color-hero-heading': '--color-heading',
@@ -63,7 +70,7 @@ type ColorProperty = 'color' | 'fill' | 'background-color' | 'outline-color' | '
 async function expectTokenColor(
 	page: Page,
 	element: Locator,
-	token: Token,
+	token: keyof typeof FALLBACKS,
 	properties: ColorProperty | readonly ColorProperty[] = 'color',
 	shown = (color: string) => color,
 ): Promise<void> {
@@ -243,4 +250,106 @@ test('the focus outline of the submit button ignores its own fill', async ({ pag
 	await expect(button).toHaveCSS('background-color', COLORS['--cf-button-bg'])
 	await expect(button).toHaveCSS('outline-style', 'solid')
 	await expect(button).toHaveCSS('outline-color', await colorOf(page, 'var(--color-alt-fixed)'))
+})
+
+// the closed button of an inner page, then the open one, in the theme the page is set to
+const LINES = {
+	dark: { closed: '--color-on-image', open: '--color-on-image' },
+	light: { closed: '--color-logo', open: '--color-surface' },
+} as const
+const menuBar = (page: Page) => menuToggle(page).locator('.bar-top')
+const backing = (page: Page) =>
+	menuToggle(page).evaluate((node) => getComputedStyle(node, '::before').backgroundColor)
+const NO_BACKING = 'rgba(0, 0, 0, 0)'
+const setTheme = (page: Page, theme: string) =>
+	page.evaluate((name) => {
+		document.documentElement.dataset.theme = name
+	}, theme)
+
+for (const theme of ['dark', 'light'] as const)
+	test(`the menu button of an inner page takes its own colors in the ${theme} theme`, async ({
+		page,
+	}) => {
+		test.skip(!isCompactViewport(), 'the overlay menu is shown only below the lg breakpoint')
+		await page.goto(CONTACTS)
+		await setTheme(page, theme)
+		const bar = menuBar(page)
+		const { closed, open } = LINES[theme]
+		const box = await menuToggle(page).boundingBox()
+		await expect(bar).toHaveCSS('background-color', await colorOf(page, `var(${closed})`))
+		expect(await backing(page)).toBe(NO_BACKING)
+		await openMenu(page)
+		await expect(bar).toHaveCSS('background-color', await colorOf(page, `var(${open})`))
+
+		await setTokens(page)
+		await expect(bar).toHaveCSS('background-color', COLORS['--color-menu-button'])
+		expect(await backing(page)).toBe(NO_BACKING)
+		await menuToggle(page).click()
+		await expect(menuToggle(page)).toHaveAttribute('aria-expanded', 'false')
+		await expect(bar).toHaveCSS('background-color', COLORS['--color-menu-button'])
+		expect(await backing(page)).toBe(COLORS['--color-menu-button-bg'])
+		// the halo of the bars melts into the backing
+		await expect(bar).toHaveCSS(
+			'box-shadow',
+			new RegExp(`^${escapeRegExp(COLORS['--color-menu-button-bg'])} `),
+		)
+		expect(await menuToggle(page).boundingBox()).toEqual(box)
+	})
+
+test('the backing of the menu button is painted beyond it, faded over the page', async ({
+	page,
+}) => {
+	test.skip(!isCompactViewport(), 'the overlay menu is shown only below the lg breakpoint')
+	await page.goto(CONTACTS)
+	await page.evaluate(() => window.scrollTo(0, window.innerHeight))
+	await page.mouse.move(0, 0)
+	await expect(menuToggle(page)).toHaveCSS('opacity', '0.7')
+	const box = (await menuToggle(page).boundingBox())!
+	const clip = {
+		x: Math.floor(box.x) - 4,
+		y: Math.floor(box.y + box.height / 2),
+		width: 1,
+		height: 1,
+	}
+	const pixel = async () => {
+		const { data } = await sharp(await page.screenshot({ clip }))
+			.removeAlpha()
+			.raw()
+			.toBuffer({ resolveWithObject: true })
+		return [...data.subarray(0, 3)]
+	}
+	const under = await pixel()
+	await page.evaluate(() =>
+		document.documentElement.style.setProperty('--color-menu-button-bg', 'rgb(200, 0, 100)'),
+	)
+	const seen = [200, 0, 100].map((channel, i) => channel * 0.7 + under[i]! * 0.3)
+	const off = async () =>
+		Math.max(...(await pixel()).map((channel, i) => Math.abs(channel - seen[i]!)))
+	await expect.poll(off).toBeLessThanOrEqual(2)
+})
+
+test('the backing of the menu button takes no clicks', async ({ page }) => {
+	test.skip(!isCompactViewport(), 'the overlay menu is shown only below the lg breakpoint')
+	await page.goto(CONTACTS)
+	await setTokens(page)
+	const box = (await menuToggle(page).boundingBox())!
+	const hit = (x: number, y: number) =>
+		page.evaluate(
+			([left, top]) =>
+				Boolean(document.elementFromPoint(left!, top!)?.closest('.menu-overlay-toggle')),
+			[x, y],
+		)
+	expect(await hit(box.x + 2, box.y + 2)).toBe(true)
+	expect(await hit(box.x - 4, box.y + 2)).toBe(false)
+})
+
+test('the menu button of the home page takes the line color without a backing', async ({
+	page,
+}) => {
+	await page.goto(href(referenceLocale, ''))
+	const bar = menuBar(page)
+	await expect(bar).toHaveCSS('background-color', await colorOf(page, 'var(--color-on-image)'))
+	await setTokens(page)
+	await expect(bar).toHaveCSS('background-color', COLORS['--color-menu-button'])
+	expect(await backing(page)).toBe(NO_BACKING)
 })
