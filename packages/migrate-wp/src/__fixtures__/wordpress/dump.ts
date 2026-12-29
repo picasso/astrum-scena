@@ -245,3 +245,70 @@ export async function mediaSource(variant: MediaVariant): Promise<string> {
 	if (!line) throw new Error('the source config of the synthetic dump has no media')
 	return `${text.replace(line, media)}postFormats: { video: article }\n`
 }
+
+const attachmentRow = (id: number, name: string): string =>
+	`(${id},1,${POST_DATES},'','${name}','',${POST_TAIL},'photo-${id}','','',${POST_DATES},'',0,'https://example.test/wp-content/uploads/${id}.jpg',0,'attachment','image/jpeg',0)`
+
+// the file of an attachment and its frame size, in the columns of `wp_postmeta`
+function attachmentMeta(id: number, file: string, width: number, height: number): string {
+	const metadata = `a:3:{s:5:"width";i:${width};s:6:"height";i:${height};s:4:"file";s:${Buffer.byteLength(file)}:"${file}";}`
+	return [
+		`(${id * 10},${id},'_wp_attached_file','${file}')`,
+		`(${id * 10 + 1},${id},'_wp_attachment_metadata','${metadata.replaceAll('"', '\\"')}')`,
+	].join(',')
+}
+
+const documentRow = (
+	id: number,
+	type: 'page' | 'post',
+	slug: string,
+	title: string,
+	body: readonly string[],
+	status = 'publish',
+): string =>
+	`(${id},1,${POST_DATES},'${body.join('\\n\\n').replaceAll('"', '\\"')}','${title}','','${status}','closed','closed','','${slug}','','',${POST_DATES},'',0,'https://example.test/?p=${id}',0,'${type}','',0)`
+
+const inlineImage = (id: number): string =>
+	`<img class="alignleft wp-image-${id}" src="${id}.jpg" />`
+
+// the dump of a site of one language whose corpus holds what a first import trips over: an album with
+// an attachment the dump lacks and a photo uploaded twice, file names that are not ASCII or give one
+// ID, photos inside the text of an article, a WordPress draft and a page outside the sections
+export async function trialDump(): Promise<string> {
+	let sql = await monolingualDump('ru')
+	sql = replaceOnce(sql, 'ids=\\"1101,1102,1199\\"', 'ids=\\"1101,1108,1102,1199\\"')
+	sql = appendRows(
+		sql,
+		"'application/pdf',0);",
+		[
+			attachmentRow(1108, 'Причал ещё раз'),
+			attachmentRow(1109, 'Закат'),
+			attachmentRow(1110, 'Соль'),
+			documentRow(
+				1040,
+				'post',
+				encodeURIComponent('закат-в-гавани').toLowerCase(),
+				'Закат в гавани',
+				[
+					'<h2>Закат в гавани</h2>',
+					'Мы вышли к воде вечером и долго ждали света.',
+					inlineImage(1109),
+					'Мы вышли к воде вечером и увидели маяк на том берегу.',
+					`<a href="https://example.test/pier.jpg">${inlineImage(1108)}</a> Причал <strong>пустой</strong>, лодки ушли.`,
+					inlineImage(1110),
+				],
+			),
+			documentRow(1041, 'post', 'unfinished', 'Набросок', ['Ещё не дописано.'], 'draft'),
+			documentRow(1004, 'page', 'contacts', 'Контакты', ['Пишите письма.']),
+		].join(','),
+	)
+	return appendRows(
+		sql,
+		'\\"keywords\\";a:0:{}}}\');',
+		[
+			attachmentMeta(1108, '2021/02/harbor-01.jpg', 1600, 1067),
+			attachmentMeta(1109, '2021/02/Закат.jpg', 1600, 1067),
+			attachmentMeta(1110, '2021/02/salt_02.jpg', 900, 600),
+		].join(','),
+	)
+}

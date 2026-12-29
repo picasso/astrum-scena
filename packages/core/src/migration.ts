@@ -14,7 +14,7 @@ export {
 	serializeMarkdownDocument,
 	serializeYamlDocument,
 } from './lib/content/files.ts'
-export { validateContentSnapshot } from './lib/content/integrity.ts'
+export { DERIVED_ALBUM_IDS, validateContentSnapshot } from './lib/content/integrity.ts'
 export {
 	extractLegacyLinks,
 	type LegacyLinkDiagnostic,

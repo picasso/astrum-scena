@@ -1,6 +1,6 @@
 import { isMigrationClosed } from '@picasso-ai/astrum-scena/migration'
 
-import { decisionsCheck, decisionsReview } from './commands/decisions.ts'
+import { decisionsCheck, decisionsDraft, decisionsReview } from './commands/decisions.ts'
 import { errataCheck } from './commands/errata.ts'
 import {
 	hasImportTransaction,
@@ -48,6 +48,7 @@ export type CommandSpec = Spec & { run: Runner }
 const RUNNERS: Record<CommandName, Runner> = {
 	normalize,
 	import: importContent,
+	'decisions:draft': decisionsDraft,
 	'decisions:review': decisionsReview,
 	'decisions:check': decisionsCheck,
 	'translations:review': translationsReview,

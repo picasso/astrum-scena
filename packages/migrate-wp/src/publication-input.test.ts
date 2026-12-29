@@ -18,7 +18,9 @@ import {
 
 let synthetic: SyntheticInputs
 let candidate: ImportCandidate
-let input: PublicationInput
+type AuthoredInput = PublicationInput & Required<Pick<PublicationInput, 'album' | 'photos'>>
+
+let input: AuthoredInput
 
 beforeAll(async () => {
 	synthetic = await loadSyntheticInputs()
@@ -28,7 +30,10 @@ beforeAll(async () => {
 		synthetic.site,
 		synthetic.source,
 	)
-	input = parsePublicationInput(await readDataFixture('publicationInput'), synthetic.site.locales)
+	input = parsePublicationInput(
+		await readDataFixture('publicationInput'),
+		synthetic.site.locales,
+	) as AuthoredInput
 })
 
 afterAll(() => removeDir(synthetic.workspace))

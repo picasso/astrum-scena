@@ -21,7 +21,6 @@
 					],
 					"type": "object"
 				},
-				"minItems": 1,
 				"type": "array"
 			},
 			"version": {
@@ -312,6 +311,15 @@
 							"minLength": 1,
 							"type": "string"
 						},
+						"missingAttachments": {
+							"items": {
+								"exclusiveMinimum": 0,
+								"maximum": 9007199254740991,
+								"type": "integer"
+							},
+							"minItems": 1,
+							"type": "array"
+						},
 						"provenance": {
 							"additionalProperties": false,
 							"properties": {
@@ -561,6 +569,10 @@
 							],
 							"type": "object"
 						},
+						"duplicateOf": {
+							"pattern": "^wp:attachment:\\d+$",
+							"type": "string"
+						},
 						"legacyId": {
 							"minLength": 1,
 							"type": "string"
@@ -687,6 +699,65 @@
 								"8e54805a6f83",
 								"c146461e2056"
 							]
+						},
+						"restores": {
+							"default": [],
+							"items": {
+								"additionalProperties": false,
+								"properties": {
+									"legacyAttachmentId": {
+										"exclusiveMinimum": 0,
+										"maximum": 9007199254740991,
+										"type": "integer"
+									},
+									"placement": {
+										"additionalProperties": false,
+										"properties": {
+											"<locale>": {
+												"minLength": 1,
+												"type": "string",
+												"x-refinements": [
+													"8e54805a6f83",
+													"c146461e2056"
+												]
+											}
+										},
+										"type": "object"
+									},
+									"reviewItems": {
+										"default": [],
+										"items": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										},
+										"type": "array"
+									}
+								},
+								"required": [
+									"legacyAttachmentId"
+								],
+								"type": "object",
+								"x-refinements": [
+									"88777c392620"
+								]
+							},
+							"type": "array"
+						},
+						"reviewItems": {
+							"default": [],
+							"items": {
+								"minLength": 1,
+								"type": "string",
+								"x-refinements": [
+									"8e54805a6f83",
+									"c146461e2056"
+								]
+							},
+							"type": "array"
 						}
 					},
 					"required": [
@@ -970,7 +1041,6 @@
 			}
 		},
 		"required": [
-			"aboutMedia",
 			"albums",
 			"articles",
 			"attachments",
@@ -1216,7 +1286,6 @@
 						"917a1deb4e4b"
 					]
 				},
-				"minItems": 1,
 				"type": "array"
 			},
 			"version": {

@@ -9,6 +9,7 @@ import { loadNormalizedCorpus, type NormalizedCorpus } from './legacy-corpus.ts'
 import { dataFile, type MigrationPaths, reportFile } from './paths.ts'
 import { serializeTranslationReview } from './translation-review.ts'
 import { parseTranslations, sanitizedSourceDigest, type Translations } from './translations.ts'
+import { EMPTY_TRANSLATIONS, readOptionalYaml } from './yaml-data.ts'
 
 // the inputs the translation contract is checked and reviewed against, read from the migration data.
 // The review is rendered through the site's prettier config, so the generated file passes its format
@@ -26,12 +27,12 @@ export async function loadTranslationReviewInputs(
 	site: SiteLanguages,
 ): Promise<TranslationReviewInputs> {
 	const [translationsRaw, decisionsRaw, corpus] = await Promise.all([
-		readFile(dataFile(paths, 'translations'), 'utf8'),
+		readOptionalYaml(dataFile(paths, 'translations'), EMPTY_TRANSLATIONS),
 		readFile(dataFile(paths, 'decisions'), 'utf8'),
 		loadNormalizedCorpus(paths.normalized, site),
 	])
 	return {
-		translations: parseTranslations(parseYaml(translationsRaw), site),
+		translations: parseTranslations(translationsRaw, site),
 		decisions: parseContentDecisions(parseYaml(decisionsRaw), site.locales),
 		corpus,
 		site,

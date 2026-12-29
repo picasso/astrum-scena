@@ -66,7 +66,9 @@ export async function loadMastersRegistry(root: string): Promise<RegistryRow[]> 
 		raw = await readFile(path.join(root, MASTERS_REGISTRY_PATH), 'utf8')
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-			throw new Error(`${MASTERS_REGISTRY_PATH}: missing; the master registry is required`)
+			throw new Error(`${MASTERS_REGISTRY_PATH}: missing; the master registry is required`, {
+				cause: error,
+			})
 		throw error
 	}
 	return parseRegistry(raw)

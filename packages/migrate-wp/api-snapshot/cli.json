@@ -2,6 +2,8 @@
 	"astrum-scena-migrate-wp --help",
 	"astrum-scena-migrate-wp decisions:check",
 	"astrum-scena-migrate-wp decisions:check --root <dir>",
+	"astrum-scena-migrate-wp decisions:draft",
+	"astrum-scena-migrate-wp decisions:draft --root <dir>",
 	"astrum-scena-migrate-wp decisions:review",
 	"astrum-scena-migrate-wp decisions:review --root <dir>",
 	"astrum-scena-migrate-wp errata:check",

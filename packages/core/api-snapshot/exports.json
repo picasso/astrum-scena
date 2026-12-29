@@ -177,6 +177,10 @@
 			"declaration": "{ albums: ContentEntry<AlbumData>[]; photos: ContentEntry<PhotoData>[]; articles: ContentEntry<ArticleData>[]; pages: ContentEntry<PageData>[]; courses: ContentEntry<CourseData>[]; categories: Category[]; places: Place[]; tags: Tag[]; dimensions: Record<string, DimensionValue[]>; }",
 			"kind": "type"
 		},
+		"DERIVED_ALBUM_IDS": {
+			"declaration": "readonly string[]",
+			"kind": "value"
+		},
 		"LEGAL_CONTENT_DIR": {
 			"declaration": "string",
 			"kind": "value"

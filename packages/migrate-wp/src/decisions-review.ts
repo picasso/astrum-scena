@@ -1,9 +1,11 @@
 import {
+	attachmentLegacyId,
 	type ContentDecisions,
 	type DecisionAnchors,
 	type DecisionInventory,
 	type EntityDecision,
 	reconcileDecisions,
+	shownPhotoIds,
 } from './decisions.ts'
 import { DATA_FILE } from './paths.ts'
 
@@ -38,6 +40,37 @@ function cell(value: string): string {
 
 function row(cells: string[]): string {
 	return `| ${cells.map(cell).join(' | ')} |`
+}
+
+// a section of the features a contract may leave unused: without rows it is not there, so the packet
+// of such a contract stays as it was
+function pushSection(lines: string[], title: string, header: string[], rows: string[][]): void {
+	if (rows.length === 0) return
+	lines.push(`## ${title}`, '', row(header), row(header.map(() => '---')))
+	lines.push(...rows.map(row), '')
+}
+
+function restoreRows(contract: ContentDecisions): string[][] {
+	const shown = shownPhotoIds(contract)
+	return contract.documentMedia.flatMap((media) =>
+		media.restores.map((restore) => [
+			media.legacyId,
+			String(restore.legacyAttachmentId),
+			shown.get(attachmentLegacyId(restore.legacyAttachmentId)) ?? '—',
+			Object.entries(restore.placement ?? {})
+				.map(([locale, anchor]) => `${locale}: «${anchor}»`)
+				.join('; ') || '—',
+		]),
+	)
+}
+
+function duplicateRows(contract: ContentDecisions): string[][] {
+	const shown = shownPhotoIds(contract)
+	return contract.attachments.flatMap((decision) =>
+		decision.duplicateOf === undefined
+			? []
+			: [[decision.legacyId, decision.duplicateOf, shown.get(decision.legacyId) ?? '—']],
+	)
 }
 
 export function serializeDecisionsReview(
@@ -189,22 +222,25 @@ export function serializeDecisionsReview(
 	lines.push('')
 
 	// --- About embedded media ----------------------------------------------
-	lines.push(`## About embedded media (\`${contract.aboutMedia.legacyId}\`)`)
-	lines.push('')
-	lines.push(row(['Ссылка', 'Тип', 'Disposition', 'Canonical', 'Причина']))
-	lines.push(row(['---', '---', '---', '---', '---']))
-	for (const ref of contract.aboutMedia.galleries) {
-		lines.push(
-			row([ref.ref, 'gallery', ref.disposition, ref.canonicalPhotoId ?? '—', ref.reason]),
-		)
+	const about = contract.aboutMedia
+	if (about) {
+		lines.push(`## About embedded media (\`${about.legacyId}\`)`)
+		lines.push('')
+		lines.push(row(['Ссылка', 'Тип', 'Disposition', 'Canonical', 'Причина']))
+		lines.push(row(['---', '---', '---', '---', '---']))
+		for (const ref of about.galleries) {
+			lines.push(
+				row([ref.ref, 'gallery', ref.disposition, ref.canonicalPhotoId ?? '—', ref.reason]),
+			)
+		}
+		for (const ref of about.inProse) {
+			const target = ref.canonicalPhotoId
+				? `${ref.canonicalPhotoId} (${ref.stage ?? 'current-active'})`
+				: '—'
+			lines.push(row([ref.ref, 'in-prose', ref.disposition, target, ref.reason]))
+		}
+		lines.push('')
 	}
-	for (const ref of contract.aboutMedia.inProse) {
-		const target = ref.canonicalPhotoId
-			? `${ref.canonicalPhotoId} (${ref.stage ?? 'current-active'})`
-			: '—'
-		lines.push(row([ref.ref, 'in-prose', ref.disposition, target, ref.reason]))
-	}
-	lines.push('')
 
 	// --- Document embedded media -------------------------------------------
 	lines.push('## Embedded media остальных документов')
@@ -231,6 +267,27 @@ export function serializeDecisionsReview(
 		)
 	}
 	lines.push('')
+
+	pushSection(
+		lines,
+		'Фото, возвращённые в тексты',
+		['Legacy ID', 'Вложение', 'Фото', 'Место (по локалям)'],
+		restoreRows(contract),
+	)
+	pushSection(
+		lines,
+		'Повторы фото',
+		['Повтор', 'Показывается вместо него', 'Фото'],
+		duplicateRows(contract),
+	)
+	pushSection(
+		lines,
+		'Фото, которых нет в корпусе',
+		['Альбом', 'Пропущенные вложения'],
+		contract.albums.flatMap((album) =>
+			album.missingAttachments ? [[album.legacyId, album.missingAttachments.join(', ')]] : [],
+		),
+	)
 
 	return `${lines.join('\n')}\n`
 }

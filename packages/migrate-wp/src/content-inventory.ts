@@ -1,15 +1,18 @@
 import {
 	isLegacyRegistryRow,
+	type LegacyRegistryRow,
 	loadMastersRegistry,
 	loadReleaseDescriptor,
 	loadSiteSection,
 } from '@picasso-ai/astrum-scena/migration'
 
 import type { AboutGallery, DecisionInventory } from './decisions.ts'
+import { articleFormats } from './full-mapping.ts'
 import { buildActivePhotoRoles } from './image-coverage.ts'
-import { inProseAttachmentIds } from './importer.ts'
+import { albumPhotoIds, inProseAttachmentIds } from './importer.ts'
 import { loadNormalizedCorpus } from './legacy-corpus.ts'
 import type { MigrationPaths } from './paths.ts'
+import type { SourceConfig } from './source-config.ts'
 import { galleryPhotoIds, type LegacyContent } from './wordpress/normalize.ts'
 
 // read-only inventory for the decision checker and review: it reads the normalized corpus, the master
@@ -20,6 +23,8 @@ import { galleryPhotoIds, type LegacyContent } from './wordpress/normalize.ts'
 export type InventoryOptions = {
 	// the About page, whose galleries and in-prose images are listed apart; without it there is none
 	aboutLegacyId?: string
+	// what each post format becomes, by the migration source config
+	postFormats?: SourceConfig['postFormats']
 }
 
 function uniqueSorted(ids: number[]): number[] {
@@ -75,30 +80,54 @@ function buildMediaIndex(
 	}
 }
 
+// the attachments with a master: rows that name its file and its digest. A site imported as drafts
+// before its masters are found has no registry yet
+async function readRegistry(root: string): ReturnType<typeof loadMastersRegistry> {
+	try {
+		return await loadMastersRegistry(root)
+	} catch (error) {
+		const cause = (error as Error).cause as NodeJS.ErrnoException | undefined
+		if (cause?.code === 'ENOENT') return []
+		throw error
+	}
+}
+
+async function matchedMasters(root: string): Promise<Set<string>> {
+	const isMatched = (row: LegacyRegistryRow): boolean =>
+		row.status !== 'excluded' && row.masterFilename !== null && row.masterSha256 !== null
+	return new Set(
+		(await readRegistry(root))
+			.filter(isLegacyRegistryRow)
+			.filter(isMatched)
+			.map((row) => row.legacyId),
+	)
+}
+
 export async function loadContentInventory(
 	root: string,
 	paths: MigrationPaths,
-	{ aboutLegacyId }: InventoryOptions = {},
+	{ aboutLegacyId, postFormats = {} }: InventoryOptions = {},
 ): Promise<DecisionInventory> {
 	const { locales, referenceLocale } = loadSiteSection(root, 'content')
-	const [corpus, registry] = await Promise.all([
+	const [corpus, masterMatched] = await Promise.all([
 		loadNormalizedCorpus(paths.normalized, { locales, referenceLocale }),
-		loadMastersRegistry(root),
+		matchedMasters(root),
 	])
-	const masterMatched = new Set(
-		registry
-			.filter(isLegacyRegistryRow)
-			.filter((row) => row.status !== 'excluded')
-			.map((row) => row.legacyId),
-	)
+	const formats = articleFormats(corpus, { postFormats })
 	const media = buildMediaIndex([...corpus.articles, ...corpus.pages], aboutLegacyId)
 	const legacyIds = (rows: { legacyId: string }[]) => rows.map((row) => row.legacyId)
 
 	return {
+		locales,
 		albums: legacyIds(corpus.albums),
 		attachments: legacyIds(corpus.photos),
 		articles: legacyIds(corpus.articles),
 		pages: legacyIds(corpus.pages),
+		skippedArticles: new Set(formats.skipped.keys()),
+		unknownFormats: formats.unknown,
+		albumAttachmentIds: new Map(
+			corpus.albums.map((album) => [album.legacyId, albumPhotoIds(album.galleries)]),
+		),
 		masterMatched,
 		activePhotoRoles: buildActivePhotoRoles(loadReleaseDescriptor(root).descriptor),
 		documentsWithMedia: media.documentsWithMedia,

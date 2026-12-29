@@ -11,6 +11,10 @@ const inventory: DecisionInventory = {
 	attachments: [1101, 1102, 1103, 1104, 1105, 1106, 1107].map((id) => `wp:attachment:${id}`),
 	articles: ['wp:article:1020', 'wp:article:1030'],
 	pages: ['wp:page:1001', 'wp:page:1002', 'wp:page:1003'],
+	locales: ['ru', 'en'],
+	skippedArticles: new Set(),
+	unknownFormats: [],
+	albumAttachmentIds: new Map([['wp:album:1012', [1106, 1107]]]),
 	masterMatched: new Set([1101, 1102, 1106, 1107].map((id) => `wp:attachment:${id}`)),
 	activePhotoRoles: new Map([
 		['salt-dawn', ALL_ROLES],

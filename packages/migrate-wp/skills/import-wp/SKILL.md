@@ -35,6 +35,10 @@ This skill inherits [`../astrum-scena-shared/safety.md`](../astrum-scena-shared/
 - **The commands do the work.** Every parse, check and import is a command of
   `pnpm exec astrum-scena-migrate-wp …` or `pnpm exec astrum-scena …` from the site root; never
   reimplement them and never edit the corpus, a report or `src/content` to make a check pass.
+- **No workarounds in the site.** When a command lacks something the migration needs, or fails on data
+  it should take, stop and describe it: the fix belongs to the package or the core, as an issue or a
+  change there, and the site takes the release with it. Never patch the package, write a one-off script or
+  bend the corpus.
 - **The edited content wins.** Once the owner edits a file the import wrote, the site is in its
   working mode: `import --check` says so and stops comparing. Never re-import with `--bootstrap` over
   an edited `src/content`; the import refuses, and so does this skill.
@@ -55,6 +59,14 @@ owner's choice.
 
 A site without the `migration:` section has no migration: say that the owner adds `migration:` to
 `site.yaml` and runs `pnpm exec astrum-scena config resolve` first.
+
+Before the first run on the site, propose a trial: a temporary copy of the site outside the repository,
+without its git history, where `normalize`, `decisions:draft`, `import`, `astrum-scena check` and the
+build run to the end. When a decision is `translate`, `import` stops until `import-translations.yaml` has an
+entry for it, a draft at least, so the trial writes those entries before `import`. Its answers to the open
+items are throwaway. Report what the export holds and what
+the package lacks; only then start on the site itself. The copy and the export hold personal data, so
+the owner deletes them afterwards.
 
 ### Phase 1 — Normalize the export
 
@@ -79,20 +91,32 @@ every option resolve from the current directory.
 
 ### Phase 2 — Decide
 
-The owner writes `content-decisions.yaml` and the editorial in `<dataDir>`. Render and check them:
+Without `content-decisions.yaml` in `<dataDir>`, draft it after a "yes"; the command refuses to replace
+an existing one:
+
+```sh
+pnpm exec astrum-scena-migrate-wp decisions:draft
+```
+
+The draft decides only what the corpus settles. Go through its `reviewItems` with the owner, a group at
+a time: the photos proposed as duplicates, the IDs made from non-ASCII names, the pages, the photos and
+galleries of the texts. The owner corrects the decision and removes the item; an agent does it only on
+a "yes". Then render and check the contract and the editorial, whose files are needed only when they hold
+something:
 
 ```sh
 pnpm exec astrum-scena-migrate-wp decisions:review
 pnpm exec astrum-scena-migrate-wp decisions:check
 ```
 
-Both run before the first import too and list the contract errors `import` would stop on. A document may
+Both run before the first import too and list every contract error `import` would stop on. A document may
 be `published` already; a photo only once its images are in the active release, so until then it stays a draft. The
 galleries in `documentMedia` and `aboutMedia` include the photos shown from folders and by tag. The
 owner sets `extraMasters.count`, the number of masters without a photo; no command checks it.
 
 Explain each failure of `decisions:check` with the entity it names and the choice it needs. An open
-blocking item is a question for the owner, never a default the skill picks.
+blocking item is a question for the owner, never a default the skill picks. When the check passes and
+names imported photos that nothing imported shows, ask the owner whether to exclude them.
 
 ### Phase 3 — Import
 
@@ -105,8 +129,9 @@ pnpm exec astrum-scena-migrate-wp import
 pnpm exec astrum-scena-migrate-wp import --check
 ```
 
-Then run `pnpm exec astrum-scena check content` and report the import report in `<reportsDir>`:
-stripped embeds, skipped post formats, missing media. Photos are published only with a registered
+Then run `pnpm exec astrum-scena check` and report the import report in `<reportsDir>`: stripped
+embeds, skipped post formats, missing media, restored photos and duplicates. Its gate `migration-data`
+names each line of the migration data with an email address, which must go before a commit. Photos are published only with a registered
 master and an active release. These propose masters:
 
 ```sh

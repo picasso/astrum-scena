@@ -245,6 +245,9 @@ function checkPlaces(snapshot: ContentSnapshot, errors: IntegrityError[]): void 
 	}
 }
 
+// the IDs of the slices the core derives from the photos, which no album may take
+export const DERIVED_ALBUM_IDS: readonly string[] = ['recent-works', 'favorites']
+
 // `locales` is the site's `content.locales`
 export function validateContentSnapshot(
 	snapshot: ContentSnapshot,
@@ -277,7 +280,7 @@ export function validateContentSnapshot(
 	)
 
 	for (const album of snapshot.albums) {
-		if (['recent-works', 'favorites'].includes(album.id)) {
+		if (DERIVED_ALBUM_IDS.includes(album.id)) {
 			addError(errors, {
 				code: 'dynamic-album',
 				entityId: album.id,

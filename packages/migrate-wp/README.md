@@ -37,7 +37,7 @@ decisions:
 
 1. **Normalize** the SQL dump and the WXR export into the corpus and its inventory and quality
    reports: `astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>`.
-2. **Decide** what each WordPress entity becomes, with the albums' and photos' editorial and the
+2. **Decide** what each WordPress entity becomes, from the contract `decisions:draft` writes, with the albums' and photos' editorial and the
    mapping of the legacy terms; `decisions:review` renders the packet, `decisions:check` checks it.
 3. **Translate and correct** the texts the import applies, and log every correction to the corpus
    in the errata.
@@ -54,15 +54,16 @@ its skill. Until both are gone `astrum-scena check` fails and names them.
 `astrum-scena-migrate-wp <command> [options]`; `--help` lists the commands and `<command> --help`
 the options of one.
 
-| Command                                     | What it does                                    |
-| ------------------------------------------- | ----------------------------------------------- |
-| `normalize`                                 | parses the WordPress export into the corpus     |
-| `import`                                    | imports the corpus into the site's content      |
-| `decisions:review`, `decisions:check`       | render and check the owner's decisions          |
-| `translations:review`, `translations:check` | render and check the translations of the import |
-| `translations:refresh-digest`               | marks one translation current with its source   |
-| `errata:check`                              | checks the log of corrections to the corpus     |
-| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos |
+| Command                                     | What it does                                     |
+| ------------------------------------------- | ------------------------------------------------ |
+| `normalize`                                 | parses the WordPress export into the corpus      |
+| `import`                                    | imports the corpus into the site's content       |
+| `decisions:draft`                           | writes a first decision contract over the corpus |
+| `decisions:review`, `decisions:check`       | render and check the owner's decisions           |
+| `translations:review`, `translations:check` | render and check the translations of the import  |
+| `translations:refresh-digest`               | marks one translation current with its source    |
+| `errata:check`                              | checks the log of corrections to the corpus      |
+| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos  |
 
 ## Documentation
 

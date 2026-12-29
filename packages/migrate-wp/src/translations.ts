@@ -463,6 +463,40 @@ export function expectedTranslationTargets(
 	return expected
 }
 
+// `not-needed` is not taken on trust: a legacy translation often had only a translated title over a copy
+// of the reference body. `missing` cannot tell, because qTranslate put a copy into the translated slot,
+// so each translated body must be non-empty, free of reference text and differ from the reference body
+export function notNeededErrors(
+	decisions: Pick<ContentDecisions, 'articles'>,
+	corpus: Pick<NormalizedCorpus, 'articles'>,
+	site: SiteLanguages,
+): string[] {
+	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
+	return decisions.articles.flatMap((article) => {
+		if (article.translationAction !== 'not-needed') return []
+		const source = article.canonical ? articleByLegacyId.get(article.legacyId) : undefined
+		if (!source)
+			return [
+				`translations: not-needed article "${article.legacyId}" is absent from the corpus; cannot verify its translated body`,
+			]
+		const reference = referenceBody(source, site.referenceLocale)
+		return translatedLocales(site).flatMap((locale) => {
+			const body = serializeLegacyMarkdown(source.content.value[locale] ?? '', {
+				title: source.title.value[locale] ?? '',
+			})
+			const isGenuine =
+				body.trim() &&
+				body !== reference &&
+				!isUntranslated(body, reference, site.referenceLocale, locale)
+			return isGenuine
+				? []
+				: [
+						`translations: not-needed article "${article.legacyId}" has no genuine standalone ${locale} body (empty, ${site.referenceLocale} text, or byte-equal to it); reclassify translationAction to translate`,
+					]
+		})
+	})
+}
+
 export function reconcileTranslations(
 	input: Translations,
 	decisions: ContentDecisions,
@@ -526,41 +560,11 @@ export function reconcileTranslations(
 
 	// translated + excluded + not-needed must account for every article source, so an untranslated
 	// source cannot fall between the decisions and this contract
-	let excluded = 0
-	let notNeeded = 0
-	for (const article of decisions.articles) {
-		if (article.translationAction === 'exclude') {
-			excluded += 1
-		} else if (article.translationAction === 'not-needed') {
-			notNeeded += 1
-			// `not-needed` is not taken on trust: a legacy translation often had only a translated title
-			// over a copy of the reference body. `missing` cannot tell, because qTranslate put a copy
-			// into the translated slot, so each translated body must be non-empty, free of reference
-			// text and differ from the reference body
-			const source = article.canonical ? articleByLegacyId.get(article.legacyId) : undefined
-			if (!source) {
-				errors.push(
-					`translations: not-needed article "${article.legacyId}" is absent from the corpus; cannot verify its translated body`,
-				)
-			} else {
-				const reference = referenceBody(source, site.referenceLocale)
-				for (const locale of translatedLocales(site)) {
-					const body = serializeLegacyMarkdown(source.content.value[locale] ?? '', {
-						title: source.title.value[locale] ?? '',
-					})
-					if (
-						!body.trim() ||
-						body === reference ||
-						isUntranslated(body, reference, site.referenceLocale, locale)
-					) {
-						errors.push(
-							`translations: not-needed article "${article.legacyId}" has no genuine standalone ${locale} body (empty, ${site.referenceLocale} text, or byte-equal to it); reclassify translationAction to translate`,
-						)
-					}
-				}
-			}
-		}
-	}
+	const countOf = (action: string): number =>
+		decisions.articles.filter((article) => article.translationAction === action).length
+	const excluded = countOf('exclude')
+	const notNeeded = countOf('not-needed')
+	errors.push(...notNeededErrors(decisions, corpus, site))
 	const translated = expected.size
 	const total = translated + excluded + notNeeded
 	if (total !== decisions.articles.length) {

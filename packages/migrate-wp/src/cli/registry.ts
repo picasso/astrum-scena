@@ -42,6 +42,13 @@ export const COMMANDS = [
 		required: [],
 	},
 	{
+		name: 'decisions:draft',
+		summary:
+			'write a first decision contract over the whole legacy corpus, its open questions as review items',
+		options: [ROOT_OPTION],
+		required: [],
+	},
+	{
 		name: 'decisions:review',
 		summary: 'render the owner review of the decision contract',
 		options: [ROOT_OPTION],
