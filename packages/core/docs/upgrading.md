@@ -35,6 +35,19 @@ A transition never needs the image pipeline run again unless its entry says so: 
 changes without re-encoding the derivatives. A writer run from another version than its entry names
 may write a different form, which the next section does not expect.
 
+## A release younger than a day
+
+pnpm may refuse a version published less than a day ago (`minimumReleaseAge`). Wait a day, or name the
+exact versions in `pnpm-workspace.yaml`, `astrum-scena-migrate-wp` too while the migration runs:
+
+```yaml
+minimumReleaseAgeExclude:
+    - '@picasso-ai/astrum-scena@<version>'
+```
+
+When the version the lockfile still holds is younger than a day as well, name both for the time of the
+install, `@picasso-ai/astrum-scena@<old> || <new>`, then leave the new one.
+
 ## After every upgrade
 
 - Rerun `astrum-scena install`: it refreshes the core's skills, agents and the managed block of
