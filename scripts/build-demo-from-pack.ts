@@ -77,6 +77,7 @@ import {
 	indexById,
 	resolveAlbumPhotos,
 } from '../packages/core/src/lib/portfolio/publication.ts'
+import { privacyControllerModel } from '../packages/core/src/lib/privacy/controller.ts'
 import {
 	readAlbumLayouts,
 	selectVariantCss,
@@ -732,19 +733,21 @@ function assertPackageExports(site: string): void {
 }
 
 // the checks of a built site come from the installed core's `dist check`, the one a site's CI runs
-export function assertDistCheck(site: string, runBin: BinRunner, dist?: string): void {
+export function assertDistCheck(
+	site: string,
+	runBin: BinRunner,
+	{ dist, what = 'the packed demo' }: { dist?: string; what?: string } = {},
+): void {
 	const result = runBin(
 		site,
 		['dist', 'check', ...(dist === undefined ? [] : ['--dist', dist])],
 		{},
 	)
 	if (result.status !== 0)
-		throw new Error(
-			`${BIN} dist check failed on the packed demo:\n${result.output.slice(-4000)}`,
-		)
+		throw new Error(`${BIN} dist check failed on ${what}:\n${result.output.slice(-4000)}`)
 	if (!new RegExp(`^ {2}budget: \\d+ pages within ${PAGE_BUDGET_PATH}`, 'm').test(result.output))
 		throw new Error(
-			`${BIN} dist check on the packed demo reported no page budget:\n${result.output.slice(-2000)}`,
+			`${BIN} dist check on ${what} reported no page budget:\n${result.output.slice(-2000)}`,
 		)
 	process.stdout.write(result.output)
 }
@@ -2066,11 +2069,12 @@ const BUDGET_WRITE = BUDGET_WRITE_ARGS.join(' ')
 // guides promise, `pnpm exec astrum-scena init`, `pnpm install`, which updates the lockfile for the
 // devDependencies init adds as on the owner's machine, not frozen as pnpm installs under CI, then
 // `pnpm check:site` with CI=true, which fails only on the page budget no build has measured yet,
-// `astro build`, `astrum-scena dist budget --write` and `pnpm check:site` again, with no edit
-// between them. The installed core records
+// `astro build`, `astrum-scena dist budget --write`, `astrum-scena dist check` and `pnpm check:site`
+// again, with no edit between them. The installed core records
 // `commit`, the commit it was built from; init writes the site's packageManager, a workflow that runs
 // site.yml of that commit and the contact wrappers, and the build serves the service pages, the
-// not-found pages of the site's locales and the skeleton's fonts
+// privacy page the form and the footer link to, the not-found pages of the site's locales and the
+// skeleton's fonts
 export function assertInitSite(
 	site: string,
 	tarball: string,
@@ -2142,6 +2146,9 @@ export function assertInitSite(
 		)
 	step('astro build', runners.build(site))
 	step(BUDGET_WRITE, runners.pnpm(site, ['exec', ...BUDGET_WRITE_ARGS]))
+	assertDistCheck(site, (cwd, args) => runners.pnpm(cwd, ['exec', BIN, ...args]), {
+		what: 'the site from init',
+	})
 	const check = step(
 		`pnpm ${SITE_GATES_SCRIPT}`,
 		runners.pnpm(site, ['run', SITE_GATES_SCRIPT], { CI: 'true' }),
@@ -2159,20 +2166,38 @@ export function assertInitSite(
 	const fonts = readdirSync(join(installed, TEMPLATE_FONTS)).filter((file) =>
 		FONT_FILE.test(file),
 	)
-	const { content } = parseYaml(readFileSync(join(site, 'site.yaml'), 'utf8')) as {
+	const { content, privacy } = parseYaml(readFileSync(join(site, 'site.yaml'), 'utf8')) as {
 		content?: { locales?: string[] }
+		privacy: SiteConfig['privacy']
 	}
 	const locales = content?.locales ?? []
 	if (locales.length === 0) throw new Error('site.yaml of the site from init names no locale')
+	const routes = buildRoutes(locales, DEFAULT_ADDRESSES)
 	const missing = [
 		...SERVICE_PAGES.map((page) => join('dist', page, 'index.html')),
-		...buildRoutes(locales, DEFAULT_ADDRESSES).notFoundFiles.map((page) => join('dist', page)),
+		...locales.map((locale) => join('dist', pageFileOf(routes.path(locale, 'privacy')))),
+		...routes.notFoundFiles.map((page) => join('dist', page)),
 		...fonts.map((font) => join('dist', 'fonts', 'ubuntu', font)),
 	].filter((file) => !existsSync(join(site, file)))
 	if (fonts.length === 0 || missing.length > 0)
 		throw new Error(
 			`astro build of the site from init wrote no ${missing.join(', ') || 'font'}`,
 		)
+	for (const locale of locales) {
+		const file = join('dist', pageFileOf(routes.path(locale, 'privacy')))
+		const { name, contactHref } = privacyControllerModel(privacy.controller, locale, routes)
+		// the name and the link side by side: the footer has both, each in a place of its own
+		const controller = /<span[^>]*>([^<]*)<\/span>[^<]*<a href="([^"]*)"/g
+		const page = readFileSync(join(site, file), 'utf8')
+		if (
+			![...page.matchAll(controller)].some(
+				([, n, href]) => n === name && href === contactHref,
+			)
+		)
+			throw new Error(
+				`${file} of the site from init does not name the data controller ${name} with a link to ${contactHref}`,
+			)
+	}
 	assertInitSiteEdits(site, runners)
 }
 
@@ -3156,7 +3181,7 @@ export async function buildPackedDemo({
 				expectBuilt(build(), what)
 				writeBudget(site, runSiteBin, outDir, what)
 				assertSiteGates(site, runSiteScript)
-				assertDistCheck(site, runSiteBin, outDir)
+				assertDistCheck(site, runSiteBin, { dist: outDir })
 			})
 			assertOneLocaleBuild(outDir, site, drafts, addresses)
 		})
@@ -3169,7 +3194,7 @@ export async function buildPackedDemo({
 			)
 			expectBuilt(build(), 'the packed demo with switched variants')
 			writeBudget(site, runSiteBin, outDir, 'the packed demo with switched variants')
-			assertDistCheck(site, runSiteBin, outDir)
+			assertDistCheck(site, runSiteBin, { dist: outDir })
 		}),
 	)
 	buildInitSite(site, initPnpm)
