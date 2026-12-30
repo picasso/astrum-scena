@@ -75,7 +75,7 @@ export async function translationsReview(context: CliContext): Promise<number> {
 	)
 	if (report.stale.length > 0)
 		context.err(
-			`translations:review WARN: the review marks these translations stale; correct their text, then run ${BIN} translations:refresh-digest --key <key> for each:\n${bulleted(report.stale)}`,
+			`translations:review WARN: the source of these translations changed, and the review marks them stale. The owner reads each again and corrects or confirms it; only then run ${BIN} translations:refresh-digest --key <key>, which keeps the approval as it is:\n${bulleted(report.stale)}`,
 		)
 	return 0
 }
@@ -118,7 +118,7 @@ export async function translationsRefreshDigest(context: CliContext): Promise<nu
 	const key = context.options['--key']
 	if (typeof key !== 'string') throw new Error('translations:refresh-digest needs --key <key>')
 	const { root } = context
-	const { previous, next } = await refreshTranslationDigest(
+	const { isApproved, previous, next } = await refreshTranslationDigest(
 		migrationPaths(root),
 		key,
 		loadSiteLanguages(root),
@@ -129,6 +129,10 @@ export async function translationsRefreshDigest(context: CliContext): Promise<nu
 	}
 	context.out(`translations:refresh-digest OK (${key})`)
 	context.out(`  ${previous} -> ${next}`)
+	if (isApproved)
+		context.out(
+			'  the translation stays approved: if the owner has not read it against the changed source, set its review back to draft',
+		)
 	context.out(
 		`  next: ${BIN} translations:review, then ${BIN} translations:check before ${BIN} import`,
 	)

@@ -4,6 +4,7 @@ import path from 'node:path'
 import postcss from 'postcss'
 
 import { loadSiteConfig } from '../../config/loader.ts'
+import { hasKeylessForm } from '../../lib/built-site/contact-form.ts'
 import { headersViolations } from '../../lib/built-site/headers.ts'
 import { imageViolations } from '../../lib/built-site/images.ts'
 import {
@@ -155,12 +156,30 @@ function budgetReport(context: CliContext, dist: string): { problems: string[]; 
 	}
 }
 
+const keylessForms = (dist: string): string[] =>
+	readdirSync(dist, { recursive: true, encoding: 'utf8' })
+		.filter((file) => file.endsWith('.html'))
+		.filter((file) => hasKeylessForm(readFileSync(path.join(dist, file), 'utf8')))
+		.map((file) => file.split(path.sep).join('/'))
+		.sort()
+
+function formProblems(context: CliContext, dist: string): string[] {
+	const pages = keylessForms(dist)
+	if (pages.length === 0) return []
+	const problem = `form: ${pages.join(', ')} built without PUBLIC_TURNSTILE_SITE_KEY, so the form rejects every message`
+	if (context.options['--require-form-key'] === true) return [problem]
+	context.err(`warn  ${problem}`)
+	if (context.env.GITHUB_ACTIONS === 'true') context.out(`::warning::${problem}`)
+	return []
+}
+
 export async function distCheck(context: CliContext): Promise<number> {
 	const resolved = resolveDist(context, NAME)
 	if (resolved === undefined) return 1
 	const { dist, shown } = resolved
 	const config = loadSiteConfig(context.root)
-	const { origin, content, seo, images } = config
+	const { origin, addresses, content, seo, images } = config
+	const paths = siteRoutes(config)
 	const cspSources = headerSources(config, loadImagePublicConfig(context.root).config)
 	const { imagesOrigin } = cspSources
 	const { routes, hasAlbumPages } = await siteContent(context.root, config)
@@ -170,13 +189,17 @@ export async function distCheck(context: CliContext): Promise<number> {
 	const seoReport = seoViolations(dist, {
 		origin,
 		locales: content.locales,
-		routes: siteRoutes(config),
+		routes: paths,
 		published,
 		unlisted,
+		planned: (addresses.planned ?? []).flatMap((address) =>
+			content.locales.map((locale) => paths.template(address, locale)),
+		),
 		webStatement: images.rights.webStatement,
 		...(seo.socialImage === undefined ? {} : { socialImage: seo.socialImage }),
 		publicDir: path.join(context.root, 'public'),
 	})
+	for (const warning of seoReport.warnings) context.err(`warn  seo: ${warning}`)
 
 	const every = everyVariantCss(context.coreRoot)
 	const selected = selectVariantCss(config, readAlbumLayouts(context.root))
@@ -206,6 +229,7 @@ export async function distCheck(context: CliContext): Promise<number> {
 			...(imagesOrigin === undefined ? {} : { imagesOrigin }),
 		}).map((problem) => `images: ${problem}`),
 		...tailwindViolations(dist).map((problem) => `tailwind: ${problem}`),
+		...formProblems(context, dist),
 		...budget.problems.map((problem) => `budget: ${problem}`),
 	]
 	if (problems.length > 0) {

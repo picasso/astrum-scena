@@ -100,6 +100,8 @@ function evaluate(condition: string, scope: Record<string, unknown>): boolean {
 	return Object.values(needs).every((need) => need.result === 'success')
 }
 
+const DIST_CHECK = 'pnpm exec astrum-scena dist check $FORM_KEY'
+
 // runs a github-script body as the action does: an async function of its globals
 async function runGithubScript(
 	script: string,
@@ -245,7 +247,7 @@ describe('site.yml', () => {
 		const gates = runs.indexOf('pnpm exec astrum-scena check')
 		const ledger = runs.indexOf('pnpm exec astrum-scena content factcheck extract --check')
 		const build = runs.indexOf('pnpm exec astro build')
-		const dist = runs.indexOf('pnpm exec astrum-scena dist check')
+		const dist = runs.indexOf(DIST_CHECK)
 		expect(ledger).toBeGreaterThan(gates)
 		expect(build).toBeGreaterThan(ledger)
 		expect(dist).toBeGreaterThan(build)
@@ -341,25 +343,58 @@ describe('site.yml', () => {
 			expect(call.outputs.verified!.value).toBe('${{ jobs.reuse.outputs.verified }}')
 		})
 
+		it.each([
+			['strictImport: true', 'pnpm called: exec astrum-scena-migrate-wp import --check\n'],
+			['strictImport: false', ''],
+			['closed: true\n        strictImport: true', ''],
+		])('runs the strict import check of a site whose lock says %s', (value, expected) => {
+			const step = steps('gates').find((entry) => entry.name === 'Strict import')!
+			const directory = mkdtempSync(join(tmpdir(), 'strict-import-'))
+			try {
+				writeFileSync(
+					join(directory, 'site.lock.yaml'),
+					`site:\n    migration:\n        ${value}\n`,
+				)
+				const script = `cd '${directory}'\npnpm() { echo "pnpm called: $*"; }\n${step.run}`
+				expect(runScript(script, {}).stdout).toBe(expected)
+				const failing = `cd '${directory}'\npnpm() { return 3; }\n${step.run}`
+				expect(runScript(failing, {}).status).toBe(expected === '' ? 0 : 3)
+			} finally {
+				rmSync(directory, { recursive: true, force: true })
+			}
+		})
+
 		it('skips only the checks a pull request run proved, never the build, dist check or its upload', () => {
 			const gates = site.jobs.gates!
 			expect(gates.needs).toBe('reuse')
 			expect(gates.if).toBe('${{ !cancelled() }}')
 			for (const run of SKIPPABLE)
 				expect(steps('gates').find((step) => step.run === run)?.if, run).toBe(NOT_VERIFIED)
+			expect(steps('gates').find((step) => step.name === 'Strict import')?.if).toBe(
+				NOT_VERIFIED,
+			)
 			// the notice of the skipped jobs reads the verdict without being skipped by it
 			const rest = steps('gates').filter(
-				(step) => !SKIPPABLE.includes(step.run ?? '') && step.name !== 'Skipped jobs',
+				(step) =>
+					!SKIPPABLE.includes(step.run ?? '') &&
+					!['Skipped jobs', 'Strict import'].includes(step.name ?? ''),
 			)
 			expect(rest.length).toBeGreaterThan(0)
 			for (const step of rest)
 				expect(JSON.stringify(step), step.name ?? step.uses).not.toContain('verified')
 			for (const step of [
 				steps('gates').find((step) => step.run === 'pnpm exec astro build'),
-				steps('gates').find((step) => step.run === 'pnpm exec astrum-scena dist check'),
+				steps('gates').find((step) => step.run === DIST_CHECK),
 				steps('gates').find((step) => step.with?.name === 'dist'),
 			])
 				expect(step).not.toHaveProperty('if')
+		})
+
+		it('requires the key of the contact form only of a site it deploys', () => {
+			const { env } = steps('gates').find((step) => step.run === DIST_CHECK)!
+			expect(env).toEqual({
+				FORM_KEY: "${{ inputs.deploy && '--require-form-key' || '' }}",
+			})
 		})
 
 		it('records the tested tree only on a pull request, with reuse on', () => {
@@ -1326,6 +1361,45 @@ describe('site.yml', () => {
 				expect(fetched[0]!.url).toBe(`${URL_OF_PREVIEW}/en/`)
 				expect(fetched[0]!.init.redirect).toBe('manual')
 				expect(fetched[0]!.init.signal).toBeInstanceOf(AbortSignal)
+			})
+
+			describe('of a site with the contact form', () => {
+				const files = {
+					'dist/en/index.html': page(BUILT),
+					'functions/api/contact.ts': '',
+				}
+
+				it('passes when the API answers 403 there, after a slow start too', async () => {
+					const { error, notices, fetched } = await run(
+						[answer(200, page(BUILT)), answer(404), answer(403)],
+						{ files },
+					)
+					expect(error).toBeUndefined()
+					expect(notices).toContainEqual(expect.stringContaining('is closed'))
+					expect(fetched).toHaveLength(3)
+					expect(fetched[2]!.url).toBe(`${URL_OF_PREVIEW}/api/contact`)
+					expect(fetched[2]!.init.method).toBe('POST')
+				})
+
+				it('gives the API the whole time limit after a page that settled late', async () => {
+					const { error, elapsed } = await run(
+						[
+							...Array<Answer>(8).fill(PENDING),
+							answer(200, page(BUILT)),
+							...Array<Answer>(8).fill(answer(404)),
+							answer(403),
+						],
+						{ files },
+					)
+					expect(error).toBeUndefined()
+					expect(elapsed).toBeGreaterThan(180_000)
+				})
+
+				it('fails when the API answers anything else', async () => {
+					const { error } = await run([answer(200, page(BUILT)), answer(400)], { files })
+					expect(error).toContain(`${URL_OF_PREVIEW}/api/contact must answer 403`)
+					expect(error).toContain('it answers 400')
+				})
 			})
 
 			it('waits for a slow publication', async () => {

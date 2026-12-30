@@ -69,11 +69,12 @@ describe('errata:check', () => {
 		expect(result.err).toContain('is not valid YAML')
 	})
 
-	it('fails on a missing log, naming it', async () => {
+	it('passes without a log, naming it', async () => {
 		await writeSite(root, DEFAULT_MIGRATION)
 		const result = await run('errata:check')
-		expect(result.code).toBe(1)
-		expect(result.err).toContain(`${DEFAULT_MIGRATION.dataDir}/${DATA_FILE.errata}`)
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(result.out).toContain(`${DEFAULT_MIGRATION.dataDir}/${DATA_FILE.errata}`)
 	})
 
 	it('reads under its own migration layout', async () => {

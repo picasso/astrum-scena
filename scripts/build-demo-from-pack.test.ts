@@ -1809,6 +1809,7 @@ describe('assertSiteGates', () => {
 })
 
 describe('assertCoreVersionGate', () => {
+	const COMMIT = 'a'.repeat(40)
 	const REPOSITORY = 'owner/core'
 	// a site with the core's package.json under node_modules
 	const withSite = (check: (site: string) => void) => {
@@ -1823,6 +1824,8 @@ describe('assertCoreVersionGate', () => {
 					repository: { url: `git+https://github.com/${REPOSITORY}.git` },
 				}),
 			)
+			mkdirSync(join(core, 'dist'))
+			writeFileSync(join(core, 'dist', 'build-commit'), `${COMMIT}\n`)
 			check(site)
 		} finally {
 			rmSync(site, { recursive: true, force: true })
@@ -1831,7 +1834,7 @@ describe('assertCoreVersionGate', () => {
 	type Call = { workflow?: string; env: Readonly<Record<string, string>> }
 	// the gate as the bin runs it: OK without a workflow or with one at the installed version
 	const gate =
-		(calls: Call[], { rejectStale = true } = {}): BinRunner =>
+		(calls: Call[], { rejectStale = true, rejectMoved = true } = {}): BinRunner =>
 		(site, args, env) => {
 			expect(args).toEqual(['check', 'core-version'])
 			const probe = join(site, CORE_VERSION_PROBE)
@@ -1839,6 +1842,8 @@ describe('assertCoreVersionGate', () => {
 			calls.push({ ...(workflow === undefined ? {} : { workflow }), env })
 			if (workflow === undefined)
 				return { status: 0, output: 'check core-version OK (no workflow)' }
+			if (rejectMoved && !workflow.includes(COMMIT))
+				return { status: 1, output: `is not the commit of v0.3.1; pin ${COMMIT}` }
 			if (workflow.includes('# v0.3.1'))
 				return {
 					status: 0,
@@ -1863,11 +1868,13 @@ describe('assertCoreVersionGate', () => {
 				{ CI: 'true' },
 				{ CI: 'true' },
 				{ CI: 'true' },
+				{ CI: 'true' },
 			])
 			expect(calls[1]!.workflow).toContain(
-				`uses: ${REPOSITORY}/.github/workflows/site.yml@${'0'.repeat(40)} # v0.3.1`,
+				`uses: ${REPOSITORY}/.github/workflows/site.yml@${COMMIT} # v0.3.1`,
 			)
 			expect(calls[2]!.workflow).toContain('# v0.4.0')
+			expect(calls[3]!.workflow).toContain(`${'0'.repeat(40)} # v0.3.1`)
 			expect(existsSync(join(site, '.github'))).toBe(false)
 		})
 	})
@@ -1878,6 +1885,14 @@ describe('assertCoreVersionGate', () => {
 				'did not reject site.yml # v0.4.0',
 			)
 			expect(existsSync(join(site, '.github'))).toBe(false)
+		})
+	})
+
+	it('fails when the gate accepts another commit', () => {
+		withSite((site) => {
+			expect(() => assertCoreVersionGate(site, gate([], { rejectMoved: false }))).toThrow(
+				'did not reject another commit',
+			)
 		})
 	})
 

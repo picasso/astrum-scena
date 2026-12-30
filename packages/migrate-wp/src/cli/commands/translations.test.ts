@@ -119,6 +119,7 @@ describe('translations:review and translations:check', () => {
 		expect(review.out).toContain('translations:review OK')
 		expect(review.err).toMatch(/WARN: .*stale/)
 		expect(review.err).toMatch(/"field-notes": sourceDigest is stale/)
+		expect(review.err).toMatch(/The owner reads each again .* only then run .*refresh-digest/)
 		expect(review.err).not.toContain('first-snow')
 		const sections = (await readFile(reviewPath(), 'utf8')).split('\n### ')
 		const section = (key: string) => sections.find((part) => part.startsWith(`\`${key}\``))!
@@ -207,6 +208,7 @@ describe('translations:refresh-digest', () => {
 		expect(refresh.err).toBe('')
 		expect(refresh.code).toBe(0)
 		expect(refresh.out).toContain(stale)
+		expect(refresh.out).toContain('the translation stays approved')
 		expect(await digestOf('field-notes')).not.toBe(stale)
 		expect(await digestOf('first-snow')).toBe(draftDigest)
 		expect(await readFile(contractPath(), 'utf8')).toContain(

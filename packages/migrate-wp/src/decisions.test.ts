@@ -7,6 +7,8 @@ import {
 	type DecisionInventory,
 	parseContentDecisions,
 	reconcileDecisions,
+	unshownPhotos,
+	unsidedRestores,
 } from './decisions.ts'
 
 const LOCALES: readonly Locale[] = ['en', 'ru']
@@ -32,6 +34,8 @@ function inventory(overrides: Partial<DecisionInventory> = {}): DecisionInventor
 		documentsWithMedia: [],
 		documentInProseIds: new Map(),
 		documentGalleryIds: new Map(),
+		randomGalleries: new Map(),
+		photoSides: new Map(),
 		aboutGalleries: [],
 		aboutInProseIds: [],
 		...overrides,
@@ -299,6 +303,7 @@ describe('reconcileDecisions', () => {
 					disposition: 'exclude',
 					reason: 'an inline image the article no longer needs',
 					restores: [],
+					randomGalleries: [],
 					reviewItems: [],
 				},
 			],
@@ -557,6 +562,248 @@ describe('what the import would stop on', () => {
 			).errors,
 		).toEqual([
 			'about restore "the portrait" → portrait (current-active) has no matching photo import decision',
+		])
+	})
+
+	it('restores a random gallery with enough wide photos of the import', async () => {
+		const base = await contract()
+		const media = (randomGalleries: unknown[]) =>
+			parseContentDecisions(
+				{
+					...base,
+					documentMedia: [
+						{
+							legacyId: 'wp:article:1030',
+							galleryAttachmentIds: [1101],
+							disposition: 'defer',
+							reason: 'back into the text',
+							randomGalleries,
+						},
+					],
+				},
+				LOCALES,
+			)
+		const gallery = (position: number, randomCount: number) => ({
+			position,
+			randomCount,
+			placement: { ru: 'Запись' },
+		})
+		const errors = (...galleries: unknown[]) =>
+			reconcileDecisions(
+				media(galleries),
+				inventory({
+					documentsWithMedia: ['wp:article:1030'],
+					documentGalleryIds: new Map([['wp:article:1030', [1101]]]),
+					randomGalleries: new Map([
+						[
+							'wp:article:1030',
+							[
+								{
+									position: 1,
+									photoIds: [1101, 1106, 1107, 1105],
+									wideIds: [1101, 1106, 1105],
+								},
+							],
+						],
+					]),
+				}),
+			).errors.filter((error) => error.includes('random gallery'))
+		expect(errors(gallery(1, 2))).toEqual([])
+		expect(errors(gallery(1, 3), gallery(1, 2), gallery(0, 1))).toEqual([
+			'documentMedia "wp:article:1030" random gallery 1 shows 3 photos, but only 2 of its photos are imported and at least 4:3 wide',
+			'documentMedia "wp:article:1030" random gallery 1 is there more than once',
+			'documentMedia "wp:article:1030" random gallery 0: the text has no random gallery with photos at this position',
+		])
+		const published = (photos: 'draft' | 'published') => {
+			const parsed = media([gallery(1, 2)])
+			return reconcileDecisions(
+				{
+					...parsed,
+					articles: parsed.articles.map((entry) => ({
+						...entry,
+						publicationIntent: 'published' as const,
+					})),
+					attachments: parsed.attachments.map((entry) => ({
+						...entry,
+						publicationIntent:
+							entry.legacyId === 'wp:attachment:1101'
+								? photos
+								: ('published' as const),
+					})),
+				},
+				inventory({
+					randomGalleries: new Map([
+						[
+							'wp:article:1030',
+							[{ position: 1, photoIds: [1101, 1106], wideIds: [1101, 1106] }],
+						],
+					]),
+				}),
+			).errors.filter((error) => error.includes('random gallery'))
+		}
+		expect(published('published')).toEqual([])
+		expect(published('draft')).toEqual([
+			'documentMedia "wp:article:1030" random gallery 1 is in a published document with photos that are not: harbor-pier',
+		])
+		expect(() => media([{ position: 1, randomCount: 2 }])).toThrow(
+			'a random gallery requires at least one per-locale placement anchor',
+		)
+	})
+
+	it('names a restore the old site showed on the right while no side is given', async () => {
+		const base = await contract()
+		const sided = (position?: string) =>
+			unsidedRestores(
+				parseContentDecisions(
+					{
+						...base,
+						documentMedia: [
+							{
+								legacyId: 'wp:article:1030',
+								inProseAttachmentIds: [1101, 1106],
+								disposition: 'defer',
+								reason: 'back into the text',
+								restores: [1101, 1106].map((legacyAttachmentId) => ({
+									legacyAttachmentId,
+									placement: { ru: 'Запись' },
+									...(position ? { position } : {}),
+								})),
+							},
+						],
+					},
+					LOCALES,
+				),
+				inventory({
+					photoSides: new Map([
+						[
+							'wp:article:1030',
+							new Map([
+								[1101, 'right'],
+								[1106, 'left'],
+							] as const),
+						],
+					]),
+				}),
+			)
+		expect(sided()).toEqual([{ legacyId: 'wp:article:1030', attachmentIds: [1101] }])
+		expect(sided('left')).toEqual([])
+	})
+
+	it('counts as shown only what an album or a restore shows', async () => {
+		const base = await contract()
+		const unshown = (extra: object) =>
+			unshownPhotos(
+				parseContentDecisions(
+					{
+						...base,
+						albums: base.albums.map((album) => ({
+							legacyId: album.legacyId,
+							action: 'exclude',
+							reason: 'no album',
+						})),
+						documentMedia: [
+							{
+								legacyId: 'wp:article:1030',
+								galleryAttachmentIds: [1101],
+								disposition: 'defer',
+								reason: 'left for later',
+								...extra,
+							},
+						],
+					},
+					LOCALES,
+				),
+				inventory({
+					documentGalleryIds: new Map([['wp:article:1030', [1101]]]),
+					randomGalleries: new Map([
+						[
+							'wp:article:1030',
+							[{ position: 0, photoIds: [1101, 1106], wideIds: [1101] }],
+						],
+					]),
+				}),
+			)
+		const placement = { ru: 'Запись' }
+		expect(unshown({})).toContain('wp:attachment:1101')
+		expect(unshown({ restores: [{ legacyAttachmentId: 1101, placement }] })).not.toContain(
+			'wp:attachment:1101',
+		)
+		expect(
+			unshown({ randomGalleries: [{ position: 0, randomCount: 1, placement }] }),
+		).not.toContain('wp:attachment:1101')
+		// a photo too narrow for the gallery is never drawn
+		expect(
+			unshown({ randomGalleries: [{ position: 0, randomCount: 1, placement }] }),
+		).toContain('wp:attachment:1106')
+	})
+
+	it('takes a side only from a restored About photo', async () => {
+		const base = await contract()
+		const errors = (position?: 'right') =>
+			reconcileDecisions(
+				{
+					...base,
+					aboutMedia: {
+						legacyId: 'wp:page:1003',
+						galleries: [],
+						inProse: [
+							{
+								ref: 'the pier',
+								legacyAttachmentId: 1101,
+								disposition: 'defer',
+								...(position ? { position } : {}),
+								reason: 'later',
+								reviewItems: [],
+							},
+						],
+					},
+				},
+				inventory({ aboutInProseIds: [1101] }),
+			).errors.filter((error) => error.includes('only restore'))
+		expect(errors()).toEqual([])
+		expect(errors('right')).toEqual([
+			'about reference "the pier": only restore may set a position',
+		])
+	})
+
+	it('restores into a published About page only a photo with active images', async () => {
+		const base = await contract()
+		const errors = (publicationIntent: 'draft' | 'published') =>
+			reconcileDecisions(
+				{
+					...base,
+					pages: base.pages.map((page) =>
+						page.legacyId === 'wp:page:1003'
+							? {
+									...page,
+									publicationIntent,
+									provenance: { source: 'owner-review' },
+								}
+							: page,
+					),
+					aboutMedia: {
+						legacyId: 'wp:page:1003',
+						galleries: [],
+						inProse: [
+							{
+								ref: 'the pier',
+								legacyAttachmentId: 1101,
+								disposition: 'restore',
+								canonicalPhotoId: 'harbor-pier',
+								stage: 'awaiting-images',
+								placement: { ru: 'Синтетическая' },
+								reason: 'back into the text',
+								provenance: { source: 'owner-review' },
+								reviewItems: [],
+							},
+						],
+					},
+				},
+				inventory({ aboutInProseIds: [1101] }),
+			).errors.filter((error) => error.startsWith('about restore'))
+		expect(errors('draft')).toEqual([])
+		expect(errors('published')).toEqual([
+			'about restore "the pier" → harbor-pier into the published page without its active images: grid, hero, thumbnail, viewer',
 		])
 	})
 

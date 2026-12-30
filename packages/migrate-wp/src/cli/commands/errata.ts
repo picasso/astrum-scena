@@ -17,6 +17,10 @@ export async function errataCheck({ root, out, err }: CliContext): Promise<numbe
 	try {
 		raw = await readFile(file, 'utf8')
 	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+			out(`errata:check OK (no ${name}, so no correction yet)`)
+			return 0
+		}
 		err(`errata:check FAIL: cannot read ${name}: ${(error as Error).message}`)
 		return 1
 	}

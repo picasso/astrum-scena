@@ -7,6 +7,7 @@ export { type Locale } from './config/locale-schema.ts'
 export { type LocalizedText, localizedText } from './config/localized-text.ts'
 export { SITE_CONFIG_PATH } from './config/lock.ts'
 export { SHA256_HEX_PATTERN } from './config/sha256-schema.ts'
+export { RECT_MIN_ASPECT } from './lib/blocks/gallery/geometry.ts'
 export {
 	assertValidRepositoryContent,
 	LEGAL_CONTENT_DIR,

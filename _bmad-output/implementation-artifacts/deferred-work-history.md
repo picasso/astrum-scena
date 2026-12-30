@@ -1048,3 +1048,23 @@
   evidence: Codex-ревью 0.13.1 (blind и edge-case); `packages/migrate-wp/src/full-mapping.ts` бросает ошибку в `buildDocuments` и `buildFullMapping`, `reconcileDecisions` в `decisions.ts` пару не смотрит; так было и до 0.13.1. Ошибка громкая и называет решение, но `import` показывает их по одной.
   target: backlog
   closed_by: spec-v0-14-3-import-without-workarounds.md
+- source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
+  summary: Цвета чипов измерений (`--color-dimension-*`) не проверяет ни одна проверка: Lighthouse называет чип `li.photo__tag`, и запись ядра `.photo__tag` принимает его на любом сайте, а `astrum-scena check contrast` токены измерений не сверяет.
+  evidence: Ревью 6.20f (edge-case, находка 5): `node.selector` Lighthouse берёт первый класс элемента, у чипа это `photo__tag`, как у обычного тега; совпадение только по `node.selector` закреплено в замороженной части спеки. Решение владельца 2026-12-20 (вариант A): запись ядра покрывает и чипы, запись демо убрана, проверку токенов измерений в `check contrast` — в бэклог.
+  closed_by: релиз 0.14.5 (CHANGELOG.md)
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: После первого импорта решение нельзя сменить так, чтобы файл исчез или сменил имя: исключить фото, статью или вернуть фото в текст (`.md` становится `.mdx`) не даёт даже `import --bootstrap`.
+  evidence: Проверено 2026-12-29 на временной копии сайта №2: «Ownership expansion must not remove owned path». Обход — вернуть `src/content` и файл владения из git и импортировать заново; нужен путь, который удаляет только файлы владения, не правленные после импорта.
+  closed_by: релиз 0.14.5 (CHANGELOG.md)
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Запись WordPress под паролем `decisions:draft` считает опубликованной и предлагает к импорту без вопроса, потому что `normalize` не сохраняет признак пароля.
+  evidence: Codex-ревью 0.14.3; у таких записей `post_status` равен `publish`. На сайте №2 их нет (проверено по выгрузке). Импорт всегда даёт черновик, но текст попадает в git.
+  closed_by: релиз 0.14.5 (CHANGELOG.md)
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Опубликованная страница «О нас» с restore на этапе `awaiting-images` проходит `decisions:check`, хотя у фото нет картинок в активном релизе и сборка упадёт.
+  evidence: Codex-ревью 0.14.3; `packages/migrate-wp/src/decisions.ts`, ветка `aboutMedia`, так было и до 0.14.3. У `documentMedia` такая проверка есть.
+  closed_by: релиз 0.14.5 (CHANGELOG.md)
+- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
+  summary: Отчёт импорта не называет ссылки текстов на страницы, которых на новом сайте не будет (исключённые или пропущенные): он говорит только «authored links preserved» и их число. Владелец узнаёт о них при публикации.
+  evidence: Пробный импорт сайта №2 на 0.14.3, 2026-12-29: семь таких ссылок на двух страницах, их назвал `dist check` после публикации. На черновиках сборка зелёная, поэтому импорту это не мешает.
+  closed_by: релиз 0.14.5 (CHANGELOG.md)

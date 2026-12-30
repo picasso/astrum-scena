@@ -238,5 +238,6 @@ for (const lang of locales) {
 		expect(sent?.chatId).toBe(PAGES_BINDINGS.TELEGRAM_CHAT_ID)
 		expect(sent?.text).toEqual(expect.stringContaining(VALID_FIELDS.message))
 		expect(String(sent?.text).split('\n')[0]).toContain(`(${lang})`)
+		expect(String(sent?.text).split('\n')).toContain(`Site: ${new URL(page.url()).host}`)
 	})
 }

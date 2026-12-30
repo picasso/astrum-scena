@@ -128,6 +128,35 @@ describe('the workflow references to site.yml', () => {
 	)
 })
 
+describe('the commit of a reference', () => {
+	const OTHER = 'c'.repeat(40)
+	const pinned = (sha: string, env: Record<string, string> = { CI: 'true' }) => {
+		workflow(reference(sha, ` # v${VERSION}`))
+		return run(env)
+	}
+	beforeEach(installCore)
+
+	it('passes the commit the installed core was built from', async () => {
+		write('core/dist/build-commit', `${SHA}\n`)
+		const result = await pinned(SHA)
+		expect(result.status, result.stderr).toBe(0)
+	})
+
+	it('fails in CI on another commit under the right comment, naming the right one', async () => {
+		write('core/dist/build-commit', `${SHA}\n`)
+		const result = await pinned(OTHER)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			`.github/workflows/ci.yml:4: site.yml@${OTHER} is not the commit of v${VERSION}; pin ${SHA}`,
+		)
+		expect((await pinned(OTHER, {})).status).toBe(0)
+	})
+
+	it('passes any commit when the core names none', async () => {
+		expect((await pinned(OTHER)).status).toBe(0)
+	})
+})
+
 describe('the forms of a reference', () => {
 	it.each([
 		[

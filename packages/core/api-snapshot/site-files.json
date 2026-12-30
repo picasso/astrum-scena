@@ -706,6 +706,18 @@
 								"default": true,
 								"description": "Whether every address starts with its locale, `/en/articles/`. `false` drops it, `/articles/`, and needs a single locale in `content.locales`; a second language later needs the prefix back, which moves every page. Choose it before the launch: the core writes no redirects from the old addresses.",
 								"type": "boolean"
+							},
+							"planned": {
+								"description": "The sections and pages the site does not have yet, as `/{lang}/tours/` templates. `astrum-scena dist check` lets a link to one, or to a page under it, pass although it is not built; a visitor who follows the link gets the not-found page. Once the address is built the check fails until its entry is removed.",
+								"items": {
+									"pattern": "^\\/\\{lang\\}\\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\\/)+$",
+									"type": "string"
+								},
+								"minItems": 1,
+								"type": "array",
+								"x-refinements": [
+									"c271c8c9a813"
+								]
 							}
 						},
 						"required": [
@@ -2314,6 +2326,14 @@
 								],
 								"type": "string"
 							},
+							"logoFade": {
+								"description": "Whether the logo, or the section icon in its place, fades as the page scrolls; `on` when left out.",
+								"enum": [
+									"off",
+									"on"
+								],
+								"type": "string"
+							},
 							"logoSize": {
 								"anyOf": [
 									{
@@ -2466,6 +2486,10 @@
 								"x-refinements": [
 									"9a446e9379b4"
 								]
+							},
+							"strictImport": {
+								"description": "`true` while every imported file must stay as the import wrote it: `astrum-scena-migrate-wp import --check` then fails on an edited or missing file and names each, and the CI of the site runs it. Remove the key to start editing the content by hand.",
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -3853,6 +3877,18 @@
 						"default": true,
 						"description": "Whether every address starts with its locale, `/en/articles/`. `false` drops it, `/articles/`, and needs a single locale in `content.locales`; a second language later needs the prefix back, which moves every page. Choose it before the launch: the core writes no redirects from the old addresses.",
 						"type": "boolean"
+					},
+					"planned": {
+						"description": "The sections and pages the site does not have yet, as `/{lang}/tours/` templates. `astrum-scena dist check` lets a link to one, or to a page under it, pass although it is not built; a visitor who follows the link gets the not-found page. Once the address is built the check fails until its entry is removed.",
+						"items": {
+							"pattern": "^\\/\\{lang\\}\\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\\/)+$",
+							"type": "string"
+						},
+						"minItems": 1,
+						"type": "array",
+						"x-refinements": [
+							"c271c8c9a813"
+						]
 					}
 				},
 				"type": "object"
@@ -5329,6 +5365,14 @@
 						],
 						"type": "string"
 					},
+					"logoFade": {
+						"description": "Whether the logo, or the section icon in its place, fades as the page scrolls; `on` when left out.",
+						"enum": [
+							"off",
+							"on"
+						],
+						"type": "string"
+					},
 					"logoSize": {
 						"anyOf": [
 							{
@@ -5469,6 +5513,10 @@
 						"x-refinements": [
 							"9a446e9379b4"
 						]
+					},
+					"strictImport": {
+						"description": "`true` while every imported file must stay as the import wrote it: `astrum-scena-migrate-wp import --check` then fails on an edited or missing file and names each, and the CI of the site runs it. Remove the key to start editing the content by hand.",
+						"type": "boolean"
 					}
 				},
 				"type": "object",

@@ -4,12 +4,13 @@ import path from 'node:path'
 import { type CliContext, label } from '../context.ts'
 import { readExtensions, SKILL_ROOTS } from '../install/bundle.ts'
 import { closedPhaseExtensions, closedPhaseSource } from '../install/site-skills.ts'
+import { BUILD_COMMIT_FILE } from './init.ts'
 
 // a site runs the core's reusable workflow at the version it installs: every reference of its
 // workflows to the core's `site.yml` is pinned to a commit SHA whose `# v<version>` comment names the
 // installed core, and in CI the core comes from the site's lockfile, never from `pnpm link`. The
-// skills stamp is the gate `skills`, not this one. The SHA is not matched against the tag: that
-// needs the network. A site runs one version: each extension of the core it installs (a package with
+// skills stamp is the gate `skills`, not this one. In CI the SHA is also the commit the installed core
+// was built from; elsewhere the core may be a linked checkout, whose commit is no release. A site runs one version: each extension of the core it installs (a package with
 // the field `astrum-scena`) is at the version of the core, and a package of the migration phase is
 // not installed at all once the site has closed that phase, whose version is then not compared
 
@@ -44,12 +45,33 @@ export function coreRepository(manifest: CoreManifest): string {
 	return repository
 }
 
+type Reference = { where: string; sha: string }
+
+// each pinned reference against the commit the installed core was built from, which `init` pins too.
+// The release tag may sit on another commit. A core without the file was not built from a commit
+function commitProblems(
+	context: CliContext,
+	core: CoreManifest,
+	references: readonly Reference[],
+): string[] {
+	const file = path.join(context.coreRoot, BUILD_COMMIT_FILE)
+	if (context.env.CI !== 'true' || !existsSync(file)) return []
+	const commit = readFileSync(file, 'utf8').trim()
+	return references
+		.filter(({ sha }) => sha !== commit)
+		.map(
+			({ where, sha }) =>
+				`${where}: site.yml@${sha} is not the commit of v${core.version}; pin ${commit}`,
+		)
+}
+
 function workflowProblems(context: CliContext, core: CoreManifest): string[] | undefined {
 	const directory = path.join(context.root, WORKFLOWS_DIR)
 	if (!existsSync(directory)) return undefined
 	const prefix = `${coreRepository(core).toLowerCase()}/.github/workflows/site.yml@`
 	const expected = `v${core.version}`
 	const problems: string[] = []
+	const pinned: Reference[] = []
 	let references = 0
 	for (const file of readdirSync(directory)
 		.filter((name) => WORKFLOW_FILE.test(name))
@@ -68,6 +90,8 @@ function workflowProblems(context: CliContext, core: CoreManifest): string[] | u
 						problems.push(
 							`${where}: site.yml@${ref} must be pinned to a 40-hex commit SHA`,
 						)
+					// a comment of another version is named by itself
+					else if (comment === expected) pinned.push({ where, sha: ref })
 					if (comment !== expected)
 						problems.push(
 							comment === undefined || comment === ''
@@ -77,7 +101,7 @@ function workflowProblems(context: CliContext, core: CoreManifest): string[] | u
 				}
 			})
 	}
-	return references === 0 ? undefined : problems
+	return references === 0 ? undefined : [...problems, ...commitProblems(context, core, pinned)]
 }
 
 // a site in the core's own monorepo (the demo) takes the core from the workspace by design

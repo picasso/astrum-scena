@@ -120,14 +120,26 @@ names imported photos that nothing imported shows, ask the owner whether to excl
 
 ### Phase 3 — Import
 
-The first import has no ownership sidecar yet, so `import --check` cannot run before it: after the
-owner's "yes", run the import directly. Before every later import, check first, then write after a
-"yes":
+After the owner's "yes", run the import:
 
 ```sh
 pnpm exec astrum-scena-migrate-wp import
+```
+
+It checks the inputs and the whole candidate before it writes, so it needs no check first. A later
+import, after the owner changed a decision or the corpus, takes `--bootstrap`: it writes only while no
+imported file is edited, adds the files of the new decisions and removes those no decision imports any
+more, naming them. Do not run `import --check` between a changed decision and that import: it compares
+`src/content` with the decisions, so it fails until the import has run. After the import it confirms that
+`src/content` is what the import wrote:
+
+```sh
 pnpm exec astrum-scena-migrate-wp import --check
 ```
+
+While the owner does not edit the content by hand yet, propose `strictImport: true` in the `migration:`
+section of `site.yaml`, then `astrum-scena config resolve`: the check then fails on an edited or missing
+file, naming each, and the site's CI runs it. The owner removes the key when hand editing starts.
 
 Then run `pnpm exec astrum-scena check` and report the import report in `<reportsDir>`: stripped
 embeds, skipped post formats, missing media, restored photos and duplicates. Its gate `migration-data`
@@ -139,8 +151,7 @@ pnpm exec astrum-scena-migrate-wp masters:match --reconciliation <dir> --masters
 pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir>
 ```
 
-The owner moves the rows they accept into the master registry; after the release is active, a later
-import runs with `--bootstrap` only while no imported file is edited.
+The owner moves the rows they accept into the master registry.
 
 ### Phase 4 — Translations and errata
 
@@ -184,7 +195,7 @@ plan and wait for the "yes":
    transaction is left in `.cache/content-import`. Only when the failure names that transaction (its
    lock or journal) run `import`, which rolls it back first; any other failure is fixed where the
    check points, never by running `import`, which would publish. Repeat the check until it passes;
-2. set `closed: true` in the `migration:` section of `site.yaml` and run
+2. remove `strictImport` from the `migration:` section of `site.yaml` if it is there, set `closed: true` in it and run
    `pnpm exec astrum-scena config resolve`: the phase is closed only once the lock says so;
 3. the owner removes the migration package from the site's dependencies with the package manager;
 4. remove this skill's directory `import-wp` from `.agents/skills/` and `.claude/skills/`;

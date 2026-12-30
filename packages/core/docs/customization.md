@@ -115,6 +115,19 @@ address: the key `nav.portfolio` of `src/i18n/<locale>.yaml`. Templates such as
 `/{lang}/contacts/` in `site.yaml` work with the locale and without it. `/rights/`, `/status/`,
 `/404.html` and `/api/contact` never change.
 
+**Sections to come.** `dist check` fails on a link to a page the build lacks. While a section is still
+planned and the texts already link to it, name it:
+
+```yaml
+# site.yaml
+addresses:
+    planned: ['/{lang}/tours/']
+```
+
+A link to that address or to a page under it then passes, in every locale. Once the build has the
+address, `dist check` fails until it is taken off the list, and it warns about a listed address no page
+links to. A link to a page that will never come is corrected in the text instead.
+
 Without the locale the pages share the root with the site's other files, so a page may not take as its
 slug a name from the list above, a directory of the site's `public/`, or the code of the locale; the
 build names the page and the owner of the address. The routes of `page-budget.yaml` and
@@ -250,7 +263,8 @@ right under the root that has an `id` is a layer: the core draws it with
 `<use href="<file>#<id>">` in document order, so a layer keeps `fill="currentColor"` to follow the
 theme or a fill of its own. A file without a `viewBox` or without any top-level `id` fails the build
 with its path. [`menu.logoSize`](reference/site-yaml.md#menu-logosize) and
-[`menu.topLogoSize`](reference/site-yaml.md#menu-toplogosize) size it.
+[`menu.topLogoSize`](reference/site-yaml.md#menu-toplogosize) size it. The header logo fades as the page
+scrolls; [`menu.logoFade: off`](reference/site-yaml.md#menu-logofade) keeps it as it is.
 
 **Watermark.** The image pipeline stamps the derivatives with
 [`images.watermark`](reference/site-yaml.md#images-watermark); a change of it changes

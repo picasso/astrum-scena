@@ -67,6 +67,23 @@ test('the icon and logo swap without motion under reduced motion', async ({ page
 	await atTop()
 })
 
+// `menu.logoFade: off` puts the class on the logo; the demo keeps the fade, so the test adds it
+test('the icon does not fade on scroll once the logo is steady', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' })
+	await openArticle(page)
+	const animation = () =>
+		page
+			.locator('.site-header__logo--swap > .site-header__icon > svg')
+			.first()
+			.evaluate((icon) => getComputedStyle(icon).animationName)
+	expect(await animation()).toBe('scroll-fade-out')
+	await page
+		.locator('.site-header__logo--swap')
+		.first()
+		.evaluate((logo) => logo.classList.add('site-header__logo--steady'))
+	expect(await animation()).toBe('none')
+})
+
 // with motion the swap is animated (delays up to 2.6s plus 1s transitions), and it must end with
 // the logo in place and the icon gone
 test('the pinned bar settles on the logo with motion', async ({ page }) => {

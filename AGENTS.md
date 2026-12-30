@@ -49,6 +49,11 @@ spine and `EH-*` are items from the streamline catalog.
 - Everything put off, ideas and debts alike, is an entry of
   `_bmad-output/implementation-artifacts/deferred-work.md`; a finished one moves to
   `deferred-work-history.md` with `closed_by`. There is no second list.
+- A release covers as much as it can: its cost is the pull request, CI, the publication and the upgrade
+  of each site, not the code. Before planning one, go through every open entry of `deferred-work.md` and
+  the core gaps the sites recorded in their own lists, propose all that can be done now and name each one
+  left out with the reason. Split the work only when the owner says so or a part is stuck; themes are
+  separate commits of one pull request, not releases of their own.
 
 ## Interaction rules (non-negotiable)
 

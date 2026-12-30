@@ -17,7 +17,7 @@ export type GalleryRef = {
 	attachmentIds: number[]
 	folderIds: number[]
 	tag: string | null
-	// a gallery of random photos from every folder, left unexpanded
+	// a gallery of random photos, of its folders when it names some and of every folder otherwise
 	dynamic?: true
 	// the photos of its folders, by folder and then by ID; set by normalize when a folder has any
 	folderAttachmentIds?: number[]
@@ -32,6 +32,14 @@ export function galleryPhotoIds(gallery: GalleryRef): number[] {
 	return gallery.tagAttachmentIds ?? []
 }
 
+// the photos a random gallery draws from: those of its folders, whatever attachments it names beside
+// them; none for a gallery of every folder, which names no photo of its own
+export function randomPoolIds(gallery: GalleryRef): number[] {
+	if (!gallery.dynamic) return []
+	const folders = gallery.folderAttachmentIds ?? []
+	return folders.length > 0 ? folders : galleryPhotoIds(gallery)
+}
+
 export type LegacyContent = {
 	content: ParseFieldResult
 	date: string
@@ -41,6 +49,8 @@ export type LegacyContent = {
 	galleries: GalleryRef[]
 	legacyId: string
 	parentId: number
+	// the old site asked for a password before it showed the entry
+	protected?: true
 	// the slug of the album root an album is a child of; kept on the album, since a root page may be
 	// skipped and so absent from the corpus
 	root?: string
@@ -128,8 +138,10 @@ export function parseShortcodeAttributes(raw: string): Record<string, string> {
 	return attributes
 }
 
+export const GALLERY_SHORTCODE = /\[(?:gallery|slider)\b([^\]]*)\]/gi
+
 export function extractGalleryRefs(content: string): GalleryRef[] {
-	return [...content.matchAll(/\[(?:gallery|slider)\b([^\]]*)\]/gi)].map((match) => {
+	return [...content.matchAll(GALLERY_SHORTCODE)].map((match) => {
 		const attributes = parseShortcodeAttributes(match[1] ?? '')
 		const { attachmentIds, folderIds, dynamic } = galleryFolders(attributes)
 		return {
@@ -311,6 +323,7 @@ export function normalizeWordPress(
 			galleries: extractGalleryRefs(stringValue(post.post_content)).map(resolveMembers),
 			legacyId: `wp:${type}:${id}`,
 			parentId: numberValue(post.post_parent),
+			...(stringValue(post.post_password) === '' ? {} : { protected: true as const }),
 			slug: stringValue(post.post_name),
 			status: stringValue(post.post_status),
 			title: adapter.parseField(stringValue(post.post_title)),

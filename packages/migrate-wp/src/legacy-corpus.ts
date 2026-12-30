@@ -64,6 +64,7 @@ const corpusSchemasFor = ({ locales, referenceLocale }: SiteLanguages) => {
 				galleries: z.array(galleryRefSchema),
 				legacyId: z.string(),
 				parentId: z.number(),
+				protected: z.literal(true).optional(),
 				root: z.string().min(1).optional(),
 				slug: z.string(),
 				status: z.string(),

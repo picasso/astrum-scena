@@ -214,6 +214,9 @@ const placementSchemaFor = (locales: readonly Locale[]) =>
 const hasAnchor = (placement: Partial<Record<Locale, string>> | undefined): boolean =>
 	Object.values(placement ?? {}).some(Boolean)
 
+// the side of the text a restored photo stands on; the left one when left out
+const positionSchema = z.enum(['left', 'right']).optional()
+
 // embedded media of the About page: every legacy reference gets restore, defer or exclude.
 // `restore` must name a canonical photo ID, carry owner provenance and per-locale placement anchors,
 // so it can be applied without guesswork
@@ -230,6 +233,7 @@ const aboutMediaRefSchemaFor = (locales: readonly Locale[]) =>
 			canonicalPhotoId: kebabIdSchema.optional(),
 			stage: aboutRestoreStageSchema.optional(),
 			placement: placementSchemaFor(locales).optional(),
+			position: positionSchema,
 			reason: safeTextSchema,
 			provenance: provenanceSchema.optional(),
 			reviewItems: z.array(safeTextSchema).default([]),
@@ -294,6 +298,7 @@ const documentRestoreSchemaFor = (locales: readonly Locale[]) =>
 		.object({
 			legacyAttachmentId: z.number().int().positive(),
 			placement: placementSchemaFor(locales).optional(),
+			position: positionSchema,
 			reviewItems: z.array(safeTextSchema).default([]),
 		})
 		.strict()
@@ -307,9 +312,30 @@ const documentRestoreSchemaFor = (locales: readonly Locale[]) =>
 			}
 		})
 
+// a random gallery of a document put back into its text: `position` counts the galleries of the legacy
+// text from 0, and the photos are those its media folders hold
+const randomGalleryDecisionSchemaFor = (locales: readonly Locale[]) =>
+	z
+		.object({
+			position: z.number().int().nonnegative(),
+			randomCount: z.number().int().positive(),
+			placement: placementSchemaFor(locales).optional(),
+			reviewItems: z.array(safeTextSchema).default([]),
+		})
+		.strict()
+		.superRefine((value, context) => {
+			if (!hasAnchor(value.placement) && value.reviewItems.length === 0) {
+				context.addIssue({
+					code: 'custom',
+					message: 'a random gallery requires at least one per-locale placement anchor',
+					path: ['placement'],
+				})
+			}
+		})
+
 // the gallery shortcodes and inline `wp-image` images of every non-About document with media: those
-// of `restores` return to the text, the disposition is that of the rest. Attachment IDs are kept so
-// no legacy reference disappears silently
+// of `restores` and `randomGalleries` return to the text, the disposition is that of the rest.
+// Attachment IDs are kept so no legacy reference disappears silently
 const documentMediaSchemaFor = (locales: readonly Locale[]) =>
 	z
 		.object({
@@ -319,6 +345,7 @@ const documentMediaSchemaFor = (locales: readonly Locale[]) =>
 			disposition: z.enum(['defer', 'exclude']),
 			reason: safeTextSchema,
 			restores: z.array(documentRestoreSchemaFor(locales)).default([]),
+			randomGalleries: z.array(randomGalleryDecisionSchemaFor(locales)).default([]),
 			reviewItems: z.array(safeTextSchema).default([]),
 		})
 		.strict()
@@ -449,6 +476,10 @@ export const REQUIRED_ACTIVE_ROLES = ['grid', 'hero', 'thumbnail', 'viewer'] as 
 // that show none included, and the sorted unique ids of its photos
 export type AboutGallery = { position: number; photoIds: number[] }
 
+// a random gallery of a document: its position among the galleries of the text, its photos and those of
+// them wide enough for the cells of the core's gallery, which draws from no other
+export type RandomGallerySource = { position: number; photoIds: number[]; wideIds: number[] }
+
 export type DecisionInventory = {
 	// the locales of the site
 	locales: readonly Locale[]
@@ -473,6 +504,11 @@ export type DecisionInventory = {
 	documentGalleryIds: Map<string, number[]>
 	// sorted unique inline `wp-image` attachment ids per document, to reconcile documentMedia
 	documentInProseIds: Map<string, number[]>
+	// the random galleries of each document that have photos to draw from
+	randomGalleries: Map<string, RandomGallerySource[]>
+	// the side the old site showed the inline photos of each document on, where its text tells it, the
+	// About page included
+	photoSides: Map<string, Map<number, 'left' | 'right'>>
 	// the About galleries in page order: position ↔ gallery ref, attachment ↔ source
 	aboutGalleries: AboutGallery[]
 	// unique in-prose attachment ids of About in every locale — the exact set for aboutMedia.inProse
@@ -673,7 +709,7 @@ function reconcileRestores(
 		...contract.pages.map((entry) => [entry.legacyId, entry] as const),
 	])
 	for (const media of contract.documentMedia) {
-		if (media.restores.length === 0) continue
+		if (media.restores.length === 0 && media.randomGalleries.length === 0) continue
 		const document = documents.get(media.legacyId)
 		if (!document || document.action === 'exclude')
 			errors.push(
@@ -722,32 +758,111 @@ function reconcileRestores(
 	}
 }
 
-// the imported photos that no imported album or document of the old site shows, by legacy ID: the
-// owner may have excluded the document they came with
+// the random galleries `documentMedia` puts back: each one of the document, once, with enough imported
+// photos to draw from; the core builds a published document only when the whole pool is published
+function reconcileRandomGalleries(
+	contract: ContentDecisions,
+	inventory: DecisionInventory,
+	shown: ReadonlyMap<string, string>,
+	errors: string[],
+): void {
+	const published = new Set(
+		[...contract.articles, ...contract.pages]
+			.filter((entry) => entry.publicationIntent === 'published')
+			.map((entry) => entry.legacyId),
+	)
+	const publishedPhotos = new Set(
+		contract.attachments
+			.filter((entry) => entry.publicationIntent === 'published')
+			.map((entry) => entry.canonical?.id),
+	)
+	const photosOf = (ids: readonly number[]): Set<string> =>
+		new Set(ids.flatMap((id) => shown.get(attachmentLegacyId(id)) ?? []))
+	for (const { legacyId, randomGalleries } of contract.documentMedia) {
+		const seen = new Set<number>()
+		for (const { position, randomCount } of randomGalleries) {
+			const at = `documentMedia "${legacyId}" random gallery ${position}`
+			if (seen.has(position)) errors.push(`${at} is there more than once`)
+			seen.add(position)
+			const source = inventory.randomGalleries
+				.get(legacyId)
+				?.find((gallery) => gallery.position === position)
+			if (!source) {
+				errors.push(`${at}: the text has no random gallery with photos at this position`)
+				continue
+			}
+			const wide = photosOf(source.wideIds).size
+			if (wide < randomCount)
+				errors.push(
+					`${at} shows ${randomCount} photos, but only ${wide} of its photos are imported and at least 4:3 wide`,
+				)
+			if (!published.has(legacyId)) continue
+			const waiting = [...photosOf(source.photoIds)].filter((id) => !publishedPhotos.has(id))
+			if (waiting.length > 0)
+				errors.push(
+					`${at} is in a published document with photos that are not: ${waiting.join(', ')}`,
+				)
+		}
+	}
+}
+
+// the restored photos the old site showed on the right while the contract names no side, so the import
+// puts them on the left
+export function unsidedRestores(
+	contract: ContentDecisions,
+	inventory: DecisionInventory,
+): { legacyId: string; attachmentIds: number[] }[] {
+	const about = contract.aboutMedia
+	const aboutRefs = [...(about?.galleries ?? []), ...(about?.inProse ?? [])].filter(
+		(ref) => ref.disposition === 'restore',
+	)
+	return [
+		...(about ? [{ legacyId: about.legacyId, restores: aboutRefs }] : []),
+		...contract.documentMedia,
+	].flatMap(({ legacyId, restores }) => {
+		const sides = inventory.photoSides.get(legacyId)
+		const attachmentIds = restores.flatMap(({ legacyAttachmentId: id, position }) =>
+			id !== undefined && position === undefined && sides?.get(id) === 'right' ? [id] : [],
+		)
+		return attachmentIds.length > 0 ? [{ legacyId, attachmentIds }] : []
+	})
+}
+
+// the imported photos the new site shows nowhere, by legacy ID: no imported album holds them and no
+// imported document gets them back
 export function unshownPhotos(contract: ContentDecisions, inventory: DecisionInventory): string[] {
 	const albums = contract.albums
 		.filter((entry) => entry.action === 'import')
 		.flatMap((entry) => inventory.albumAttachmentIds.get(entry.legacyId) ?? [])
-	const about = contract.aboutMedia?.legacyId
-	const documents = [...contract.articles, ...contract.pages]
-		.filter(
-			({ action, legacyId }) =>
-				action !== 'exclude' && !inventory.skippedArticles.has(legacyId),
-		)
-		.flatMap(({ legacyId }) => [
-			...(inventory.documentGalleryIds.get(legacyId) ?? []),
-			...(inventory.documentInProseIds.get(legacyId) ?? []),
-			...(legacyId === about
-				? [
-						...inventory.aboutGalleries.flatMap((gallery) => gallery.photoIds),
-						...inventory.aboutInProseIds,
-					]
-				: []),
-		])
-	const photoIds = shownPhotoIds(contract)
-	const shown = new Set(
-		[...albums, ...documents].map((id) => photoIds.get(attachmentLegacyId(id))),
+	const imported = new Set(
+		[...contract.articles, ...contract.pages]
+			.filter(
+				({ action, legacyId }) =>
+					action !== 'exclude' && !inventory.skippedArticles.has(legacyId),
+			)
+			.map((entry) => entry.legacyId),
 	)
+	const documents = contract.documentMedia
+		.filter(({ legacyId }) => imported.has(legacyId))
+		.flatMap(({ legacyId, randomGalleries, restores }) => [
+			...restores.map((restore) => restore.legacyAttachmentId),
+			...(inventory.randomGalleries.get(legacyId) ?? [])
+				.filter(({ position }) =>
+					randomGalleries.some((gallery) => gallery.position === position),
+				)
+				// the gallery never draws a narrower one
+				.flatMap((gallery) => gallery.wideIds),
+		])
+	const about = contract.aboutMedia
+	const aboutIds =
+		about && imported.has(about.legacyId)
+			? [...about.galleries, ...about.inProse].map((ref) => ref.canonicalPhotoId)
+			: []
+	const photoIds = shownPhotoIds(contract)
+	const shown = new Set([
+		...[...albums, ...documents].map((id) => photoIds.get(attachmentLegacyId(id))),
+		...aboutIds,
+	])
 	return contract.attachments
 		.filter((entry) => entry.action === 'import' && !shown.has(entry.canonical?.id))
 		.map((entry) => entry.legacyId)
@@ -792,6 +907,7 @@ export function reconcileDecisions(
 	reconcileDuplicates(contract, errors)
 	reconcileAlbumMembers(contract, inventory, shown, errors)
 	reconcileRestores(contract, inventory, shown, errors)
+	reconcileRandomGalleries(contract, inventory, shown, errors)
 
 	const watermark =
 		watermarkLegacyId === undefined
@@ -903,12 +1019,22 @@ export function reconcileDecisions(
 			`About page "${about.legacyId}" is excluded, so its restored photos have no page`,
 		)
 	for (const ref of aboutRefs) {
+		if (ref.disposition !== 'restore' && ref.position)
+			errors.push(`about reference "${ref.ref}": only restore may set a position`)
 		if (ref.disposition === 'restore' && ref.canonicalPhotoId) {
 			const stage = ref.stage ?? 'current-active'
 			if (!photoImportIds.has(ref.canonicalPhotoId)) {
 				errors.push(
 					`about restore "${ref.ref}" → ${ref.canonicalPhotoId} (${stage}) has no matching photo import decision`,
 				)
+			}
+			if (stage === 'awaiting-images' && aboutPage?.publicationIntent === 'published') {
+				const roles = inventory.activePhotoRoles.get(ref.canonicalPhotoId)
+				const lacking = REQUIRED_ACTIVE_ROLES.filter((role) => !roles?.has(role))
+				if (lacking.length > 0)
+					errors.push(
+						`about restore "${ref.ref}" → ${ref.canonicalPhotoId} into the published page without its active images: ${lacking.join(', ')}`,
+					)
 			}
 			if (stage === 'current-active') {
 				const roles = inventory.activePhotoRoles.get(ref.canonicalPhotoId)
@@ -1020,6 +1146,9 @@ export function reconcileDecisions(
 		for (const restore of media.restores)
 			for (const item of restore.reviewItems)
 				blocking.push(`${media.legacyId} photo ${restore.legacyAttachmentId}: ${item}`)
+		for (const gallery of media.randomGalleries)
+			for (const item of gallery.reviewItems)
+				blocking.push(`${media.legacyId} random gallery ${gallery.position}: ${item}`)
 		if (media.legacyId === about.legacyId) {
 			errors.push(`documentMedia must not include About (${about.legacyId}); use aboutMedia`)
 		}

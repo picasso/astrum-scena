@@ -44,7 +44,10 @@ describe('theme contrast', () => {
 		(_, css) => {
 			const { results, problems } = checkThemeContrast(css, THEME_FILE)
 			expect(problems).toEqual([])
-			expect(results).toHaveLength(CONTRAST_PAIRS.length * THEMES.length)
+			const always = new Set(CONTRAST_PAIRS.map(describePair))
+			expect(results.filter((pair) => always.has(describePair(pair)))).toHaveLength(
+				CONTRAST_PAIRS.length * THEMES.length,
+			)
 		},
 	)
 
@@ -230,6 +233,32 @@ describe('theme contrast', () => {
 		const { results, problems } = optional(`--color-shade: #000000; ${declarations}`)
 		expect(problems).toEqual([])
 		expect(results.map(describePair)).toContain(pair)
+	})
+
+	it('measures the chips of each taxonomy dimension on the page in both themes', () => {
+		const { results, problems } = checkThemeContrast(
+			theme(
+				`${PASSING}\n--color-dimension-events: #ffffff; --color-dimension-people: #000000;`,
+				'--color-dimension-events: #000000; --color-background: #ffffff; --color-foreground: #000000; --color-link: #000000;',
+			),
+			'theme.css',
+		)
+		expect(results.map(describePair)).toContain(
+			'--color-dimension-events on --color-background',
+		)
+		expect(problems).toEqual([
+			expect.stringContaining('dark --color-dimension-people on --color-background'),
+		])
+		const light = checkThemeContrast(
+			theme(
+				`${PASSING}\n--color-dimension-events: #ffffff;`,
+				'--color-background: #ffffff; --color-foreground: #000000; --color-link: #000000;',
+			),
+			'theme.css',
+		)
+		expect(light.problems).toEqual([
+			expect.stringContaining('light --color-dimension-events on --color-background'),
+		])
 	})
 
 	describe('the menu button', () => {

@@ -113,6 +113,18 @@ describe('normalize', () => {
 		for (const report of [inventory, quality]) expect(report).not.toMatch(/\bS[67]\b/)
 	})
 
+	it('counts the random galleries apart from the documents that have them', async () => {
+		await writeSite(root, DEFAULT_MIGRATION)
+		const dump = await readFile(SQL_PATH, 'utf8')
+		expect(dump).toContain('A blog post.')
+		const random = '\\n[gallery randset=\\"true\\"]'
+		const sql = dump.replace('A blog post.', `A blog post.${random}${random}`)
+		expect((await runWith(await zipDump(workspace, sql))).code).toBe(0)
+		expect(await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)).toContain(
+			'- Случайных галерей: **2**, документов с ними: **1**.',
+		)
+	})
+
 	it('writes to the paths the `migration` section names', async () => {
 		const migration = { dataDir: 'data/wp', reportsDir: 'reports/wp' }
 		await writeSite(root, migration)

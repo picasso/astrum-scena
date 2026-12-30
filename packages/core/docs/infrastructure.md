@@ -81,7 +81,7 @@ requests, which skips the job.
 The derivatives live in an R2 bucket of their own:
 
 ```sh
-pnpm exec wrangler r2 bucket create example-images
+pnpm exec wrangler r2 bucket create example-media
 ```
 
 The bucket commands ([content](content.md#photos-and-the-image-pipeline)) talk to it over R2's S3 API
@@ -105,7 +105,7 @@ GitHub secrets the read-only pair:
 R2_IMAGES_ACCOUNT_ID=<account id>
 R2_IMAGES_ACCESS_KEY_ID=<access key id of the write token>
 R2_IMAGES_SECRET_ACCESS_KEY=<secret access key of the write token>
-R2_IMAGES_BUCKET=example-images
+R2_IMAGES_BUCKET=example-media
 ```
 
 The same `.env` names the masters and the archive the image commands cut from,
@@ -128,8 +128,8 @@ The bucket is public only through a custom domain in a zone of the same account;
 stays off:
 
 ```sh
-pnpm exec wrangler r2 bucket domain add example-images --domain media.example.com --zone-id <zone id>
-pnpm exec wrangler r2 bucket dev-url disable example-images
+pnpm exec wrangler r2 bucket domain add example-media --domain media.example.com --zone-id <zone id>
+pnpm exec wrangler r2 bucket dev-url disable example-media
 ```
 
 `site.yaml` names where the derivatives are served, with exactly one of two keys of `images`:
