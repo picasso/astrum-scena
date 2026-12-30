@@ -1780,36 +1780,43 @@ const foreignVersion = (version: string): string => {
 	return `${major}.${Number(minor) + 1}.0`
 }
 
-export const coreVersionProbe = (repository: string, version: string): string =>
+export const coreVersionProbe = (repository: string, version: string, sha: string): string =>
 	[
 		'on: push',
 		'jobs:',
 		'  site:',
-		`    uses: ${repository}/.github/workflows/site.yml@${PROBE_SHA} # v${version}`,
+		`    uses: ${repository}/.github/workflows/site.yml@${sha} # v${version}`,
 		'',
 	].join('\n')
 
-// the version and `<owner>/<repo>` of the installed core, as the gate reads them from its package.json
-function installedRepository(site: string): { repository: string; version: string } {
-	const manifest = JSON.parse(
-		readFileSync(join(site, 'node_modules', ...CORE.split('/'), 'package.json'), 'utf8'),
-	) as { version: string; repository?: { url?: string } }
+// the version, `<owner>/<repo>` and commit of the installed core, as the gate reads them from it
+function installedRepository(site: string): {
+	repository: string
+	version: string
+	commit: string
+} {
+	const root = join(site, 'node_modules', ...CORE.split('/'))
+	const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+		version: string
+		repository?: { url?: string }
+	}
 	const repository = /github\.com[/:](.+?)(?:\.git)?$/.exec(manifest.repository?.url ?? '')?.[1]
 	if (!repository) throw new Error(`the installed ${CORE} names no GitHub repository`)
-	return { repository, version: manifest.version }
+	const commit = readFileSync(join(root, 'dist', 'build-commit'), 'utf8').trim()
+	return { repository, version: manifest.version, commit }
 }
 
 // in CI, with the core installed from the tarball, the gate passes a site workflow that runs site.yml
-// of the installed version and fails one whose comment names another
+// of the installed version and commit and fails one whose comment or commit is another
 export function assertCoreVersionGate(site: string, runBin: BinRunner): void {
-	const { repository, version } = installedRepository(site)
+	const { repository, version, commit } = installedRepository(site)
 	const ci = { CI: 'true' }
 	const probe = join(site, CORE_VERSION_PROBE)
 	if (existsSync(join(site, '.github')))
 		throw new Error('.github already exists in the packed demo')
-	const withWorkflow = (probeVersion: string) => {
+	const withWorkflow = (probeVersion: string, sha = commit) => {
 		mkdirSync(join(site, '.github', 'workflows'), { recursive: true })
-		writeFileSync(probe, coreVersionProbe(repository, probeVersion))
+		writeFileSync(probe, coreVersionProbe(repository, probeVersion, sha))
 		try {
 			return runBin(site, ['check', 'core-version'], ci)
 		} finally {
@@ -1830,6 +1837,9 @@ export function assertCoreVersionGate(site: string, runBin: BinRunner): void {
 		!stale.output.includes(`names v${other}, the installed core is ${version}`)
 	)
 		problems.push(`check core-version did not reject site.yml # v${other}:\n${stale.output}`)
+	const moved = withWorkflow(version, PROBE_SHA)
+	if (moved.status !== 1 || !moved.output.includes(`pin ${commit}`))
+		problems.push(`check core-version did not reject another commit:\n${moved.output}`)
 	if (problems.length > 0)
 		throw new Error(`${BIN} check core-version in the packed demo:\n  ${problems.join('\n  ')}`)
 }

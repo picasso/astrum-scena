@@ -209,6 +209,15 @@ jobs:
               env:
                   CI: 'true'
 
+            # `migration.strictImport` of site.yaml: no imported file may be edited or missing
+            - name: Strict import
+              if: needs.reuse.outputs.verified != 'true'
+              run: |
+                  if grep -Eq '^ {8}strictImport: true$' site.lock.yaml &&
+                      ! grep -Eq '^ {8}closed: true$' site.lock.yaml; then
+                      pnpm exec astrum-scena-migrate-wp import --check
+                  fi
+
             # the gate factcheck only warns on gaps; here a document or body URL without an entry in the
             # ledger fails the run, and a site without a ledger passes
             - name: Fact-check ledger
@@ -220,8 +229,11 @@ jobs:
 
             # what the build wrote: sitemap and page metadata, the selected CSS variants, _headers, the
             # image host, the core's classes in the CSS and the weight of the pages of page-budget.yaml
+            # A site this workflow deploys needs the key of its contact form; any other is only warned
             - name: Built site (astrum-scena dist check)
-              run: pnpm exec astrum-scena dist check
+              env:
+                  FORM_KEY: ${{ inputs.deploy && '--require-form-key' || '' }}
+              run: pnpm exec astrum-scena dist check $FORM_KEY
 
             - name: Upload dist
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -780,16 +792,20 @@ jobs:
                           )
 
                       const url = `${origin}/${home}`
-                      const deadline = Date.now() + LIMIT_MS
+                      // each check has the whole limit, set when it starts
+                      let deadline = 0
+                      const request = (address, init = {}) =>
+                          fetch(address, {
+                              ...init,
+                              redirect: 'manual',
+                              signal: AbortSignal.timeout(
+                                  Math.max(1, Math.min(REQUEST_MS, deadline - Date.now())),
+                              ),
+                          })
                       // undefined once the page is the one of this build, else what is wrong with it
                       const problem = async () => {
                           try {
-                              const response = await fetch(url, {
-                                  redirect: 'manual',
-                                  signal: AbortSignal.timeout(
-                                      Math.max(1, Math.min(REQUEST_MS, deadline - Date.now())),
-                                  ),
-                              })
+                              const response = await request(url)
                               if (response.status >= 300 && response.status < 400) {
                                   const target = new URL(response.headers.get('location') ?? url, url).host
                                   return `it redirects to ${target}; a preview behind a login, such as Cloudflare Access, cannot be checked`
@@ -805,14 +821,41 @@ jobs:
                           }
                       }
                       // a new upload takes a while to reach the edge
-                      let reason = await problem()
-                      while (reason && Date.now() + PAUSE_MS < deadline) {
-                          await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
-                          reason = await problem()
+                      const settle = async (check) => {
+                          deadline = Date.now() + LIMIT_MS
+                          let reason = await check()
+                          while (reason && Date.now() + PAUSE_MS < deadline) {
+                              await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
+                              reason = await check()
+                          }
+                          return reason
                       }
+                      const reason = await settle(problem)
                       if (reason)
                           throw new Error(`preview: ${url} is not the build ${expected} of this run: ${reason}`)
                       core.notice(`preview: ${url} serves the build ${expected}`)
+
+                      // the zone's rate limit never sees *.pages.dev, so the middleware of the site closes its
+                      // API there: any other answer means the form can be flooded past the limit
+                      if (!existsSync('functions/api/contact.ts')) return
+                      const api = `${origin}/api/contact`
+                      const open = await settle(async () => {
+                          try {
+                              const { status } = await request(api, {
+                                  method: 'POST',
+                                  headers: { 'content-type': 'application/json', origin },
+                                  body: '{}',
+                              })
+                              return status === 403 ? undefined : `it answers ${status}`
+                          } catch (error) {
+                              return `the request failed: ${error.cause?.code ?? error.message}`
+                          }
+                      })
+                      if (open)
+                          throw new Error(
+                              `preview: ${api} must answer 403 on *.pages.dev: ${open}; check functions/api/_middleware.ts`,
+                          )
+                      core.notice(`preview: ${api} is closed on *.pages.dev`)
 
             # always(), so a failed upload shows as failed in the panel instead of staying in progress
             - name: Finish GitHub deployment
