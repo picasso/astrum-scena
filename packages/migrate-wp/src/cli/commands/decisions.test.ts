@@ -3,6 +3,7 @@ import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
 
 import { writeMigrationSite } from '../../__fixtures__/migration/site.ts'
 import {
@@ -156,6 +157,48 @@ describe('decisions:review and decisions:check', () => {
 		const clean = await run('decisions:check')
 		expect(clean.code).toBe(0)
 		expect(clean.out).not.toContain('not shown')
+	})
+
+	it('fails on an album category the site does not have, naming both', async () => {
+		await writeMigrationSite(workspace, root)
+		await run('decisions:review')
+		expect((await run('decisions:check')).code).toBe(0)
+		await writeFile(
+			path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.albumEditorial),
+			'version: 1\nalbums:\n  - { id: salt-flats, category: nowhere }\n',
+		)
+		const result = await run('decisions:check')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(
+			'album "salt-flats": album-editorial.yaml gives it the category "nowhere", which the site does not have',
+		)
+		await writeFile(
+			path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.albumEditorial),
+			'version: 1\nalbums: []\n',
+		)
+		const missing = await run('decisions:check')
+		expect(missing.code).toBe(1)
+		expect(missing.err).toContain('album "salt-flats" has no category')
+	})
+
+	it('leaves out a page the dump keeps behind a password, with a question', async () => {
+		const dump = await readFile(SQL_PATH, 'utf8')
+		const open = "'publish','closed','closed','','about'"
+		expect(dump).toContain(open)
+		await writeMigrationSite(workspace, root, DEFAULT_MIGRATION, 'bilingual', {
+			sql: dump.replace(open, "'publish','closed','closed','secret','about'"),
+			source: await sourceText(),
+		})
+		const file = path.join(root, DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		await rm(file)
+		expect((await run('decisions:draft')).code).toBe(0)
+		const contract = parse(await readFile(file, 'utf8')) as {
+			pages: { legacyId: string; action: string; reviewItems?: string[] }[]
+		}
+		expect(contract.pages.find((page) => page.legacyId === 'wp:page:1003')).toMatchObject({
+			action: 'exclude',
+			reviewItems: [expect.stringContaining('behind a password')],
+		})
 	})
 
 	it('names an article marked not-needed whose translation repeats the reference text', async () => {

@@ -50,7 +50,12 @@ import {
 	translationFailures,
 	type Translations,
 } from './translations.ts'
-import { EMPTY_TRANSLATIONS, readOptionalYaml, readYaml } from './yaml-data.ts'
+import {
+	EMPTY_ALBUM_EDITORIAL,
+	EMPTY_TRANSLATIONS,
+	readOptionalYaml,
+	readYaml,
+} from './yaml-data.ts'
 
 // the importer reads the normalized corpus with the decision contract and the owner's editorial, and
 // builds the whole candidate in memory; nothing here writes
@@ -187,7 +192,7 @@ type FullInputs = {
 // what each file of the owner's editorial is when the site has none: a term or a category that needs a
 // decision still stops the import
 const EMPTY = {
-	albumEditorial: { version: 1, albums: [] },
+	albumEditorial: EMPTY_ALBUM_EDITORIAL,
 	photoEditorial: { version: 1, photos: [] },
 	taxonomyAliases: {
 		version: 1,

@@ -316,6 +316,46 @@ describe('a site of two locales', () => {
 		)
 	})
 
+	it('names an anchor of a random gallery alone the approved translation lacks', async () => {
+		const file = path.join(migrationPaths(root).normalized, CORPUS_FILE.articles)
+		const rows = (await readFile(file, 'utf8')).split('\n').map((line) =>
+			line.includes('"wp:article:1020"')
+				? JSON.stringify({
+						...(JSON.parse(line) as object),
+						galleries: [
+							{ attachmentIds: [1106], folderIds: [], tag: null, dynamic: true },
+						],
+					})
+				: line,
+		)
+		await writeFile(file, rows.join('\n'))
+		const check = async (en: string) => {
+			await editDraft((contract) => {
+				contract.documentMedia = [
+					{
+						legacyId: 'wp:article:1020',
+						galleryAttachmentIds: [1106],
+						disposition: 'defer',
+						reason: 'back into the text',
+						randomGalleries: [
+							{ position: 0, randomCount: 1, placement: { ru: RU, en } },
+						],
+					},
+				]
+			})
+			await run('decisions:review')
+			return run('decisions:check')
+		}
+		const good = await check('The first paragraph')
+		expect(good.err).toBe('')
+		expect(good.code).toBe(0)
+		const bad = await check('A third paragraph')
+		expect(bad.code).toBe(1)
+		expect(bad.err).toMatch(
+			/Random gallery .* on wp:article:1020: the en body has no block with the anchor "A third paragraph"/,
+		)
+	})
+
 	it('holds the photo back while the text waits for its translation', async () => {
 		const translations = dataPath(DATA_FILE.translations)
 		const text = await readFile(translations, 'utf8')
@@ -338,6 +378,14 @@ describe('a site of two locales', () => {
 	it('drafts a contract without structural errors, a translation where the text is not its own', async () => {
 		await rm(decisionsPath())
 		await editTexts((texts) => ({ ...texts, en: texts.ru }))
+		// the root of the site sets no default category, so the owner gives each album its own
+		await writeFile(
+			dataPath(DATA_FILE.albumEditorial),
+			stringify({
+				version: 1,
+				albums: ['harbor-lights', 'salt-flats'].map((id) => ({ id, category: 'journeys' })),
+			}),
+		)
 		await succeed('decisions:draft')
 		const draft = await readDraft()
 		expect(draft.articles.map((entry) => [entry.legacyId, entry.translationAction])).toEqual([

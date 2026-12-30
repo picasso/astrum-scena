@@ -534,6 +534,7 @@ describe('inline images', () => {
 			placement,
 			reviewItems: [],
 		})),
+		randomGalleries: [],
 		reviewItems: [],
 	})
 	type Decisions = SyntheticInputs['decisions']
@@ -598,6 +599,60 @@ describe('inline images', () => {
 			format: 'mdx',
 			body: '<WrapAround imageId="harbor-pier" />\n\nA blog post.',
 		})
+	})
+
+	it('stands a photo on the right where the decision says so', () => {
+		const right = media('wp:article:1030', [[1101, { ru: 'Запись' }]])
+		right.restores[0]!.position = 'right'
+		expect(bodyOf(importWith({ documentMedia: [right] }), 'first-snow', 'ru')?.body).toBe(
+			'<WrapAround imageId="harbor-pier" position="right" />\n\nЗапись блога.',
+		)
+	})
+
+	it('puts a random gallery back as the block that draws from its folder', () => {
+		const corpus = {
+			...synthetic.corpus,
+			articles: synthetic.corpus.articles.map((article) =>
+				article.legacyId === 'wp:article:1030'
+					? {
+							...article,
+							galleries: [
+								{ attachmentIds: [1101], folderIds: [], tag: null },
+								{
+									attachmentIds: [1101],
+									folderIds: [301],
+									tag: null,
+									dynamic: true as const,
+									folderAttachmentIds: [1106, 1107, 1105],
+								},
+							],
+						}
+					: article,
+			),
+		}
+		const random = media('wp:article:1030', [])
+		random.randomGalleries = [
+			{ position: 1, randomCount: 2, placement: { ru: 'Запись' }, reviewItems: [] },
+		]
+		const candidate = importWith({ documentMedia: [random] }, corpus)
+		expect(bodyOf(candidate, 'first-snow', 'ru')).toEqual({
+			format: 'mdx',
+			body: "<Gallery images={['salt-dawn', 'salt-crust']} randomCount={2} />\n\nЗапись блога.",
+		})
+		const rows = (report: typeof candidate.report) =>
+			report
+				.filter(
+					(item) => item.entity === 'wp:article:1030' && item.field === 'galleries[1]',
+				)
+				.map((item) => `${item.action} ${item.detail}`)
+		expect(rows(candidate.report)).toEqual([
+			'map random gallery restored: 2 of 2 photos at a time',
+		])
+		expect(
+			rows(importWith({ documentMedia: [] }, corpus).report).some((row) =>
+				row.includes('dynamic gallery of media folders 301, not expanded'),
+			),
+		).toBe(true)
 	})
 
 	it('puts a photo of two uploads at the place of each of them, one a locale', () => {
@@ -717,4 +772,110 @@ describe('inline images', () => {
 			'Restore of salt-dawn on wp:page:1003: the en body has no block with the anchor "A third paragraph"',
 		)
 	})
+})
+
+describe('line breaks of a plain text', () => {
+	const text = 'First - line\r\n- second *line*  \n\n\nNext\nparagraph'
+
+	it('keeps them in a description alone', () => {
+		expect(serializeLegacyPlainText(text)).toBe(
+			'First - line - second \\*line\\*\n\nNext paragraph',
+		)
+		expect(serializeLegacyPlainText(text, { keepLineBreaks: true })).toBe(
+			'First - line\n- second \\*line\\*\n\nNext\nparagraph',
+		)
+		const breaks = 'One<br>two<br />\r\nthree<br/><br/>four'
+		expect(serializeLegacyPlainText(breaks, { keepLineBreaks: true })).toBe(
+			'One\ntwo\nthree\n\nfour',
+		)
+		expect(serializeLegacyPlainText(breaks)).not.toContain('One\n')
+	})
+
+	it('imports the description of a photo with them and its other texts in one line', () => {
+		const field = { value: { ru: 'Раз\nдва', en: 'One\ntwo' }, missing: [] }
+		const corpus = {
+			...synthetic.corpus,
+			photos: synthetic.corpus.photos.map((photo) =>
+				photo.legacyId === 'wp:attachment:1101'
+					? { ...photo, title: field, caption: field, alt: field, description: field }
+					: photo,
+			),
+		}
+		const photo = buildFullDraftCandidate(
+			{ ...synthetic.inputs, corpus },
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		).snapshot.photos.find((entry) => entry.id === 'harbor-pier')
+		const oneLine = { ru: 'Раз два', en: 'One two' }
+		expect(photo?.data).toMatchObject({
+			title: oneLine,
+			caption: oneLine,
+			alt: oneLine,
+			description: field.value,
+		})
+	})
+})
+
+it('names each link of an imported text to a page the new site will not have', () => {
+	const urls: Record<string, string> = {
+		'wp:article:1030': 'https://old.example.test/blog/first-snow/',
+		'wp:page:1001': 'https://old.example.test/quotes/',
+		'wp:page:1003': 'https://old.example.test/about/',
+	}
+	const withUrl = <T extends { legacyId: string; url: string }>(rows: T[]): T[] =>
+		rows.map((row) => ({ ...row, url: urls[row.legacyId] ?? row.url }))
+	const link = (href: string) => `<a href="${href}">x</a>`
+	const hrefs = [
+		'/quotes/',
+		'https://old.example.test/quotes',
+		'/tours/#top',
+		'/?p=1001',
+		'https://old.example.test/?page_id=1003',
+		'/?attachment_id=99',
+		'/?s=harbor',
+		'/about/',
+		'/',
+		'#here',
+		'https://elsewhere.example.test/quotes/',
+	]
+	const corpus = {
+		...synthetic.corpus,
+		pages: withUrl(synthetic.corpus.pages),
+		articles: withUrl(synthetic.corpus.articles).map((article) =>
+			article.legacyId === 'wp:article:1030'
+				? {
+						...article,
+						content: {
+							...article.content,
+							value: {
+								ru: `Запись ${hrefs.map(link).join(' ')}`,
+								en: 'A blog post.',
+							},
+						},
+					}
+				: article,
+		),
+	}
+	const report = (rules: SyntheticInputs['source']) =>
+		buildFullDraftCandidate(
+			{
+				...synthetic.inputs,
+				corpus,
+				decisions: { ...synthetic.decisions, documentMedia: [] },
+			},
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			rules,
+		)
+			.report.filter((item) => item.detail.startsWith('the link to'))
+			.map((item) => `${item.entity} ${item.field} ${item.detail}`)
+	const at = 'wp:article:1030 content.ru.links the link to'
+	expect(report({ ...synthetic.source, roots: { albums: [], articles: [] } })).toEqual([
+		`${at} /?attachment_id=99 leads to no page of the corpus`,
+		`${at} /?p=1001 leads to wp:page:1001, which is not imported`,
+		`${at} /quotes/ leads to wp:page:1001, which is not imported`,
+		`${at} /tours/#top leads to no page of the corpus`,
+		`${at} https://old.example.test/quotes leads to wp:page:1001, which is not imported`,
+	])
 })

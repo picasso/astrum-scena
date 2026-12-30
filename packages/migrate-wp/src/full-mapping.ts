@@ -1,6 +1,8 @@
 import {
+	extractLegacyLinks,
 	kebabIdSchema,
 	partialCapturedAtSchema,
+	sourceLegacyId,
 	validateContentSnapshot,
 } from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
@@ -17,7 +19,9 @@ import {
 	buildImportCandidate,
 	type ContentImportMapping,
 	type ImportCandidate,
+	type ImportReportItem,
 	type ImportRules,
+	type RandomGallery,
 	type Restore,
 	serializeLegacyMarkdown,
 	sortReport,
@@ -29,7 +33,7 @@ import type { ImportSite, SiteTaxonomy } from './site.ts'
 import type { SourceConfig } from './source-config.ts'
 import type { TaxonomyAliases } from './taxonomy-aliases.ts'
 import { type Translations, verifyTranslation } from './translations.ts'
-import type { LegacyContent } from './wordpress/normalize.ts'
+import { type LegacyContent, randomPoolIds } from './wordpress/normalize.ts'
 
 type ArticleMapping = ContentImportMapping['documents']['articles'][number]
 type PageMapping = ContentImportMapping['documents']['pages'][number]
@@ -197,6 +201,9 @@ const anchorsOf = (placement: Placement | undefined): Record<string, string> =>
 		),
 	)
 
+const sideOf = (position: 'left' | 'right' | undefined): Pick<Restore, 'position'> =>
+	position === 'right' ? { position } : {}
+
 // the photos the owner puts back into the text of each document, by its legacy ID, each with its
 // anchor in every locale that places it. A photo restored through its duplicates too stands once in a
 // locale; `decisions:check` rejects two anchors of one
@@ -213,6 +220,7 @@ export function restoresByDocument(decisions: ContentDecisions): Map<string, Res
 								? {}
 								: { attachmentIds: [ref.legacyAttachmentId] }),
 							placement: anchorsOf(ref.placement),
+							...sideOf(ref.position),
 						},
 					],
 	)
@@ -221,7 +229,7 @@ export function restoresByDocument(decisions: ContentDecisions): Map<string, Res
 	if (about && aboutRestores.length > 0) result.set(about.legacyId, aboutRestores)
 	for (const media of decisions.documentMedia) {
 		const restores = new Map<string, Restore>()
-		for (const { legacyAttachmentId, placement } of media.restores) {
+		for (const { legacyAttachmentId, placement, position } of media.restores) {
 			const photoId = shown.get(attachmentLegacyId(legacyAttachmentId))
 			if (photoId === undefined) continue
 			const same = restores.get(photoId)
@@ -229,11 +237,46 @@ export function restoresByDocument(decisions: ContentDecisions): Map<string, Res
 				photoId,
 				attachmentIds: [...(same?.attachmentIds ?? []), legacyAttachmentId],
 				placement: { ...anchorsOf(placement), ...same?.placement },
+				...(same ? sideOf(same.position) : sideOf(position)),
 			})
 		}
 		if (restores.size > 0) result.set(media.legacyId, [...restores.values()])
 	}
 	return result
+}
+
+// the random galleries the owner puts back into each document, by its legacy ID, each with the
+// imported photos of its pool
+export function randomGalleriesByDocument(
+	decisions: ContentDecisions,
+	corpus: Pick<NormalizedCorpus, 'articles' | 'pages'>,
+): Map<string, RandomGallery[]> {
+	const shown = shownPhotoIds(decisions)
+	const sources = new Map(
+		[...corpus.articles, ...corpus.pages].map((source) => [source.legacyId, source]),
+	)
+	return new Map(
+		decisions.documentMedia.flatMap(({ legacyId, randomGalleries }) => {
+			const galleries = randomGalleries.flatMap((decision): RandomGallery[] => {
+				const source = sources.get(legacyId)?.galleries[decision.position]
+				const photoIds = new Set(
+					(source ? randomPoolIds(source) : []).flatMap(
+						(id) => shown.get(attachmentLegacyId(id)) ?? [],
+					),
+				)
+				if (photoIds.size === 0) return []
+				return [
+					{
+						position: decision.position,
+						photoIds: [...photoIds],
+						randomCount: decision.randomCount,
+						placement: anchorsOf(decision.placement),
+					},
+				]
+			})
+			return galleries.length > 0 ? [[legacyId, galleries] as const] : []
+		}),
+	)
 }
 
 // fail-closed: every document decision is classified explicitly, so an unhandled shape throws
@@ -249,9 +292,14 @@ function buildDocuments(
 	const articles: ArticleMapping[] = []
 	const pages: PageMapping[] = []
 	const restores = restoresByDocument(decisions)
+	const galleries = randomGalleriesByDocument(decisions, corpus)
 	const restoresOf = (legacyId: string) => {
 		const own = restores.get(legacyId)
-		return own ? { restores: own } : {}
+		const random = galleries.get(legacyId)
+		return {
+			...(own ? { restores: own } : {}),
+			...(random ? { randomGalleries: random } : {}),
+		}
 	}
 
 	for (const decision of decisions.articles) {
@@ -558,7 +606,102 @@ export function buildFullDraftCandidate(
 				.join('\n')}`,
 		)
 	}
-	return withDocumentRestores(candidate, inputs.decisions)
+	return withDeadLinks(
+		withDocumentRestores(candidate, inputs.decisions),
+		mapping,
+		inputs.corpus,
+		source,
+	)
+}
+
+const urlOf = (value: string, base?: string): URL | undefined =>
+	URL.canParse(value, base) ? new URL(value, base) : undefined
+
+// the address of an entity as links write it, whatever their slash and encoding
+const pathKey = (url: URL): string => {
+	const pathname = url.pathname.replace(/\/+$/, '')
+	try {
+		return decodeURIComponent(pathname).toLowerCase()
+	} catch {
+		return pathname.toLowerCase()
+	}
+}
+
+// the WordPress ID a plain permalink names, such as `/?p=12`
+const plainPermalinkId = (url: URL): number | undefined => {
+	const id = ['p', 'page_id', 'attachment_id'].flatMap(
+		(key) => url.searchParams.get(key) ?? [],
+	)[0]
+	return id !== undefined && /^\d+$/.test(id) ? Number(id) : undefined
+}
+
+// a row for each link of an imported text to a page of the old site the import leaves out, or to one
+// the corpus does not hold at all: the new site has nothing there. The home page and the roots, whose
+// sections the core builds, are pages of the new site
+function withDeadLinks(
+	candidate: ImportCandidate,
+	mapping: ContentImportMapping,
+	corpus: NormalizedCorpus,
+	rules: Pick<MappingRules, 'roots'>,
+): ImportCandidate {
+	const roots = new Set([...rules.roots.albums, ...rules.roots.articles].map((r) => r.page))
+	const kept = new Set(
+		[
+			...mapping.albums,
+			...mapping.albumDrops,
+			...mapping.photos,
+			...mapping.documents.articles,
+			...mapping.documents.pages,
+			...corpus.pages.filter((page) => roots.has(page.slug)),
+		].map((entity) => entity.legacyId),
+	)
+	const byPath = new Map<string, string>()
+	const byWordpressId = new Map<number, string>()
+	const hosts = new Set<string>()
+	for (const { legacyId, url, wordpressId } of [
+		...corpus.albums,
+		...corpus.articles,
+		...corpus.pages,
+		...corpus.photos,
+	]) {
+		byWordpressId.set(wordpressId, legacyId)
+		const parsed = urlOf(url)
+		if (!parsed) continue
+		hosts.add(parsed.host)
+		// an address two entities share leads to the imported one
+		if (!kept.has(byPath.get(pathKey(parsed)) ?? '')) byPath.set(pathKey(parsed), legacyId)
+	}
+	const legacyIds = new Map(
+		candidate.documents.flatMap(({ collection, entry }) => {
+			const legacyId = sourceLegacyId(entry.data)
+			return legacyId
+				? [[`${collection}/${entry.data.translationKey}`, legacyId] as const]
+				: []
+		}),
+	)
+	const LOCAL = 'http://legacy.invalid'
+	const rows = candidate.documents.flatMap(({ body, collection, entry }) => {
+		const hrefs = extractLegacyLinks(body).occurrences.map((link) => link.rawHref)
+		return [...new Set(hrefs)].flatMap((href): ImportReportItem[] => {
+			const url = urlOf(href, LOCAL)
+			const isLocal = href.startsWith('/') && url?.origin === LOCAL
+			if (!url || !(isLocal || hosts.has(url.host))) return []
+			const id = plainPermalinkId(url)
+			if (id === undefined && pathKey(url) === '') return []
+			const target = id === undefined ? byPath.get(pathKey(url)) : byWordpressId.get(id)
+			if (target !== undefined && kept.has(target)) return []
+			return [
+				{
+					entity: legacyIds.get(`${collection}/${entry.data.translationKey}`) ?? entry.id,
+					field: `content.${entry.data.locale}.links`,
+					action: 'review',
+					detail: `the link to ${href} leads to ${target === undefined ? 'no page of the corpus' : `${target}, which is not imported`}`,
+				},
+			]
+		})
+	})
+	if (rows.length === 0) return candidate
+	return { ...candidate, report: sortReport([...candidate.report, ...rows]) }
 }
 
 // a row for each photo `documentMedia` put back into a body, so the report names it where a photo left out is

@@ -16,3 +16,5 @@ export async function readOptionalYaml(file: string, empty: unknown): Promise<un
 }
 
 export const EMPTY_TRANSLATIONS = { version: 1, translations: [] }
+
+export const EMPTY_ALBUM_EDITORIAL = { version: 1, albums: [] }

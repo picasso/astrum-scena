@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { DERIVED_ALBUM_IDS, type Locale } from '@picasso-ai/astrum-scena/migration'
 
+import { randomGallerySources, widePhotoIds } from './content-inventory.ts'
 import {
 	attachmentLegacyId,
 	type ContentDecisions,
@@ -12,6 +13,8 @@ import {
 import { articleFormats, type MappingRules } from './full-mapping.ts'
 import {
 	albumPhotoIds,
+	imageSide,
+	imageTag,
 	inProseAttachmentIds,
 	legacyDocumentBody,
 	markdownBlocks,
@@ -20,7 +23,12 @@ import {
 import { referenceFirst, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
 import { notNeededErrors } from './translations.ts'
-import type { LegacyContent, LegacyPhoto } from './wordpress/normalize.ts'
+import {
+	GALLERY_SHORTCODE,
+	type LegacyContent,
+	type LegacyPhoto,
+	randomPoolIds,
+} from './wordpress/normalize.ts'
 
 // a first decision contract over the whole corpus, for the owner to edit. It decides only what the
 // corpus itself settles; anything else becomes an open `reviewItems` entry, which keeps
@@ -32,6 +40,7 @@ type DraftArticle = ContentDecisionsInput['articles'][number]
 type DraftPage = ContentDecisionsInput['pages'][number]
 type DraftMedia = ContentDecisionsInput['documentMedia'][number]
 type DraftRestore = NonNullable<DraftMedia['restores']>[number]
+type DraftRandomGallery = NonNullable<DraftMedia['randomGalleries']>[number]
 
 const PROVENANCE = { source: 'decisions:draft' }
 
@@ -274,9 +283,7 @@ function uniqueStart(blocks: readonly string[], index: number): string | undefin
 
 // where the image tag of an attachment stands in a body, before the link around it when it has one
 function imagePosition(body: string, attachmentId: number): number | undefined {
-	const image = [...body.matchAll(/<img\b[^>]*>/gi)].find((match) =>
-		new RegExp(`\\bwp-image-${attachmentId}\\b`).test(match[0]),
-	)
+	const image = imageTag(body, attachmentId)
 	if (!image) return undefined
 	const before = body.slice(0, image.index)
 	const link = [...before.matchAll(/<a\b[^>]*>/gi)].at(-1)
@@ -285,17 +292,20 @@ function imagePosition(body: string, attachmentId: number): number | undefined {
 
 const MARKER = 'legacyphotoanchor'
 
-// the anchor of an inline photo in the text the import writes: the start of the paragraph it stood
-// in, or of the next one when it stood alone or at the end. The marker goes through the same
-// serialization as the text, so the place is the one the reader saw
 export function photoAnchor(
 	source: LegacyContent,
 	locale: Locale,
 	attachmentId: number,
 ): string | undefined {
+	const position = imagePosition(source.content.value[locale] ?? '', attachmentId)
+	return position === undefined ? undefined : anchorAt(source, locale, position)
+}
+
+// the anchor of a place of the legacy body in the text the import writes: the start of the paragraph it stood
+// in, or of the next one when it stood alone or at the end. The marker goes through the same
+// serialization as the text, so the place is the one the reader saw
+function anchorAt(source: LegacyContent, locale: Locale, position: number): string | undefined {
 	const body = source.content.value[locale] ?? ''
-	const position = imagePosition(body, attachmentId)
-	if (position === undefined) return undefined
 	const blocks = markdownBlocks(legacyDocumentBody(source, locale).markdown)
 	const lines = blocks.map(plainLine)
 	const marked: LegacyContent = {
@@ -353,11 +363,59 @@ function draftRestore(
 		else placement[locale] = anchor
 	}
 	const isPlaced = Object.keys(placement).length > 0
+	const position = imageSide(source.content, legacyAttachmentId)
 	return {
 		legacyAttachmentId,
 		...(isPlaced ? { placement } : {}),
+		...(position ? { position } : {}),
 		...review(questions),
 	}
+}
+
+// how many photos a random gallery of the old site showed at a time: a row of the core's gallery
+const RANDOM_COUNT = 3
+
+// the random galleries of a document the core can show: those with a wide photo to draw from
+function draftRandomGalleries(
+	source: LegacyContent,
+	wide: ReadonlySet<number>,
+	locales: readonly Locale[],
+	site: SiteLanguages,
+): DraftRandomGallery[] {
+	return randomGallerySources(source, wide)
+		.filter(({ wideIds }) => wideIds.length > 0)
+		.flatMap(({ position, wideIds }) => {
+			const placement: Record<Locale, string> = {}
+			const questions: string[] = []
+			for (const locale of site.locales) {
+				const shortcodes = [
+					...(source.content.value[locale] ?? '').matchAll(GALLERY_SHORTCODE),
+				]
+				if (shortcodes.length === 0) continue
+				// a text with galleries of its own per locale does not tell which one this is
+				const shortcode =
+					shortcodes.length === source.galleries.length ? shortcodes[position] : undefined
+				const anchor =
+					shortcode && locales.includes(locale)
+						? anchorAt(source, locale, shortcode.index)
+						: undefined
+				if (anchor === undefined)
+					questions.push(
+						`the ${locale} text gives the random gallery no place of its own; set placement.${locale} by hand or remove the gallery`,
+					)
+				else placement[locale] = anchor
+			}
+			// only a text in a language the site does not have holds it
+			if (Object.keys(placement).length === 0 && questions.length === 0) return []
+			return [
+				{
+					position,
+					randomCount: Math.min(RANDOM_COUNT, wideIds.length),
+					...(Object.keys(placement).length > 0 ? { placement } : {}),
+					...review(questions),
+				},
+			]
+		})
 }
 
 // --- Documents --------------------------------------------------------------
@@ -379,6 +437,7 @@ function draftMedia(
 	source: LegacyContent,
 	isImported: boolean,
 	isInCorpus: (attachmentId: number) => boolean,
+	wide: ReadonlySet<number>,
 	watermark: string | undefined,
 	locales: readonly Locale[],
 	site: SiteLanguages,
@@ -396,21 +455,27 @@ function draftMedia(
 	const inline = inlineIds(source, site).filter((id) => attachmentLegacyId(id) !== watermark)
 	const lost = inline.filter((id) => !isInCorpus(id))
 	const restores = inline.filter(isInCorpus).map((id) => draftRestore(source, id, locales, site))
+	const randomGalleries = draftRandomGalleries(source, wide, locales, site)
+	const restoredAt = new Set(randomGalleries.map((item) => item.position))
+	const left = albumPhotoIds(source.galleries.filter((_, index) => !restoredAt.has(index)))
 	return [
 		{
 			...ids,
 			disposition: 'defer',
 			reason:
-				gallery.length > 0
+				left.length > 0
 					? 'the galleries of the text are left for later'
-					: restores.length > 0
-						? 'the inline photos return to the text'
+					: restores.length + randomGalleries.length > 0
+						? randomGalleries.length > 0
+							? 'the photos and the random galleries return to the text'
+							: 'the inline photos return to the text'
 						: 'the text goes without its inline images',
 			...(restores.length > 0 ? { restores } : {}),
+			...(randomGalleries.length > 0 ? { randomGalleries } : {}),
 			...review([
-				...(gallery.length > 0
+				...(left.length > 0
 					? [
-							`the text loses its galleries (${gallery.length} photos); decide whether to restore some of them, add an album or leave them out`,
+							`the text loses its galleries (${left.length} photos); decide whether to restore some of them, add an album or leave them out`,
 						]
 					: []),
 				...(lost.length > 0
@@ -447,11 +512,45 @@ function onePlaceEach(media: DraftMedia, duplicateOf: ReadonlyMap<string, string
 		if (repeated.length === 0) return restore
 		return {
 			legacyAttachmentId: restore.legacyAttachmentId,
+			...(restore.position ? { position: restore.position } : {}),
 			...(Object.keys(placement).length > 0 ? { placement } : {}),
 			...review([...(restore.reviewItems ?? []), ...repeated]),
 		}
 	})
 	return { ...media, restores }
+}
+
+// a random gallery shows no more photos than its pool holds once repeated uploads count as one
+function withinPools(
+	media: DraftMedia,
+	source: LegacyContent | undefined,
+	wide: ReadonlySet<number>,
+	attachments: readonly DraftAttachment[],
+): DraftMedia {
+	if (!media.randomGalleries || !source) return media
+	const photoOf = new Map(
+		attachments.map(({ action, duplicateOf, legacyId }) => [
+			legacyId,
+			action === 'import' ? legacyId : duplicateOf,
+		]),
+	)
+	const pools = new Map(
+		randomGallerySources(source, wide).map(({ position, wideIds }) => [
+			position,
+			new Set(wideIds.flatMap((id) => photoOf.get(attachmentLegacyId(id)) ?? [])).size,
+		]),
+	)
+	return {
+		...media,
+		randomGalleries: media.randomGalleries.map((gallery) => ({
+			...gallery,
+			// a pool without an importable photo keeps 1, and `decisions:check` names it
+			randomCount: Math.max(
+				1,
+				Math.min(gallery.randomCount, pools.get(gallery.position) ?? 0),
+			),
+		})),
+	}
 }
 
 // --- Contract ---------------------------------------------------------------
@@ -462,8 +561,14 @@ const UNFINISHED = new Set(['draft', 'pending', 'auto-draft'])
 type Verdict = { isImported: boolean; reason: string; questions: string[] }
 
 // a document of the old site by its WordPress status: a public one is imported, an unfinished one is
-// not, and a private or scheduled one is left out with a question
+// not, and a private, scheduled or password-protected one is left out with a question
 function verdictOf(source: LegacyContent, kind: string): Verdict {
+	if (source.status === PUBLISHED && source.protected)
+		return {
+			isImported: false,
+			reason: `the old site showed the ${kind} only with a password`,
+			questions: [`the ${kind} was behind a password; confirm that it stays out`],
+		}
 	if (source.status === PUBLISHED)
 		return { isImported: true, reason: `a published ${kind} of the old site`, questions: [] }
 	const reason = `the old site did not show the ${kind} to everyone`
@@ -488,6 +593,7 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 
 	const known = new Set(corpus.photos.map((photo) => photo.legacyId))
 	const isInCorpus = (id: number): boolean => known.has(attachmentLegacyId(id))
+	const wide = widePhotoIds(corpus.photos)
 	const shown = new Set<number>()
 	const documentMedia: DraftMedia[] = []
 
@@ -523,6 +629,9 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 				...(album.status === PUBLISHED
 					? []
 					: ['the old site did not publish this album; confirm the import']),
+				...(album.protected
+					? ['the old site showed this album only with a password; confirm the import']
+					: []),
 				...(missing.length > 0
 					? [
 							`the corpus lacks the photos ${missing.join(', ')}; confirm that the album goes without them`,
@@ -539,10 +648,22 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 		locales: readonly Locale[],
 	) => {
 		if (isImported)
-			for (const id of [...galleryIds(source), ...inProseAttachmentIds(source.content)])
+			for (const id of [
+				...galleryIds(source),
+				...source.galleries.flatMap(randomPoolIds),
+				...inProseAttachmentIds(source.content),
+			])
 				shown.add(id)
 		documentMedia.push(
-			...draftMedia(source, isImported, isInCorpus, rules.anchors.watermark, locales, site),
+			...draftMedia(
+				source,
+				isImported,
+				isInCorpus,
+				wide,
+				rules.anchors.watermark,
+				locales,
+				site,
+			),
 		)
 	}
 
@@ -612,6 +733,9 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 	})
 
 	const attachments = draftAttachments(corpus.photos, shown, rules.anchors.watermark)
+	const sources = new Map(
+		[...corpus.articles, ...corpus.pages].map((source) => [source.legacyId, source]),
+	)
 	const duplicateOf = new Map(
 		attachments.flatMap((entry) =>
 			entry.duplicateOf === undefined ? [] : [[entry.legacyId, entry.duplicateOf] as const],
@@ -630,7 +754,14 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 			reason: 'the masters are not matched yet',
 			provenance: PROVENANCE,
 		},
-		documentMedia: documentMedia.map((media) => onePlaceEach(media, duplicateOf)),
+		documentMedia: documentMedia.map((media) =>
+			withinPools(
+				onePlaceEach(media, duplicateOf),
+				sources.get(media.legacyId),
+				wide,
+				attachments,
+			),
+		),
 		ownerDecisions: {
 			publishedSubset: [],
 			favorites: [],

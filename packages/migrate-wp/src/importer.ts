@@ -69,10 +69,26 @@ const restoreSchema = z
 		// the attachment it was inline as, more than one when the text shows a photo by its duplicates too
 		attachmentIds: z.array(z.number().int().positive()).min(1).optional(),
 		placement: z.record(z.string(), z.string().min(1)),
+		// the side the text wraps it from; the left one, the block's own, is left out
+		position: z.literal('right').optional(),
 	})
 	.strict()
 
 export type Restore = z.infer<typeof restoreSchema>
+
+// a random gallery put back into a document as the core's one: `position` counts the galleries of the
+// legacy text from 0, `photoIds` is the pool it draws from
+const randomGallerySchema = z
+	.object({
+		position: z.number().int().nonnegative(),
+		photoIds: z.array(kebabIdSchema).min(1),
+		randomCount: z.number().int().positive(),
+		placement: z.record(z.string(), z.string().min(1)),
+	})
+	.strict()
+
+export type RandomGallery = z.infer<typeof randomGallerySchema>
+const randomGalleriesSchema = z.array(randomGallerySchema).min(1).optional()
 
 // the restored photos stand as blocks of the core, which make the document an MDX one
 const restoresSchema = z.array(restoreSchema).min(1).optional()
@@ -180,6 +196,7 @@ const mappingSchema = z
 							omittedBodies: omittedBodiesSchema,
 							approvedTranslations: approvedTranslationsSchema,
 							restores: restoresSchema,
+							randomGalleries: randomGalleriesSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -216,6 +233,7 @@ const mappingSchema = z
 							omittedBodies: omittedBodiesSchema,
 							approvedTranslations: approvedTranslationsSchema,
 							restores: restoresSchema,
+							randomGalleries: randomGalleriesSchema,
 						})
 						.strict()
 						.superRefine((value, context) => {
@@ -357,13 +375,15 @@ function stripPresentation(value: string): string {
 
 // legacy text is untrusted: Markdown metacharacters are escaped so an imported fragment cannot run
 // anything in MDX
+const escapeOneLine = (value: string): string =>
+	value
+		.replace(/\s+/g, ' ')
+		.trim()
+		.replace(/[\\`*_[\]{}<>#]/g, '\\$&')
+
 function escapeInlineText(value: string): string {
 	return (
-		value
-			.replace(/\s*\n\s*/g, ' ')
-			.replace(/\s+/g, ' ')
-			.trim()
-			.replace(/[\\`*_[\]{}<>#]/g, '\\$&')
+		escapeOneLine(value)
 			.replace(/^(import|export)\b/, '\\$1')
 			.replace(/^([!>+\-=])/, '\\$1')
 			// an ordered-list marker is neutralized at the dot, not the digit: Markdown escapes
@@ -376,14 +396,25 @@ function neutralizeInlineText(value: string): string {
 	return escapeInlineText(stripPresentation(value))
 }
 
-export function serializeLegacyPlainText(value: string): string {
-	const links = protectLegacyLinks(value, (label) => escapeInlineText(stripPresentation(label)), {
+// a paragraph with its line breaks. A plain-text field is no Markdown, so only its start, as ever, is
+// escaped as the start of a block
+const escapeLines = (paragraph: string): string => {
+	const [first = '', ...rest] = paragraph.trim().split('\n')
+	return [escapeInlineText(first), ...rest.map(escapeOneLine)].filter(Boolean).join('\n')
+}
+
+export function serializeLegacyPlainText(
+	value: string,
+	{ keepLineBreaks = false }: { keepLineBreaks?: boolean } = {},
+): string {
+	const text = keepLineBreaks ? value.replace(/<br\s*\/?>(?:\r\n?|\n)?/gi, '\n') : value
+	const links = protectLegacyLinks(text, (label) => escapeInlineText(stripPresentation(label)), {
 		emitLinks: false,
 	})
 	const plain = stripPresentation(links.value)
 		.replace(/\r\n?/g, '\n')
 		.split(/\n\s*\n/)
-		.map(escapeInlineText)
+		.map(keepLineBreaks ? escapeLines : escapeInlineText)
 		.filter(Boolean)
 		.join('\n\n')
 	return links.restore(plain)
@@ -577,6 +608,46 @@ export function inProseAttachmentIds(content: LegacyContent['content']): number[
 	return [...new Set(ids)].sort((left, right) => left - right)
 }
 
+// the image tag of an attachment in a body
+export const imageTag = (body: string, attachmentId: number): RegExpMatchArray | undefined =>
+	[...body.matchAll(/<img\b[^>]*>/gi)].find((match) =>
+		new RegExp(`\\bwp-image-${attachmentId}\\b`).test(match[0]),
+	)
+
+export type ImageSide = 'left' | 'right'
+
+// the attributes of the last shortcode of a name that a text opens and does not close
+function openShortcode(text: string, name: string): Record<string, string> {
+	const last = [...text.matchAll(new RegExp(`\\[(/?)${name}\\b([^\\]]*)\\]`, 'gi'))].at(-1)
+	return last && last[1] === '' ? parseShortcodeAttributes(last[2] ?? '') : {}
+}
+
+function sideIn(body: string, attachmentId: number): ImageSide | undefined {
+	const image = imageTag(body, attachmentId)
+	if (!image) return undefined
+	const before = body.slice(0, image.index)
+	const aligned = `${parseShortcodeAttributes(image[0]).class ?? ''} ${openShortcode(before, 'caption').align ?? ''}`
+	const align = /(?:^|\s)align(left|right)(?:\s|$)/.exec(aligned)?.[1]
+	// the image column of the zu theme
+	const column = openShortcode(before, 'x_col')
+	const single = column.cname === 'image' ? column.single : undefined
+	const side = align ?? single
+	return side === 'left' || side === 'right' ? side : undefined
+}
+
+// the side of the text the old site showed an inline photo on, from the first locale that tells it:
+// the WordPress alignment of the image or its caption, else the image column around it
+export function imageSide(
+	content: LegacyContent['content'],
+	attachmentId: number,
+): ImageSide | undefined {
+	for (const body of Object.values(content.value)) {
+		const side = sideIn(body, attachmentId)
+		if (side) return side
+	}
+	return undefined
+}
+
 // what the importer takes from the migration source config: the WordPress taxonomies of tags, places
 // and dimensions, and the media library whose folders the galleries name
 export type ImportRules = Pick<SourceConfig, 'media' | 'taxonomies'>
@@ -586,11 +657,15 @@ export type ImportRules = Pick<SourceConfig, 'media' | 'taxonomies'>
 const sortedLocales = (site: SiteLanguages): string[] => [...site.locales].sort()
 
 // a localized value of the site's locales, each serialized as legacy plain text
-function plainText(value: LocalizedValue, site: SiteLanguages): LocalizedValue {
+function plainText(
+	value: LocalizedValue,
+	site: SiteLanguages,
+	options?: Parameters<typeof serializeLegacyPlainText>[1],
+): LocalizedValue {
 	return Object.fromEntries(
 		sortedLocales(site).map((locale) => [
 			locale,
-			serializeLegacyPlainText(value[locale] ?? ''),
+			serializeLegacyPlainText(value[locale] ?? '', options),
 		]),
 	)
 }
@@ -683,8 +758,9 @@ function assertTranslated(
 function localizedOptional(
 	value: LegacyPhoto['description'],
 	site: SiteLanguages,
+	options?: Parameters<typeof plainText>[2],
 ): LocalizedValue | undefined {
-	const text = plainText(value.value, site)
+	const text = plainText(value.value, site, options)
 	return Object.values(text).some(Boolean) ? text : undefined
 }
 
@@ -927,49 +1003,69 @@ export const markdownBlocks = (markdown: string): string[] =>
 const anchorIndex = (blocks: readonly string[], anchor: string): number =>
 	blocks.findIndex((block) => readableText(block).includes(anchor))
 
-// why a restore cannot stand in the body of a locale, as the check of the decisions and the import
+// a block of the core put into a document, before the anchor of each locale
+export type AnchoredBlock = {
+	name: string
+	title: string
+	mdx: string
+	placement: Record<string, string>
+}
+
+export const restoreBlock = ({ photoId, placement, position }: Restore): AnchoredBlock => ({
+	name: `photo ${photoId}`,
+	title: `Restore of ${photoId}`,
+	mdx: `<WrapAround imageId="${photoId}"${position ? ` position="${position}"` : ''} />`,
+	placement,
+})
+
+export const randomGalleryBlock = (gallery: RandomGallery): AnchoredBlock => ({
+	name: `random gallery ${gallery.position}`,
+	title: `Random gallery ${gallery.position}`,
+	mdx: `<Gallery images={[${gallery.photoIds.map((id) => `'${id}'`).join(', ')}]} randomCount={${gallery.randomCount}} />`,
+	placement: gallery.placement,
+})
+
+// why a block cannot stand in the body of a locale, as the check of the decisions and the import
 // word it; a locale without an anchor needs no place
-export function restoreAnchorError(
+export function anchorError(
 	markdown: string,
-	restore: Restore,
+	{ placement, title }: AnchoredBlock,
 	locale: string,
 	entity: string,
 ): string | undefined {
-	const anchor = restore.placement[locale]
+	const anchor = placement[locale]
 	if (anchor === undefined || anchorIndex(markdownBlocks(markdown), anchor) !== -1)
 		return undefined
-	return `Restore of ${restore.photoId} on ${entity}: the ${locale} body has no block with the anchor "${anchor}"`
+	return `${title} on ${entity}: the ${locale} body has no block with the anchor "${anchor}"`
 }
 
-// a restored photo goes before the first block holding its anchor of the locale, as the core's
-// wrap-around block; an anchor the body lacks fails before anything is written
-function placeRestores(
+// each block goes before the first block of the text holding its anchor of the locale; an anchor the
+// body lacks fails before anything is written
+function placeBlocks(
 	markdown: string,
-	restores: readonly Restore[],
+	added: readonly AnchoredBlock[],
 	locale: string,
 	entity: string,
 ): string {
 	const blocks = markdownBlocks(markdown)
 	const before = new Map<number, string[]>()
-	for (const restore of restores) {
-		const anchor = restore.placement[locale]
+	for (const block of added) {
+		const anchor = block.placement[locale]
 		if (anchor === undefined) continue
-		const error = restoreAnchorError(markdown, restore, locale, entity)
+		const error = anchorError(markdown, block, locale, entity)
 		if (error) throw new Error(error)
 		const index = anchorIndex(blocks, anchor)
-		before.set(index, [
-			...(before.get(index) ?? []),
-			`<WrapAround imageId="${restore.photoId}" />`,
-		])
+		before.set(index, [...(before.get(index) ?? []), block.mdx])
 	}
 	return blocks.flatMap((block, index) => [...(before.get(index) ?? []), block]).join('\n\n')
 }
 
-// each inline image the body loses, but one a restore puts back, and each locale a restore leaves
-// without its photo, for want of an anchor or of the body itself
+// each inline image the body loses, but one a restore puts back, and each locale an added block is
+// absent from, for want of an anchor or of the body itself
 function reportInlineImages(
 	source: LegacyContent,
 	restores: readonly Restore[],
+	added: readonly AnchoredBlock[],
 	locales: readonly string[],
 	omitted: readonly string[],
 	report: ImportReportItem[],
@@ -984,17 +1080,17 @@ function reportInlineImages(
 			detail: `inline image of attachment ${id} removed`,
 		})
 	}
-	for (const restore of restores)
+	for (const { name, placement } of added)
 		for (const locale of locales) {
-			const isAnchored = restore.placement[locale] !== undefined
+			const isAnchored = placement[locale] !== undefined
 			if (isAnchored && !omitted.includes(locale)) continue
 			report.push({
 				entity: source.legacyId,
 				field: `content.${locale}.restore`,
 				action: 'review',
 				detail: isAnchored
-					? `photo ${restore.photoId} waits for the omitted ${locale} body, which shows no image`
-					: `photo ${restore.photoId} restored without an anchor of ${locale}, which shows no image`,
+					? `${name} waits for the omitted ${locale} body, which shows no image`
+					: `${name} restored without an anchor of ${locale}, which shows no image`,
 			})
 		}
 }
@@ -1063,6 +1159,10 @@ function importDocuments(
 				]),
 		)
 		const restores: readonly Restore[] = documentMap.restores ?? []
+		const added = [
+			...restores.map(restoreBlock),
+			...(documentMap.randomGalleries ?? []).map(randomGalleryBlock),
+		]
 		const texts = Object.fromEntries(
 			locales.map((locale) => [
 				locale,
@@ -1076,7 +1176,7 @@ function importDocuments(
 				locale,
 				omitted.includes(locale)
 					? ''
-					: placeRestores(texts[locale] ?? '', restores, locale, source.legacyId),
+					: placeBlocks(texts[locale] ?? '', added, locale, source.legacyId),
 			]),
 		)
 		for (const { photoId, attachmentIds = [], placement } of restores) {
@@ -1091,7 +1191,7 @@ function importDocuments(
 					locales: placed,
 				})
 		}
-		reportInlineImages(source, restores, locales, omitted, report)
+		reportInlineImages(source, restores, added, locales, omitted, report)
 		// the approved text replaces the legacy fields wholesale, so an empty authored excerpt removes
 		// the legacy one instead of keeping it
 		const approvedField = (pick: (text: ApprovedText) => string): LocalizedValue =>
@@ -1153,7 +1253,7 @@ function importDocuments(
 					data: parseDocumentData(target, data),
 				},
 				body: bodies[locale] ?? '',
-				format: restores.length > 0 ? 'mdx' : 'md',
+				format: added.length > 0 ? 'mdx' : 'md',
 			})
 			if (serializedBody === undefined) continue
 			if (serializedBody.occurrences.length > 0) {
@@ -1197,13 +1297,19 @@ function importDocuments(
 }
 
 // every gallery link the corpus cannot resolve: an attachment it lacks, a folder the folder taxonomy
-// lacks, and a dynamic gallery of every folder, which is not expanded
+// lacks, and a random gallery no decision puts back
 function reportGalleries(
 	corpus: NormalizedCorpus,
-	albums: ContentImportMapping['albums'],
+	{ albums, documents }: ContentImportMapping,
 	rules: ImportRules,
 	report: ImportReportItem[],
 ): void {
+	const randomOf = new Map(
+		[...documents.articles, ...documents.pages].map((document) => [
+			document.legacyId,
+			new Map((document.randomGalleries ?? []).map((item) => [item.position, item])),
+		]),
+	)
 	const photoIds = new Set(corpus.photos.map((photo) => photo.wordpressId))
 	const missingOf = new Map(albums.map((album) => [album.legacyId, album.missingPhotoIds ?? []]))
 	const taxonomy = folderTaxonomy(rules)
@@ -1212,7 +1318,7 @@ function reportGalleries(
 	)
 	for (const item of [...corpus.albums, ...corpus.articles, ...corpus.pages]) {
 		item.galleries.forEach((gallery, index) => {
-			const add = (detail: string, action: 'drop' | 'review' = 'review') =>
+			const add = (detail: string, action: ImportReportItem['action'] = 'review') =>
 				report.push({
 					entity: item.legacyId,
 					field: `galleries[${index}]`,
@@ -1229,7 +1335,18 @@ function reportGalleries(
 			if (taxonomy !== undefined)
 				for (const id of gallery.folderIds)
 					if (!folderIds.has(id)) add(`media folder ${id} is missing from ${taxonomy}`)
-			if (gallery.dynamic) add('dynamic gallery of every media folder, not expanded')
+			const random = randomOf.get(item.legacyId)?.get(index)
+			if (random) {
+				add(
+					`random gallery restored: ${random.randomCount} of ${random.photoIds.length} photos at a time`,
+					'map',
+				)
+				return
+			}
+			if (gallery.dynamic)
+				add(
+					`dynamic gallery of ${gallery.folderIds.length > 0 ? `media folders ${gallery.folderIds.join(', ')}` : 'every media folder'}, not expanded`,
+				)
 			const shown = new Set(galleryPhotoIds(gallery))
 			const foldersLeftOut = (gallery.folderAttachmentIds ?? []).filter(
 				(id) => !shown.has(id),
@@ -1314,7 +1431,9 @@ export function buildImportCandidate(
 		}
 		photoIdByLegacyNumber.set(source.wordpressId, photoMap.id)
 		const placeId = canonicalPlace(source, photoMap, mapping, rules, taxonomy.places, report)
-		const description = localizedOptional(source.description, site)
+		const description = localizedOptional(source.description, site, {
+			keepLineBreaks: true,
+		})
 		const caption = localizedOptional(source.caption, site)
 		const alt = localizedOptional(source.alt, site)
 		const dimensions = photoDimensions(source, rules, taxonomy.dimensions, report)
@@ -1456,7 +1575,7 @@ export function buildImportCandidate(
 			action: 'map',
 			detail: `not imported; shown as photo ${photoIdByLegacyNumber.get(duplicateOf)} of ${attachmentLegacyId(duplicateOf)}`,
 		})
-	reportGalleries(corpus, mapping.albums, rules, report)
+	reportGalleries(corpus, mapping, rules, report)
 
 	for (const drop of mapping.albumDrops) {
 		requireByLegacyId(corpus.albums, drop.legacyId, 'album drop')
@@ -1471,10 +1590,13 @@ export function buildImportCandidate(
 	// a restored photo is one of the import, so the document never names a photo the site lacks
 	const mappedPhotoIds = new Set(mapping.photos.map((photo) => photo.id))
 	for (const document of [...mapping.documents.articles, ...mapping.documents.pages])
-		for (const restore of document.restores ?? [])
-			if (!mappedPhotoIds.has(restore.photoId))
+		for (const photoId of [
+			...(document.restores ?? []).map((restore) => restore.photoId),
+			...(document.randomGalleries ?? []).flatMap((gallery) => gallery.photoIds),
+		])
+			if (!mappedPhotoIds.has(photoId))
 				throw new Error(
-					`Restore of ${restore.photoId} on ${document.legacyId} names a photo the import lacks`,
+					`Restore of ${photoId} on ${document.legacyId} names a photo the import lacks`,
 				)
 
 	const restored: PlacedRestore[] = []

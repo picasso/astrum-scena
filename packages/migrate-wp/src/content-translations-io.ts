@@ -86,7 +86,7 @@ export async function refreshTranslationDigest(
 	paths: MigrationPaths,
 	key: string,
 	site: SiteLanguages,
-): Promise<{ previous: string; next: string }> {
+): Promise<{ isApproved: boolean; previous: string; next: string }> {
 	const translationPath = dataFile(paths, 'translations')
 	const [raw, corpus] = await Promise.all([
 		readFile(translationPath, 'utf8'),
@@ -102,12 +102,13 @@ export async function refreshTranslationDigest(
 
 	const next = sanitizedSourceDigest(source, site.referenceLocale)
 	const { yaml: edited, previous } = refreshDigestScalar(raw, key, next, site)
-	if (previous === next) return { previous, next }
+	const isApproved = entry.review.status === 'approved'
+	if (previous === next) return { isApproved, previous, next }
 
 	const prettierConfig = await resolveConfig(translationPath)
 	const output = await format(edited, { ...prettierConfig, filepath: translationPath })
 	const temporaryPath = `${translationPath}.tmp`
 	await writeFile(temporaryPath, output, 'utf8')
 	await rename(temporaryPath, translationPath)
-	return { previous, next }
+	return { isApproved, previous, next }
 }

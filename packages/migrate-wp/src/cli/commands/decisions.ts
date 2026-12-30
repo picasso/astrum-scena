@@ -13,6 +13,7 @@ import {
 	type DecisionReport,
 	parseContentDecisions,
 	unshownPhotos,
+	unsidedRestores,
 } from '../../decisions.ts'
 import { draftDecisions } from '../../decisions-draft.ts'
 import { decisionsFailure, reconcileSiteDecisions } from '../../decisions-gate.ts'
@@ -153,6 +154,10 @@ export async function decisionsCheck(context: CliContext): Promise<number> {
 	if (unshown.length > 0)
 		context.out(
 			`  not shown: ${unshown.length} imported photos no imported album or document shows: ${unshown.join(', ')}`,
+		)
+	for (const { legacyId, attachmentIds } of unsidedRestores(contract, inventory))
+		context.out(
+			`  side: ${legacyId} showed ${attachmentIds.join(', ')} on the right; add position: right to these restores, or position: left to keep them on the left`,
 		)
 	return 0
 }

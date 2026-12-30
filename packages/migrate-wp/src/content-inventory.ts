@@ -4,16 +4,22 @@ import {
 	loadMastersRegistry,
 	loadReleaseDescriptor,
 	loadSiteSection,
+	RECT_MIN_ASPECT,
 } from '@picasso-ai/astrum-scena/migration'
 
-import type { AboutGallery, DecisionInventory } from './decisions.ts'
+import type { AboutGallery, DecisionInventory, RandomGallerySource } from './decisions.ts'
 import { articleFormats } from './full-mapping.ts'
 import { buildActivePhotoRoles } from './image-coverage.ts'
-import { albumPhotoIds, inProseAttachmentIds } from './importer.ts'
+import { albumPhotoIds, imageSide, inProseAttachmentIds } from './importer.ts'
 import { loadNormalizedCorpus } from './legacy-corpus.ts'
 import type { MigrationPaths } from './paths.ts'
 import type { SourceConfig } from './source-config.ts'
-import { galleryPhotoIds, type LegacyContent } from './wordpress/normalize.ts'
+import {
+	galleryPhotoIds,
+	type LegacyContent,
+	type LegacyPhoto,
+	randomPoolIds,
+} from './wordpress/normalize.ts'
 
 // read-only inventory for the decision checker and review: it reads the normalized corpus, the master
 // registry and the active image release, never `.env` or absolute master paths, so it runs without the
@@ -34,6 +40,32 @@ function uniqueSorted(ids: number[]): number[] {
 function galleryIds(row: LegacyContent): number[] {
 	return uniqueSorted(row.galleries.flatMap(galleryPhotoIds))
 }
+
+// a photo without dimensions in the corpus counts as wide: the build measures it
+const isWide = ({ width, height }: LegacyPhoto): boolean =>
+	!width || !height || width / height >= RECT_MIN_ASPECT
+
+export const widePhotoIds = (photos: readonly LegacyPhoto[]): Set<number> =>
+	new Set(photos.filter(isWide).map((photo) => photo.wordpressId))
+
+// the random galleries of a text that have photos to draw from
+export const randomGallerySources = (
+	source: LegacyContent,
+	wide: ReadonlySet<number>,
+): RandomGallerySource[] =>
+	source.galleries.flatMap((gallery, position) => {
+		const photoIds = randomPoolIds(gallery)
+		if (photoIds.length === 0) return []
+		return [{ position, photoIds, wideIds: photoIds.filter((id) => wide.has(id)) }]
+	})
+
+const photoSides = (source: LegacyContent): Map<number, 'left' | 'right'> =>
+	new Map(
+		inProseAttachmentIds(source.content).flatMap((id) => {
+			const side = imageSide(source.content, id)
+			return side ? [[id, side] as const] : []
+		}),
+	)
 
 type MediaIndex = {
 	documentsWithMedia: string[]
@@ -114,7 +146,9 @@ export async function loadContentInventory(
 		matchedMasters(root),
 	])
 	const formats = articleFormats(corpus, { postFormats })
-	const media = buildMediaIndex([...corpus.articles, ...corpus.pages], aboutLegacyId)
+	const documents = [...corpus.articles, ...corpus.pages]
+	const media = buildMediaIndex(documents, aboutLegacyId)
+	const wide = widePhotoIds(corpus.photos)
 	const legacyIds = (rows: { legacyId: string }[]) => rows.map((row) => row.legacyId)
 
 	return {
@@ -133,6 +167,10 @@ export async function loadContentInventory(
 		documentsWithMedia: media.documentsWithMedia,
 		documentGalleryIds: media.documentGalleryIds,
 		documentInProseIds: media.documentInProseIds,
+		randomGalleries: new Map(
+			documents.map((source) => [source.legacyId, randomGallerySources(source, wide)]),
+		),
+		photoSides: new Map(documents.map((source) => [source.legacyId, photoSides(source)])),
 		aboutGalleries: media.aboutGalleries,
 		aboutInProseIds: media.aboutInProseIds,
 	}

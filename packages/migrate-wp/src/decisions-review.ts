@@ -50,6 +50,11 @@ function pushSection(lines: string[], title: string, header: string[], rows: str
 	lines.push(...rows.map(row), '')
 }
 
+const anchorCell = (placement: Readonly<Record<string, string | undefined>> = {}): string =>
+	Object.entries(placement)
+		.map(([locale, anchor]) => `${locale}: «${anchor}»`)
+		.join('; ') || '—'
+
 function restoreRows(contract: ContentDecisions): string[][] {
 	const shown = shownPhotoIds(contract)
 	return contract.documentMedia.flatMap((media) =>
@@ -57,9 +62,18 @@ function restoreRows(contract: ContentDecisions): string[][] {
 			media.legacyId,
 			String(restore.legacyAttachmentId),
 			shown.get(attachmentLegacyId(restore.legacyAttachmentId)) ?? '—',
-			Object.entries(restore.placement ?? {})
-				.map(([locale, anchor]) => `${locale}: «${anchor}»`)
-				.join('; ') || '—',
+			anchorCell(restore.placement),
+		]),
+	)
+}
+
+function randomGalleryRows(contract: ContentDecisions): string[][] {
+	return contract.documentMedia.flatMap((media) =>
+		media.randomGalleries.map((gallery) => [
+			media.legacyId,
+			String(gallery.position),
+			String(gallery.randomCount),
+			anchorCell(gallery.placement),
 		]),
 	)
 }
@@ -273,6 +287,12 @@ export function serializeDecisionsReview(
 		'Фото, возвращённые в тексты',
 		['Legacy ID', 'Вложение', 'Фото', 'Место (по локалям)'],
 		restoreRows(contract),
+	)
+	pushSection(
+		lines,
+		'Случайные галереи, возвращённые в тексты',
+		['Legacy ID', 'Номер галереи', 'Фото за раз', 'Место (по локалям)'],
+		randomGalleryRows(contract),
 	)
 	pushSection(
 		lines,

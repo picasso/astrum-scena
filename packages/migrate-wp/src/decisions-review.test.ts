@@ -24,6 +24,8 @@ const inventory: DecisionInventory = {
 	documentInProseIds: new Map(),
 	documentGalleryIds: new Map(),
 	aboutGalleries: [],
+	randomGalleries: new Map(),
+	photoSides: new Map(),
 	aboutInProseIds: [],
 }
 

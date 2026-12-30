@@ -16,6 +16,7 @@ import { promisify } from 'node:util'
 
 import {
 	assertValidRepositoryContent,
+	loadSiteSection,
 	type Locale,
 	serializeMarkdownDocument,
 	serializeYamlDocument,
@@ -38,9 +39,10 @@ import type { CliContext } from '../run.ts'
 // rolled back on failure, and an interrupted run is rolled back by the next one.
 //
 // Without a sidecar the import bootstraps and refuses to overwrite a file it does not own. Over an
-// existing generation it writes only with `--bootstrap` (ADR-0011), and never over a file edited since
-// the import. `--check` writes nothing: it always builds and checks the candidate, and compares it
-// byte for byte with the tree only while the tree is still the import's (ADR-0012)
+// existing generation it writes only with `--bootstrap` (ADR-0011), never over a file edited since the
+// import, and removes the files the decisions no longer import. `--check` writes nothing: it always builds and checks the candidate, and compares it
+// byte for byte with the tree only while the tree is still the import's (ADR-0012); with
+// `migration.strictImport` a tree that is not fails
 
 const execFileAsync = promisify(execFile)
 
@@ -610,21 +612,30 @@ async function bootstrapPreflight(
 	}
 }
 
-async function preflight(
+// a re-import whose decisions changed the set of files: the new ones join the ownership and the ones no
+// decision keeps go, all of them untouched since the import. Returns the ones to remove
+async function replacePreflight(
 	workspace: Workspace,
 	current: Ownership,
-	artifacts: Map<string, string>,
-): Promise<void> {
-	const desiredPaths = [...artifacts.keys()]
-	const currentPaths = current.files.map((file) => file.path)
-	if (JSON.stringify(currentPaths) !== JSON.stringify(desiredPaths)) {
-		throw new Error('The owned path set differs from the import mapping')
+	desired: Ownership,
+): Promise<string[]> {
+	const owned = new Map(current.files.map((file) => [file.path, file.sourceKey]))
+	const desiredPaths = new Set(desired.files.map((file) => file.path))
+	for (const file of desired.files) {
+		const sourceKey = owned.get(file.path)
+		if (sourceKey === undefined) {
+			if (await exists(absoluteOwnedPath(workspace, file.path)))
+				throw new Error(`Refusing to import over an unowned file: ${file.path}`)
+		} else if (sourceKey !== file.sourceKey)
+			throw new Error(
+				`${file.path} belongs to ${sourceKey}, and the decisions give it to ${file.sourceKey}; choose another ID`,
+			)
 	}
 	await assertOwnedFilesUnchanged(workspace, current)
+	return [...owned.keys()].filter((relativePath) => !desiredPaths.has(relativePath))
 }
 
-// unlike the exact path-set match in `preflight`, allows the additions the listed source keys own
-// while keeping every other guarantee
+// a re-import that may only add the files the listed source keys own
 async function expandPreflight(
 	workspace: Workspace,
 	current: Ownership,
@@ -722,6 +733,7 @@ async function compareProjection(
 async function publish(
 	workspace: Workspace,
 	artifacts: Map<string, string>,
+	removed: readonly string[],
 	ownership: Ownership,
 	lockToken: string,
 	referenceLocale: Locale,
@@ -745,7 +757,7 @@ async function publish(
 		backupRoot,
 		stageRoot,
 		paths: await Promise.all(
-			[...allArtifacts.keys()].map(async (relativePath) => ({
+			[...allArtifacts.keys(), ...removed].map(async (relativePath) => ({
 				relativePath,
 				hadOriginal: await exists(absoluteOwnedPath(workspace, relativePath)),
 			})),
@@ -762,8 +774,10 @@ async function publish(
 				await mkdir(path.dirname(backup), { recursive: true })
 				await rename(target, backup)
 			}
-			await mkdir(path.dirname(target), { recursive: true })
-			await rename(staged, target)
+			if (allArtifacts.has(entry.relativePath)) {
+				await mkdir(path.dirname(target), { recursive: true })
+				await rename(staged, target)
+			}
 			publishedCount += 1
 			if (workspace.hooks.interruptAfter === publishedCount)
 				throw new ImportInterrupted(`Interrupted after ${publishedCount} files`)
@@ -780,6 +794,10 @@ async function publish(
 	await rm(stageRoot, { force: true, recursive: true })
 	await rm(backupRoot, { force: true, recursive: true })
 	workspace.out(`import: published generation ${ownership.generation}`)
+	if (removed.length > 0)
+		workspace.out(
+			`import: removed ${removed.length} file(s) the decisions no longer import: ${removed.join(', ')}`,
+		)
 }
 
 // comma-separated source keys; a key itself never holds a comma
@@ -825,6 +843,10 @@ async function runCheck(workspace: Workspace): Promise<number> {
 	const edited = await editedOwnedFiles(workspace, before.value)
 	const { imported } = check.reconciliation
 	const summary = `imported albums=${imported.albums} photos=${imported.photos} articles=${imported.articles} pages=${imported.pages} courses=${imported.courses}; transformed=${check.reconciliation.transformed} excluded=${check.reconciliation.excluded} skipped=${check.reconciliation.skipped} review=${check.reconciliation.review}`
+	if (edited.length > 0 && loadSiteSection(workspace.root, 'migration')?.strictImport === true)
+		throw new Error(
+			`${edited.length} imported file(s) are edited or missing, and migration.strictImport of site.yaml keeps them as the import wrote them: ${edited.join(', ')}; restore them and change the migration data instead, or remove the key to edit the content by hand`,
+		)
 	if (edited.length > 0) {
 		workspace.out(
 			`import check: PASS (inputs and candidate; ${summary}). src/content is in working mode (ADR-0012): ${edited.length} owned file(s) edited since the import, such as ${edited[0]}, so the projection is not compared`,
@@ -854,34 +876,33 @@ async function runWrite(
 		}
 		const check = await checkFullCandidate(workspace.root, workspace.paths)
 		const { artifacts, sourceKeys, ownership } = await project(workspace, check)
+		let removed: string[] = []
 		if (!current) {
 			if (options.expandOwnership.length > 0)
 				throw new Error('Ownership expansion requires an existing import generation')
 			await bootstrapPreflight(workspace, artifacts)
 		} else {
-			// the reconciliation already pins the artifact set to the decisions, so a re-import expands
-			// ownership to the missing keys itself unless they are listed
-			const owned = new Set(current.value.files.map((file) => file.path))
-			const expansionSourceKeys =
-				options.expandOwnership.length > 0
-					? options.expandOwnership
-					: ownership.files
-							.filter((file) => !owned.has(file.path))
-							.map((file) => file.sourceKey)
-			if (expansionSourceKeys.length > 0) {
+			// the reconciliation already pins the artifact set to the decisions, so a re-import follows
+			// them; with listed keys it may only add their files
+			if (options.expandOwnership.length > 0)
 				await expandPreflight(
 					workspace,
 					current.value,
 					artifacts,
 					ownership,
 					sourceKeys,
-					expansionSourceKeys,
+					options.expandOwnership,
 				)
-			} else {
-				await preflight(workspace, current.value, artifacts)
-			}
+			else removed = await replacePreflight(workspace, current.value, ownership)
 		}
-		await publish(workspace, artifacts, ownership, lock.record.token, check.referenceLocale)
+		await publish(
+			workspace,
+			artifacts,
+			removed,
+			ownership,
+			lock.record.token,
+			check.referenceLocale,
+		)
 		return 0
 	} finally {
 		await lock.stopHeartbeat()

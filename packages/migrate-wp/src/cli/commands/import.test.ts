@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -194,6 +194,21 @@ describe('import', () => {
 		expect(result.code).toBe(0)
 		expect(result.out).toContain('working mode (ADR-0012)')
 		expect(result.out).toContain('src/content/articles/field-notes.en.md')
+	})
+
+	it('--check of a strict import fails on every edited or missing file, naming each', async () => {
+		const strict = { ...DEFAULT_MIGRATION, strictImport: true }
+		await bootstrap(strict)
+		expect((await run('import', '--check')).code).toBe(0)
+		const edited = 'src/content/articles/field-notes.en.md'
+		const missing = 'src/content/photos/harbor-pier.yaml'
+		await writeFile(sitePath(edited), `${await read(edited)}\nAn owner paragraph.\n`)
+		await rm(sitePath(missing))
+		const result = await run('import', '--check')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain('2 imported file(s) are edited or missing')
+		expect(result.err).toContain(edited)
+		expect(result.err).toContain(missing)
 	})
 
 	it('--check in working mode still fails on broken inputs', async () => {
@@ -431,6 +446,92 @@ describe('import transaction', () => {
 		expect(result.err).toBe('')
 		expect(result.code).toBe(0)
 		expect(existsSync(sitePath('src/content/photos/harbor-folder.yaml'))).toBe(true)
+	})
+
+	const pier = 'src/content/photos/harbor-pier.yaml'
+	const renamed = 'src/content/photos/old-pier.yaml'
+	const renamePier = async () => {
+		const file = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		const text = await readFile(file, 'utf8')
+		await writeFile(file, text.replaceAll('id: harbor-pier', 'id: old-pier'))
+	}
+
+	it('removes the untouched file of a decision that no longer imports it', async () => {
+		await bootstrap()
+		await renamePier()
+		const result = await run('import', '--bootstrap')
+		expect(result.err).toBe('')
+		expect(result.code).toBe(0)
+		expect(result.out).toContain(
+			`import: removed 1 file(s) the decisions no longer import: ${pier}`,
+		)
+		expect(existsSync(sitePath(pier))).toBe(false)
+		expect(existsSync(sitePath(renamed))).toBe(true)
+		expect(await read(DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership)).not.toContain(pier)
+		expect((await run('import', '--check')).code).toBe(0)
+	})
+
+	it('keeps an edited file no decision imports any more, and every other file', async () => {
+		await bootstrap()
+		await renamePier()
+		await writeFile(sitePath(pier), `${await read(pier)}# by hand\n`)
+		const before = await snapshotTree('src/content')
+		const result = await run('import', '--bootstrap')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(`Manual drift detected in importer-owned file: ${pier}`)
+		expect(await snapshotTree('src/content')).toEqual(before)
+	})
+
+	it('puts the removed file back when the publish fails', async () => {
+		await bootstrap()
+		await renamePier()
+		const before = await snapshotTree('src/content')
+		// the sidecar is the last written file, and the removed one follows it
+		const files = JSON.parse(await read(DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership)) as {
+			files: unknown[]
+		}
+		await expect(
+			runImport(
+				{
+					root,
+					cwd: workspace,
+					options: { '--bootstrap': true },
+					out: () => {},
+					err: () => {},
+				},
+				{ failAfter: files.files.length + 2 },
+			),
+		).rejects.toThrow('Injected publish failure')
+		expect(await snapshotTree('src/content')).toEqual(before)
+	})
+
+	it('refuses to give the file of one photo to another', async () => {
+		await bootstrap()
+		const file = sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+		const text = await readFile(file, 'utf8')
+		await writeFile(
+			file,
+			text
+				.replace('id: harbor-pier', 'id: swapped')
+				.replace('id: harbor-lighthouse', 'id: harbor-pier')
+				.replace('id: swapped', 'id: harbor-lighthouse'),
+		)
+		const before = await snapshotTree('src/content')
+		const ownership = await read(DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership)
+		const result = await run('import', '--bootstrap')
+		expect(result.code).toBe(1)
+		expect(result.err).toMatch(/belongs to wp:attachment:110[12], and the decisions give it to/)
+		expect(await snapshotTree('src/content')).toEqual(before)
+		expect(await read(DEFAULT_MIGRATION.dataDir, DATA_FILE.ownership)).toBe(ownership)
+	})
+
+	it('refuses to write a new file over one it does not own', async () => {
+		await bootstrap()
+		await renamePier()
+		await writeFile(sitePath(renamed), 'foreign: true\n')
+		const result = await run('import', '--bootstrap')
+		expect(result.code).toBe(1)
+		expect(result.err).toContain(`Refusing to import over an unowned file: ${renamed}`)
 	})
 })
 

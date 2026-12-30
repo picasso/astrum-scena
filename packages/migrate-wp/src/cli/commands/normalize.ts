@@ -200,6 +200,9 @@ function qualityMarkdown(
 ): string {
 	const q = normalized.quality
 	const folders = folderTaxonomy(source)
+	const dynamicGalleries = [...normalized.albums, ...normalized.articles, ...normalized.pages]
+		.flatMap((item) => item.galleries)
+		.filter((gallery) => gallery.dynamic).length
 	const codes = site.locales.map((locale) => locale.toUpperCase()).join('/')
 	const reference = site.referenceLocale.toUpperCase()
 	return `# Отчёт о качестве WordPress-источника
@@ -213,7 +216,7 @@ function qualityMarkdown(
 - Сущностей с текстом опорного языка (${reference}) без явной ${codes}-разметки: **${q.ambiguousNeutralLanguage.length}**.
 - Битых ссылок на attachment ID из gallery shortcode: **${q.brokenGalleryAttachmentIds.length}**.
 - Битых ссылок на папку медиатеки из gallery shortcode: **${q.brokenGalleryFolderIds.length}**.
-- Динамических галерей (все папки), не раскрытых нормализацией: **${q.dynamicGalleries.length}**.
+- Случайных галерей: **${dynamicGalleries}**, документов с ними: **${q.dynamicGalleries.length}**.
 - Битых \`post_parent\`: **${q.brokenParents.length}**.
 - Битых term relationships: **${q.brokenTermRelationships.length}**.
 - Отсутствующих корней классификации: **${q.missingClassificationRoots.length}**.

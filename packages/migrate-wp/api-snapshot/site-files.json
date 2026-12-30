@@ -78,6 +78,13 @@
 									},
 									"type": "object"
 								},
+								"position": {
+									"enum": [
+										"left",
+										"right"
+									],
+									"type": "string"
+								},
 								"provenance": {
 									"additionalProperties": false,
 									"properties": {
@@ -185,6 +192,13 @@
 										}
 									},
 									"type": "object"
+								},
+								"position": {
+									"enum": [
+										"left",
+										"right"
+									],
+									"type": "string"
 								},
 								"provenance": {
 									"additionalProperties": false,
@@ -692,6 +706,59 @@
 							"minLength": 1,
 							"type": "string"
 						},
+						"randomGalleries": {
+							"default": [],
+							"items": {
+								"additionalProperties": false,
+								"properties": {
+									"placement": {
+										"additionalProperties": false,
+										"properties": {
+											"<locale>": {
+												"minLength": 1,
+												"type": "string",
+												"x-refinements": [
+													"8e54805a6f83",
+													"c146461e2056"
+												]
+											}
+										},
+										"type": "object"
+									},
+									"position": {
+										"maximum": 9007199254740991,
+										"minimum": 0,
+										"type": "integer"
+									},
+									"randomCount": {
+										"exclusiveMinimum": 0,
+										"maximum": 9007199254740991,
+										"type": "integer"
+									},
+									"reviewItems": {
+										"default": [],
+										"items": {
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"8e54805a6f83",
+												"c146461e2056"
+											]
+										},
+										"type": "array"
+									}
+								},
+								"required": [
+									"position",
+									"randomCount"
+								],
+								"type": "object",
+								"x-refinements": [
+									"dd3252406f2e"
+								]
+							},
+							"type": "array"
+						},
 						"reason": {
 							"minLength": 1,
 							"type": "string",
@@ -723,6 +790,13 @@
 											}
 										},
 										"type": "object"
+									},
+									"position": {
+										"enum": [
+											"left",
+											"right"
+										],
+										"type": "string"
 									},
 									"reviewItems": {
 										"default": [],
