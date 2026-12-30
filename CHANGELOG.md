@@ -7,6 +7,38 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-12-30
+
+### Added
+
+- `addresses.planned` of `site.yaml` lists the sections a site does not have yet: `dist check` lets the links to them pass, warns about an address no page links to and fails once the address is built and still listed.
+- `migration.strictImport` of `site.yaml`: while it is `true`, `import --check` fails on every edited or missing imported file and names each, and the shared CI workflow runs the check.
+- `menu.logoFade: off` keeps the header logo, or the section icon in its place, from fading as the page scrolls.
+- The import returns the random galleries of WordPress (`randset="true"`) that name a folder, a tag or photos to their texts as a gallery that draws its photos at random, by the new `randomGalleries` of `documentMedia`; `decisions:draft` proposes them.
+- A photo put back into a text takes a side by `position: left` or `right`, on the About page and in every other document; `decisions:draft` reads it from the old text, and `decisions:check` names a photo of the right side without it.
+- The import report names each link of an imported text to a page the new site will not have.
+- `normalize` marks an entry the old site showed only with a password, and `decisions:draft` asks about it instead of proposing it as published.
+- `dist check` warns about a contact form built without a Turnstile site key, which rejects every message; with `--require-form-key`, which the CI of a site it deploys gives, it fails.
+- The `preview` job checks that the contact API is closed on `*.pages.dev`.
+- `check core-version` fails in CI when the pinned SHA of `site.yml` is not the commit the installed core was built from, and names the right one.
+- `check contrast` measures the chips of the taxonomy dimensions, `--color-dimension-*`, on the page background; a chip below 4.5:1 fails.
+- The Telegram message of the contact form names the site it was sent from.
+
+### Changed
+
+- `import --bootstrap` follows a changed decision that removes or renames a file: it deletes the files no decision imports any more and names them, only while no imported file is edited.
+- `decisions:check` fails on an imported album without a category or with one the site does not have, and on a published About page with a restored photo whose images are not in the active release.
+- `errata:check` passes on a site without `errata.yaml`.
+- `translations:review` and `translations:refresh-digest` say that the owner reads a stale translation again before its digest is refreshed, since the refresh keeps the approval.
+- The skill `import-wp` no longer runs `import --check` between a changed decision and the import, where it could only fail.
+
+### Fixed
+
+- The import keeps the line breaks of a photo description, those written as `<br>` too.
+- `decisions:check` counts a photo as shown only when an imported album, a restore or a random gallery shows it, not when the text merely had it.
+- The quality report of `normalize` counts the random galleries, not only the documents that have them.
+- The infrastructure guide uses one name for its example bucket.
+
 ## [0.14.4] - 2026-12-29
 
 ### Fixed
