@@ -24,20 +24,12 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: Контракт переводов migrate-wp держит одну целевую локаль на ключ (`translations.ts`, `targetLocale`), поэтому сайт с тремя локалями переведёт только одну, а одноязычный не пройдёт `translationAction: translate` (`decisions.ts`).
   evidence: Ретро эпика 8, R9 (edge-case, проверено по `translations.ts:95-110`); адаптер qtranslate с 8.2b разрешает любое число локалей. Решает число локалей сайтов №2 и №3 по `sites-inventory.md`.
   target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
-  summary: Предупреждение `translations:review` о протухших переводах велит поправить текст и вызвать `translations:refresh-digest`, а refresh сохраняет `approved`, так что агент может вернуть перевод в утверждённые без взгляда владельца.
-  evidence: Повтор ретро эпика 8 (N3), `packages/migrate-wp/src/cli/commands/translations.ts:76-79`, `content-translations-io.ts:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2, если всплывёт.
-  target: backlog
 - source_spec: `_bmad-output/implementation-artifacts/spec-6-20d-lighthouse-and-page-budget.md`
   summary: Упакованное демо ставится без lockfile, поэтому новый выпуск astro, vite, tailwind или rolldown может утяжелить его страницы сверх `demo/page-budget.yaml`, и `dist check` в джобе `demo-site` покраснеет без изменения ядра.
   evidence: Implementation Notes 6.20d: упакованная сборка получила astro 7.5.2 против 7.4.2 рабочего пространства, байты страниц разошлись в обе стороны, бюджет — максимум двух сборок; дрейф зависимостей между прогонами CI не закреплён. С 2026-12-19 допуск 2% (`tolerance`) поглощает дрейф в несколько байт; открытым остаётся рост сверх 2% от нового выпуска.
   target: backlog
   seen_again: spec-v0-10-0-strict-site-checks.md -- 2026-12-21 добавление `prettier-plugin-astro` в пакеты линта упакованного демо утяжелило JS gzip статьи на 1 байт (18861 → 18862) в двух сборках подряд: девзависимость меняет разрешение зависимостей сборки без lockfile; бюджет поднят на 1 байт, причина в бандле не найдена.
   seen_again: spec-v0-10-2-web-analytics-csp.md -- 2026-12-23 свежая установка в CI утяжелила JS альбома, фото и статьи меньше чем на 2%; `dist check` прошёл, но упал шаг `assertBudgetOverrunFails` с допуском 0. Шаг теперь меряет байт от весов самой сборки; рост сверх 2% остаётся открытым.
-- source_spec: `_bmad-output/implementation-artifacts/spec-6-20f-accepted-findings.md`
-  summary: Цвета чипов измерений (`--color-dimension-*`) не проверяет ни одна проверка: Lighthouse называет чип `li.photo__tag`, и запись ядра `.photo__tag` принимает его на любом сайте, а `astrum-scena check contrast` токены измерений не сверяет.
-  evidence: Ревью 6.20f (edge-case, находка 5): `node.selector` Lighthouse берёт первый класс элемента, у чипа это `photo__tag`, как у обычного тега; совпадение только по `node.selector` закреплено в замороженной части спеки. Решение владельца 2026-12-20 (вариант A): запись ядра покрывает и чипы, запись демо убрана, проверку токенов измерений в `check contrast` — в бэклог.
-  target: backlog
 - source_spec: BK05
   summary: Каталог шрифтов сайта. Выбирать семейство шрифта в site-config из предопределённого набора (до ~10), а не только Ubuntu.
   evidence: Решение владельца зафиксировано в проходе по легаси-опциям темы (репо сайта): дефолт — локальный Ubuntu, остальные — подгрузка с Google Fonts. Ключа в `site.yaml` и каталога нет. Не путать с легаси `fonts_support` (per-page CSS в WordPress).
@@ -67,26 +59,16 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   done_when: `layout=inline` даёт ряд с разделителями, список остаётся настоящим `<ul>`, существующий контент не меняется.
   target: backlog
 - source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
-  summary: Случайные галереи страниц. Галерея WordPress, которая при каждом открытии показывает случайные фото из всех папок (`randset="true"`), при импорте не переносится: отчёт только называет её (`dynamic gallery of every media folder, not expanded`).
-  evidence: Пробный импорт сайта №2, 2026-12-29; `packages/migrate-wp/src/wordpress/normalize.ts` (`GalleryRef.dynamic`), `importer.ts` (`reportGalleries`). В ядре уже есть блок `<Gallery>` со случайной выборкой (`randomCount`), импорт его не пишет.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
-  summary: После первого импорта решение нельзя сменить так, чтобы файл исчез или сменил имя: исключить фото, статью или вернуть фото в текст (`.md` становится `.mdx`) не даёт даже `import --bootstrap`.
-  evidence: Проверено 2026-12-29 на временной копии сайта №2: «Ownership expansion must not remove owned path». Обход — вернуть `src/content` и файл владения из git и импортировать заново; нужен путь, который удаляет только файлы владения, не правленные после импорта.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
-  summary: Запись WordPress под паролем `decisions:draft` считает опубликованной и предлагает к импорту без вопроса, потому что `normalize` не сохраняет признак пароля.
-  evidence: Codex-ревью 0.14.3; у таких записей `post_status` равен `publish`. На сайте №2 их нет (проверено по выгрузке). Импорт всегда даёт черновик, но текст попадает в git.
-  target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
   summary: `check:api-breaking` считает ломающим любое изменение refinement схемы, даже послабление, поэтому снимок не показывает два послабления 0.14.3: publication input с одной датой и `not-needed` без provenance на сайте с одной локалью.
   evidence: Codex-ревью 0.14.3 и отчёт реализации: послабления выбираются при разборе, схема для снимка осталась прежней.
   target: backlog
 - source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
-  summary: Опубликованная страница «О нас» с restore на этапе `awaiting-images` проходит `decisions:check`, хотя у фото нет картинок в активном релизе и сборка упадёт.
-  evidence: Codex-ревью 0.14.3; `packages/migrate-wp/src/decisions.ts`, ветка `aboutMedia`, так было и до 0.14.3. У `documentMedia` такая проверка есть.
+  summary: Случайные галереи страниц. Галерея WordPress, которая при каждом открытии показывает случайные фото из всех папок (`randset="true"`), при импорте не переносится: отчёт только называет её (`dynamic gallery of every media folder, not expanded`).
+  evidence: Пробный импорт сайта №2, 2026-12-29; `packages/migrate-wp/src/wordpress/normalize.ts` (`GalleryRef.dynamic`), `importer.ts` (`reportGalleries`). В ядре уже есть блок `<Gallery>` со случайной выборкой (`randomCount`), импорт его не пишет.
   target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
-  summary: Отчёт импорта не называет ссылки текстов на страницы, которых на новом сайте не будет (исключённые или пропущенные): он говорит только «authored links preserved» и их число. Владелец узнаёт о них при публикации.
-  evidence: Пробный импорт сайта №2 на 0.14.3, 2026-12-29: семь таких ссылок на двух страницах, их назвал `dist check` после публикации. На черновиках сборка зелёная, поэтому импорту это не мешает.
+  partial_by: релиз 0.14.5 (CHANGELOG.md) -- импорт возвращает галереи, которые называют папку, метку или фото. Осталось: `[gallery randset="true"]` без них, то есть выборка из всех папок; `randomPoolIds` в `normalize.ts` даёт для неё пустой набор, и черновик её не предлагает (Codex-ревью 0.14.5).
+- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
+  summary: Предупреждение `translations:review` о протухших переводах велит поправить текст и вызвать `translations:refresh-digest`, а refresh сохраняет `approved`, так что агент может вернуть перевод в утверждённые без взгляда владельца.
+  evidence: Повтор ретро эпика 8 (N3), `packages/migrate-wp/src/cli/commands/translations.ts:76-79`, `content-translations-io.ts:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2, если всплывёт.
   target: backlog
+  partial_by: релиз 0.14.5 (CHANGELOG.md) -- команды напоминают, что владелец перечитывает перевод до обновления дайджеста. Осталось: `translations:refresh-digest` сохраняет `approved`, и следующая проверка принимает перевод без нового взгляда владельца (Codex-ревью 0.14.5).
