@@ -46,6 +46,17 @@ describe('addresses', () => {
 		expect(paths.filter((issue) => issue.startsWith('addresses'))).toEqual([])
 	})
 
+	it('takes planned addresses as templates of sections, each once', () => {
+		const planned = (...addresses: string[]) =>
+			issues({ addresses: { ...DEFAULT_ADDRESSES, planned: addresses } })
+		expect(planned('/{lang}/tours/', '/{lang}/albums/video/')).toEqual([])
+		for (const address of ['/{lang}/', '/{lang}/tours', '/tours/', '/{lang}/../', 'tours'])
+			expect(planned(address).length, address).toBeGreaterThan(0)
+		expect(planned('/{lang}/tours/', '/{lang}/tours/')).toEqual([
+			'addresses.planned: addresses.planned must not repeat an address',
+		])
+	})
+
 	it('takes a free segment and refuses one that is no path segment', () => {
 		expect(albums('albums')).toEqual([])
 		for (const segment of ['Albums', 'al/bums', '', '[slug]'])

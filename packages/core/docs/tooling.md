@@ -59,17 +59,17 @@ sources from the installed package:
   `site.yml` is pinned to a 40-hex commit SHA with a `# v<version>` comment naming the installed
   core, and with `CI=true` the core is installed under the site's `node_modules`, not linked from
   outside it by `pnpm link`, unless `package.json` takes it from a `workspace:`; a site without
-  such a reference passes the first half; each package that extends the core is at the core's
+  such a reference passes the first half; with `CI=true` the SHA must also be the commit the
+  installed core was built from, which the gate names; each package that extends the core is at the core's
   version, and once `migration.closed` is `true` a package of the migration phase is not installed
   at all), `page-budget` (`page-budget.yaml` parses and records the CSS and JS weight of each of its
   pages; a page without numbers, as `init` writes it, names `astrum-scena dist budget --write`) and
   `lighthouse-config` (`lighthouse.yaml` parses), `accepted-findings` (the core list and the
   optional `accepted-findings.yaml` of the site parse) and `migration-data` (while the migration phase is
   open, no file of `migration.dataDir` and `migration.reportsDir` holds an email address; it names the
-  file and the line, never the address). The SHA is not matched against the tag, and the skills
-  stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
+  file and the line, never the address). The skills stamp is the gate `skills` alone. Each gate holds one contract and names who writes the files it
   pins — a command of the bin or the site's owner — in the registry `CONTRACTS` of the bin;
-- `astrum-scena dist check [--dist <dir>]` checks the built site, which the gates cannot, since they
+- `astrum-scena dist check [--dist <dir>] [--require-form-key]` checks the built site, which the gates cannot, since they
   run before the build; `--dist` is the build directory from the site root, `dist` by default. It
   reports every problem at once, each named by its file or route: the sitemap index lists sitemaps
   on the origin whose routes are each listed once with a trailing slash; every built route but
@@ -78,10 +78,12 @@ sources from the installed package:
   it; every page has one title and description, a self-canonical, the `lang` of its locale, an
   alternate per locale plus `x-default` (none on `/rights/` and `/status/`) and `noindex` exactly on
   `/status/` and the unlisted routes; every internal link, alternate and redirect lands on a built
-  page; `robots.txt` and the root rule of `_redirects` are what the core writes (no such rule without the
+  page or on an address of [`addresses.planned`](customization.md#addresses); `robots.txt` and the root rule of `_redirects` are what the core writes (no such rule without the
   locale in the [addresses](customization.md#addresses), where `/` is the home page); a rule of
   `public/_redirects` outside the redirect contract is named in a `warn` line and fails nothing
-  ([troubleshooting](troubleshooting.md#dist-check-warns-about-a-rule-of-public_redirects));
+  ([troubleshooting](troubleshooting.md#dist-check-warns-about-a-rule-of-public_redirects)); a contact
+  form built without `PUBLIC_TURNSTILE_SITE_KEY`, which rejects every message, is named in a `warn`
+  line and fails with `--require-form-key`;
   `images.rights.webStatement` is a `/rights/` page; the social image is in `public/` and in the
   build; no source map, analytics, preview or local host is in a text file; the CSS ships the
   variant stylesheets the config selects and none other, those of the album layouts only once an album
@@ -237,7 +239,7 @@ jobs:
 ```
 
 `astrum-scena check core-version` fails when the reference is not a 40-hex SHA or its comment names
-another version than the installed core, so a site bumps the core and the reference together. The
+another version than the installed core, and in CI when the SHA is not the commit that core was built from, so a site bumps the core and the reference together. The
 workflow takes `secrets: inherit` nowhere: every secret is declared by name and optional. The caller
 grants `deployments: write` even without deploying and `actions: read` even with `reuse: false`,
 since GitHub checks the permissions of every job of the called workflow.
@@ -260,11 +262,13 @@ since GitHub checks the permissions of every job of the called workflow.
   every file but `src/content`, the build output, the files the core writes in its own format and
   the fact-check packet, as `init` writes them), `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
   `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
-  fact-check ledger fails the job; a site without a ledger passes), `astro build` and
-  `astrum-scena dist check` on what it built, the page budget included, and keeps `dist` as an
+  fact-check ledger fails the job; a site without a ledger passes), `astrum-scena-migrate-wp import
+--check` on a site with [`migration.strictImport`](migration.md#keep-the-import-untouched), `astro build` and
+  `astrum-scena dist check` on what it built, the page budget included and, with `deploy: true`, the key
+  of the contact form required, and keeps `dist` as an
   artifact. It needs no secret.
-  When `reuse` verified the push, the lint, typecheck, format, Markdown, `astrum-scena check` and the
-  ledger check are
+  When `reuse` verified the push, the lint, typecheck, format, Markdown, `astrum-scena check`, the
+  ledger check and the strict import check are
   skipped; the build, `dist check` and the `dist` artifact always run, and a pull request run ends
   by recording its tree.
 - `commits` runs on a pull request and checks every commit of `base..head` with
@@ -300,7 +304,9 @@ since GitHub checks the permissions of every job of the called workflow.
   the URL Wrangler printed, so the address shows on the pull request. Before that it opens the home
   page of a locale at that URL, for up to three minutes while the upload reaches the edge, and compares
   its build label (`<meta name="astrum-scena-build">`) with the one in `dist`: another build, an empty
-  page, an error or a redirect to a login fails the job and the Deployment, with the reason. Without
+  page, an error or a redirect to a login fails the job and the Deployment, with the reason. On a site with `functions/api/contact.ts` it then
+  posts an empty message to `/api/contact` there, which must answer 403: the form is closed on
+  `*.pages.dev`, where the rate limit of the zone does not reach. Without
   `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` (a fork, the core's demo) the job skips with a
   notice naming the secret. A push to `main` does not start it, and `gates` says so in a notice.
 

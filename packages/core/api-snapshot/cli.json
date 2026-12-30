@@ -87,6 +87,7 @@
 	"astrum-scena dist budget --write",
 	"astrum-scena dist check",
 	"astrum-scena dist check --dist <dir>",
+	"astrum-scena dist check --require-form-key",
 	"astrum-scena dist check --root <dir>",
 	"astrum-scena images activate",
 	"astrum-scena images activate --recover",

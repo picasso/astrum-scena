@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { hasKeylessForm } from '../lib/built-site/contact-form.ts'
 import { type ContactStrings, mountContactForm } from '../lib/contact/form-client.ts'
 import { CONTACT_LIMITS } from '../lib/contact/schema.ts'
 import type { Teardown } from '../lib/page-lifecycle.ts'
@@ -140,6 +141,14 @@ describe('the server markup of the form', () => {
 	])('reserves the place of the widget only with a site key: "%s"', async (siteKey, name) => {
 		const html = await container.renderToString(ContactForm, { props: { ...PROPS, siteKey } })
 		expect(html).toContain(`<div class="${name}"></div>`)
+	})
+
+	it.each([
+		['test-key', false],
+		['', true],
+	])('is found by `dist check` only without a site key: "%s"', async (siteKey, found) => {
+		const html = await container.renderToString(ContactForm, { props: { ...PROPS, siteKey } })
+		expect(hasKeylessForm(html)).toBe(found)
 	})
 
 	it('never puts a submit that beats the script into the URL', () => {

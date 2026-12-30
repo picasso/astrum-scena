@@ -14,6 +14,7 @@ import {
 	WCAG_AA_NON_TEXT,
 	WCAG_AA_TEXT,
 } from '../theme/contrast.ts'
+import { dimensionTokenName } from '../theme/tokens.ts'
 
 // pure part of `astrum-scena check contrast`: the text of the site's theme reads on its background in
 // both themes. Only the values the theme file itself gives are read, so a pair whose token the core
@@ -85,6 +86,10 @@ function optionalPairs(tokens: ReadonlyMap<string, string>, theme: Theme): Contr
 		}
 		pairs.push(button, { ...button, shade: BUTTON_HOVER_SHADE })
 	}
+	// the chips of the photo page, each drawn in the color of its dimension
+	for (const token of tokens.keys())
+		if (token.startsWith(dimensionTokenName('')))
+			pairs.push({ text: token, background: '--color-background' })
 	// without a backing the lines lie on whatever the page scrolls under them
 	if (tokens.has('--color-menu-button-bg'))
 		for (const over of MENU_BUTTON_GROUNDS)

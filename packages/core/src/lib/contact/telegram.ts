@@ -5,10 +5,11 @@ import type { ContactSubmission } from './schema.ts'
 
 const TELEGRAM_API = 'https://api.telegram.org'
 
-// no escaping needed: without parse_mode Telegram shows the text as is
-export function buildTelegramText(submission: ContactSubmission): string {
+// `host` tells the messages of several sites in one chat apart. No escaping needed: without parse_mode Telegram shows the text as is
+export function buildTelegramText(submission: ContactSubmission, host: string): string {
 	return [
 		`New contact message (${submission.locale})`,
+		`Site: ${host}`,
 		`Name: ${submission.name}`,
 		`Email: ${submission.email}`,
 		'',

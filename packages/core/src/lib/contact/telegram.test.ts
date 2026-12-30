@@ -19,10 +19,11 @@ const submission: ContactSubmission = {
 
 describe('buildTelegramText', () => {
 	it('includes name, email, locale and the raw message verbatim (plain text)', () => {
-		const text = buildTelegramText(submission)
+		const text = buildTelegramText(submission, 'photos.example')
 		expect(text).toContain('Jane')
 		expect(text).toContain('jane@example.com')
 		expect(text).toContain('(ru)')
+		expect(text).toContain('Site: photos.example\n')
 		// markdown-like characters are kept literally — no parse_mode, so no escaping games.
 		expect(text).toContain('Hello *world* [link]')
 	})
@@ -122,7 +123,7 @@ it.each(['M', 'Ж', '😀'])(
 			unit.repeat(Math.floor(available / byteLength(unit))) +
 			'x'.repeat(available % byteLength(unit))
 		const accepted = contactSubmissionSchema.parse({ ...base, message })
-		const text = buildTelegramText(accepted)
+		const text = buildTelegramText(accepted, 'photos.example')
 		expect(text.length).toBeLessThan(4096)
 		expect(text.endsWith(message)).toBe(true)
 		expect(contactSubmissionSchema.safeParse({ ...base, message: message + 'x' }).success).toBe(

@@ -44,11 +44,12 @@ function writeFiles(root: string, files: Readonly<Record<string, string>>): void
 // a site without content, so without the CSS of an album layout, and a build of it that passes every
 // check, its `_redirects` made of the rules in `public/` as the build makes it
 let builtSites = 0
-async function builtSite(redirects?: string): Promise<string> {
+async function builtSite(redirects?: string, planned?: string[]): Promise<string> {
 	const root = path.join(scratch, `built-site-${builtSites++}`)
 	const base = buildSiteConfig()
 	const config = buildSiteConfig({
 		origin: ORIGIN,
+		...(planned ? { addresses: { ...base.addresses, planned } } : {}),
 		content: contentConfig(['en', 'ru'], 'en'),
 		images: {
 			...base.images,
@@ -239,6 +240,52 @@ describe('dist check', () => {
 			'dist check FAIL (dist, 1):',
 			'  - seo: _redirects sends /old/ to /en/gone/, which is not built',
 		])
+	})
+
+	it('lets the links to a planned section pass, and warns where no page links to it', async () => {
+		const check = async (planned?: string[]) => {
+			const root = await builtSite(undefined, planned)
+			const file = path.join(root, 'dist/en/contacts/index.html')
+			const link = '<a href="/en/tours/north/">Tours</a></body>'
+			writeFileSync(file, readFileSync(file, 'utf8').replace('</body>', link))
+			return runAstrumScena(root, ['dist', 'check'])
+		}
+		const planned = await check(['/{lang}/tours/'])
+		expect(planned.status, planned.stderr).toBe(0)
+		expect(planned.stderr.trimEnd()).toBe(
+			'warn  seo: no page links to /ru/tours/ of addresses.planned',
+		)
+		const broken = await check()
+		expect(broken.status).toBe(1)
+		expect(broken.stderr).toContain('links to /en/tours/north/, which is not built')
+	})
+
+	it('warns about a form without a Turnstile key, and fails when the key is required', async () => {
+		const root = await builtSite()
+		const file = path.join(root, 'dist/en/contacts/index.html')
+		const html = readFileSync(file, 'utf8')
+		const form = (key: string) =>
+			html.replace(
+				'</body>',
+				`<form class="contact-form" data-locale="en" ${key}></form></body>`,
+			)
+		const check = async (key: string, ...options: string[]) => {
+			writeFileSync(file, form(key))
+			return runAstrumScena(root, ['dist', 'check', ...options])
+		}
+		const problem =
+			'form: en/contacts/index.html built without PUBLIC_TURNSTILE_SITE_KEY, so the form rejects every message'
+		for (const keyless of ['data-site-key=""', 'data-site-key']) {
+			const warned = await check(keyless)
+			expect(warned.status, warned.stderr).toBe(0)
+			expect(warned.stderr).toContain(`warn  ${problem}`)
+			const failed = await check(keyless, '--require-form-key')
+			expect(failed.status).toBe(1)
+			expect(failed.stderr).toContain(`  - ${problem}`)
+		}
+		const keyed = await check('data-site-key="0x4"', '--require-form-key')
+		expect(keyed.status, keyed.stderr).toBe(0)
+		expect(keyed.stderr).toBe('')
 	})
 
 	const LAYOUT = buildSiteConfig().album.layout

@@ -146,6 +146,11 @@ export const menuSchema = z
 			.union([z.literal('off'), z.number().min(0).max(1)])
 			.default(0.9)
 			.meta({ description: 'The opacity of the stuck bar, or `off`; needs `sticky: on`.' }),
+		// optional rather than defaulted: a new key would change the lock of every site
+		logoFade: z.enum(['off', 'on']).optional().meta({
+			description:
+				'Whether the logo, or the section icon in its place, fades as the page scrolls; `on` when left out.',
+		}),
 		// the current section's icon in the logo slot (legacy current_icon); icons come from
 		// `menu.items[].icon`
 		sectionIcon: z.enum(['off', 'on']).default('on').meta({

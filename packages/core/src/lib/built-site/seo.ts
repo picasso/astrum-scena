@@ -31,12 +31,20 @@ export type SeoInput = {
 	// the published and unlisted routes of the content (buildRedirectRouteSets)
 	published: ReadonlySet<string>
 	unlisted: ReadonlySet<string>
+	// the addresses of `addresses.planned` in every locale: a link to one, or under it, may lead nowhere
+	planned?: readonly string[]
 	webStatement: string
 	socialImage?: string
 	publicDir: string
 }
 
-export type SeoReport = { indexed: number; emitted: number; violations: string[] }
+export type SeoReport = {
+	indexed: number
+	emitted: number
+	violations: string[]
+	// what fails nothing
+	warnings: string[]
+}
 
 export const SITEMAP_INDEX = 'sitemap-index.xml'
 const SITEMAP_PATH = /^\/sitemap-\d+\.xml$/
@@ -339,6 +347,14 @@ export function seoViolations(dist: string, input: SeoInput): SeoReport {
 		if (!isFile(path.join(dist, page)))
 			violations.push(`dist lacks the not-found page /${page}`)
 
+	// a built address excuses nothing any more, so the broken links under it show at once
+	const planned = input.planned ?? []
+	const awaited = planned.filter((address) => !emitted.has(address))
+	const linked = new Set<string>()
+	for (const address of planned)
+		if (emitted.has(address))
+			violations.push(`${address} is built; remove it from addresses.planned of site.yaml`)
+
 	violations.push(...routeSetIssues(indexed, emitted, input))
 	for (const [route, html] of pages) {
 		const named = (issues: string[]) => issues.map((issue) => `${route}: ${issue}`)
@@ -357,7 +373,10 @@ export function seoViolations(dist: string, input: SeoInput): SeoReport {
 			// the root redirect answers it
 			if (reference === '/' && root !== undefined) continue
 			if (reference.endsWith('/')) {
-				if (!emitted.has(reference))
+				if (emitted.has(reference)) continue
+				const owners = awaited.filter((address) => reference.startsWith(address))
+				for (const address of owners) linked.add(address)
+				if (owners.length === 0)
 					violations.push(`${route}: links to ${reference}, which is not built`)
 			} else if (!isFile(path.join(dist, reference))) {
 				violations.push(`${route}: loads ${reference}, which is not in dist`)
@@ -381,5 +400,8 @@ export function seoViolations(dist: string, input: SeoInput): SeoReport {
 		if (!isFile(path.join(dist, input.socialImage)))
 			violations.push(`the social image ${input.socialImage} is not in dist`)
 	}
-	return { indexed: indexed.size, emitted: emitted.size, violations }
+	const warnings = awaited
+		.filter((address) => !linked.has(address))
+		.map((address) => `no page links to ${address} of addresses.planned`)
+	return { indexed: indexed.size, emitted: emitted.size, violations, warnings }
 }

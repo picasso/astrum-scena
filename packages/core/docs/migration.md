@@ -90,8 +90,9 @@ import fails on another and names the photo and the slug.
 `media.adapter` is the media library plugin, `zu-media` or `wp-media-folder`; it knows the folder
 taxonomy of the plugin (`zumedia-folders`, `wpmf-category`), which `media.taxonomy` overrides. A
 gallery links its folders by `albums`, `ids="folder:N"`, `randset` or `wpmf_folder_id`, and a gallery
-without attachment IDs shows the photos of its folders; `randset="true"` is listed as a dynamic gallery
-and not expanded. A folder is private by `privatePattern` on its name or, for `zu-media`, by its
+without attachment IDs shows the photos of its folders; `randset="true"`, a gallery of
+random photos, returns to its text as a `<Gallery>` that draws at random once `documentMedia` names it
+in `randomGalleries`, and is listed in the import report otherwise. A folder is private by `privatePattern` on its name or, for `zu-media`, by its
 termmeta `lock`; `inheritPrivacy: true` makes the folders under it private too, and the photos of a
 private folder are imported unlisted. The corpus keeps each article's post format: a format
 `postFormats` skips is left out and listed in the import report, one it does not name fails the
@@ -147,7 +148,9 @@ corpus, or from the source before `normalize --bootstrap`.
 4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,
    checks it against the site's schemas and writes `src/content` with the ownership sidecar. The
    first run bootstraps; a later one writes only with `--bootstrap`, and never over a file edited
-   since. `import --check` writes nothing.
+   since. A changed decision may add, rename or remove files: the import removes the files no decision
+   imports any more, names them, and only while none of the imported files is edited. `import --check`
+   writes nothing.
 5. **Match the masters.** `masters:match` proposes a clean master for each WordPress photo of the
    reconciliation directory, by name and image, and `masters:map` maps the masters the owner found
    by hand. Neither writes the master registry `data/images/masters.jsonl`, and `--tracked-output`
@@ -164,6 +167,23 @@ import wrote, the site is in its working mode: `src/content` is the one source, 
 says so and passes without comparing, and a translation is tracked by the core's
 `translatedFromDigest` marker instead of the import's digest. From then on the site edits its content
 directly; the migration data stays in the repository as a record, and the phase can be closed.
+
+### Keep the import untouched
+
+Before the first hand edit there is no reason for an imported file to differ from what the import wrote,
+and a difference is a mistake that the working mode would hide. `strictImport` makes it a failure:
+
+```yaml
+migration:
+    dataDir: migration/data
+    reportsDir: docs/migration
+    strictImport: true
+```
+
+After `astrum-scena config resolve`, `import --check` fails on every edited or missing file and names
+each, and the shared CI workflow runs it on every pull request, so the corpus and the data of the
+migration have to be in the repository. A correction goes into the corpus or the decisions, and
+`import --bootstrap` writes it. Remove the key, and resolve the lock, on the day the hand editing starts.
 
 ## Closing the phase
 
@@ -184,7 +204,7 @@ of the package name the lock and that step.
     drifted projection) is fixed where the check points, never by running `import`, which would
     publish. Repeat the check until it passes.
 
-2. Set `closed: true` in the section and resolve the lock:
+2. Set `closed: true` in the section, remove `strictImport` if it is still there, and resolve the lock:
 
     ```yaml
     migration:

@@ -1048,6 +1048,10 @@ const migrationSchema = z
 			description:
 				'The directory the migration writes its reports to: a path relative to the site root, without empty, `.` or `..` segments, other than `dataDir`.',
 		}),
+		strictImport: z.boolean().optional().meta({
+			description:
+				'`true` while every imported file must stay as the import wrote it: `astrum-scena-migrate-wp import --check` then fails on an edited or missing file and names each, and the CI of the site runs it. Remove the key to start editing the content by hand.',
+		}),
 		closed: z.boolean().optional().meta({
 			description:
 				'`true` closes the migration phase: the gates fail while the migration package or its skills are still installed, and its commands write nothing. Left out, the phase is open; the data and reports directories stay in the repository either way.',

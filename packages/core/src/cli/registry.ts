@@ -61,7 +61,7 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	},
 	contrast: {
 		contract:
-			'the body text, links, footer text and the optional colors the theme sets reach 4.5:1 on their background in both themes, the lines of the menu button 3:1 on the backing the theme gives them',
+			'the body text, links, footer text, the chips of the taxonomy dimensions and the optional colors the theme sets reach 4.5:1 on their background in both themes, the lines of the menu button 3:1 on the backing the theme gives them',
 		writer: OWNER,
 	},
 	'css-layers': {
@@ -109,7 +109,7 @@ export const CONTRACTS: Record<Gate, { contract: string; writer: string }> = {
 	},
 	'core-version': {
 		contract:
-			"the site's workflows run site.yml of the installed core, which CI installs from the lockfile, and its extensions are at its version",
+			"the site's workflows run site.yml of the installed core, which CI installs from the lockfile and whose commit the pinned SHA is, and its extensions are at its version",
 		writer: OWNER,
 	},
 	// the weights themselves need a build, so `dist check` compares them
@@ -297,8 +297,8 @@ export const COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'dist check',
 		summary:
-			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host, the core classes in its CSS and the page budget; a rule of public/_redirects that breaks the redirect contract only warns',
-		options: [...SITE_OPTIONS, DIST_OPTION],
+			'check the built site: sitemap and page metadata, the selected CSS variants, _headers, the image host, the core classes in its CSS and the page budget; a rule of public/_redirects that breaks the redirect contract only warns, and so does a contact form without a Turnstile key unless --require-form-key is given',
+		options: [...SITE_OPTIONS, DIST_OPTION, '--require-form-key'],
 	},
 	{
 		name: 'dist budget',
@@ -380,6 +380,8 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 		'Writes nothing and fails when a document or a body URL has no entry in the ledger; a stale digest only warns, and a site without a ledger passes.',
 	'--dist':
 		'The directory of the built site, from the site root; `dist` by default. A missing directory fails.',
+	'--require-form-key':
+		'Fails when a contact form was built without `PUBLIC_TURNSTILE_SITE_KEY`; without the option it only warns. The CI of a site it deploys gives it.',
 	'--origin':
 		'The origin of another deployment of the same site to check, such as `https://<hash>.<project>.pages.dev`; `origin` of the site config by default. The URLs of the sitemap are asked for on it.',
 	'--www':

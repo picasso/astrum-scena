@@ -8,7 +8,8 @@ import { type CliContext, trees } from '../context.ts'
 import { checkThemeContrast, CONTRAST_PAIRS, describePair, minimumOf, THEMES } from '../contrast.ts'
 import { sitePath } from '../trees.ts'
 
-// the body text, the links, the footer text and the optional colors the site's theme sets read on
+// the body text, the links, the footer text, the chips of the taxonomy dimensions and the optional
+// colors the site's theme sets read on
 // their background in the dark and the light theme (WCAG AA, 4.5:1;
 // 3:1 for the lines of the menu button on their backing). A pair the owner accepted is named and does not fail;
 // a record whose pair now passes only warns

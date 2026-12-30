@@ -92,6 +92,7 @@ const hasSectionIcon = Boolean(iconSvg)
 // the bar pins on scroll at lg and up; the fade and the icon/logo swap need to know when it is pinned,
 // which the sentinel and IntersectionObserver below detect
 const sticky = site.menu.sticky === 'on'
+const logoFade = site.menu.logoFade !== 'off'
 // stickyFade (0..1) is the pinned bar's own opacity, passed as --sticky-opacity
 const stickyOpacity = sticky && site.menu.stickyFade !== 'off' ? site.menu.stickyFade : null
 const stickyFade = stickyOpacity !== null
@@ -149,7 +150,9 @@ const menuLocaleSwitch = localeNeutral
 					class:list={[
 						'site-header__logo',
 						// swap lays icon and logo out in one grid cell and fades only the icon (site-header.css)
-						slotMode !== 'swap' && ['scroll-fade-logo', 'inline-flex', 'items-center'],
+						slotMode !== 'swap' && ['inline-flex', 'items-center'],
+						slotMode !== 'swap' && logoFade && 'scroll-fade-logo',
+						!logoFade && 'site-header__logo--steady',
 						`site-header__logo--${slotMode}`,
 					]}
 					style={logoAvailable ? `--logo-scale:${logoScale}` : undefined}

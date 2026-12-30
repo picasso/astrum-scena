@@ -225,6 +225,10 @@
 			"declaration": "LegacyLinkExtraction & { value: string; emittedLinkOccurrences: number; restore: (value: string) => string; }",
 			"kind": "type"
 		},
+		"RECT_MIN_ASPECT": {
+			"declaration": "number",
+			"kind": "value"
+		},
 		"RegistryRow": {
 			"declaration": "z.infer<typeof registryRowSchema>",
 			"kind": "type"

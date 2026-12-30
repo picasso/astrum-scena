@@ -28,7 +28,8 @@ type PagesContext = { request: Request; next: () => Promise<Response> }
 export const onRequest = ({ request, next }: PagesContext) => guardApiHost(request, next)
 ```
 
-The core stores no message: the handler passes it to the Telegram bot and answers. The message then
+The core stores no message: the handler passes it to the Telegram bot, with the host of the site it was
+sent from, and answers. The message then
 stays in the Telegram chat until someone deletes it there, so how long it is kept is the site's
 decision. The site states that period in its [privacy page](customization.md#3-content-dictionaries-and-legal-texts),
 which the form links to (`/{locale}/privacy/`), and deletes old messages by hand

@@ -64,6 +64,7 @@ describe('seoViolations', () => {
 				indexed: 5,
 				emitted: 8,
 				violations: [],
+				warnings: [],
 			}),
 		)
 	})
@@ -248,6 +249,32 @@ describe('seoViolations', () => {
 			'/en/: links to /en/articles/gone/, which is not built',
 			'/en/: loads /media/a.webp, which is not in dist',
 		])
+	})
+
+	it('lets a link lead to a planned address and under it, and nowhere else', () => {
+		const body =
+			'<a href="/en/tours/">x</a><a href="/en/tours/alps/#top">y</a><a href="/en/toursday/">z</a><img src="/en/tours/a.webp">'
+		const files = cleanSite({ 'en/index.html': page('/en/', { body }) })
+		expect(violations(files, { planned: ['/en/tours/'] })).toEqual([
+			'/en/: links to /en/toursday/, which is not built',
+			'/en/: loads /en/tours/a.webp, which is not in dist',
+		])
+	})
+
+	it('names a planned address once it is built, with the links under it that lead nowhere', () => {
+		const body = '<a href="/en/articles/tide/gone/">x</a>'
+		const files = cleanSite({ 'en/index.html': page('/en/', { body }) })
+		expect(violations(files, { planned: ['/en/articles/tide/'] })).toEqual([
+			'/en/articles/tide/ is built; remove it from addresses.planned of site.yaml',
+			'/en/: links to /en/articles/tide/gone/, which is not built',
+		])
+	})
+
+	it('only warns of a planned address no page links to', () => {
+		const report = withDist(cleanSite(), (dist) =>
+			seoViolations(dist, { ...SEO_INPUT, publicDir: dist, planned: ['/en/tours/'] }),
+		)
+		expect(report.warnings).toEqual(['no page links to /en/tours/ of addresses.planned'])
 	})
 
 	it('names a root rule that is not first or not alone, and a redirect off a listed or unbuilt route', () => {

@@ -6,6 +6,9 @@ import { KEBAB_CASE_PATTERN } from './kebab-case.ts'
 
 export const DEFAULT_ALBUMS_SEGMENT = 'portfolio'
 
+// a page or a section of the site by its template, down to its own trailing slash
+const PLANNED_ADDRESS = /^\/\{lang\}\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)+$/
+
 export const addressesSchema = z
 	.object({
 		localePrefix: z.boolean().default(true).meta({
@@ -19,6 +22,22 @@ export const addressesSchema = z
 			.meta({
 				description:
 					"The path segment of the album section, its albums and photos: `albums` serves `/{locale}/albums/<album>/<photo>/`. A menu item names the same segment; the section's heading is the dictionary's `nav.portfolio`. Choose it before the launch: the core writes no redirects from the old addresses.",
+			}),
+		// optional rather than defaulted, so the lock of a site without the list has no key
+		planned: z
+			.array(
+				z.string().regex(PLANNED_ADDRESS, {
+					message: 'expected a template of a section such as `/{lang}/tours/`',
+				}),
+			)
+			.min(1)
+			.refine((addresses) => new Set(addresses).size === addresses.length, {
+				message: 'addresses.planned must not repeat an address',
+			})
+			.optional()
+			.meta({
+				description:
+					'The sections and pages the site does not have yet, as `/{lang}/tours/` templates. `astrum-scena dist check` lets a link to one, or to a page under it, pass although it is not built; a visitor who follows the link gets the not-found page. Once the address is built the check fails until its entry is removed.',
 			}),
 	})
 	.strict()

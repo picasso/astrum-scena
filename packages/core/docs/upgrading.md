@@ -25,7 +25,9 @@ from the oldest to the newest, and finish each before the next:
    core, not from the target.
 4. Re-pin the core's reusable CI workflow to the commit of this version
    (`uses: …/site.yml@<sha> # v<version>`): [`check core-version`](reference/cli.md#check-core-version)
-   fails until the reference names the installed core ([CI](tooling.md#ci)).
+   fails until the reference names the installed core and, in CI, its commit. The commit is in
+   `node_modules/@picasso-ai/astrum-scena/dist/build-commit`; the release tag may point to another
+   ([CI](tooling.md#ci)).
 5. Run each **Verify** step, then `pnpm exec astrum-scena config resolve` and
    `pnpm exec astrum-scena install` ([below](#after-every-upgrade)), `pnpm exec astrum-scena check`
    and `astro build`, and commit.
@@ -34,6 +36,14 @@ from the oldest to the newest, and finish each before the next:
 A transition never needs the image pipeline run again unless its entry says so: the shape of a file
 changes without re-encoding the derivatives. A writer run from another version than its entry names
 may write a different form, which the next section does not expect.
+
+## A migration in progress
+
+A corpus written by `astrum-scena-migrate-wp normalize` before `0.14.5` does not say which entries the
+old site showed only with a password, so `decisions:draft` proposes them as published. Look for posts
+with a `post_password` in the WordPress export: leave them out in the decisions, or add
+`"protected": true` to their rows of the corpus. Running `normalize --bootstrap` again marks them too,
+but it writes the corpus anew, without the corrections made in it by hand.
 
 ## A release younger than a day
 

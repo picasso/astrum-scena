@@ -224,6 +224,19 @@ describe('SiteHeader desktop top-menu', () => {
 		const icon = logoLink(await renderHeader('/en/portfolio/'))
 		expect(icon).toContain('site-header__logo--icon')
 		expect(icon).toContain('scroll-fade-logo')
+		expect(icon).not.toContain('site-header__logo--steady')
+		for (const sectionIconSwap of ['on', 'off'] as const) {
+			config.site.menu = {
+				...menu,
+				sectionIcon: 'on',
+				sectionIconSwap,
+				sticky: 'on',
+				logoFade: 'off',
+			}
+			const steady = logoLink(await renderHeader('/en/portfolio/'))
+			expect(steady).toContain('site-header__logo--steady')
+			expect(steady).not.toContain('scroll-fade-logo')
+		}
 		config.site.menu = menu
 	})
 

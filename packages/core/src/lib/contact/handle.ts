@@ -125,7 +125,7 @@ export async function handleContact(
 	const delivered = await sendTelegramMessage({
 		botToken: env.telegramBotToken,
 		chatId: env.telegramChatId,
-		text: buildTelegramText(submission),
+		text: buildTelegramText(submission, requestUrl.host),
 		apiBase: env.telegramApiBase,
 		fetch: deps.fetch,
 		timeoutMs: deps.telegramTimeoutMs,
