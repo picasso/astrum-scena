@@ -2,7 +2,7 @@ import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 
 import { computeConfigDigest, type ImageConfig } from '../../lib/images/build/config.ts'
-import type { Manifest, PhotoManifestEntry } from '../../lib/images/manifest.ts'
+import type { Derivative, Manifest, PhotoManifestEntry } from '../../lib/images/manifest.ts'
 import type { RegistryRow } from '../../lib/images/masters-registry.ts'
 import {
 	IMAGE_RELEASES_RELATIVE_PATH,
@@ -15,11 +15,11 @@ import { sha256File } from './master-index.ts'
 import {
 	describeError,
 	isNoMasterError,
+	isUndecided,
 	masterRequestFromSource,
 	type MasterStore,
 	type ResolvedMaster,
 	resolveMaster,
-	type SourceResolveError,
 } from './source-resolver.ts'
 
 // decides, before anything is encoded or written, what a new release does with each photo: encodes it,
@@ -40,7 +40,7 @@ export type PhotoPlan = { photo: ContentPhoto } & (
 )
 
 // undefined on a site that has activated no release yet
-function activeManifest(root: string): Manifest | undefined {
+export function activeManifest(root: string): Manifest | undefined {
 	try {
 		const { descriptor } = loadReleaseDescriptor(root)
 		return descriptor.active ? descriptor.manifest : undefined
@@ -53,9 +53,16 @@ function activeManifest(root: string): Manifest | undefined {
 	}
 }
 
+// own keys only: `constructor` is a valid photo id
+export const releaseEntry = (
+	manifest: Manifest | undefined,
+	photoId: string,
+): PhotoManifestEntry | undefined =>
+	manifest && Object.hasOwn(manifest.photos, photoId) ? manifest.photos[photoId] : undefined
+
 // where files of the active release may lie locally: any cache release, since a key names its bytes,
 // and the media directory of a site that serves its images itself
-async function derivativeDirectories(root: string, config: ImageConfig): Promise<string[]> {
+export async function derivativeDirectories(root: string, config: ImageConfig): Promise<string[]> {
 	const releases = path.join(root, IMAGE_RELEASES_RELATIVE_PATH)
 	const entries = await readdir(releases, { withFileTypes: true }).catch(() => [])
 	return [
@@ -77,31 +84,31 @@ async function hasBytes(file: string, byteSize: number, sha256: string): Promise
 	}
 }
 
+// an intact local copy of a derivative
+export async function findDerivative(
+	{ objectKey, byteSize, sha256 }: Derivative,
+	directories: readonly string[],
+): Promise<string | undefined> {
+	for (const directory of directories) {
+		const candidate = path.join(directory, objectKey)
+		if (await hasBytes(candidate, byteSize, sha256)) return candidate
+	}
+	return undefined
+}
+
 // every file of the entry with its bytes verified, or undefined when one has no intact local copy
 async function findCarriedFiles(
 	entry: PhotoManifestEntry,
 	directories: readonly string[],
 ): Promise<CarriedFile[] | undefined> {
 	const files: CarriedFile[] = []
-	for (const { objectKey, byteSize, sha256 } of entry.derivatives) {
-		let source: string | undefined
-		for (const directory of directories) {
-			const candidate = path.join(directory, objectKey)
-			if (await hasBytes(candidate, byteSize, sha256)) {
-				source = candidate
-				break
-			}
-		}
+	for (const derivative of entry.derivatives) {
+		const source = await findDerivative(derivative, directories)
 		if (source === undefined) return undefined
-		files.push({ objectKey, source })
+		files.push({ objectKey: derivative.objectKey, source })
 	}
 	return files
 }
-
-// a row without a master is the owner's decision, or the lack of one yet; any other failure means a
-// known master changed or is gone
-const isUndecided = (error: SourceResolveError): boolean =>
-	error.code === 'not-resolvable' || error.code === 'registry-miss'
 
 const listed = (title: string, lines: readonly string[]): string[] =>
 	lines.length === 0 ? [] : [title, ...lines.map((line) => `  - ${line}`)]
@@ -123,9 +130,7 @@ export async function planRelease(options: {
 	const notCarried: string[] = []
 	const withoutPicture: string[] = []
 	for (const photo of photos) {
-		// own keys only: `constructor` is a valid photo id
-		const entry =
-			active && Object.hasOwn(active.photos, photo.id) ? active.photos[photo.id] : undefined
+		const entry = releaseEntry(active, photo.id)
 		let master: ResolvedMaster
 		try {
 			master = await resolveMaster(masterRequestFromSource(photo.id, photo.data), {

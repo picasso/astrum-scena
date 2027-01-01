@@ -11,6 +11,8 @@ import type { RegistryRow } from '../../lib/images/masters-registry.ts'
 import { masterBytes, sha256 } from './__fixtures__/index.ts'
 import {
 	describeError,
+	fileUnder,
+	isNoMasterError,
 	type MasterRequest,
 	masterRequestFromSource,
 	type MasterStore,
@@ -218,6 +220,17 @@ describe('resolveMaster', () => {
 		} finally {
 			await chmod(copy, 0o644)
 		}
+	})
+
+	it('tells a file that cannot be read from one that is not there', async () => {
+		// a link to itself fails to open for every user, root included
+		await symlink('loop.jpg', path.join(fallbackRoot, 'loop.jpg'))
+		const error = await fileUnder(fallbackRoot, 'loop.jpg').catch((caught: unknown) => caught)
+		expect(isNoMasterError(error)).toBe(true)
+		expect(describeError(error)).toBe('[missing-master] file "loop.jpg" cannot be read')
+		// no such file, and a file where a folder is named
+		for (const absent of ['gone.jpg', '2020/05/copy.jpg/x.jpg'])
+			expect(await fileUnder(fallbackRoot, absent)).toBeUndefined()
 	})
 
 	it('asks for the fallback root only when a row needs it', async () => {

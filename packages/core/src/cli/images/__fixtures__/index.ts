@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+	appendFileSync,
+	cpSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 
@@ -32,6 +40,16 @@ export function makeImageSite(scratch: string, name = 'site'): ImageSite {
 	mkdirSync(path.dirname(path.join(site, MASTERS_REGISTRY_PATH)), { recursive: true })
 	writeFileSync(path.join(site, MASTERS_REGISTRY_PATH), JSONL_HEADER)
 	return { site, masters, fallback }
+}
+
+// the same site without the photos of the demo and without an active release
+export function makeEmptyImageSite(scratch: string, name: string): ImageSite {
+	const fixture = makeImageSite(scratch, name)
+	const photos = path.join(fixture.site, 'src/content/photos')
+	for (const file of readdirSync(photos)) rmSync(path.join(photos, file))
+	rmSync(path.join(fixture.site, 'public/media'), { recursive: true, force: true })
+	rmSync(path.join(fixture.site, 'src/generated/images-release.json'))
+	return fixture
 }
 
 export type MasterSpec = {

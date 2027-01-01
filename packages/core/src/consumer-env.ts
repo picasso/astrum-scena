@@ -55,6 +55,11 @@ export const CONSUMER_ENV = {
 		description:
 			"The directory of the fallback copies, outside the site, from which the image commands cut a photo whose registry row has the status `fallback` or `later`; optional. The command's `--fallback` option or the site's `.env` may give it instead.",
 	},
+	IMAGES_IDENTIFY_ROOT: {
+		scope: 'public',
+		description:
+			"The directory of the photo matching tool, outside the site, where `photos identify` runs `pnpm identify --request <file> --result <file>`; only that command needs it. The process environment or the site's `.env` gives it.",
+	},
 	R2_IMAGES_ACCOUNT_ID: {
 		scope: 'public',
 		description:

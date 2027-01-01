@@ -14,6 +14,7 @@ import {
 	releaseManifestPath,
 } from '../../../lib/images/release.ts'
 import { type CliContext, flagOption, stringOption } from '../../context.ts'
+import { pendingPhotos } from '../../photos/pending.ts'
 import { assertCacheWithinRoot, imagesCacheDir } from '../cache-path.ts'
 import { contentPhotoIds, photoPlaceId, readContentPhoto } from '../content-photos.ts'
 import { resolveExternalRoots } from '../external-roots.ts'
@@ -23,6 +24,7 @@ import { createRightsWriter, readMasterGps } from '../metadata.ts'
 import { loadPlaceGpsBounds } from '../place-gps-bounds.ts'
 import { swapRelease } from '../release-fs.ts'
 import { IDENTIFY_COMMAND, type PhotoPlan, planRelease } from '../release-plan.ts'
+import type { MasterStore } from '../source-resolver.ts'
 import { validateCandidateRelease } from '../validate-candidate.ts'
 import { openMasters, releaseOption, runImageCommand } from './image-command.ts'
 
@@ -63,23 +65,19 @@ function assertPhotoIds(ids: readonly string[]): void {
 	}
 }
 
-// the photos that still wait for a master, by what the release did with them
-function unfinishedLines(plans: readonly PhotoPlan[]): string[] {
+// the photos without a master now, by what the release did with them
+function withoutMasterLines(plans: readonly PhotoPlan[]): string[] {
 	const kept: string[] = []
 	const skipped: string[] = []
-	const temporary: string[] = []
 	for (const plan of plans) {
 		if (plan.action === 'keep') kept.push(`    ${plan.photo.id}: ${plan.reason}`)
 		else if (plan.action === 'skip') skipped.push(`    ${plan.photo.id}: ${plan.reason}`)
-		else if (plan.master.temporary) temporary.push(`    ${plan.photo.id}`)
 	}
 	const group = (title: string, lines: string[]) => (lines.length > 0 ? [title, ...lines] : [])
-	const lines = [
+	return [
 		...group('  kept from the active release, the master changed or is gone:', kept),
 		...group('  drafts left out, no master:', skipped),
-		...group('  temporary, cut from a fallback copy:', temporary),
 	]
-	return lines.length > 0 ? [...lines, `  run ${IDENTIFY_COMMAND} to match their masters`] : []
 }
 
 export function imagesBuild(context: CliContext): Promise<number> {
@@ -91,7 +89,6 @@ export function imagesBuild(context: CliContext): Promise<number> {
 		assertPhotoIds(photoIds)
 
 		const config = loadImageConfig(root)
-		const registry = await loadMastersRegistry(root)
 		const bounds = await loadPlaceGpsBounds(root)
 		const places = bounds === undefined ? [] : await loadPlacesConfig(root)
 		const resolveWatermark = createWatermarkResolver({ config, siteRoot: root })
@@ -102,12 +99,14 @@ export function imagesBuild(context: CliContext): Promise<number> {
 		const photos: Manifest['photos'] = {}
 		const warnings: string[] = []
 		let plans: PhotoPlan[] = []
+		let masters: MasterStore | undefined
 
 		// a concurrent build or sync fails fast, and an abandoned lease is recoverable
 		await withLock(imagesCacheDir(root), async () => {
 			for (const dir of [releaseDir, stagingDir, backupDir])
 				await assertCacheWithinRoot(dir, root)
-			const masters = await openMasters(context, roots)
+			const registry = await loadMastersRegistry(root)
+			masters = await openMasters(context, roots)
 			plans = await planRelease({
 				root,
 				config,
@@ -182,7 +181,12 @@ export function imagesBuild(context: CliContext): Promise<number> {
 		context.out(`  unchanged:   ${entries.length - encoded}`)
 		context.out(`  derivatives: ${derivativeCount}`)
 		context.out(`  output:      ${IMAGE_RELEASES_RELATIVE_PATH}/${releaseId}/`)
-		for (const line of unfinishedLines(plans)) context.out(line)
+		const waiting = [
+			...withoutMasterLines(plans),
+			...(await pendingPhotos(context, masters)).lines,
+		]
+		for (const line of waiting) context.out(line)
+		if (waiting.length > 0) context.out(`  run ${IDENTIFY_COMMAND} to match their masters`)
 		for (const warning of warnings) context.out(`  warning:     ${warning}`)
 		return 0
 	})

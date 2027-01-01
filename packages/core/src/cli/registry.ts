@@ -207,6 +207,21 @@ export const IMAGE_COMMANDS: readonly CommandSpec[] = [
 	},
 ]
 
+export const PHOTO_COMMANDS: readonly CommandSpec[] = [
+	{
+		name: 'photos identify',
+		summary:
+			'hand the photos to the matching tool of IMAGES_IDENTIFY_ROOT, then carry its decisions from data/images/photo-matches.json into the master registry',
+		options: [...SITE_OPTIONS, MASTERS_OPTION, FALLBACK_OPTION],
+	},
+	{
+		name: 'photos pending',
+		summary:
+			'list the temporary photos, those whose master changed or is gone and those without a picture; advisory, always exits 0',
+		options: [...SITE_OPTIONS, MASTERS_OPTION, FALLBACK_OPTION],
+	},
+]
+
 const KEY_OPTION = '--key <key>'
 const DATE_OPTION = '--date <yyyy-mm-dd>'
 
@@ -346,6 +361,7 @@ export const COMMANDS: readonly CommandSpec[] = [
 		options: SITE_OPTIONS,
 	})),
 	...IMAGE_COMMANDS,
+	...PHOTO_COMMANDS,
 	...CONTENT_COMMANDS,
 ]
 
@@ -361,7 +377,7 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--masters':
 		"The directory of the photo masters, each found in it by its sha256; `IMAGES_MASTERS_ROOT` from the environment or the site's `.env` by default.",
 	'--fallback':
-		'The directory of the fallback copies, needed only by the registry rows with the status `fallback` or `later`; `IMAGES_FALLBACK_ROOT` by default.',
+		'The directory of the fallback copies, needed by the image commands only for the registry rows with the status `fallback` or `later`, and by `photos identify` for every row with a `fallback` path whose status is neither `matched` nor `excluded`; `IMAGES_FALLBACK_ROOT` by default.',
 	'--release':
 		'The id of a release under `.cache/images/releases/`. `images build` writes it (the UTC time by default); `images activate` (unless `--recover` or `--redigest`), `images sync` and `images ladder-report` require it; `images check-derivatives` and `images check-live` read the release of the active descriptor without it, `images preview` takes the release cut last, and `images prune` then counts only the objects the descriptor references.',
 	'--photos': 'A comma-separated list of photo ids to cut; every photo by default.',
@@ -476,6 +492,11 @@ export const usage = (): string =>
 		'',
 		'options of the images commands:',
 		...IMAGE_COMMANDS.map(
+			({ name, options }) => `  ${name.padEnd(COLUMN)} ${ownOptions(options)}`,
+		),
+		'',
+		'options of the photos commands:',
+		...PHOTO_COMMANDS.map(
 			({ name, options }) => `  ${name.padEnd(COLUMN)} ${ownOptions(options)}`,
 		),
 		'',

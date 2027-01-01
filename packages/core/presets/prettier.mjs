@@ -30,13 +30,18 @@ const CORE_AGENT_ROOT = '.claude/agents'
 // site only while its migration runs, so the preset names them and cannot read them from it
 const MIGRATION_SKILLS = ['import-wp']
 
-// the files the core's commands write and its gates compare byte for byte, which Prettier formats only
-// with a pragma they never carry: the config lock, pnpm's lockfile, and the stamped skills and agents
-// of the core and migrate-wp (a site's own skill is formatted); the Codex agents are TOML, which
-// Prettier skips. The paths match at any depth, since a workspace's config sits above the site root
+const PHOTO_MATCHES = '**/data/images/photo-matches.json'
+
+// the files no one formats by hand, which Prettier formats only with a pragma they never carry: those
+// the core's commands write and its gates compare byte for byte, pnpm's lockfile, and the decisions of
+// the photo matching tool, which only that tool writes. The core's are the config lock and the stamped
+// skills and agents of the core and migrate-wp (a site's own skill is formatted); the Codex agents are
+// TOML, which Prettier skips. The paths match at any depth, since a workspace's config sits above the
+// site root
 const coreWrittenFiles = [
 	'site.lock.yaml',
 	'pnpm-lock.yaml',
+	PHOTO_MATCHES,
 	...CORE_SKILL_ROOTS.flatMap((root) =>
 		[...packageEntries('../skills/', true), ...MIGRATION_SKILLS].map(
 			(skill) => `**/${root}/${skill}/**`,
@@ -62,6 +67,8 @@ export const astrumScenaPrettier = {
 		...(astroPlugin ? [{ files: '*.astro', options: { parser: 'astro' } }] : []),
 		{ files: '*.mdx', options: { useTabs: false } },
 		{ files: coreWrittenFiles, options: { requirePragma: true } },
+		// prettier's JSON parsers take every file as having the pragma, its YAML one reads the file for it
+		{ files: PHOTO_MATCHES, options: { parser: 'yaml' } },
 		// written as `JSON.stringify` with tabs prints it, every array on its own lines, whatever
 		// indentation and line ends a site extending the preset picks
 		{

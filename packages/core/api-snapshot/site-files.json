@@ -424,6 +424,157 @@
 		],
 		"type": "object"
 	},
+	"data/images/photo-matches.json": {
+		"additionalProperties": {},
+		"description": "The decisions on the masters of the photos. The photo matching tool writes them, `astrum-scena photos identify` carries them into the master registry; the core never writes the file.",
+		"properties": {
+			"photos": {
+				"description": "The decisions, one per photo; the keys are unique.",
+				"items": {
+					"oneOf": [
+						{
+							"additionalProperties": {},
+							"properties": {
+								"by": {
+									"description": "Who decided.",
+									"type": "string"
+								},
+								"decidedAt": {
+									"description": "When it was decided.",
+									"type": "string"
+								},
+								"file": {
+									"description": "The file, as a path under the masters root for `matched` and under the fallback root for `fallback`; only these two need it.",
+									"minLength": 1,
+									"type": "string",
+									"x-refinements": [
+										"33a5c1a7b274"
+									]
+								},
+								"height": {
+									"description": "The height of the file.",
+									"exclusiveMinimum": 0,
+									"maximum": 9007199254740991,
+									"type": "integer"
+								},
+								"hint": {
+									"description": "What is known of the archive version.",
+									"type": "string"
+								},
+								"key": {
+									"description": "The photo: its `legacyId`, or `photo:<id>` with the id of its registry row or, without a row, of the photo.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"sha256": {
+									"description": "The sha256 of the bytes of the file, written with it.",
+									"pattern": "^[0-9a-f]{64}$",
+									"type": "string"
+								},
+								"status": {
+									"description": "`matched`: the archive version is found; `fallback`: there is none, and the fallback copy stays; `later`: the copy stands in until the archive version is found; `skip`: the photo gets no master; `open`: not decided.",
+									"enum": [
+										"fallback",
+										"matched"
+									],
+									"type": "string"
+								},
+								"waitsFor": {
+									"description": "The original a web master is still to be made from, as a path under the masters root.",
+									"type": "string"
+								},
+								"width": {
+									"description": "The width of the file.",
+									"exclusiveMinimum": 0,
+									"maximum": 9007199254740991,
+									"type": "integer"
+								}
+							},
+							"required": [
+								"file",
+								"key",
+								"sha256",
+								"status"
+							],
+							"type": "object"
+						},
+						{
+							"additionalProperties": {},
+							"properties": {
+								"by": {
+									"description": "Who decided.",
+									"type": "string"
+								},
+								"decidedAt": {
+									"description": "When it was decided.",
+									"type": "string"
+								},
+								"height": {
+									"description": "The height of the file.",
+									"exclusiveMinimum": 0,
+									"maximum": 9007199254740991,
+									"type": "integer"
+								},
+								"hint": {
+									"description": "What is known of the archive version.",
+									"type": "string"
+								},
+								"key": {
+									"description": "The photo: its `legacyId`, or `photo:<id>` with the id of its registry row or, without a row, of the photo.",
+									"minLength": 1,
+									"type": "string"
+								},
+								"status": {
+									"description": "`matched`: the archive version is found; `fallback`: there is none, and the fallback copy stays; `later`: the copy stands in until the archive version is found; `skip`: the photo gets no master; `open`: not decided.",
+									"enum": [
+										"later",
+										"open",
+										"skip"
+									],
+									"type": "string"
+								},
+								"waitsFor": {
+									"description": "The original a web master is still to be made from, as a path under the masters root.",
+									"type": "string"
+								},
+								"width": {
+									"description": "The width of the file.",
+									"exclusiveMinimum": 0,
+									"maximum": 9007199254740991,
+									"type": "integer"
+								}
+							},
+							"required": [
+								"key",
+								"status"
+							],
+							"type": "object"
+						}
+					]
+				},
+				"type": "array"
+			},
+			"project": {
+				"description": "The site the decisions are of.",
+				"minLength": 1,
+				"type": "string"
+			},
+			"version": {
+				"const": 1,
+				"description": "The version of the file format.",
+				"type": "number"
+			}
+		},
+		"required": [
+			"photos",
+			"project",
+			"version"
+		],
+		"type": "object",
+		"x-refinements": [
+			"9acad58e1eab"
+		]
+	},
 	"data/images/publication-ledger.jsonl": {
 		"additionalProperties": false,
 		"description": "The publication ledger, one row per release `astrum-scena images sync` published, appended after a fully successful sync.",

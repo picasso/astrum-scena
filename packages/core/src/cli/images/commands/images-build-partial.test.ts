@@ -2,7 +2,6 @@ import {
 	appendFileSync,
 	existsSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
@@ -25,6 +24,7 @@ import {
 import { runAstrumScena } from '../../__fixtures__/index.ts'
 import {
 	type ImageSite,
+	makeEmptyImageSite,
 	makeImageSite,
 	masterBytes,
 	rootsOptions,
@@ -67,14 +67,7 @@ type Status = 'draft' | 'published'
 const photosDir = (site: ImageSite) => path.join(site.site, 'src/content/photos')
 const photoPath = (site: ImageSite, id: string) => path.join(photosDir(site), `${id}.yaml`)
 
-// a site of its own photos alone, with no active release
-function emptySite(name: string): ImageSite {
-	const site = makeImageSite(scratch, name)
-	for (const file of readdirSync(photosDir(site))) rmSync(path.join(photosDir(site), file))
-	rmSync(path.join(site.site, 'public/media'), { recursive: true, force: true })
-	rmSync(path.join(site.site, 'src/generated/images-release.json'))
-	return site
-}
+const emptySite = (name: string): ImageSite => makeEmptyImageSite(scratch, name)
 
 const addPhoto = (site: ImageSite, id: string, status: Status = 'published') =>
 	writeFileSync(photoPath(site, id), `status: ${status}\nlegacyId: wp:${id}\n`)
@@ -368,6 +361,22 @@ describe('images build with undecided photos', () => {
 		expect(second.stdout).not.toContain('temporary')
 		expect(manifestOf(site, 'second').photos.reef!.masterSha256).toBe(master)
 	}, 120_000)
+
+	it('leaves out only the draft whose fallback copy cannot be read', async () => {
+		const site = emptySite('unreadable-copy')
+		addPhoto(site, 'cliff')
+		addPhoto(site, 'reef', 'draft')
+		const cliff = matched('cliff.jpg', await addFile(site.masters, 'cliff.jpg', 300))
+		symlinkSync('reef.jpg', path.join(site.fallback, 'reef.jpg'))
+		writeRegistry(site, {
+			cliff,
+			reef: { ...without('later'), masterSha256: 'a'.repeat(64), fallback: 'reef.jpg' },
+		})
+		const result = await build(site, 'first')
+		expect(result.status, result.stderr).toBe(0)
+		expect(Object.keys(manifestOf(site, 'first').photos)).toEqual(['cliff'])
+		expect(result.stdout).toContain('reef: [missing-master] file "reef.jpg" cannot be read')
+	}, 60_000)
 
 	it('stops on a photo record with a broken identity', async () => {
 		const site = emptySite('broken-identity')

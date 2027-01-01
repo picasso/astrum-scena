@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import sharp, { type Metadata } from 'sharp'
 
-import { sourceIdentitySchema } from '../../lib/content/schemas.ts'
+import { type SourceIdentity, sourceIdentitySchema } from '../../lib/content/schemas.ts'
 import type { ImageConfig } from '../../lib/images/build/config.ts'
 import { planLadderWidths } from '../../lib/images/build/ladder.ts'
 import {
@@ -52,6 +52,11 @@ export const isSourceResolveError = (error: unknown): error is SourceResolveErro
 export const isNoMasterError = (error: unknown): error is SourceResolveError =>
 	hasCode(error, NO_MASTER_CODES)
 
+// a row without a master is the owner's decision, or the lack of one yet; any other failure means a
+// known master changed or is gone
+export const isUndecided = (error: SourceResolveError): boolean =>
+	error.code === 'not-resolvable' || error.code === 'registry-miss'
+
 // a resolver error reads `[code] message`
 export const describeError = (error: unknown): string =>
 	isSourceResolveError(error)
@@ -64,10 +69,10 @@ export const describeError = (error: unknown): string =>
 export type MasterRequest =
 	{ photoId: string; legacyId: string } | { photoId: string; sha256: string }
 
-// the request from a photo's flat identity: `legacyId` for a migrated photo, `sha256` with `master`
-// for a new one. A mixed or unpaired identity is rejected, not silently prioritized, since the
-// commands read the YAML directly, past the content collection's validation
-export function masterRequestFromSource(photoId: string, source: unknown): MasterRequest {
+// a photo's flat identity: `legacyId` for a migrated photo, `sha256` with `master` for a new one, or
+// none yet. A mixed or unpaired identity is rejected, not silently prioritized, since the commands
+// read the YAML directly, past the content collection's validation
+export function photoIdentity(photoId: string, source: unknown): SourceIdentity {
 	const parsed = sourceIdentitySchema.safeParse(source)
 	if (!parsed.success) {
 		throw sourceResolveError(
@@ -75,9 +80,13 @@ export function masterRequestFromSource(photoId: string, source: unknown): Maste
 			`content photo "${photoId}" has an invalid source (expected {legacyId} or {sha256, master})`,
 		)
 	}
-	if (parsed.data.legacyId !== undefined) return { photoId, legacyId: parsed.data.legacyId }
-	if (parsed.data.sha256 !== undefined && parsed.data.master !== undefined)
-		return { photoId, sha256: parsed.data.sha256 }
+	return parsed.data
+}
+
+export function masterRequestFromSource(photoId: string, source: unknown): MasterRequest {
+	const { legacyId, sha256 } = photoIdentity(photoId, source)
+	if (legacyId !== undefined) return { photoId, legacyId }
+	if (sha256 !== undefined) return { photoId, sha256 }
 	throw sourceResolveError(
 		'not-resolvable',
 		`content photo "${photoId}" has no pixel-master identity (expected {legacyId} or {sha256, master})`,
@@ -114,11 +123,13 @@ async function assertDirectory(root: string, names: string): Promise<void> {
 	if (!isDirectory) throw new Error(`the directory of ${names} does not exist`)
 }
 
+export const assertFallbackRoot = (root: string): Promise<void> =>
+	assertDirectory(root, `${FALLBACK_OPTION} or IMAGES_FALLBACK_ROOT`)
+
 export async function openMasterStore(roots: ExternalRoots): Promise<MasterStore> {
 	const mastersNames = `${MASTERS_OPTION} or IMAGES_MASTERS_ROOT`
 	await assertDirectory(roots.mastersRoot, mastersNames)
-	if (roots.fallbackRoot !== undefined)
-		await assertDirectory(roots.fallbackRoot, `${FALLBACK_OPTION} or IMAGES_FALLBACK_ROOT`)
+	if (roots.fallbackRoot !== undefined) await assertFallbackRoot(roots.fallbackRoot)
 	try {
 		return { ...roots, index: await indexMasters(roots.mastersRoot) }
 	} catch (error) {
@@ -180,6 +191,33 @@ function findArchiveMaster(filename: string, sha256: string, index: MasterIndex)
 		: sourceResolveError('missing-master', `master file "${filename}" not found by its sha256`)
 }
 
+// the file at a path relative to its root, undefined when there is none; a file that may be there but
+// cannot be read is an error
+export async function fileUnder(root: string, relativePath: string): Promise<string | undefined> {
+	const file = path.join(root, relativePath)
+	const isFile = await stat(file).then(
+		(stats) => stats.isFile(),
+		(cause: NodeJS.ErrnoException) => {
+			if (cause.code === 'ENOENT' || cause.code === 'ENOTDIR') return false
+			throw Object.assign(
+				sourceResolveError('missing-master', `file "${relativePath}" cannot be read`),
+				{ cause },
+			)
+		},
+	)
+	if (!isFile) return undefined
+	await assertInsideRoot(file, root)
+	return file
+}
+
+export const fallbackCopySha256 = (file: string, relativePath: string): Promise<string> =>
+	sha256File(file).catch((cause: unknown) => {
+		throw Object.assign(
+			sourceResolveError('missing-master', `fallback copy "${relativePath}" cannot be read`),
+			{ cause },
+		)
+	})
+
 async function findFallbackCopy(
 	relativePath: string,
 	sha256: string,
@@ -190,21 +228,10 @@ async function findFallbackCopy(
 			'missing-master',
 			`fallback copy "${relativePath}" needs ${FALLBACK_OPTION} or IMAGES_FALLBACK_ROOT`,
 		)
-	const file = path.join(fallbackRoot, relativePath)
-	const isFile = await stat(file).then(
-		(stats) => stats.isFile(),
-		() => false,
-	)
-	if (!isFile)
+	const file = await fileUnder(fallbackRoot, relativePath)
+	if (file === undefined)
 		throw sourceResolveError('missing-master', `fallback copy "${relativePath}" not found`)
-	await assertInsideRoot(file, fallbackRoot)
-	const actual = await sha256File(file).catch((cause: unknown) => {
-		throw Object.assign(
-			sourceResolveError('missing-master', `fallback copy "${relativePath}" cannot be read`),
-			{ cause },
-		)
-	})
-	if (actual !== sha256)
+	if ((await fallbackCopySha256(file, relativePath)) !== sha256)
 		throw sourceResolveError(
 			'hash-drift',
 			`sha256 of the fallback copy "${relativePath}" does not match the registry`,

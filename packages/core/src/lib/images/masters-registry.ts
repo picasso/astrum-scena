@@ -27,7 +27,8 @@ const WITHOUT_MASTER: readonly string[] = ['excluded', 'open'] satisfies MasterS
 // a row of a new master may be empty only under these
 const MAY_BE_EMPTY: readonly string[] = ['later', 'excluded', 'open'] satisfies MasterStatus[]
 
-const fallbackPathSchema = z
+// a file under one of the roots outside the site; no absolute path reaches Git
+export const relativePathSchema = z
 	.string()
 	.min(1)
 	.refine(
@@ -35,14 +36,13 @@ const fallbackPathSchema = z
 			!value.includes('\\') &&
 			!/^(?:\/|[A-Za-z]:)/.test(value) &&
 			value.split('/').every((segment) => !['', '.', '..'].includes(segment)),
-		'must be a path relative to the fallback root, with "/" separators',
+		'must be a path relative to its root, with "/" separators',
 	)
-	.nullable()
-	.optional()
-	.meta({
-		description:
-			'The path of the fallback copy under the fallback root, read for the statuses `fallback` and `later`.',
-	})
+
+const fallbackPathSchema = relativePathSchema.nullable().optional().meta({
+	description:
+		'The path of the fallback copy under the fallback root, read for the statuses `fallback` and `later`.',
+})
 
 export const legacyRegistryRowSchema = z
 	.looseObject({

@@ -16,6 +16,7 @@ import {
 	serializeImagePublicConfig,
 } from '../../lib/images/public-config.ts'
 import { loadDrafts } from '../../modules/drafts.ts'
+import { PHOTO_MATCHES_PATH } from '../photos/contract.ts'
 import {
 	AGENT_ROOTS,
 	filesUnder,
@@ -110,6 +111,13 @@ describe('the Prettier preset on the files the core writes', () => {
 			])
 	})
 
+	it('leaves the decisions of the photo matching tool as the tool writes them', async () => {
+		const photos = [{ key: 'photo:a', status: 'skip', rejected: [1, 2] }]
+		const text = `${JSON.stringify({ version: 1, project: 'site', photos }, null, 2)}\n`
+		for (const root of [site, workspaceSite, extending])
+			expect([root, await survives(PHOTO_MATCHES_PATH, text, root)]).toEqual([root, true])
+	})
+
 	it('leaves every skill and agent install writes, the Codex TOML and the hook unformatted', async () => {
 		for (const root of [site, workspaceSite])
 			for (const { file, text } of bundleFiles)
@@ -140,6 +148,7 @@ describe('the Prettier preset on the files the core writes', () => {
 		expect(pragma?.files).toEqual([
 			'site.lock.yaml',
 			'pnpm-lock.yaml',
+			`**/${PHOTO_MATCHES_PATH}`,
 			...SKILL_ROOTS.flatMap((root) =>
 				[...bundle.skills, ...migrationSkills].map((skill) => `**/${root}/${skill}/**`),
 			),
