@@ -105,6 +105,7 @@ describe('checkFullCandidate', () => {
 		expect(Object.keys(check).sort()).toEqual([
 			'candidate',
 			'decisions',
+			'notices',
 			'reconciliation',
 			'referenceLocale',
 			'translationCounts',

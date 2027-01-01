@@ -10,6 +10,7 @@ import { z } from 'astro/zod'
 import {
 	attachmentLegacyId,
 	type ContentDecisions,
+	mainPhotos,
 	shownPhotoIds,
 	unknownFormatsMessage,
 } from './decisions.ts'
@@ -28,7 +29,7 @@ import {
 } from './importer.ts'
 import { isUntranslated, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
-import { privateFolderMatcher } from './media.ts'
+import { everyFolderPhotoIds, privateFolderMatcher } from './media.ts'
 import type { ImportSite, SiteTaxonomy } from './site.ts'
 import type { SourceConfig } from './source-config.ts'
 import type { TaxonomyAliases } from './taxonomy-aliases.ts'
@@ -249,9 +250,11 @@ export function restoresByDocument(decisions: ContentDecisions): Map<string, Res
 // imported photos of its pool
 export function randomGalleriesByDocument(
 	decisions: ContentDecisions,
-	corpus: Pick<NormalizedCorpus, 'articles' | 'pages'>,
+	corpus: NormalizedCorpus,
+	rules: Pick<SourceConfig, 'media'>,
 ): Map<string, RandomGallery[]> {
 	const shown = shownPhotoIds(decisions)
+	const everyFolder = everyFolderPhotoIds(rules, corpus, mainPhotos(decisions))
 	const sources = new Map(
 		[...corpus.articles, ...corpus.pages].map((source) => [source.legacyId, source]),
 	)
@@ -260,7 +263,7 @@ export function randomGalleriesByDocument(
 			const galleries = randomGalleries.flatMap((decision): RandomGallery[] => {
 				const source = sources.get(legacyId)?.galleries[decision.position]
 				const photoIds = new Set(
-					(source ? randomPoolIds(source) : []).flatMap(
+					(source ? randomPoolIds(source, everyFolder) : []).flatMap(
 						(id) => shown.get(attachmentLegacyId(id)) ?? [],
 					),
 				)
@@ -286,13 +289,14 @@ function buildDocuments(
 	corpus: NormalizedCorpus,
 	site: SiteLanguages,
 	skipped: ReadonlyMap<string, string>,
+	rules: Pick<SourceConfig, 'media'>,
 ): ContentImportMapping['documents'] {
 	const articleByLegacyId = new Map(corpus.articles.map((entry) => [entry.legacyId, entry]))
 	const pageByLegacyId = new Map(corpus.pages.map((entry) => [entry.legacyId, entry]))
 	const articles: ArticleMapping[] = []
 	const pages: PageMapping[] = []
 	const restores = restoresByDocument(decisions)
-	const galleries = randomGalleriesByDocument(decisions, corpus)
+	const galleries = randomGalleriesByDocument(decisions, corpus, rules)
 	const restoresOf = (legacyId: string) => {
 		const own = restores.get(legacyId)
 		const random = galleries.get(legacyId)
@@ -568,7 +572,7 @@ export function buildFullMapping(
 		photos,
 		...(duplicates.length > 0 ? { photoDuplicates: duplicates } : {}),
 		documents: withApprovedTranslations(
-			buildDocuments(decisions, corpus, site, skippedArticles),
+			buildDocuments(decisions, corpus, site, skippedArticles, rules),
 			translations,
 			corpus,
 			site,

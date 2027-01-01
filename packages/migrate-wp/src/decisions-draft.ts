@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { DERIVED_ALBUM_IDS, type Locale } from '@picasso-ai/astrum-scena/migration'
 
-import { randomGallerySources, widePhotoIds } from './content-inventory.ts'
+import { randomGallerySources, type RandomPools, widePhotoIds } from './content-inventory.ts'
 import {
 	attachmentLegacyId,
 	type ContentDecisions,
@@ -22,6 +22,7 @@ import {
 } from './importer.ts'
 import { referenceFirst, type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
+import { everyFolderPhotoIds } from './media.ts'
 import { notNeededErrors } from './translations.ts'
 import {
 	GALLERY_SHORTCODE,
@@ -378,11 +379,11 @@ const RANDOM_COUNT = 3
 // the random galleries of a document the core can show: those with a wide photo to draw from
 function draftRandomGalleries(
 	source: LegacyContent,
-	wide: ReadonlySet<number>,
+	pools: RandomPools,
 	locales: readonly Locale[],
 	site: SiteLanguages,
 ): DraftRandomGallery[] {
-	return randomGallerySources(source, wide)
+	return randomGallerySources(source, pools)
 		.filter(({ wideIds }) => wideIds.length > 0)
 		.flatMap(({ position, wideIds }) => {
 			const placement: Record<Locale, string> = {}
@@ -437,25 +438,28 @@ function draftMedia(
 	source: LegacyContent,
 	isImported: boolean,
 	isInCorpus: (attachmentId: number) => boolean,
-	wide: ReadonlySet<number>,
+	pools: RandomPools,
 	watermark: string | undefined,
 	locales: readonly Locale[],
 	site: SiteLanguages,
 ): DraftMedia[] {
 	const gallery = galleryIds(source)
 	const inProse = inProseAttachmentIds(source.content)
-	if (gallery.length === 0 && inProse.length === 0) return []
+	const hasOwnPhotos = gallery.length > 0 || inProse.length > 0
 	const ids = {
 		legacyId: source.legacyId,
 		...(gallery.length > 0 ? { galleryAttachmentIds: gallery } : {}),
 		...(inProse.length > 0 ? { inProseAttachmentIds: inProse } : {}),
 	}
 	if (!isImported)
-		return [{ ...ids, disposition: 'exclude', reason: 'the document is not imported' }]
+		return hasOwnPhotos
+			? [{ ...ids, disposition: 'exclude', reason: 'the document is not imported' }]
+			: []
 	const inline = inlineIds(source, site).filter((id) => attachmentLegacyId(id) !== watermark)
 	const lost = inline.filter((id) => !isInCorpus(id))
 	const restores = inline.filter(isInCorpus).map((id) => draftRestore(source, id, locales, site))
-	const randomGalleries = draftRandomGalleries(source, wide, locales, site)
+	const randomGalleries = draftRandomGalleries(source, pools, locales, site)
+	if (!hasOwnPhotos && randomGalleries.length === 0) return []
 	const restoredAt = new Set(randomGalleries.map((item) => item.position))
 	const left = albumPhotoIds(source.galleries.filter((_, index) => !restoredAt.has(index)))
 	return [
@@ -524,7 +528,7 @@ function onePlaceEach(media: DraftMedia, duplicateOf: ReadonlyMap<string, string
 function withinPools(
 	media: DraftMedia,
 	source: LegacyContent | undefined,
-	wide: ReadonlySet<number>,
+	pools: RandomPools,
 	attachments: readonly DraftAttachment[],
 ): DraftMedia {
 	if (!media.randomGalleries || !source) return media
@@ -534,8 +538,8 @@ function withinPools(
 			action === 'import' ? legacyId : duplicateOf,
 		]),
 	)
-	const pools = new Map(
-		randomGallerySources(source, wide).map(({ position, wideIds }) => [
+	const sizes = new Map(
+		randomGallerySources(source, pools).map(({ position, wideIds }) => [
 			position,
 			new Set(wideIds.flatMap((id) => photoOf.get(attachmentLegacyId(id)) ?? [])).size,
 		]),
@@ -547,7 +551,7 @@ function withinPools(
 			// a pool without an importable photo keeps 1, and `decisions:check` names it
 			randomCount: Math.max(
 				1,
-				Math.min(gallery.randomCount, pools.get(gallery.position) ?? 0),
+				Math.min(gallery.randomCount, sizes.get(gallery.position) ?? 0),
 			),
 		})),
 	}
@@ -593,9 +597,9 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 
 	const known = new Set(corpus.photos.map((photo) => photo.legacyId))
 	const isInCorpus = (id: number): boolean => known.has(attachmentLegacyId(id))
-	const wide = widePhotoIds(corpus.photos)
 	const shown = new Set<number>()
-	const documentMedia: DraftMedia[] = []
+	const documents: { source: LegacyContent; isImported: boolean; locales: readonly Locale[] }[] =
+		[]
 
 	const albumId = idAllocator('album', DERIVED_ALBUM_IDS)
 	const albums = corpus.albums.map((album): DraftAlbum => {
@@ -650,21 +654,12 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 		if (isImported)
 			for (const id of [
 				...galleryIds(source),
-				...source.galleries.flatMap(randomPoolIds),
+				// a gallery of every folder names no photo, so it imports none
+				...source.galleries.flatMap((gallery) => randomPoolIds(gallery, [])),
 				...inProseAttachmentIds(source.content),
 			])
 				shown.add(id)
-		documentMedia.push(
-			...draftMedia(
-				source,
-				isImported,
-				isInCorpus,
-				wide,
-				rules.anchors.watermark,
-				locales,
-				site,
-			),
-		)
+		documents.push({ source, isImported, locales })
 	}
 
 	const articleId = idAllocator('article')
@@ -741,6 +736,21 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 			entry.duplicateOf === undefined ? [] : [[entry.legacyId, entry.duplicateOf] as const],
 		),
 	)
+	const isShown = new Set(
+		attachments
+			.filter((entry) => entry.action === 'import' || entry.duplicateOf !== undefined)
+			.map((entry) => entry.legacyId),
+	)
+	const pools: RandomPools = {
+		wide: widePhotoIds(corpus.photos),
+		// without a photo the draft imports there is no gallery to propose
+		everyFolder: everyFolderPhotoIds(rules, corpus, duplicateOf).filter((id) =>
+			isShown.has(attachmentLegacyId(id)),
+		),
+	}
+	const documentMedia = documents.flatMap(({ source, isImported, locales }) =>
+		draftMedia(source, isImported, isInCorpus, pools, rules.anchors.watermark, locales, site),
+	)
 
 	return {
 		version: 1,
@@ -758,7 +768,7 @@ export function draftDecisions({ corpus, rules, site }: DraftInputs): ContentDec
 			withinPools(
 				onePlaceEach(media, duplicateOf),
 				sources.get(media.legacyId),
-				wide,
+				pools,
 				attachments,
 			),
 		),

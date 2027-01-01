@@ -263,6 +263,8 @@ export type FullCandidateCheck = {
 	reconciliation: FullReconciliation
 	decisions: ContentDecisions
 	translationCounts: TranslationCounts
+	// what the site is built without, as `decisions:check` names it
+	notices: string[]
 	referenceLocale: ImportSite['referenceLocale']
 }
 
@@ -330,6 +332,7 @@ export async function checkFullCandidate(
 		reconciliation,
 		decisions: inputs.decisions,
 		translationCounts: translationReport.counts,
+		notices: decisionReport.notices,
 		referenceLocale: inputs.site.referenceLocale,
 	}
 }

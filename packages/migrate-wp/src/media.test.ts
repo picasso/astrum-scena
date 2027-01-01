@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { folderTaxonomy, galleryFolders, privateFolderMatcher } from './media.ts'
+import {
+	everyFolderPhotoIds,
+	folderTaxonomy,
+	galleryFolders,
+	privateFolderMatcher,
+} from './media.ts'
 import type { MediaConfig } from './source-config.ts'
-import type { LegacyTaxonomy } from './wordpress/normalize.ts'
+import type { LegacyPhoto, LegacyTaxonomy } from './wordpress/normalize.ts'
 
 const folder = (
 	id: number,
@@ -91,4 +96,39 @@ describe('privateFolderMatcher', () => {
 		expect(zu({ ...ref(4), taxonomy: 'post_tag' })).toBe(false)
 		expect(privateFolderMatcher({}, FOLDERS)).toBeUndefined()
 	})
+})
+
+describe('everyFolderPhotoIds', () => {
+	const photo = (wordpressId: number, ...terms: LegacyPhoto['terms']) =>
+		({ legacyId: String(wordpressId), wordpressId, terms }) as LegacyPhoto
+	const photos = [
+		photo(30, ref(3)),
+		photo(10, ref(3), { ...ref(3), taxonomy: 'post_tag' }),
+		photo(11, ref(3), ref(1)),
+		photo(12, ref(1)),
+		photo(13),
+		photo(14, { ...ref(3), taxonomy: 'post_tag' }),
+	]
+	const pool = (media?: MediaConfig, duplicateOf = new Map<string, string>()) =>
+		everyFolderPhotoIds(
+			media ? { media: { taxonomy: 'folders', ...media } } : {},
+			{ photos, taxonomies: FOLDERS },
+			duplicateOf,
+		)
+
+	it('takes the photos of the folders by ID, without any a private folder holds', () => {
+		expect(pool({ adapter: 'zu-media' })).toEqual([10, 30])
+		// without a private folder every photo of a folder is there
+		expect(pool({ adapter: 'wp-media-folder' })).toEqual([10, 11, 12, 30])
+	})
+
+	it('leaves out a repeated upload only when a private folder holds its main photo', () => {
+		const repeats = new Map([
+			['10', '12'],
+			['30', '13'],
+		])
+		expect(pool({ adapter: 'zu-media' }, repeats)).toEqual([30])
+	})
+
+	it('is empty without a media library', () => expect(pool()).toEqual([]))
 })

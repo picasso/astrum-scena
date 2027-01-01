@@ -3,6 +3,7 @@ import { omittedLocales, randomGalleriesByDocument, restoresByDocument } from '.
 import { anchorError, legacyDocumentBody, randomGalleryBlock, restoreBlock } from './importer.ts'
 import { type SiteLanguages, translatedLocales } from './language.ts'
 import type { NormalizedCorpus } from './legacy-corpus.ts'
+import type { SourceConfig } from './source-config.ts'
 import type { Translations } from './translations.ts'
 
 // whether a restore anchors a locale whose text may come from an approved translation, so the check
@@ -22,12 +23,13 @@ export function restoreAnchorErrors(
 	translations: Translations,
 	site: SiteLanguages,
 	skipped: ReadonlySet<string>,
+	rules: Pick<SourceConfig, 'media'>,
 ): string[] {
 	const sources = new Map(
 		[...corpus.articles, ...corpus.pages].map((source) => [source.legacyId, source]),
 	)
 	const restores = restoresByDocument(contract)
-	const galleries = randomGalleriesByDocument(contract, corpus)
+	const galleries = randomGalleriesByDocument(contract, corpus, rules)
 	return [...contract.articles, ...contract.pages].flatMap((decision) => {
 		const own = [
 			...(restores.get(decision.legacyId) ?? []).map(restoreBlock),

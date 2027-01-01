@@ -75,6 +75,66 @@ async function snapshotTree(...segments: string[]): Promise<Map<string, string>>
 	return files
 }
 
+describe('the draft photos of a published album', () => {
+	const decisionsPath = () => sitePath(DEFAULT_MIGRATION.dataDir, DATA_FILE.decisions)
+	const NOTICE = 'published album "salt-flats" is built without its draft photos: salt-crust'
+
+	async function makeDraft(photo: string): Promise<void> {
+		await writeMigrationSite(workspace, root)
+		const contract = parse(await readFile(decisionsPath(), 'utf8')) as {
+			attachments: Record<string, unknown>[]
+			ownerDecisions: { publishedSubset: string[] }
+		}
+		for (const entry of contract.attachments) {
+			if ((entry.canonical as { id?: string } | undefined)?.id !== photo) continue
+			delete entry.publicationIntent
+			delete entry.publicationStage
+			delete entry.provenance
+		}
+		const subset = contract.ownerDecisions.publishedSubset
+		contract.ownerDecisions.publishedSubset = subset.filter((id) => id !== photo)
+		await writeFile(decisionsPath(), stringify(contract))
+		await run('decisions:review')
+	}
+
+	it('are named by the check and the import, which writes the album', async () => {
+		await makeDraft('salt-crust')
+		expect(await run('decisions:check')).toMatchObject({
+			code: 0,
+			err: `decisions:check WARN: ${NOTICE}`,
+		})
+		const warned = { code: 0, err: `import WARN: ${NOTICE}` }
+		expect(await run('import')).toMatchObject(warned)
+		expect(await run('import', '--check')).toMatchObject(warned)
+		const album = parse(await read('src/content/albums/salt-flats.yaml')) as object
+		expect(album).toMatchObject({
+			status: 'published',
+			photoIds: ['salt-dawn', 'salt-crust'],
+		})
+		expect(await read('src/content/photos/salt-crust.yaml')).toContain('status: draft')
+	})
+
+	it('are named by the check in working mode too', async () => {
+		await makeDraft('salt-crust')
+		expect((await run('import')).code).toBe(0)
+		const edited = sitePath('src/content/articles/field-notes.en.md')
+		await writeFile(edited, `${await readFile(edited, 'utf8')}\nAn owner paragraph.\n`)
+		const result = await run('import', '--check')
+		expect(result).toMatchObject({ code: 0, err: `import WARN: ${NOTICE}` })
+		expect(result.out).toContain('working mode (ADR-0012)')
+	})
+
+	it('stop both when one of them is the cover, with no notice beside the error', async () => {
+		await makeDraft('salt-dawn')
+		for (const command of ['decisions:check', 'import']) {
+			const result = await run(command)
+			expect(result.code).toBe(1)
+			expect(result.err).toContain('with the draft photo salt-dawn as its cover')
+			expect(result.err).not.toContain('WARN')
+		}
+	})
+})
+
 describe('import', () => {
 	it('bootstraps src/content, the ownership sidecar and the import report', async () => {
 		const result = await bootstrap()
