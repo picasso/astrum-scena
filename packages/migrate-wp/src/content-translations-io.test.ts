@@ -32,20 +32,31 @@ const contractYaml = (entries: ReturnType<typeof makeEntry>[]): string =>
 	`# the translation contract\n${stringifyYaml({ version: 1, translations: entries })}`
 
 describe('refreshDigestScalar', () => {
-	it('changes only the sourceDigest of the target entry', () => {
+	it('changes the digest and the approval of the target entry alone', () => {
 		const yamlText = contractYaml([
 			makeEntry('field-notes', HEX_A),
 			makeEntry('first-snow', HEX_C),
 		])
-		const { yaml, previous } = refreshDigestScalar(yamlText, 'field-notes', HEX_B, SITE)
+		const { yaml, previous, wasApproved } = refreshDigestScalar(
+			yamlText,
+			'field-notes',
+			HEX_B,
+			SITE,
+		)
 		expect(previous).toBe(HEX_A)
+		expect(wasApproved).toBe(true)
 		const parsed = parseTranslations(parseYaml(yaml), SITE)
 		const target = parsed.translations.find((entry) => entry.key === 'field-notes')!
 		const other = parsed.translations.find((entry) => entry.key === 'first-snow')!
 		expect(target.sourceDigest).toBe(HEX_B)
 		expect(other.sourceDigest).toBe(HEX_C)
 		expect(target.text).toEqual({ title: 'Title', body: 'Body' })
-		expect(target.review.provenance).toEqual({ source: 'owner-review', note: 'x' })
+		expect(target.review).toEqual({
+			status: 'draft',
+			reviewedByOwner: false,
+			provenance: { source: 'owner-review', note: 'x' },
+		})
+		expect(other.review).toMatchObject({ status: 'approved', reviewedByOwner: true })
 	})
 
 	it('keeps every other line byte for byte', () => {
@@ -58,10 +69,20 @@ describe('refreshDigestScalar', () => {
 		const after = yaml.split('\n')
 		expect(after).toHaveLength(before.length)
 		const changed = before.map((line, i) => [line, after[i]]).filter(([a, b]) => a !== b)
-		expect(changed).toHaveLength(1)
-		expect(changed[0]![0]).toContain(HEX_A)
-		expect(changed[0]![1]).toContain(HEX_B)
+		expect(changed.map(([a, b]) => [a!.trim(), b!.trim()])).toEqual([
+			[`sourceDigest: ${HEX_A}`, `sourceDigest: ${HEX_B}`],
+			['status: approved', 'status: draft'],
+			['reviewedByOwner: true', 'reviewedByOwner: false'],
+		])
 		expect(yaml).toContain('# the translation contract')
+	})
+
+	it('keeps the approval while the digest is the same', () => {
+		const yamlText = contractYaml([makeEntry('field-notes', HEX_A)])
+		const { yaml } = refreshDigestScalar(yamlText, 'field-notes', HEX_A, SITE)
+		expect(parseTranslations(parseYaml(yaml), SITE).translations[0]!.review.status).toBe(
+			'approved',
+		)
 	})
 
 	it('throws on a missing key', () => {

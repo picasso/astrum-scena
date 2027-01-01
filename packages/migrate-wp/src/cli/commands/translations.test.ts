@@ -192,9 +192,9 @@ describe('translations:refresh-digest', () => {
 		expect(await readFile(contractPath(), 'utf8')).toBe(before)
 	})
 
-	// the errata order of ADR-0011: the importer rejects a stale approved digest, so the digest is
-	// refreshed and the contract checked before the import
-	it('runs before the import in the errata order', async () => {
+	// the errata order: the importer rejects a stale approved digest, so the digest is refreshed, the
+	// owner approves the text again and the contract is checked before the import
+	it('returns the translation to draft, and the import takes it once it is approved again', async () => {
 		await writeMigrationSite(workspace, root)
 		await editRuSource()
 		const stale = await digestOf('field-notes')
@@ -209,20 +209,35 @@ describe('translations:refresh-digest', () => {
 		expect(refresh.err).toBe('')
 		expect(refresh.code).toBe(0)
 		expect(refresh.out).toContain(stale)
-		expect(refresh.out).toContain('the translation stays approved')
+		expect(refresh.out).toContain('the translation is a draft again')
 		expect(await digestOf('field-notes')).not.toBe(stale)
 		expect(await digestOf('first-snow')).toBe(draftDigest)
 		expect(await readFile(contractPath(), 'utf8')).toContain(
 			'# the digests are those of the RU bodies',
 		)
 
+		const english = () => readFile(sitePath('src/content/articles/field-notes.en.md'), 'utf8')
+		const approvedText = 'The first paragraph, then the second one.'
+		expect((await run('import')).code).toBe(0)
+		expect(await english()).not.toContain(approvedText)
+		const contract = await readFile(contractPath(), 'utf8')
+		expect(contract.match(/status: draft\n\s+reviewedByOwner: false/g)).not.toBeNull()
+		await writeFile(
+			contractPath(),
+			contract.replace(
+				/status: draft(\n\s+)reviewedByOwner: false/,
+				'status: approved$1reviewedByOwner: true',
+			),
+		)
+
 		expect((await run('translations:review')).code).toBe(0)
 		expect((await run('translations:check')).code).toBe(0)
-		const imported = await run('import')
+		const imported = await run('import', '--bootstrap')
 		expect(imported.err).toBe('')
 		expect(imported.code).toBe(0)
 		expect(
 			await readFile(sitePath('src/content/articles/field-notes.ru.md'), 'utf8'),
 		).toContain('Новый первый абзац')
+		expect(await english()).toContain(approvedText)
 	})
 })

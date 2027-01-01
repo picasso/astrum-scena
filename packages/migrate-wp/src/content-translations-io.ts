@@ -55,13 +55,14 @@ export async function renderTranslationReview(
 }
 
 // edits the YAML text rather than re-serializing it, so comments and layout survive; a missing or
-// duplicated key throws so the wrong entry is never refreshed. The caller formats with prettier
+// duplicated key throws so the wrong entry is never refreshed. An approval covers the source the owner
+// read, so a new digest returns the entry to draft. The caller formats with prettier
 export function refreshDigestScalar(
 	yamlText: string,
 	key: string,
 	nextDigest: string,
 	site: SiteLanguages,
-): { yaml: string; previous: string } {
+): { yaml: string; previous: string; wasApproved: boolean } {
 	const document = parseDocument(yamlText, { keepSourceTokens: true })
 	const parsed = parseTranslations(document.toJS(), site)
 	const indices = parsed.translations
@@ -71,22 +72,31 @@ export function refreshDigestScalar(
 	if (indices.length > 1)
 		throw new Error(`translation key "${key}" is duplicated in the contract`)
 	const index = indices[0]!
-	const previous = parsed.translations[index]!.sourceDigest
-	const scalar = document.getIn(['translations', index, 'sourceDigest'], true)
-	if (!isScalar(scalar)) throw new Error(`sourceDigest for "${key}" is not a scalar`)
-	scalar.value = nextDigest
-	return { yaml: document.toString({ lineWidth: 0 }), previous }
+	const { sourceDigest: previous, review } = parsed.translations[index]!
+	const wasApproved = review.status === 'approved'
+	const set = (field: string[], value: string | boolean) => {
+		const scalar = document.getIn(['translations', index, ...field], true)
+		if (!isScalar(scalar)) throw new Error(`${field.join('.')} for "${key}" is not a scalar`)
+		scalar.value = value
+	}
+	if (previous !== nextDigest) {
+		set(['sourceDigest'], nextDigest)
+		if (wasApproved) {
+			set(['review', 'status'], 'draft')
+			set(['review', 'reviewedByOwner'], false)
+		}
+	}
+	return { yaml: document.toString({ lineWidth: 0 }), previous, wasApproved }
 }
 
-// the owner-authorized digest sync of ADR-0011: it rewrites only the entry's `sourceDigest` to that of
-// the current reference source, never its text, review or provenance. Run it only once the translation
-// already matches the corrected reference text, otherwise an outdated translation passes the
-// freshness check
+// the digest sync of ADR-0011: it rewrites the entry's `sourceDigest` to that of the current reference
+// source and returns an approved entry to draft, never touching its text or provenance. So an outdated
+// translation reaches the import only when the owner approves it again
 export async function refreshTranslationDigest(
 	paths: MigrationPaths,
 	key: string,
 	site: SiteLanguages,
-): Promise<{ isApproved: boolean; previous: string; next: string }> {
+): Promise<{ wasApproved: boolean; previous: string; next: string }> {
 	const translationPath = dataFile(paths, 'translations')
 	const [raw, corpus] = await Promise.all([
 		readFile(translationPath, 'utf8'),
@@ -101,14 +111,13 @@ export async function refreshTranslationDigest(
 		throw new Error(`source "${entry.sourceLegacyId}" for "${key}" is absent from the corpus`)
 
 	const next = sanitizedSourceDigest(source, site.referenceLocale)
-	const { yaml: edited, previous } = refreshDigestScalar(raw, key, next, site)
-	const isApproved = entry.review.status === 'approved'
-	if (previous === next) return { isApproved, previous, next }
+	const { yaml: edited, previous, wasApproved } = refreshDigestScalar(raw, key, next, site)
+	if (previous === next) return { wasApproved, previous, next }
 
 	const prettierConfig = await resolveConfig(translationPath)
 	const output = await format(edited, { ...prettierConfig, filepath: translationPath })
 	const temporaryPath = `${translationPath}.tmp`
 	await writeFile(temporaryPath, output, 'utf8')
 	await rename(temporaryPath, translationPath)
-	return { isApproved, previous, next }
+	return { wasApproved, previous, next }
 }
