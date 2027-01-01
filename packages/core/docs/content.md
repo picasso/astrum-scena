@@ -155,9 +155,9 @@ consistent.
 The image commands ([reference](reference/cli.md#images-build)) cut the derivatives of the photos
 from their masters, check them, activate a release and publish it.
 
-The masters and the year-organized archive live outside the site: an option names them, or
+The masters and the optional fallback copies live outside the site: an option names them, or
 [`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
-[`IMAGES_ARCHIVE_ROOT`](reference/env.md#images-archive-root) in the environment or in the site's
+[`IMAGES_FALLBACK_ROOT`](reference/env.md#images-fallback-root) in the environment or in the site's
 gitignored `.env` (read from the site root, the process environment first). The master registry is
 `data/images/masters.jsonl`, whose first line is `{"schemaVersion":1}`, followed by one row per
 master; the image commands share a lock under `.cache/images/`. `exiftool-vendored`, a dependency of

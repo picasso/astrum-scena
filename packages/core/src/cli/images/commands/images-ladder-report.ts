@@ -20,8 +20,14 @@ import { readContentPhoto } from '../content-photos.ts'
 import { resolveExternalRoots } from '../external-roots.ts'
 import { validateLadderManifest } from '../ladder-policy.ts'
 import { summarizeLadder, summarizeRelease } from '../ladder-report.ts'
-import { masterRequestFromSource, resolveMaster } from '../source-resolver.ts'
-import { assertReleaseId, releaseOption, runImageCommand } from './image-command.ts'
+import {
+	describeError,
+	isNoMasterError,
+	masterRequestFromSource,
+	type ResolvedMaster,
+	resolveMaster,
+} from '../source-resolver.ts'
+import { assertReleaseId, openMasters, releaseOption, runImageCommand } from './image-command.ts'
 
 // the width ladder of a release: the policy check, its size, an optional comparison with another
 // release, and with `--pixels` a replay of every derivative from its master (the roots come from the
@@ -36,9 +42,10 @@ async function verifyPixels(
 	releaseDir: string,
 	manifest: Manifest,
 	config: ImageConfig,
-): Promise<number> {
+): Promise<{ verified: number; skipped: string[] }> {
 	const { root } = context
 	const roots = resolveExternalRoots({ ...context, options: {} })
+	const masters = await openMasters(context, roots)
 	const registry = await loadMastersRegistry(root)
 	const resolveWatermark = createWatermarkResolver({ config, siteRoot: root })
 	const profile = config.watermark.profile
@@ -51,10 +58,18 @@ async function verifyPixels(
 		opacity: profile.opacity,
 	}
 	const watermark = await resolveWatermark(profile.assetId)
+	const skipped: string[] = []
 	let verified = 0
 	for (const [photoId, photo] of Object.entries(manifest.photos)) {
-		const request = masterRequestFromSource(photoId, readContentPhoto(root, photoId).data)
-		const master = await resolveMaster(request, { ...roots, registry, config })
+		let master: ResolvedMaster
+		try {
+			const request = masterRequestFromSource(photoId, readContentPhoto(root, photoId).data)
+			master = await resolveMaster(request, { masters, registry, config })
+		} catch (error) {
+			if (!isNoMasterError(error)) throw error
+			skipped.push(`${photoId}: ${describeError(error)}`)
+			continue
+		}
 		if (master.masterSha256 !== photo.masterSha256)
 			throw new Error(`${photoId}: master hash drift`)
 		const masterBytes = await readFile(master.masterPath)
@@ -104,7 +119,7 @@ async function verifyPixels(
 			verified += 1
 		}
 	}
-	return verified
+	return { verified, skipped }
 }
 
 export function imagesLadderReport(context: CliContext): Promise<number> {
@@ -136,8 +151,12 @@ export function imagesLadderReport(context: CliContext): Promise<number> {
 			)
 		}
 		if (flagOption(context, '--pixels')) {
-			const verified = await verifyPixels(context, releaseDir, manifest, config)
+			const { verified, skipped } = await verifyPixels(context, releaseDir, manifest, config)
 			context.out(`  pixel replay: ${verified} files, diff 0`)
+			if (skipped.length > 0) {
+				context.out('  no master, not replayed:')
+				for (const line of skipped) context.out(`    ${line}`)
+			}
 		}
 		return 0
 	})

@@ -108,9 +108,9 @@ R2_IMAGES_SECRET_ACCESS_KEY=<secret access key of the write token>
 R2_IMAGES_BUCKET=example-media
 ```
 
-The same `.env` names the masters and the archive the image commands cut from,
+The same `.env` names the masters and the optional fallback copies the image commands cut from,
 [`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
-[`IMAGES_ARCHIVE_ROOT`](reference/env.md#images-archive-root): directories of the owner's machine,
+[`IMAGES_FALLBACK_ROOT`](reference/env.md#images-fallback-root): directories of the owner's machine,
 outside the site, which CI never reads.
 
 The bucket commands, locally and in the `live` job, need `@aws-sdk/client-s3`, an optional peer of
@@ -402,7 +402,7 @@ It is not a job of the CI workflow, and a deploy does not wait for it. What a gr
 | `R2_IMAGES_ACCOUNT_ID`, `R2_IMAGES_BUCKET`                            | `.env` of the site and GitHub secrets                                         | the bucket commands; the `live` job                         |
 | `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (write)      | `.env` of the site only                                                       | `images sync`, `prune`, `check-live` on the owner's machine |
 | `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (read-only)  | GitHub secrets                                                                | `images check-live` in the `live` job                       |
-| `IMAGES_MASTERS_ROOT`, `IMAGES_ARCHIVE_ROOT`                          | `.env` of the site                                                            | `images build`, `images colormode`                          |
+| `IMAGES_MASTERS_ROOT`, `IMAGES_FALLBACK_ROOT` (optional)              | `.env` of the site                                                            | `images build`, `images colormode`                          |
 | `PUBLIC_TURNSTILE_SITE_KEY`                                           | GitHub variable, passed in `public-env`; `.env` for a local build             | the build, inlined into the contact page                    |
 | `TURNSTILE_SECRET_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`      | Pages secrets                                                                 | the contact Function                                        |
 | `TURNSTILE_EXPECTED_ACTION`, `TURNSTILE_EXPECTED_HOSTNAME` (optional) | Pages secrets                                                                 | the contact Function                                        |

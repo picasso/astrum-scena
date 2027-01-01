@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { KEBAB_CASE_PATTERN } from '../../../config/kebab-case.ts'
@@ -13,7 +13,7 @@ import {
 	releaseDirPath,
 	releaseManifestPath,
 } from '../../../lib/images/release.ts'
-import { type CliContext, stringOption } from '../../context.ts'
+import { type CliContext, flagOption, stringOption } from '../../context.ts'
 import { assertCacheWithinRoot, imagesCacheDir } from '../cache-path.ts'
 import { contentPhotoIds, photoPlaceId, readContentPhoto } from '../content-photos.ts'
 import { resolveExternalRoots } from '../external-roots.ts'
@@ -22,13 +22,14 @@ import { withLock } from '../locking.ts'
 import { createRightsWriter, readMasterGps } from '../metadata.ts'
 import { loadPlaceGpsBounds } from '../place-gps-bounds.ts'
 import { swapRelease } from '../release-fs.ts'
-import { masterRequestFromSource, resolveMaster } from '../source-resolver.ts'
+import { IDENTIFY_COMMAND, type PhotoPlan, planRelease } from '../release-plan.ts'
 import { validateCandidateRelease } from '../validate-candidate.ts'
-import { releaseOption, runImageCommand } from './image-command.ts'
+import { openMasters, releaseOption, runImageCommand } from './image-command.ts'
 
 // cuts a candidate release (the manifest and the derivatives with their XMP rights) into the ignored
 // `.cache/images/releases/<id>/` and never touches the release descriptor; `images activate` does.
-// Without `--photos` every photo of the content is built, without `--release` the id is the UTC time
+// Without `--photos` every photo of the content is built, without `--release` the id is the UTC time.
+// Only what changed since the active release is encoded, unless `--rebuild` is given
 
 const NAME = 'images build'
 
@@ -62,6 +63,25 @@ function assertPhotoIds(ids: readonly string[]): void {
 	}
 }
 
+// the photos that still wait for a master, by what the release did with them
+function unfinishedLines(plans: readonly PhotoPlan[]): string[] {
+	const kept: string[] = []
+	const skipped: string[] = []
+	const temporary: string[] = []
+	for (const plan of plans) {
+		if (plan.action === 'keep') kept.push(`    ${plan.photo.id}: ${plan.reason}`)
+		else if (plan.action === 'skip') skipped.push(`    ${plan.photo.id}: ${plan.reason}`)
+		else if (plan.master.temporary) temporary.push(`    ${plan.photo.id}`)
+	}
+	const group = (title: string, lines: string[]) => (lines.length > 0 ? [title, ...lines] : [])
+	const lines = [
+		...group('  kept from the active release, the master changed or is gone:', kept),
+		...group('  drafts left out, no master:', skipped),
+		...group('  temporary, cut from a fallback copy:', temporary),
+	]
+	return lines.length > 0 ? [...lines, `  run ${IDENTIFY_COMMAND} to match their masters`] : []
+}
+
 export function imagesBuild(context: CliContext): Promise<number> {
 	return runImageCommand(context, NAME, async () => {
 		const { root } = context
@@ -81,25 +101,35 @@ export function imagesBuild(context: CliContext): Promise<number> {
 		const backupDir = releaseDirPath(root, `.backup-${releaseId}`)
 		const photos: Manifest['photos'] = {}
 		const warnings: string[] = []
-		let derivativeCount = 0
+		let plans: PhotoPlan[] = []
 
 		// a concurrent build or sync fails fast, and an abandoned lease is recoverable
 		await withLock(imagesCacheDir(root), async () => {
 			for (const dir of [releaseDir, stagingDir, backupDir])
 				await assertCacheWithinRoot(dir, root)
+			const masters = await openMasters(context, roots)
+			plans = await planRelease({
+				root,
+				config,
+				photos: photoIds.map((id) => readContentPhoto(root, id)),
+				registry,
+				masters,
+				rebuild: flagOption(context, '--rebuild'),
+			})
 			await rm(stagingDir, { recursive: true, force: true })
 			await mkdir(stagingDir, { recursive: true })
 			const writeRights = createRightsWriter(stagingDir)
+			const stagedPath = async (objectKey: string) => {
+				const target = path.join(stagingDir, objectKey)
+				await mkdir(path.dirname(target), { recursive: true })
+				return target
+			}
 
-			for (const photoId of photoIds) {
-				const photo = readContentPhoto(root, photoId)
-				const master = await resolveMaster(masterRequestFromSource(photoId, photo.data), {
-					...roots,
-					registry,
-					config,
-				})
-				if (bounds !== undefined) {
-					const gps = await readMasterGps(master.masterPath)
+			for (const plan of plans) {
+				if (plan.action === 'skip') continue
+				const { photo } = plan
+				if (plan.action !== 'keep') {
+					const gps = bounds && (await readMasterGps(plan.master.masterPath))
 					const placeId = photoPlaceId(photo)
 					const warning =
 						gps &&
@@ -107,23 +137,27 @@ export function imagesBuild(context: CliContext): Promise<number> {
 							proposePlaceId(gps, bounds, places, { approvedPlaceId: placeId }),
 							placeId,
 						)
-					if (warning) warnings.push(`${photoId}: ${warning}`)
+					for (const text of [...(warning ? [warning] : []), ...plan.master.warnings])
+						warnings.push(`${photo.id}: ${text}`)
+				}
+				if (plan.action !== 'encode') {
+					for (const { objectKey, source } of plan.files)
+						await copyFile(source, await stagedPath(objectKey))
+					photos[photo.id] = plan.entry
+					continue
 				}
 				const built = await buildPhotoLadder({
-					photoId,
-					masterBytes: await readFile(master.masterPath),
+					photoId: photo.id,
+					masterBytes: await readFile(plan.master.masterPath),
 					config,
 					resolveWatermark,
 					writeRights,
 				})
-				for (const warning of built.warnings) warnings.push(`${photoId}: ${warning}`)
-				for (const file of built.files) {
-					const target = path.join(stagingDir, file.objectKey)
-					await mkdir(path.dirname(target), { recursive: true })
-					await writeFile(target, file.bytes)
-				}
-				photos[photoId] = built.entry
-				derivativeCount += built.files.length
+				if (built.entry.masterSha256 !== plan.master.masterSha256)
+					throw new Error(`${photo.id}: the master changed while the release was cut`)
+				for (const file of built.files)
+					await writeFile(await stagedPath(file.objectKey), file.bytes)
+				photos[photo.id] = built.entry
 			}
 
 			const manifest = parseManifestV3({
@@ -138,11 +172,17 @@ export function imagesBuild(context: CliContext): Promise<number> {
 			await swapRelease(stagingDir, releaseDir, backupDir)
 		})
 
+		const encoded = plans.filter(({ action }) => action === 'encode').length
+		const entries = Object.values(photos)
+		const derivativeCount = entries.reduce((sum, entry) => sum + entry.derivatives.length, 0)
 		context.out(`${NAME} OK`)
 		context.out(`  release:     ${releaseId}`)
-		context.out(`  photos:      ${photoIds.length}`)
+		context.out(`  photos:      ${entries.length}`)
+		context.out(`  encoded:     ${encoded}`)
+		context.out(`  unchanged:   ${entries.length - encoded}`)
 		context.out(`  derivatives: ${derivativeCount}`)
 		context.out(`  output:      ${IMAGE_RELEASES_RELATIVE_PATH}/${releaseId}/`)
+		for (const line of unfinishedLines(plans)) context.out(line)
 		for (const warning of warnings) context.out(`  warning:     ${warning}`)
 		return 0
 	})

@@ -13,10 +13,10 @@ import { writeTags } from '../exiftool.ts'
 import { PLACE_GPS_BOUNDS_PATH } from '../place-gps-bounds.ts'
 import { IMMUTABLE_CACHE_CONTROL, type R2Client } from '../r2-client.ts'
 
-// a temporary site for the image commands: the demo's files, a synthetic masters root and archive
-// outside it, and a master registry that starts empty
+// a temporary site for the image commands: the demo's files, a synthetic masters root and a root of
+// fallback copies outside it, and a master registry that starts empty
 
-export type ImageSite = { site: string; masters: string; archive: string }
+export type ImageSite = { site: string; masters: string; fallback: string }
 
 export function makeImageSite(scratch: string, name = 'site'): ImageSite {
 	const base = path.join(scratch, name)
@@ -26,12 +26,12 @@ export function makeImageSite(scratch: string, name = 'site'): ImageSite {
 		filter: (source) => !/(?:^|[\\/])(?:node_modules|dist|\.astro|\.cache)$/.test(source),
 	})
 	const masters = path.join(base, 'masters')
-	const archive = path.join(base, 'archive')
+	const fallback = path.join(base, 'fallback')
 	mkdirSync(masters, { recursive: true })
-	mkdirSync(archive, { recursive: true })
+	mkdirSync(fallback, { recursive: true })
 	mkdirSync(path.dirname(path.join(site, MASTERS_REGISTRY_PATH)), { recursive: true })
 	writeFileSync(path.join(site, MASTERS_REGISTRY_PATH), JSONL_HEADER)
-	return { site, masters, archive }
+	return { site, masters, fallback }
 }
 
 export type MasterSpec = {
@@ -40,7 +40,6 @@ export type MasterSpec = {
 	filename?: string
 	width?: number
 	height?: number
-	year?: string
 	gps?: { latitude: number; longitude: number }
 }
 
@@ -59,7 +58,7 @@ export async function masterBytes(width: number, height: number): Promise<Buffer
 		.toBuffer()
 }
 
-// writes the master, its archive copy under `<year>/`, its registry row and its photo identity
+// writes the master, its registry row and its photo identity
 export async function addMaster(fixture: ImageSite, spec: MasterSpec): Promise<string> {
 	const filename = spec.filename ?? `${spec.photoId}.jpg`
 	const file = path.join(fixture.masters, filename)
@@ -73,11 +72,7 @@ export async function addMaster(fixture: ImageSite, spec: MasterSpec): Promise<s
 			GPSLongitudeRef: longitude < 0 ? 'W' : 'E',
 		})
 	}
-	const bytes = readFileSync(file)
-	const digest = sha256(bytes)
-	const yearDir = path.join(fixture.archive, spec.year ?? '2024')
-	mkdirSync(yearDir, { recursive: true })
-	writeFileSync(path.join(yearDir, filename), bytes)
+	const digest = sha256(readFileSync(file))
 	appendFileSync(
 		path.join(fixture.site, MASTERS_REGISTRY_PATH),
 		`${JSON.stringify({ id: spec.photoId, masterFilename: filename, masterSha256: digest })}\n`,
@@ -90,8 +85,8 @@ export async function addMaster(fixture: ImageSite, spec: MasterSpec): Promise<s
 export const rootsOptions = (fixture: ImageSite): string[] => [
 	'--masters',
 	fixture.masters,
-	'--archive',
-	fixture.archive,
+	'--fallback',
+	fixture.fallback,
 ]
 
 // a manifest with one AVIF derivative per photo whose bytes are given, for the bucket tests that

@@ -1,14 +1,32 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { parseManifest } from '../../../lib/images/manifest.ts'
+import { MASTERS_REGISTRY_PATH } from '../../../lib/images/masters-registry.ts'
 import { IMAGES_PUBLIC_RELATIVE_PATH } from '../../../lib/images/public-config.ts'
 import { releaseDirPath, releaseManifestPath } from '../../../lib/images/release.ts'
 import { runAstrumScena } from '../../__fixtures__/index.ts'
-import { addMaster, type ImageSite, makeImageSite, rootsOptions } from '../__fixtures__/index.ts'
+import {
+	addMaster,
+	type ImageSite,
+	makeImageSite,
+	masterBytes,
+	rootsOptions,
+	sha256,
+} from '../__fixtures__/index.ts'
 import { detectColorMode } from '../colormode.ts'
 import { endExifTool } from '../exiftool.ts'
 
@@ -45,13 +63,78 @@ describe('images ladder-report', () => {
 		const result = await runAstrumScena(
 			fixture.site,
 			['images', 'ladder-report', '--release', RELEASE, '--pixels'],
-			{ env: { IMAGES_MASTERS_ROOT: fixture.masters, IMAGES_ARCHIVE_ROOT: fixture.archive } },
+			{ env: { IMAGES_MASTERS_ROOT: fixture.masters } },
 		)
 		expect(result.status, result.stderr).toBe(0)
 		expect(result.stdout).toContain(`images ladder-report ${RELEASE}`)
 		expect(result.stdout).toContain('photos: 1; files: 8;')
 		expect(result.stdout).toContain('no watermarked file: (none)')
 		expect(result.stdout).toContain('pixel replay: 8 files, diff 0')
+	}, 60_000)
+
+	const fileCount = (site: ImageSite, photoId: string): number => {
+		const manifest = releaseManifestPath(releaseDirPath(site.site, RELEASE))
+		return parseManifest(JSON.parse(readFileSync(manifest, 'utf8'))).photos[photoId]!
+			.derivatives.length
+	}
+
+	it('names a photo without a master and replays the ones after it', async () => {
+		const site = makeImageSite(scratch, 'replay-no-master')
+		const [missing, present] = [PHOTO, 'dune-ridge'] as const
+		await addMaster(site, { photoId: missing })
+		await addMaster(site, { photoId: present, width: 910 })
+		const built = await runAstrumScena(site.site, [
+			'images',
+			'build',
+			...rootsOptions(site),
+			'--release',
+			RELEASE,
+			'--photos',
+			`${missing},${present}`,
+		])
+		expect(built.status, built.stderr).toBe(0)
+		rmSync(path.join(site.masters, `${missing}.jpg`))
+		symlinkSync(path.join(site.masters, 'nowhere'), path.join(site.masters, 'dangling.jpg'))
+		const result = await runAstrumScena(
+			site.site,
+			['images', 'ladder-report', '--release', RELEASE, '--pixels'],
+			{ env: { IMAGES_MASTERS_ROOT: site.masters } },
+		)
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(`pixel replay: ${fileCount(site, present)} files, diff 0`)
+		expect(result.stdout).toContain(`${missing}: [missing-master]`)
+		expect(result.stderr).toContain('cannot read "dangling.jpg" under the masters root')
+	}, 60_000)
+
+	it('replays a fallback photo with relative roots from the .env of the site', async () => {
+		const site = makeImageSite(scratch, 'replay-fallback')
+		const bytes = await masterBytes(920, 600)
+		const digest = sha256(bytes)
+		writeFileSync(path.join(site.fallback, 'web.jpg'), bytes)
+		const row = {
+			id: PHOTO,
+			masterFilename: 'web.jpg',
+			masterSha256: digest,
+			status: 'fallback',
+			fallback: 'web.jpg',
+		}
+		appendFileSync(path.join(site.site, MASTERS_REGISTRY_PATH), `${JSON.stringify(row)}\n`)
+		appendFileSync(
+			path.join(site.site, 'src/content/photos', `${PHOTO}.yaml`),
+			`sha256: ${digest}\nmaster: web.jpg\n`,
+		)
+		writeFileSync(
+			path.join(site.site, '.env'),
+			'IMAGES_MASTERS_ROOT=../masters\nIMAGES_FALLBACK_ROOT=../fallback\n',
+		)
+		const run = (...argv: string[]) =>
+			runAstrumScena(path.dirname(site.site), ['images', ...argv, '--root', 'site'])
+		const built = await run('build', '--release', RELEASE, '--photos', PHOTO)
+		expect(built.status, built.stderr).toBe(0)
+		const result = await run('ladder-report', '--release', RELEASE, '--pixels')
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(`pixel replay: ${fileCount(site, PHOTO)} files, diff 0`)
+		expect(result.stdout).not.toContain('no master')
 	}, 60_000)
 
 	it('compares with a release cut before the width ladder', async () => {
@@ -135,6 +218,25 @@ describe('images colormode', () => {
 		// the authored photo is black-and-white, while its synthetic master is colored
 		expect(readFileSync(file(authored!), 'utf8')).toBe(authoredSource)
 		expect(result.stdout).toContain(`${authored}: kept black-and-white, detected color`)
+	}, 60_000)
+
+	it('leaves out and names a photo without a master, and detects the others', async () => {
+		const site = makeImageSite(scratch, 'colormode-no-master')
+		const [photo, orphan] = ['boulder-beach-dusk', 'dune-ridge'] as const
+		keepOnly(site, [photo, orphan])
+		await addMaster(site, { photoId: photo })
+		symlinkSync(path.join(site.masters, 'nowhere'), path.join(site.masters, 'dangling.jpg'))
+		const file = path.join(site.site, 'src/content/photos', `${photo}.yaml`)
+		writeFileSync(file, readFileSync(file, 'utf8').replace('colorMode: color\n', ''))
+		const result = await runAstrumScena(site.site, [
+			'images',
+			'colormode',
+			...rootsOptions(site),
+		])
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stdout).toContain(`added:     ${photo} (color)`)
+		expect(result.stderr).toContain('cannot read "dangling.jpg" under the masters root')
+		expect(result.stdout).toContain(`no master, left out:\n    ${orphan}: [not-resolvable]`)
 	}, 60_000)
 
 	it('writes nothing when a later photo fails, leaving the earlier files unchanged', async () => {

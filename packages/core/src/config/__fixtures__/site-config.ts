@@ -346,7 +346,6 @@ const SITE_CONFIG: SiteConfig = {
 	images: {
 		publicPath: '/media',
 		formats: ['avif', 'webp'],
-		archive: { ignoreDirs: [] },
 		rights: {
 			copyright: '© Example Author',
 			credit: 'Example Author',

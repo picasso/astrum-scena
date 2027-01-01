@@ -159,7 +159,7 @@ describe('astrum-scena dispatcher', () => {
 		expect(images.status).toBe(0)
 		for (const { name } of IMAGE_COMMANDS) expect(images.stdout).toContain(`  ${name} `)
 		expect(images.stdout).toContain(
-			'options: --masters <dir> --archive <dir> --release <id> --photos <ids>',
+			'options: --masters <dir> --fallback <dir> --release <id> --photos <ids> --rebuild',
 		)
 		expect(images.stdout).not.toContain('  content ')
 		const content = await runAstrumScena(scratch, ['content', '--help'])

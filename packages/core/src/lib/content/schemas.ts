@@ -70,8 +70,8 @@ export const focalPointSchema = z
 	.strict()
 
 // pixel-master identity: WordPress-era content carries `legacyId`, a new master its byte `sha256`
-// plus `master`, a bare basename because the resolver owns the year-organized layout under
-// mastersRoot and Git content must not carry paths; at most one identity per record
+// plus `master`, a bare basename because the resolver finds the file by its sha256 and Git content
+// must not carry paths; at most one identity per record
 export const sourceIdentityFields = {
 	legacyId: z.string().min(1).optional().meta({
 		description:
@@ -87,7 +87,7 @@ export const sourceIdentityFields = {
 		.optional()
 		.meta({
 			description:
-				'The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.',
+				'The file name of the master, without a path: a label, since the image commands find the file by its `sha256`. Written with `sha256`.',
 		}),
 } as const
 

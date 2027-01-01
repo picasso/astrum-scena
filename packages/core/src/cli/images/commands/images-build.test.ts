@@ -149,11 +149,10 @@ describe('images build', () => {
 		expect(activated.stderr).toContain('cache release failed integrity check')
 	}, 60_000)
 
-	it('names the options and variables when the roots are missing', async () => {
+	it('names the option and the variable when the masters root is missing', async () => {
 		const result = await runAstrumScena(fixture.site, ['images', 'build'])
 		expect(result.status).not.toBe(0)
 		expect(result.stderr).toContain('--masters or IMAGES_MASTERS_ROOT')
-		expect(result.stderr).toContain('--archive or IMAGES_ARCHIVE_ROOT')
 	})
 
 	it('reads the roots from the environment and the .env of the site root, not of the cwd', async () => {
@@ -161,23 +160,35 @@ describe('images build', () => {
 		await addMaster(site, { photoId: PHOTO })
 		const elsewhere = path.dirname(site.site)
 		const argv = ['images', 'build', '--root', 'site', '--photos', PHOTO]
-		const roots = `IMAGES_MASTERS_ROOT=${site.masters}\nIMAGES_ARCHIVE_ROOT=${site.archive}\n`
+		const roots = `IMAGES_MASTERS_ROOT=${site.masters}\n`
 
 		writeFileSync(path.join(elsewhere, '.env'), roots)
 		const fromCwd = await runAstrumScena(elsewhere, argv)
 		expect(fromCwd.status).toBe(1)
 		expect(fromCwd.stderr).toContain('--masters or IMAGES_MASTERS_ROOT')
 
-		// the process variable wins over the file, and a blank one does not hide it
-		writeFileSync(
-			path.join(site.site, '.env'),
-			`IMAGES_MASTERS_ROOT=/nowhere\nIMAGES_ARCHIVE_ROOT=${site.archive}\n`,
-		)
+		// the process variable wins over the file
+		writeFileSync(path.join(site.site, '.env'), 'IMAGES_MASTERS_ROOT=/nowhere\n')
 		const fromSite = await runAstrumScena(elsewhere, [...argv, '--release', 'from-env'], {
-			env: { IMAGES_MASTERS_ROOT: site.masters, IMAGES_ARCHIVE_ROOT: '' },
+			env: { IMAGES_MASTERS_ROOT: site.masters },
 		})
 		expect(fromSite.status, fromSite.stderr).toBe(0)
 		expect(existsSync(releaseDirPath(site.site, 'from-env'))).toBe(true)
+
+		// an unmounted disk is not a site whose masters are all gone, and its path stays private
+		const unmounted = await runAstrumScena(elsewhere, argv)
+		expect(unmounted.status).toBe(1)
+		expect(unmounted.stderr).toContain(
+			'the directory of --masters or IMAGES_MASTERS_ROOT does not exist',
+		)
+		expect(unmounted.stderr).not.toContain('/nowhere')
+
+		// a blank process variable does not hide the file's
+		writeFileSync(path.join(site.site, '.env'), roots)
+		const blank = await runAstrumScena(elsewhere, [...argv, '--release', 'blank'], {
+			env: { IMAGES_MASTERS_ROOT: '' },
+		})
+		expect(blank.status, blank.stderr).toBe(0)
 	}, 60_000)
 
 	it('fails on an unknown option with code 2, listing the options of the command', async () => {
@@ -190,7 +201,7 @@ describe('images build', () => {
 			expect(result.status, argv.join(' ')).toBe(2)
 			expect(result.stderr).toContain(`unknown option: ${argv[2]}`)
 			expect(result.stderr).toContain(
-				'options of images build: --root <dir>, --masters <dir>, --archive <dir>, --release <id>, --photos <ids>',
+				'options of images build: --root <dir>, --masters <dir>, --fallback <dir>, --release <id>, --photos <ids>, --rebuild',
 			)
 		}
 	})
@@ -214,16 +225,6 @@ describe('images build', () => {
 		])
 		expect(unknown.status).toBe(1)
 		expect(unknown.stderr).toContain('content photo "no-such-photo" not found')
-		// a demo photo without a master identity
-		const unresolved = await runAstrumScena(fixture.site, [
-			'images',
-			'build',
-			...rootsOptions(fixture),
-			'--photos',
-			'ice-cloud',
-		])
-		expect(unresolved.status).toBe(1)
-		expect(unresolved.stderr).toContain('[not-resolvable]')
 	})
 
 	it('warns when the GPS of a master proposes another place than the photo has', async () => {

@@ -315,6 +315,9 @@ describe('upgrade from the three-file shape', () => {
 		Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)))
 	const unversioned = (file: string) => without(readLegacy(file), 'schemaVersion')
 
+	// the config later lost `archive`, so a site deletes it from the section
+	const legacyImages = () => without(unversioned('config/images.yaml'), 'archive')
+
 	// the step from 3 to 4 changes only the number on a two-locale site
 	const upgraded = (): string =>
 		writeSiteFiles(makeRoot(), {
@@ -322,7 +325,7 @@ describe('upgrade from the three-file shape', () => {
 				...readLegacy('src/config/site.yaml'),
 				schemaVersion: 2,
 				seo: unversioned('src/config/seo.yaml'),
-				images: unversioned('config/images.yaml'),
+				images: legacyImages(),
 			}),
 			schemaVersion: 4,
 		})
@@ -362,7 +365,7 @@ describe('upgrade from the three-file shape', () => {
 		)
 		expect(seo).toEqual(unversioned('src/config/seo.yaml'))
 		expect(loadSiteSection(root, 'seo')).toEqual(seo)
-		expect(images).toEqual(unversioned('config/images.yaml'))
+		expect(images).toEqual(legacyImages())
 		expect(loadImageConfig(root)).toEqual(images)
 		// since the merge the demo has declared its own taxonomy, and later its own album
 		// layouts, banners, contacts aside, moreDocs, course banner, favicon file, footer marks and its draft

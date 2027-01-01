@@ -3,7 +3,8 @@ import path from 'node:path'
 import { KEBAB_CASE_PATTERN } from '../../../config/kebab-case.ts'
 import { type CliContext, label, stringOption } from '../../context.ts'
 import { endExifTool } from '../exiftool.ts'
-import { describeError } from '../source-resolver.ts'
+import type { ExternalRoots } from '../external-roots.ts'
+import { describeError, type MasterStore, openMasterStore } from '../source-resolver.ts'
 
 // what every image command shares: its failure line names files relative to the current directory,
 // never by the site's absolute path, and the ExifTool child process ends with the command
@@ -29,6 +30,14 @@ export async function runImageCommand(
 	} finally {
 		await endExifTool()
 	}
+}
+
+// names what the pass could not read at once, since it may be why a master is missing
+export async function openMasters(context: CliContext, roots: ExternalRoots): Promise<MasterStore> {
+	const masters = await openMasterStore(roots)
+	for (const name of masters.index.unreadable)
+		context.err(`warn  cannot read "${name}" under the masters root`)
+	return masters
 }
 
 export function assertReleaseId(id: string, option = RELEASE_OPTION): string {

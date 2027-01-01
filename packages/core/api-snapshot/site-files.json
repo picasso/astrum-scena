@@ -291,6 +291,21 @@
 						{
 							"additionalProperties": {},
 							"properties": {
+								"fallback": {
+									"anyOf": [
+										{
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"33a5c1a7b274"
+											]
+										},
+										{
+											"type": "null"
+										}
+									],
+									"description": "The path of the fallback copy under the fallback root, read for the statuses `fallback` and `later`."
+								},
 								"legacyId": {
 									"minLength": 1,
 									"type": "string"
@@ -336,16 +351,49 @@
 						{
 							"additionalProperties": {},
 							"properties": {
+								"fallback": {
+									"anyOf": [
+										{
+											"minLength": 1,
+											"type": "string",
+											"x-refinements": [
+												"33a5c1a7b274"
+											]
+										},
+										{
+											"type": "null"
+										}
+									],
+									"description": "The path of the fallback copy under the fallback root, read for the statuses `fallback` and `later`."
+								},
 								"id": {
 									"minLength": 1,
 									"type": "string"
 								},
 								"masterFilename": {
-									"minLength": 1,
-									"type": "string"
+									"anyOf": [
+										{
+											"minLength": 1,
+											"type": "string"
+										},
+										{
+											"type": "null"
+										}
+									]
 								},
 								"masterSha256": {
-									"pattern": "^[0-9a-f]{64}$",
+									"anyOf": [
+										{
+											"pattern": "^[0-9a-f]{64}$",
+											"type": "string"
+										},
+										{
+											"type": "null"
+										}
+									]
+								},
+								"status": {
+									"minLength": 1,
 									"type": "string"
 								}
 							},
@@ -356,7 +404,8 @@
 							],
 							"type": "object",
 							"x-refinements": [
-								"08503c25026b"
+								"11027fa2c86c",
+								"42216fe0ded6"
 							]
 						}
 					]
@@ -1752,31 +1801,6 @@
 						"additionalProperties": false,
 						"description": "The image pipeline: the formats, widths and quality of the derivatives, where they are served from, and the rights, privacy and watermark of each. Every field the encoding reads enters `configDigest`, so changing one re-encodes the derivatives.",
 						"properties": {
-							"archive": {
-								"additionalProperties": false,
-								"default": {
-									"ignoreDirs": []
-								},
-								"description": "How the image commands read the year-organized archive of masters.",
-								"properties": {
-									"ignoreDirs": {
-										"default": [],
-										"description": "Directory names, matched at any depth under the archive, whose copies never decide the year of a master, such as export and cache folders.",
-										"items": {
-											"minLength": 1,
-											"type": "string",
-											"x-refinements": [
-												"786de02c2c2a"
-											]
-										},
-										"type": "array"
-									}
-								},
-								"required": [
-									"ignoreDirs"
-								],
-								"type": "object"
-							},
 							"formats": {
 								"default": [
 									"avif",
@@ -2128,7 +2152,6 @@
 							}
 						},
 						"required": [
-							"archive",
 							"formats",
 							"ladder",
 							"privacy",
@@ -4822,28 +4845,6 @@
 				"additionalProperties": false,
 				"description": "The image pipeline: the formats, widths and quality of the derivatives, where they are served from, and the rights, privacy and watermark of each. Every field the encoding reads enters `configDigest`, so changing one re-encodes the derivatives.",
 				"properties": {
-					"archive": {
-						"additionalProperties": false,
-						"default": {
-							"ignoreDirs": []
-						},
-						"description": "How the image commands read the year-organized archive of masters.",
-						"properties": {
-							"ignoreDirs": {
-								"default": [],
-								"description": "Directory names, matched at any depth under the archive, whose copies never decide the year of a master, such as export and cache folders.",
-								"items": {
-									"minLength": 1,
-									"type": "string",
-									"x-refinements": [
-										"786de02c2c2a"
-									]
-								},
-								"type": "array"
-							}
-						},
-						"type": "object"
-					},
 					"formats": {
 						"default": [
 							"avif",
@@ -6814,7 +6815,7 @@
 				"type": "string"
 			},
 			"master": {
-				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
+				"description": "The file name of the master, without a path: a label, since the image commands find the file by its `sha256`. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -6897,7 +6898,7 @@
 				"type": "string"
 			},
 			"master": {
-				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
+				"description": "The file name of the master, without a path: a label, since the image commands find the file by its `sha256`. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -7425,7 +7426,7 @@
 				"type": "string"
 			},
 			"master": {
-				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
+				"description": "The file name of the master, without a path: a label, since the image commands find the file by its `sha256`. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -7748,7 +7749,7 @@
 				"type": "string"
 			},
 			"master": {
-				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
+				"description": "The file name of the master, without a path: a label, since the image commands find the file by its `sha256`. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"
@@ -7979,7 +7980,7 @@
 				"type": "string"
 			},
 			"master": {
-				"description": "The file name of the master, without a path: the image commands find it under the masters directory or the archive. Written with `sha256`.",
+				"description": "The file name of the master, without a path: a label, since the image commands find the file by its `sha256`. Written with `sha256`.",
 				"minLength": 1,
 				"pattern": "^[^/\\\\]+$",
 				"type": "string"

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -14,6 +13,7 @@ import {
 } from '../../lib/images/release.ts'
 import { hasPhotoFile } from './content-photos.ts'
 import { validateLadderManifest } from './ladder-policy.ts'
+import { sha256File } from './master-index.ts'
 import { inspectRights as defaultInspectRights, type RightsInspector } from './metadata.ts'
 import { validateCandidateRelease } from './validate-candidate.ts'
 
@@ -25,12 +25,6 @@ export type CheckResult = {
 	ok: boolean
 	errors: string[]
 	derivativeCount: number
-}
-
-async function sha256File(filePath: string): Promise<string> {
-	return createHash('sha256')
-		.update(await readFile(filePath))
-		.digest('hex')
 }
 
 async function pathExists(target: string): Promise<boolean> {
