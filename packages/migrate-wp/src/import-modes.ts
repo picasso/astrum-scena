@@ -128,6 +128,19 @@ export function applyPublicationIntent(
 		}
 	}
 
+	const undated = snapshot.photos.filter(
+		(photo) =>
+			publishedPhotoIds.has(photo.id) &&
+			photo.data.status !== 'published' &&
+			(photo.data.publishedAt ?? activationDate) === undefined,
+	)
+	if (undated.length > 0)
+		throw new Error(
+			`Published photos without a date; set activationDate (YYYY-MM-DD) in publication-input.yaml:\n${undated
+				.map(({ id }) => `  - ${id} (src/content/photos/${id}.yaml)`)
+				.join('\n')}`,
+		)
+
 	const photos: ContentEntry<PhotoData>[] = snapshot.photos.map((photo) => {
 		if (!publishedPhotoIds.has(photo.id) || photo.data.status === 'published') return photo
 		const publishedAt = photo.data.publishedAt ?? activationDate
