@@ -38,6 +38,219 @@ the core version a breaking release bumps to.
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
+### `images.archive`, `site.images.archive`, `IMAGES_ARCHIVE_ROOT`, `astrum-scena images build --archive <dir>`, `astrum-scena images colormode --archive <dir>`
+
+**Before:** the masters lie in two directories, one flat and one with a folder per year, and `site.yaml`
+may say which folders of the second to skip:
+
+```yaml
+# site.yaml (excerpt)
+images:
+    archive:
+        ignoreDirs: [exports]
+```
+
+```sh
+# .env
+IMAGES_MASTERS_ROOT=/path/to/masters
+IMAGES_ARCHIVE_ROOT=/path/to/archive
+```
+
+**After:** the masters lie in one directory, in any folders, and each is found by the sha256 of its registry
+row. Delete `archive` from `images` in `site.yaml`, `IMAGES_ARCHIVE_ROOT` from `.env` and `--archive` from
+the site's scripts:
+
+```sh
+# .env
+IMAGES_MASTERS_ROOT=/path/to/masters
+```
+
+Keep the directory that has every master; the two may also be put under one parent, which
+`IMAGES_MASTERS_ROOT` then names, since copies are no longer an error. `site.lock.yaml` records
+`site.images.archive` even when `site.yaml` never set it, so every site resolves the config.
+
+**Order:** with the version bump, before the first command or build: until then they fail on the unknown key
+of the lock. First read the next entry, whose step runs on the former version.
+
+**Writers:** `astrum-scena config resolve` of this release rewrites `site.lock.yaml` without the key. The
+registry, the photo records and the descriptor of the active release do not change, and nothing is
+encoded again.
+
+**Verify:** `astrum-scena check` passes, the diff of `site.lock.yaml` is the removed section, and
+`git status` shows no change of `data/images/masters.jsonl`, `src/content/photos/` and
+`src/generated/images-release.json`. On the machine with the masters, `astrum-scena images build` reports
+the photos it encoded: none, when the files of the active release are in `.cache/images/releases/`.
+
+### `images activate --redigest` on a site with `images.archive.ignoreDirs`
+
+**Before:** the descriptor `src/generated/images-release.json` was cut by a core older than `0.6.17`, was
+never rewritten by `--redigest`, and `images.archive.ignoreDirs` of `site.yaml` is not empty. Its
+`configDigest` covers that list.
+
+**After:** the descriptor carries the digest of the present version, which never covered the list. This
+release no longer knows the key, so it cannot prove that such a descriptor belongs to the config, and
+`--redigest` of this release refuses it. Every other site has nothing to do here.
+
+**Order:** before the version bump and before `archive` is deleted from `site.yaml`.
+
+**Writers:** `astrum-scena images activate --redigest` of the version the site has now, `0.6.17` or later;
+a second run writes nothing.
+
+**Verify:** `astrum-scena check images-policy` passes before the bump and after it.
+
+### `rows[].masterFilename`, `rows[].masterSha256`, `rows[]` of `data/images/masters.jsonl`
+
+**Before:** a row of a new master always has a name and a sha256 and never a `status`:
+
+```json
+{ "id": "red-hill", "masterFilename": "Red Hill.jpg", "masterSha256": "<64 hex>" }
+```
+
+**After:** that row stays valid, and no row needs an edit. `photos identify` may write others:
+
+```json
+{ "id": "red-hill", "masterFilename": "Red Hill.jpg", "masterSha256": "<64 hex>", "status": "matched" }
+{ "id": "old-pier", "masterFilename": null, "masterSha256": null, "status": "open" }
+```
+
+A script of the site that reads the registry itself checks `status` before it uses the name and the sha256:
+`excluded` and `open` have no master, `fallback` and `later` name a copy by `fallback`, and any other status
+or none means a master in `IMAGES_MASTERS_ROOT`. It also checks the values for `null` before it uses the row:
+a `later` row without a copy has no `masterSha256` or no `fallback`, and a row of a migrated master may have
+a `null` name and sha256 under any status.
+
+**Order:** before the first run of `photos identify`; a site without such a script does nothing.
+
+**Writers:** none.
+
+**Verify:** `astrum-scena photos pending` prints no warning about `data/images/masters.jsonl`.
+
+### `photos:identify`
+
+**Before:** the site has no such script, and a site that tried the matching tool earlier may have its
+decisions in another directory.
+
+**After:** `package.json` calls the command, since the messages of `images build` name `pnpm photos:identify`:
+
+```json
+{
+	"scripts": {
+		"photos:identify": "astrum-scena photos identify"
+	}
+}
+```
+
+Earlier decisions move to `data/images/photo-matches.json`, unchanged. `.env` names the directory of the
+tool and, for photos that keep a copy in place of a master, the directory of the copies:
+
+```sh
+# .env
+IMAGES_IDENTIFY_ROOT=/path/to/the-matching-tool
+IMAGES_FALLBACK_ROOT=/path/to/clean-copies
+```
+
+**Order:** after the version bump, before the first run of the command. A site that knows all its masters
+needs only the script, and no tool.
+
+**Writers:** none.
+
+**Verify:** `astrum-scena photos pending` prints no `warn` line; its exit code is always 0. What it lists still
+waits for a master.
+
+### `src/content/photos/**/*.{yaml,yml}`
+
+**Before:** `astrum-scena check content` fails on a draft photo in a published album, and on a published
+photo without `publishedAt` with `Published photo requires publishedAt`.
+
+**After:** the second is still an error, with another text that names the photo and its file:
+`a published photo needs a date; add publishedAt: YYYY-MM-DD`. The first is a warning now, and the album
+is built without the photo. Drafts in a `<Gallery>` of an image set, of an album or with `randomCount` are
+left out and named too. These stay errors: a draft cover of a published album, a draft photo named in a text, as
+the cover of a document or on the home page, and a gallery with no published photo or with fewer than
+`randomCount`. No file needs an edit; a script that looks for the former text looks for the new one.
+
+**Order:** independent of the other entries.
+
+**Writers:** none.
+
+**Verify:** `astrum-scena check content` passes; each line `check content WARN: …` names an album that
+waits for a photo, which is for the owner to publish or to leave.
+
+### `astrum-scena-migrate-wp masters:match`, `astrum-scena-migrate-wp masters:match --root <dir>`, `astrum-scena-migrate-wp masters:match --masters <dir> (required)`, `astrum-scena-migrate-wp masters:match --reconciliation <dir> (required)`, `astrum-scena-migrate-wp masters:match --tracked-output <file>`, `astrum-scena-migrate-wp masters:map`, `astrum-scena-migrate-wp masters:map --root <dir>`, `astrum-scena-migrate-wp masters:map --reconciliation <dir> (required)`, `astrum-scena-migrate-wp normalize --reconciliation <dir>`, `astrum-scena-migrate-wp normalize --uploads <dir>`
+
+Only for a site whose migration is open.
+
+**Before:** the migration package finds the masters of a migrated site itself, from the reconciliation data
+of `normalize`:
+
+```sh
+pnpm exec astrum-scena-migrate-wp masters:match --masters <dir> --reconciliation <dir>
+pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir>
+```
+
+**After:** `photos:list` puts the imported photos into the registry, and the core finds their masters. Both
+take the directory of the fallback copies from `IMAGES_FALLBACK_ROOT` in `.env`; a `--fallback <dir>` given to
+`photos:list` alone is not remembered, and `photos identify` then stops on the new rows:
+
+```sh
+pnpm exec astrum-scena-migrate-wp photos:list
+pnpm photos:identify
+```
+
+Rows the former commands led to stay as they are, and `normalize` does not have to run again.
+
+**Order:** after the entry `photos:identify`.
+
+**Writers:** `photos:list` of this release adds rows to `data/images/masters.jsonl`, `photos identify` fills
+them.
+
+**Verify:** `photos:list` run again adds no row, and `astrum-scena photos pending` names the photos that
+still wait.
+
+### `documentMedia[]`, `decisions:check`, `translations:refresh-digest`, `errata:check`
+
+Only for a site whose migration is open.
+
+**Before:** `decisions:check` fails on any draft photo of a published album or of a random gallery of a
+published document; a draft photo put back into a published text passes; `translations:refresh-digest` keeps `status: approved`; CI does not run
+`errata:check`.
+
+**After:** those drafts are a warning, with two errors left: a draft cover of a published album, and a random
+gallery with fewer published photos at least 4:3 wide than `randomCount`. One error is new: a draft photo put
+back into the text of a published document by `documentMedia[].restores` or by a `restore` of `aboutMedia`.
+Publish the photo in `content-decisions.yaml`, or leave the document a draft:
+
+```yaml
+# content-decisions.yaml (excerpt)
+attachments:
+    - legacyId: wp:attachment:10
+      action: import
+      canonical: { collection: photos, id: harbor-pier }
+      reason: a photo put back into a published article
+      publicationIntent: published
+      provenance: { source: image-activation }
+```
+
+A row of `documentMedia` may now hold `randomGalleries` alone, for a `[gallery randset="true"]` that names
+no folder. A contract without such a row stays valid, but the gallery returns to the text only once
+`documentMedia` has the row; until then the import report alone names it. `decisions:draft` proposes the row in a
+new contract, and the owner adds it to an existing one
+([keys](packages/migrate-wp/docs/reference.md#content-decisionsyaml)). `translations:refresh-digest` returns an approved
+entry to draft, so the owner approves it again. The `site.yml` of this release runs `errata:check` while
+the migration is open, so the site needs the migration package installed and a valid `errata.yaml`, or
+none; a finished migration is closed instead (`migration.closed: true`).
+
+**Order:** right after the version bump and before the next `import`: the owner's edits, then
+`decisions:review` and `translations:review`, then `decisions:check` and `translations:check`, which fail on a
+packet older than the edit. `errata:check` before the first pull request on the new `site.yml`.
+
+**Writers:** `decisions:review` and `translations:review` of this release rewrite the review packets in
+`<migration.reportsDir>`; the owner edits the decisions and approves the translations.
+
+**Verify:** `decisions:check`, `translations:check` and `errata:check` of this release pass.
+
 ## [0.14.0] - 2026-12-28
 
 ### `site`, `site.addresses`, `site.yaml`
