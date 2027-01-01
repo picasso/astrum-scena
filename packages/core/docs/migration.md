@@ -92,7 +92,8 @@ taxonomy of the plugin (`zumedia-folders`, `wpmf-category`), which `media.taxono
 gallery links its folders by `albums`, `ids="folder:N"`, `randset` or `wpmf_folder_id`, and a gallery
 without attachment IDs shows the photos of its folders; `randset="true"`, a gallery of
 random photos, returns to its text as a `<Gallery>` that draws at random once `documentMedia` names it
-in `randomGalleries`, and is listed in the import report otherwise. A folder is private by `privatePattern` on its name or, for `zu-media`, by its
+in `randomGalleries`, and is listed in the import report otherwise; one that names no folder, photo or tag
+draws from the photos of every folder that is not private. A folder is private by `privatePattern` on its name or, for `zu-media`, by its
 termmeta `lock`; `inheritPrivacy: true` makes the folders under it private too, and the photos of a
 private folder are imported unlisted. The corpus keeps each article's post format: a format
 `postFormats` skips is left out and listed in the import report, one it does not name fails the
@@ -122,8 +123,7 @@ corpus, or from the source before `normalize --bootstrap`.
    inventory and quality reports into `<reportsDir>`. The corpus is edited by hand from then on, so
    a second run refuses to overwrite it without `--bootstrap`. A dump whose tables have a prefix
    other than `wp_` needs `tablePrefix` in the source config or `--table-prefix <prefix>`; a dump
-   without rows of `<prefix>posts` or cut inside an `INSERT` fails without writing. With `--reconciliation <dir>` and `--uploads <dir>` it
-   also prepares the catalog and previews for matching the masters.
+   without rows of `<prefix>posts` or cut inside an `INSERT` fails without writing.
 2. **Decide.** `decisions:draft` writes `content-decisions.yaml` in `<dataDir>` over the whole corpus,
    with a `reviewItems` entry wherever the owner has to choose; the owner edits it: what each WordPress
    entity becomes, its publication intent and translation, the photos put back into a text
@@ -142,22 +142,24 @@ corpus, or from the source before `normalize --bootstrap`.
    `import-wp` skill runs the errata loop: a correction to the corpus, made with the owner's consent,
    is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#erratayaml) (`errata:check`); `translations:review` still renders
    a translation whose digest went stale, marked `stale`, and the owner corrects it in
-   `import-translations.yaml`; then `translations:refresh-digest --key <key>`, `translations:check`
-   and `import --check` run. The import and `translations:check` reject a stale digest and name its
-   key; the core's `/translate` and `/fixcontent` edit `src/content` and take no part in the loop.
+   `import-translations.yaml`; `translations:refresh-digest --key <key>` then returns it to draft, the owner
+   approves it again, and `translations:review` and `translations:check` run. The digest covers the body alone, so an
+   entry whose `title` or `excerpt` was corrected is returned to draft by hand. The import and
+   `translations:check` reject a stale digest and name its key. Once the content is imported, `import --bootstrap` and
+   then `import --check` apply the correction while no imported file is edited; in working mode nothing is
+   re-imported, and the owner corrects `src/content` by hand or with the core's `/fixcontent` and `/translate`.
 4. **Import.** `astrum-scena-migrate-wp import` builds the content from the corpus and the data,
    checks it against the site's schemas and writes `src/content` with the ownership sidecar. The
    first run bootstraps; a later one writes only with `--bootstrap`, and never over a file edited
    since. A changed decision may add, rename or remove files: the import removes the files no decision
    imports any more, names them, and only while none of the imported files is edited. `import --check`
    writes nothing.
-5. **Match the masters.** `masters:match` proposes a clean master for each WordPress photo of the
-   reconciliation directory, by name and image, and `masters:map` maps the masters the owner found
-   by hand. Neither writes the master registry `data/images/masters.jsonl`, and `--tracked-output`
-   refuses it: the owner moves the
-   rows they accept into it, cuts the derivatives with `astrum-scena images build` and activates
-   them; a photo is published only with a master and an active release, so the import runs again
-   with `--bootstrap` after that.
+5. **Find the masters.** `photos:list` adds an `open` row to the master registry
+   `data/images/masters.jsonl` for each imported photo without one, with the path of its copy in the directory of
+   the fallback copies (`--fallback <dir>` or `IMAGES_FALLBACK_ROOT`); it needs the decisions alone, so it may run before step 4.
+   `astrum-scena photos identify` then finds the masters and writes them into the registry, and the owner cuts the
+   derivatives with `astrum-scena images build` and activates them; a photo is published only with a master and
+   an active release, so the import runs again with `--bootstrap` after that.
 
 ## The working mode
 

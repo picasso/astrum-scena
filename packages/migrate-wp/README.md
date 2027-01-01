@@ -8,8 +8,8 @@
 
 The WordPress migration of an [Astrum Scena](https://www.npmjs.com/package/@picasso-ai/astrum-scena)
 site. It turns a WordPress export into a corpus the owner can review, imports it into the site's
-content with the owner's decisions, translations and corrections, and matches the clean masters to
-the WordPress photos. A site installs it for its migration phase only and removes it once the content
+content with the owner's decisions, translations and corrections, and lists the imported photos in the
+site's master registry, where the core looks for their masters. A site installs it for its migration phase only and removes it once the content
 lives in the site.
 
 ![Astrum Scena migrate-wp: three gold frames on a lit stage under a starry sky, each holding an unfinished sketch of the photograph to come](https://github.com/picasso/astrum-scena/raw/main/.github/assets/astrum-scena-migrate-wp-readme-banner.webp)
@@ -42,8 +42,10 @@ decisions:
 3. **Translate and correct** the texts the import applies, and log every correction to the corpus
    in the errata.
 4. **Import** the corpus into the site's content; `import --check` compares without writing.
-5. **Match the masters** to the WordPress photos, so the photos can be published from the site's own
-   images.
+5. **Find the masters.** `photos:list` adds the imported photos to the master registry, with the paths of
+   their fallback copies; the core's `astrum-scena photos identify` then finds their masters, so the photos
+   can be published from the site's own images. `photos:list` needs only the decisions, so it may run
+   before the import.
 
 Once the owner edits a file the import wrote, the site is in its working mode and the phase can be
 closed: set `migration.closed: true`, run `astrum-scena config resolve`, then remove the package and
@@ -61,9 +63,9 @@ the options of one.
 | `decisions:draft`                           | writes a first decision contract over the corpus |
 | `decisions:review`, `decisions:check`       | render and check the owner's decisions           |
 | `translations:review`, `translations:check` | render and check the translations of the import  |
-| `translations:refresh-digest`               | marks one translation current with its source    |
+| `translations:refresh-digest`               | renews the digest of a translation, for approval |
 | `errata:check`                              | checks the log of corrections to the corpus      |
-| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos  |
+| `photos:list`                               | adds the imported photos to the master registry  |
 
 ## Documentation
 

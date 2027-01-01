@@ -361,14 +361,14 @@ an edited `src/content` and never deletes the migration data.
 
 - `astrum-scena check`
 - `astrum-scena config resolve`
+- `astrum-scena photos identify`
 - `astrum-scena-migrate-wp decisions:check`
 - `astrum-scena-migrate-wp decisions:draft`
 - `astrum-scena-migrate-wp decisions:review`
 - `astrum-scena-migrate-wp errata:check`
 - `astrum-scena-migrate-wp import`
-- `astrum-scena-migrate-wp masters:match`
-- `astrum-scena-migrate-wp masters:map`
 - `astrum-scena-migrate-wp normalize`
+- `astrum-scena-migrate-wp photos:list`
 - `astrum-scena-migrate-wp translations:check`
 - `astrum-scena-migrate-wp translations:refresh-digest`
 - `astrum-scena-migrate-wp translations:review`

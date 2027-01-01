@@ -77,8 +77,7 @@ The owner names the SQL zip and the WXR export; `<dataDir>/source.yaml` must exi
 pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml>
 ```
 
-with `--table-prefix <prefix>` for a dump whose tables have another prefix, and
-`--reconciliation <dir> --uploads <dir>` when the masters are to be matched. Summarize the inventory
+with `--table-prefix <prefix>` for a dump whose tables have another prefix. Summarize the inventory
 and quality reports in `<reportsDir>`: missing translations, broken gallery links, skipped pages. A
 second run over an existing corpus needs `--bootstrap`, which re-creates it and drops the owner's
 edits to the corpus: ask for it by name and never add it on your own.
@@ -110,7 +109,9 @@ pnpm exec astrum-scena-migrate-wp decisions:check
 ```
 
 Both run before the first import too and list every contract error `import` would stop on. A document may
-be `published` already; a photo only once its images are in the active release, so until then it stays a draft. The
+be `published` already; a photo only once its images are in the active release, so until then it stays a draft. A published album may hold
+draft photos: both commands that read the decisions, `decisions:check` and `import`, name them in a `WARN`, which you pass on
+to the owner; its cover may not be one. The
 galleries in `documentMedia` and `aboutMedia` include the photos shown from folders and by tag. The
 owner sets `extraMasters.count`, the number of masters without a photo; no command checks it.
 
@@ -144,14 +145,16 @@ file, naming each, and the site's CI runs it. The owner removes the key when han
 Then run `pnpm exec astrum-scena check` and report the import report in `<reportsDir>`: stripped
 embeds, skipped post formats, missing media, restored photos and duplicates. Its gate `migration-data`
 names each line of the migration data with an email address, which must go before a commit. Photos are published only with a registered
-master and an active release. These propose masters:
+master and an active release. After a "yes", list the imported photos in the master registry; the
+command needs the decisions alone, so it may also run before the import:
 
 ```sh
-pnpm exec astrum-scena-migrate-wp masters:match --reconciliation <dir> --masters <dir>
-pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir>
+pnpm exec astrum-scena-migrate-wp photos:list
 ```
 
-The owner moves the rows they accept into the master registry.
+It takes the directory of the fallback copies, the files of the WordPress uploads, from `--fallback <dir>` or from
+`IMAGES_FALLBACK_ROOT` in `.env`, and never changes a row that is there. Name to the owner each photo it
+lists without a copy. The masters are then found by the core's `astrum-scena photos identify`.
 
 ### Phase 4 — Translations and errata
 
@@ -164,7 +167,7 @@ pnpm exec astrum-scena-migrate-wp errata:check
 ```
 
 This skill runs the errata loop of the corpus; the core's `/translate` and `/fixcontent` edit
-`src/content` and take no part in it. The owner writes the translations, this skill starts no
+`src/content` and take no part in it before its last step. The owner writes the translations, this skill starts no
 translation agent:
 
 1. with the owner's consent, edit the reference-locale side of the field in
@@ -178,13 +181,20 @@ translation agent:
 4. the owner (or an agent at the owner's request) corrects the translation in
    `<dataDir>/import-translations.yaml`; when the owner confirms the existing text already matches
    the correction, it stays as it is;
-5. run `translations:review` again; the owner reads the corrected translation in the packet,
-   confirms it and sets its approval themselves;
-6. only then, for each such key, run
-   `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`, then
-   `translations:review`, `translations:check` and `import --check`.
+5. only then, for each stale key, run
+   `pnpm exec astrum-scena-migrate-wp translations:refresh-digest --key <key>`: the translation becomes a
+   draft, whose text the import leaves out. A translation whose `title` or `excerpt` alone was concerned has a
+   current digest, and the command leaves it approved: with the owner's consent return it to draft by hand,
+   `status: draft` and `reviewedByOwner: false` in its `review`, until the owner approves it again;
+6. run `translations:review` again; the owner reads the translation in the packet, confirms it and sets its
+   approval themselves. Then run `translations:review` and `translations:check`;
+7. apply the correction to `src/content`. While no imported file is edited, run, after the owner's "yes",
+   `pnpm exec astrum-scena-migrate-wp import --bootstrap` and then `import --check`, which fails before that
+   import, since `src/content` does not have the correction yet. In working mode never re-import, and
+   `import --bootstrap` refuses to: the owner makes the same correction in `src/content` by hand or with the
+   core's `/fixcontent` and `/translate`.
 
-`translations:check` and `import` keep failing on a stale digest until step 6.
+`translations:check` and `import` keep failing on a stale digest until step 5.
 
 ### Phase 5 — Close the phase
 

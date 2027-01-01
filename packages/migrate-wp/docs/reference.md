@@ -18,9 +18,9 @@ the command line is wrong.
 | `decisions:draft`                           | writes a first decision contract over the whole corpus                        |
 | `decisions:review`, `decisions:check`       | render and check the decision contract                                        |
 | `translations:review`, `translations:check` | render and check the import-only translations                                 |
-| `translations:refresh-digest`               | sets the source digest of one translation (ADR-0011)                          |
+| `translations:refresh-digest`               | sets the source digest of one translation, which returns to draft (ADR-0011)  |
 | `errata:check`                              | checks the errata log of the corpus                                           |
-| `masters:match`, `masters:map`              | match the clean masters to the WordPress photos                               |
+| `photos:list`                               | adds the imported photos to the master registry                               |
 
 Every command takes `--root <dir>`, the site root, the current directory by default; it and every
 other path an option names resolve from the current directory. The commands
@@ -52,7 +52,7 @@ in the repository. The steps are in the core's guide:
 ## `normalize`
 
 ```sh
-pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml> [--table-prefix <prefix>] [--root <dir>] [--uploads <dir>] [--reconciliation <dir>] [--bootstrap]
+pnpm exec astrum-scena-migrate-wp normalize --sql-zip <zip> --wxr <xml> [--table-prefix <prefix>] [--root <dir>] [--bootstrap]
 ```
 
 It reads the SQL zip of the WordPress host (the dump at `wp-content/mysql.sql`) and the WXR export,
@@ -76,9 +76,7 @@ overrides; the prefix is not guessed. A dump with no rows of `<prefix>posts` fai
 corpus. `INSERT` statements with a column list are read by the column names.
 
 The corpus is edited by hand after the first run, so `normalize` refuses to overwrite an existing
-corpus; `--bootstrap` re-creates it from the export on purpose. `--reconciliation <dir>` also writes a
-catalog, previews and contact sheets for matching the clean masters to the WordPress photos, cut
-from the files it finds under `--uploads <dir>`.
+corpus; `--bootstrap` re-creates it from the export on purpose.
 
 Albums are the child pages of the album roots of the config, articles the child pages of its article
 roots and the posts; a root the source lacks is listed in the quality report, and so is every page of
@@ -145,7 +143,8 @@ folder and then by ID, else the photos whose tag (in `taxonomies.tags`) matches 
 `normalize` and `import` take an album's members from this one rule, and the import report lists for
 review, by ID, the photos of folders or of a tag that this rule leaves out. `randset="true"`, a gallery of
 random photos from its folders or its own list, is drawn at random by the core too once `documentMedia` names it in
-`randomGalleries`; the import report lists it otherwise. A folder is private when its
+`randomGalleries`; the import report lists it otherwise. One that names no folder, photo or tag draws from
+the photos of every media folder, without any photo a private folder holds. A folder is private when its
 name matches `privatePattern` or, for `zu-media`, its termmeta `lock` is set; with
 `inheritPrivacy: true` the folders under a private one are private too. A private folder's photos
 are imported unlisted. Without `media` no photo joins an album through a folder and none is private.
@@ -168,7 +167,7 @@ term that needs a mapping or an album that needs a category still fails the impo
 article marked `translate` without its entry in `import-translations.yaml`, a draft one at least: only a
 contract that translates nothing goes without that file. `errata.yaml` is
 read only by `errata:check`. The import also reads the site's master registry
-`data/images/masters.jsonl`, where a missing file or a row without a file name and a digest is a photo
+`data/images/masters.jsonl`, where a missing file or an `open` row is a photo
 without a master, and its active image release, which a published photo needs. A site whose masters are
 not found yet is thus imported as drafts. The examples are synthetic and each one passes the schema of its file; the
 test `readme-examples.test.ts` keeps them so. A text value such as `title` holds one entry per locale of the site; `placement` is the exception,
@@ -181,28 +180,28 @@ The decision contract: what each WordPress entity becomes, over the whole legacy
 `decisions:draft` writes the first one, the owner edits it, `decisions:review` renders it for review, and `decisions:check`, `translations:check`
 and `import` read it. Each legacy ID of the corpus appears exactly once.
 
-| Key                                                              | What it sets                                                                                                                                                                                                                                                                                                                                                        | Required      |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `version`                                                        | `1`                                                                                                                                                                                                                                                                                                                                                                 | yes           |
-| `albums[]`, `attachments[]`, `pages[]`                           | one decision per album, photo and page: `legacyId`, `action`, `reason` and the keys below                                                                                                                                                                                                                                                                           | yes           |
-| `articles[]`                                                     | the same, plus `translationAction`: `translate`, `not-needed` or `exclude`                                                                                                                                                                                                                                                                                          | yes           |
-| `*[].action`                                                     | `import`, `transform` or `exclude`. An album is imported into `albums`, an attachment into `photos`, an article into `articles` or by `transform` into `courses`, a page into `pages`; the dynamic album is a `transform` without `canonical`. `decisions:check` names every other pair                                                                             | yes           |
-| `*[].canonical`                                                  | `{ collection, id }` the entity becomes; required by `import`, forbidden by `exclude`                                                                                                                                                                                                                                                                               | no            |
-| `albums[].missingAttachments`                                    | the attachment IDs its galleries name and the corpus lacks, all of them and no other: the album is imported without them                                                                                                                                                                                                                                            | no            |
-| `attachments[].duplicateOf`                                      | the legacy ID of the imported attachment this excluded one repeats; albums and restored photos show that photo in its place, once                                                                                                                                                                                                                                   | no            |
-| `*[].publicationIntent`                                          | `draft` (the default) or `published`; `published` needs `provenance`, and a published photo its images in the active release                                                                                                                                                                                                                                        | no            |
-| `*[].publicationStage`                                           | `current-active`, `awaiting-images` or `draft`; `awaiting-images` cannot be published                                                                                                                                                                                                                                                                               | no            |
-| `*[].provenance`                                                 | `{ source, note? }`; a published source is `owner-review`, `publication-input`, `import-confirmation` or `image-activation`. An article with `translationAction: not-needed` needs one on a site of several locales                                                                                                                                                 | no            |
-| `*[].revisit`, `*[].reviewItems`                                 | work deferred to later; items the owner still has to resolve, which fail `decisions:check` until none                                                                                                                                                                                                                                                               | no            |
-| `extraMasters`                                                   | `{ count, action: defer, reason, provenance }`: the masters no photo took, kept as one pool; they lie outside the repository, so `count` is the owner's number and is checked against nothing                                                                                                                                                                       | yes           |
-| `aboutMedia`                                                     | `{ legacyId, galleries[], inProse[] }`: without it the About page is a document like any other, its media in `documentMedia`; with it, the media of the About page, each `restore`, `defer` or `exclude`; one `galleries` entry per gallery that shows photos, in page order, its `ref` starting with `gallery[N]`, where N counts every gallery of the page from 0 | no            |
-| `aboutMedia.*[].placement`                                       | per locale, the text the restored image goes before; `restore` needs at least one                                                                                                                                                                                                                                                                                   | for `restore` |
-| `aboutMedia.*[].position`, `documentMedia[].restores[].position` | `left` (the default) or `right`: the side of the text the photo stands on; the draft takes it from the old text, and `decisions:check` names a photo of the right side without it                                                                                                                                                                                   | no            |
-| `aboutMedia.*[].canonicalPhotoId`, `.provenance`, `.stage`       | a `restore` needs all three: the photo, the owner provenance and `current-active` or `awaiting-images`; no other disposition may set `canonicalPhotoId` or `stage`                                                                                                                                                                                                  | for `restore` |
-| `documentMedia[]`                                                | the galleries and inline images of the other documents: `legacyId`, `galleryAttachmentIds` and `inProseAttachmentIds` (at least one of them, and together exactly the photos its galleries show and its inline `wp-image-N` images), `disposition` `defer` or `exclude` of the photos `restores` leaves out, `reason`, `reviewItems`                                | yes           |
-| `documentMedia[].restores[]`                                     | the photos put back into the text: `legacyAttachmentId`, one of the document's, imported or the duplicate of an imported one; `placement`, per locale the text the photo goes before; `reviewItems`, needed without a `placement`. The document becomes an `.mdx`                                                                                                   | no            |
-| `documentMedia[].randomGalleries[]`                              | the random galleries put back into the text: `position`, the place of the gallery among all those of the text from 0; `randomCount`, how many photos it shows at a time; `placement` and `reviewItems` as in `restores`. Its photos are the imported ones of its folders, at least `randomCount` of them 4:3 or wider; the document becomes an `.mdx`               | no            |
-| `ownerDecisions`                                                 | `{ publishedSubset, favorites, heroSlides, provenance }`: the owner's global choices                                                                                                                                                                                                                                                                                | yes           |
+| Key                                                              | What it sets                                                                                                                                                                                                                                                                                                                                                                                                                 | Required      |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `version`                                                        | `1`                                                                                                                                                                                                                                                                                                                                                                                                                          | yes           |
+| `albums[]`, `attachments[]`, `pages[]`                           | one decision per album, photo and page: `legacyId`, `action`, `reason` and the keys below                                                                                                                                                                                                                                                                                                                                    | yes           |
+| `articles[]`                                                     | the same, plus `translationAction`: `translate`, `not-needed` or `exclude`                                                                                                                                                                                                                                                                                                                                                   | yes           |
+| `*[].action`                                                     | `import`, `transform` or `exclude`. An album is imported into `albums`, an attachment into `photos`, an article into `articles` or by `transform` into `courses`, a page into `pages`; the dynamic album is a `transform` without `canonical`. `decisions:check` names every other pair                                                                                                                                      | yes           |
+| `*[].canonical`                                                  | `{ collection, id }` the entity becomes; required by `import`, forbidden by `exclude`                                                                                                                                                                                                                                                                                                                                        | no            |
+| `albums[].missingAttachments`                                    | the attachment IDs its galleries name and the corpus lacks, all of them and no other: the album is imported without them                                                                                                                                                                                                                                                                                                     | no            |
+| `attachments[].duplicateOf`                                      | the legacy ID of the imported attachment this excluded one repeats; albums and restored photos show that photo in its place, once                                                                                                                                                                                                                                                                                            | no            |
+| `*[].publicationIntent`                                          | `draft` (the default) or `published`; `published` needs `provenance`, and a published photo its images in the active release                                                                                                                                                                                                                                                                                                 | no            |
+| `*[].publicationStage`                                           | `current-active`, `awaiting-images` or `draft`; `awaiting-images` cannot be published                                                                                                                                                                                                                                                                                                                                        | no            |
+| `*[].provenance`                                                 | `{ source, note? }`; a published source is `owner-review`, `publication-input`, `import-confirmation` or `image-activation`. An article with `translationAction: not-needed` needs one on a site of several locales                                                                                                                                                                                                          | no            |
+| `*[].revisit`, `*[].reviewItems`                                 | work deferred to later; items the owner still has to resolve, which fail `decisions:check` until none                                                                                                                                                                                                                                                                                                                        | no            |
+| `extraMasters`                                                   | `{ count, action: defer, reason, provenance }`: the masters no photo took, kept as one pool; they lie outside the repository, so `count` is the owner's number and is checked against nothing                                                                                                                                                                                                                                | yes           |
+| `aboutMedia`                                                     | `{ legacyId, galleries[], inProse[] }`: without it the About page is a document like any other, its media in `documentMedia`; with it, the media of the About page, each `restore`, `defer` or `exclude`; one `galleries` entry per gallery that shows photos, in page order, its `ref` starting with `gallery[N]`, where N counts every gallery of the page from 0                                                          | no            |
+| `aboutMedia.*[].placement`                                       | per locale, the text the restored image goes before; `restore` needs at least one                                                                                                                                                                                                                                                                                                                                            | for `restore` |
+| `aboutMedia.*[].position`, `documentMedia[].restores[].position` | `left` (the default) or `right`: the side of the text the photo stands on; the draft takes it from the old text, and `decisions:check` names a photo of the right side without it                                                                                                                                                                                                                                            | no            |
+| `aboutMedia.*[].canonicalPhotoId`, `.provenance`, `.stage`       | a `restore` needs all three: the photo, the owner provenance and `current-active` or `awaiting-images`; no other disposition may set `canonicalPhotoId` or `stage`                                                                                                                                                                                                                                                           | for `restore` |
+| `documentMedia[]`                                                | the galleries and inline images of the other documents: `legacyId`, `galleryAttachmentIds` and `inProseAttachmentIds` (together exactly the photos its galleries show and its inline `wp-image-N` images; only a document whose one medium is a random gallery of every folder has neither, and it may go without an entry), `disposition` `defer` or `exclude` of the photos `restores` leaves out, `reason`, `reviewItems` | yes           |
+| `documentMedia[].restores[]`                                     | the photos put back into the text: `legacyAttachmentId`, one of the document's, imported or the duplicate of an imported one; `placement`, per locale the text the photo goes before; `reviewItems`, needed without a `placement`. The document becomes an `.mdx`                                                                                                                                                            | no            |
+| `documentMedia[].randomGalleries[]`                              | the random galleries put back into the text: `position`, the place of the gallery among all those of the text from 0; `randomCount`, how many photos it shows at a time; `placement` and `reviewItems` as in `restores`. Its photos are the imported ones of its folders, at least `randomCount` of them 4:3 or wider, and in a published document as many of them published; the document becomes an `.mdx`                 | no            |
+| `ownerDecisions`                                                 | `{ publishedSubset, favorites, heroSlides, provenance }`: the owner's global choices                                                                                                                                                                                                                                                                                                                                         | yes           |
 
 ```yaml
 version: 1
@@ -350,7 +349,7 @@ the decisions mark `translate`. The owner writes and approves them by editing th
 only at the owner's request; a model never sets `reviewedByOwner`. In the errata loop a translation
 whose source changed is redone here too. `translations:review` and `translations:check` read it,
 `import` applies an entry only once approved and fresh, and `translations:refresh-digest` rewrites a
-`sourceDigest`. A site of one locale has `translations: []`.
+`sourceDigest` and returns an approved entry to draft. A site of one locale has `translations: []`.
 
 | Key                               | What it sets                                                                                                                                                                                | Required |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -564,10 +563,12 @@ included. The category of every imported album must be one the site has.
 `decisions:check` names at once every place of the contract `import` would stop on: an action and a
 collection the import has no way for, an album photo that is neither imported nor a duplicate nor listed
 as missing, a duplicate of an attachment that is not imported, a restored photo the document does not
-show or whose anchor its text lacks, one photo at two anchors of a text, a published album with unpublished photos, an article marked `not-needed` without a text of its own. The import alone
+show or whose anchor its text lacks, one photo at two anchors of a text, a published album whose cover is a draft, a draft photo restored into a published
+document, a random gallery of a published document with too few published photos, an article marked `not-needed` without a text of its own. The import alone
 checks the other files: the mapping of the legacy terms, the album categories, the translations and
 the texts to publish. A check that passes also names the imported photos no
-imported album or document shows, which stay after the owner excludes the document they came with. The
+imported album or document shows, which stay after the owner excludes the document they came with. It warns on stderr, as `import` does, of the draft
+photos a published album or a random gallery of a published document is built without; the exit code stays `0`. The
 packet of `decisions:review` lists the restored photos, the duplicates and the missing
 photos of a contract that has any.
 
@@ -585,9 +586,10 @@ entities the decisions mark for translation exactly, carries a stale source dige
 without the owner's provenance, or its review no longer matches it.
 
 `translations:refresh-digest --key <key>` sets the source digest of one translation to its current
-reference-locale source: the manual step of the errata loop of ADR-0011 after the owner read the
-translation against the changed source and corrected or confirmed it. It keeps the review as it is, so an
-approved translation stays approved, and the command says so.
+reference-locale source: the manual step of the errata loop of ADR-0011 once the text was corrected, or
+confirmed, against the changed source. When the digest changes, an approved translation becomes a draft
+(`status: draft`, `reviewedByOwner: false`) with its text and provenance as they were, and the import leaves its text
+out until the owner approves it again. A current digest leaves the file alone.
 
 ## `errata:check`
 
@@ -597,33 +599,34 @@ of ADR-0011 is run by the `import-wp` skill, never by the core's `/translate` or
 edit `src/content`: correct the reference-locale side of the corpus with the owner's consent, log the
 correction here and run `errata:check`, read the stale keys `translations:check` names in the
 `translations:review` packet, let the owner correct each translation in `import-translations.yaml`,
-render `translations:review` again for the owner to read, confirm and approve the correction, and
-only then run `translations:refresh-digest --key <key>`, `translations:check` and `import --check`. The import
-and `translations:check` reject a stale digest and name its key until then.
+run `translations:refresh-digest --key <key>`, which returns it to draft, render `translations:review` again for
+the owner to read and approve, and then run `translations:review` and `translations:check`. The import
+and `translations:check` reject a stale digest and name its key until it is refreshed.
+
+The correction reaches `src/content` by `import --bootstrap`, followed by `import --check`, which fails before
+that import. The import runs only while no imported file is edited or missing; in working mode it refuses, and the
+owner makes the same correction in `src/content` by hand or with the core's `/fixcontent` and `/translate`.
 
 The digest covers the body alone. A correction of the `title` or the `excerpt` leaves it fresh, so no
 check names the translation: after one, correct `title` and `excerpt` of the entry in
-`import-translations.yaml` by hand, before the import.
+`import-translations.yaml` by hand, before the import. `translations:refresh-digest` leaves such an entry
+approved, so return it to draft by hand as well (`status: draft`, `reviewedByOwner: false` in its `review`) until the
+owner approves it again.
 
-## `masters:match` and `masters:map`
+## `photos:list`
 
 ```sh
-pnpm exec astrum-scena-migrate-wp masters:match --reconciliation <dir> --masters <dir> [--tracked-output <file>] [--root <dir>]
-pnpm exec astrum-scena-migrate-wp masters:map --reconciliation <dir> [--root <dir>]
+pnpm exec astrum-scena-migrate-wp photos:list [--fallback <dir>] [--root <dir>]
 ```
 
-Both work in the reconciliation directory `normalize --reconciliation` wrote; relative paths resolve
-from the current directory. `masters:match` scores every JPEG in `--masters` against the preview of each
-WordPress photo, by file name and by a small grayscale signature, and writes into
-`<reconciliation>/master-matching/` the proposed map `master-map.proposed.csv` (`auto-matched`,
-`review`, `unmatched`, and `excluded` for a non-JPEG attachment), the three best candidates of each
-photo in `candidates.csv`, an HTML review, pair sheets and the masters no photo took. An exact file
-name matches a photo automatically only when one master has it; a name two masters share sends the
-photo to `review`. `--tracked-output <file>` also writes the proposal as JSONL with master file names
-only and replaces the file whole; given the site's master registry `data/images/masters.jsonl`, by any
-path or symlink, the command fails before it writes anything.
+It adds an `open` row to the site's master registry `data/images/masters.jsonl` for each photo whose
+decision is `import` and that has no row yet, in the order of the corpus; duplicates and excluded photos get
+none. It needs the corpus and `content-decisions.yaml` alone, so it runs before the import as well as
+after it. A row that is there already stays as it is, and with nothing to add the file is not written.
 
-`masters:map` reads the masters the owner dropped into `<reconciliation>/masters-found/wp-NNNNNN/` and
-writes `master-map.generated.csv` with the path, SHA-256, size and dimensions of each: `found` for one
-file in a folder, `ambiguous` for several, `missing` for none. Neither command writes the master
-registry: the owner moves the rows they accept into it.
+`--fallback <dir>`, or `IMAGES_FALLBACK_ROOT` in the environment or in the site's `.env`, is the
+directory of the fallback copies, laid out as the WordPress uploads; the command fails without it. A new row
+records in `fallback` the path of the photo's copy there, which the core's `astrum-scena photos identify`
+gives the matching tool to compare. A photo without a copy gets a row without `fallback` and is named on stderr: put the file
+under that path, delete the row and run the command again. A copy that is there and cannot be read stops the
+command with nothing written.
