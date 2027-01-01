@@ -80,7 +80,9 @@ This skill inherits [`../astrum-scena-shared/safety.md`](../astrum-scena-shared/
   `{"id":"<photo-id>","masterFilename":"<basename>","masterSha256":"<sha256>"}`.
 - **The photo's master identity** is the pair `sha256: <sha256>` and `master: <basename>` at the top
   level of the photo record; the basename carries no path, since the image commands find the master
-  under the masters root, and its year from the copies in the year-organized archive.
+  under the masters root by its sha256, and the name is a label.
+- **The capture date** `capturedAt` is the owner's: never derive it from a folder name, a file name or
+  the EXIF of a master.
 
 ## Workflow
 
@@ -90,22 +92,17 @@ Resolve the album id and report: the existing photo and album ids, the places an
 `src/content/config/`, the categories of `src/content/config/categories.yaml`, the locales and the
 taxonomy lists of the site (`site.content.locales` and `site.content.taxonomy` of `site.lock.yaml`;
 the core's defaults are the categories `series` and `places`) and whether the masters root is
-available (`IMAGES_MASTERS_ROOT` and `IMAGES_ARCHIVE_ROOT` in the environment or the site's `.env`, or
-the paths the owner gives). Write nothing.
+available (`IMAGES_MASTERS_ROOT` in the environment or the site's `.env`, or the path the owner gives).
+Write nothing.
 
-### Phase 1 — Masters (sha256, duplicates) → STOP on a collision
+### Phase 1 — Masters (sha256, duplicates) → STOP on a missing file
 
 Take the owner's master files (a file, a folder, a tree or a list). For each, compute the sha256 of its
 bytes (`shasum -a 256` or `sha256sum`) and take its basename. Collapse byte-identical files into one
-and report the duplicates. One basename with two different sha256 is a **STOP**. Then check what the
-image commands will require, before any write:
-
-- **The masters root.** Each basename matches exactly one file under the masters root (search the whole
-  tree). No file, or a second file of that basename anywhere under it, byte-identical copies included,
-  is a **STOP**: the resolver finds a master by its basename alone.
-- **The archive root.** Each master has a byte-identical copy (same sha256) under a `<YYYY>/` folder of
-  the archive root, and all its copies there name one year. No such copy, or copies under two years,
-  is a **STOP**: the year of a master comes from these copies.
+and report the duplicates. Then check what the image commands will require, before any write: each
+master has at least one file with the same sha256 under the masters root (search the whole tree). None is
+a **STOP**: the owner puts the file there first. The image commands find a master by its sha256, so two
+masters of one basename, a file of another name and several copies of one master are all fine.
 
 ### Phase 2 — Photo ids (the owner overrides)
 
@@ -130,7 +127,7 @@ id of `site.content.taxonomy.categories` of `site.lock.yaml`, which `categories.
 3. Write each `src/content/photos/<id>.yaml`: the localized `title` and, when the owner gives it,
    `description`; `status: draft`; the resolved `placeId`, `tags` and `dimensions` (only when the
    photo has values); `capturedAt` (`YYYY` or
-   `YYYY-MM`) when the owner gives it; and the master identity. Leave `colorMode` to the pipeline and
+   `YYYY-MM`) only when the owner gives it; and the master identity. Leave `colorMode` to the pipeline and
    `publishedAt` out (a draft).
 4. Run `pnpm exec astrum-scena check content`; it must pass before the build.
 
@@ -155,14 +152,15 @@ before the delivery, then run the site's build.
 ### Phase 8 — Deliver
 
 Summarize the album, its photos and ids, the new places and tags and the state of the pipeline, and
-name the follow-ups the owner may want (the texts of other locales, publishing). Propose a commit
-message; do not commit unless the owner asks.
+name the follow-ups the owner may want (the texts of other locales, publishing). The owner may publish
+the album before every photo is ready: the site is built without its draft photos and names them. Only
+the cover has to be published. Propose a commit message; do not commit unless the owner asks.
 
 ## Product checks
 
-- A duplicate sha256 or a basename collision stops the run; so does an id collision no token resolves.
-- Before any write, each basename matches exactly one file under the masters root and has
-  byte-identical copies under one `<YYYY>/` year of the archive root; otherwise the run stops.
+- Byte-identical input files become one photo; an id collision no token resolves stops the run.
+- Before any write, each master has a file with its sha256 under the masters root; otherwise the run
+  stops.
 - Taxonomy stays consistent: duplicates and typos resolved, the place hierarchy kept, a new term
   written only on confirmation.
 - A "new" master that is already registered stops the run: reuse, never a second row.
@@ -181,8 +179,8 @@ message; do not commit unless the owner asks.
 
 ## Guardrails recap
 
-Masters → sha256 and duplicates (STOP on a basename collision, on a basename that is not exactly one
-file under the masters root, or on archive copies missing or spanning years) → photo ids (the owner overrides) →
+Masters → sha256 and duplicates (STOP on a master with no file of its sha256 under the masters root) →
+photo ids (the owner overrides) →
 taxonomy (new terms confirmed) → registry rows and photo drafts before the build (STOP if the bytes are
 registered) → `astrum-scena check content` → `/process-images` → the album record →
 `astrum-scena check content` and `astrum-scena check`; everything stays `draft`; never register a

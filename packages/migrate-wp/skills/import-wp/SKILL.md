@@ -146,7 +146,7 @@ Then run `pnpm exec astrum-scena check` and report the import report in `<report
 embeds, skipped post formats, missing media, restored photos and duplicates. Its gate `migration-data`
 names each line of the migration data with an email address, which must go before a commit. Photos are published only with a registered
 master and an active release. After a "yes", list the imported photos in the master registry; the
-command needs the decisions alone, so it may also run before the import:
+command needs the decisions, the corpus and the directory of the copies but not the import, so it may also run before it:
 
 ```sh
 pnpm exec astrum-scena-migrate-wp photos:list
@@ -154,7 +154,22 @@ pnpm exec astrum-scena-migrate-wp photos:list
 
 It takes the directory of the fallback copies, the files of the WordPress uploads, from `--fallback <dir>` or from
 `IMAGES_FALLBACK_ROOT` in `.env`, and never changes a row that is there. Name to the owner each photo it
-lists without a copy. The masters are then found by the core's `astrum-scena photos identify`.
+lists without a copy. Then the photos get their masters, in this order:
+
+1. the owner runs `pnpm exec astrum-scena photos identify` in their own terminal: the matching tool opens a
+   page that waits for their decisions, maybe for hours. It needs `IMAGES_MASTERS_ROOT`,
+   `IMAGES_FALLBACK_ROOT` and `IMAGES_IDENTIFY_ROOT` in `.env`, and may run before the import too;
+2. after the import, `/process-images` cuts, checks and activates the release. A photo decided `later` is cut
+   from its fallback copy, as a temporary photo. Its colour-mode phase (`images colormode`) waits until no
+   import follows, after the last `import --bootstrap` and `import --check` of step 3: it writes `colorMode`
+   into the imported photo files, which counts as hand editing, and `import --bootstrap` then refuses;
+3. the owner publishes the photos in the decisions: `publicationIntent: published` with an owner `provenance`
+   (`source: image-activation`) and a `publicationStage` that is no longer `awaiting-images`, and sets
+   `activationDate` in `publication-input.yaml` for the photos without a date. Run `decisions:review` and
+   `decisions:check`, then, after a "yes", `import --bootstrap` and `import --check` again. A photo that is not ready stays a draft and holds up no album, unless it is
+   the cover.
+
+`pnpm exec astrum-scena photos pending` lists the photos that still wait.
 
 ### Phase 4 — Translations and errata
 
