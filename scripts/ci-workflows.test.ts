@@ -343,25 +343,45 @@ describe('site.yml', () => {
 			expect(call.outputs.verified!.value).toBe('${{ jobs.reuse.outputs.verified }}')
 		})
 
+		// runs the step of `gates` in a site with this lock, once with a pnpm that prints its call and
+		// once with one that fails
+		function runInSite(name: string, lock: string) {
+			const step = steps('gates').find((entry) => entry.name === name)!
+			const directory = mkdtempSync(join(tmpdir(), 'site-lock-'))
+			try {
+				writeFileSync(join(directory, 'site.lock.yaml'), lock)
+				const script = (pnpm: string) =>
+					`cd '${directory}'\npnpm() { ${pnpm}; }\n${step.run}`
+				return {
+					stdout: runScript(script('echo "pnpm called: $*"'), {}).stdout,
+					failingStatus: runScript(script('return 3'), {}).status,
+				}
+			} finally {
+				rmSync(directory, { recursive: true, force: true })
+			}
+		}
+
 		it.each([
 			['strictImport: true', 'pnpm called: exec astrum-scena-migrate-wp import --check\n'],
 			['strictImport: false', ''],
 			['closed: true\n        strictImport: true', ''],
 		])('runs the strict import check of a site whose lock says %s', (value, expected) => {
-			const step = steps('gates').find((entry) => entry.name === 'Strict import')!
-			const directory = mkdtempSync(join(tmpdir(), 'strict-import-'))
-			try {
-				writeFileSync(
-					join(directory, 'site.lock.yaml'),
-					`site:\n    migration:\n        ${value}\n`,
-				)
-				const script = `cd '${directory}'\npnpm() { echo "pnpm called: $*"; }\n${step.run}`
-				expect(runScript(script, {}).stdout).toBe(expected)
-				const failing = `cd '${directory}'\npnpm() { return 3; }\n${step.run}`
-				expect(runScript(failing, {}).status).toBe(expected === '' ? 0 : 3)
-			} finally {
-				rmSync(directory, { recursive: true, force: true })
-			}
+			expect(runInSite('Strict import', `site:\n    migration:\n        ${value}\n`)).toEqual(
+				{ stdout: expected, failingStatus: expected === '' ? 0 : 3 },
+			)
+		})
+
+		const ERRATA_CHECK = 'pnpm called: exec astrum-scena-migrate-wp errata:check\n'
+		it.each([
+			['an open migration', '    migration:\n        dataDir: data/wp\n', ERRATA_CHECK],
+			['an open flag', '    migration:\n        closed: false\n', ERRATA_CHECK],
+			['a closed migration', '    migration:\n        closed: true\n', ''],
+			['no migration', '    content:\n        locales: [en]\n', ''],
+		])('checks the errata log of a site with %s', (_, section, expected) => {
+			expect(runInSite('Errata log', `site:\n${section}`)).toEqual({
+				stdout: expected,
+				failingStatus: expected === '' ? 0 : 3,
+			})
 		})
 
 		it('skips only the checks a pull request run proved, never the build, dist check or its upload', () => {
@@ -370,14 +390,15 @@ describe('site.yml', () => {
 			expect(gates.if).toBe('${{ !cancelled() }}')
 			for (const run of SKIPPABLE)
 				expect(steps('gates').find((step) => step.run === run)?.if, run).toBe(NOT_VERIFIED)
-			expect(steps('gates').find((step) => step.name === 'Strict import')?.if).toBe(
-				NOT_VERIFIED,
-			)
+			for (const name of ['Strict import', 'Errata log'])
+				expect(steps('gates').find((step) => step.name === name)?.if, name).toBe(
+					NOT_VERIFIED,
+				)
 			// the notice of the skipped jobs reads the verdict without being skipped by it
 			const rest = steps('gates').filter(
 				(step) =>
 					!SKIPPABLE.includes(step.run ?? '') &&
-					!['Skipped jobs', 'Strict import'].includes(step.name ?? ''),
+					!['Skipped jobs', 'Strict import', 'Errata log'].includes(step.name ?? ''),
 			)
 			expect(rest.length).toBeGreaterThan(0)
 			for (const step of rest)
