@@ -80,14 +80,18 @@ type Plugin = {
 async function setUp(
 	root: string,
 	siteConfig: Omit<AstroUserConfig, 'publicDir'> & { publicDir?: URL } = {},
+	command: 'build' | 'dev' = 'dev',
 ) {
 	const routes: InjectedRoute[] = []
 	const updates: AstroUserConfig[] = []
 	const watched: string[] = []
+	const warnings: string[] = []
 	const integration = astrumScena()
 	const hook = integration.hooks['astro:config:setup'] as SetupHook
 	await hook({
 		addWatchFile: (file: string) => watched.push(file),
+		command,
+		logger: { warn: (message: string) => warnings.push(message) },
 		config: {
 			publicDir: pathToFileURL(`${root}/public/`),
 			...siteConfig,
@@ -98,7 +102,7 @@ async function setUp(
 	} as unknown as Parameters<SetupHook>[0])
 	const config = updates[0]!
 	const plugins = (config.vite?.plugins ?? []).flat() as Plugin[]
-	return { routes, config, plugins, watched, integration }
+	return { routes, config, plugins, watched, warnings, integration }
 }
 
 const scratch: string[] = []
@@ -1109,6 +1113,29 @@ describe('modules in the integration', () => {
 		writeSiteFiles(root, site)
 		await expect(setUp(root)).rejects.toThrow(
 			'site.yaml: menu.items.4.segment: "404" is not a known segment',
+		)
+	})
+
+	const editPhoto = (root: string, id: string, pattern: RegExp, text: string) => {
+		const file = path.join(root, 'src', 'content', 'photos', `${id}.yaml`)
+		writeFileSync(file, readFileSync(file, 'utf8').replace(pattern, text))
+	}
+
+	it('names the drafts of a published album in a build, and in a build alone', async () => {
+		const root = copyDemo()
+		editPhoto(root, 'misty-stone-shore', /^status: published$/m, 'status: draft')
+		const notice =
+			'published album "coastal-light" is built without its draft photos: misty-stone-shore'
+		expect((await setUp(root, {}, 'build')).warnings).toEqual([notice])
+		expect((await setUp(root, {}, 'dev')).warnings).toEqual([])
+		expect((await setUp(siteRoot, {}, 'build')).warnings).toEqual([])
+	})
+
+	it('fails on a published photo without a date, naming its file', async () => {
+		const root = copyDemo()
+		editPhoto(root, 'misty-stone-shore', /^publishedAt: .*\n/m, '')
+		await expect(setUp(root, {}, 'build')).rejects.toThrow(
+			'src/content/photos/misty-stone-shore.yaml: publishedAt: a published photo needs a date; add publishedAt: YYYY-MM-DD',
 		)
 	})
 

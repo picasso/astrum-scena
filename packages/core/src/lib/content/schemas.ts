@@ -313,7 +313,7 @@ export const photoSchemaFor = (locales: readonly Locale[]) =>
 			if (value.status === 'published' && !value.publishedAt) {
 				context.addIssue({
 					code: 'custom',
-					message: 'Published photo requires publishedAt',
+					message: 'a published photo needs a date; add publishedAt: YYYY-MM-DD',
 					path: ['publishedAt'],
 				})
 			}

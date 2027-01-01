@@ -12,14 +12,17 @@ import { loadImageCatalog } from '../../lib/images/catalog.ts'
 // explicit `images` source avoids album and set dependencies
 const PHOTO_IDS = Object.keys(loadImageCatalog(siteRoot).manifest.photos).sort().slice(0, 3)
 
-const { photos } = vi.hoisted(() => ({ photos: [] as string[] }))
+const { photos, drafts } = vi.hoisted(() => ({
+	photos: [] as string[],
+	drafts: new Set<string>(),
+}))
 photos.push(...PHOTO_IDS)
 
 const photo = (id: string) => ({
 	id,
 	data: {
 		title: { en: `Title ${id}`, ru: `Заголовок ${id}` },
-		status: 'published',
+		status: drafts.has(id) ? 'draft' : 'published',
 		favorite: false,
 		tags: [],
 	},
@@ -43,11 +46,16 @@ const imageIds = (html: string): string[] =>
 const section = (html: string, tag: string): string =>
 	html.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`))?.[1] ?? ''
 
+const PAGE = '/en/articles/tides/'
+
 async function render(props: Record<string, unknown>): Promise<string> {
 	const { default: Gallery } = await import('./gallery.astro')
 	// without routing the container has no Astro.currentLocale, so the component falls back to the
 	// default locale; both locales of a served page are covered by e2e
-	return container.renderToString(Gallery, { props })
+	return container.renderToString(Gallery, {
+		props,
+		request: new Request(`https://site.test${PAGE}`),
+	})
 }
 
 describe('Gallery.astro render', () => {
@@ -86,6 +94,21 @@ describe('Gallery.astro render', () => {
 		expect(html).toContain('gallery--square')
 		expect(imageIds(section(html, 'template')).sort()).toEqual([...PHOTO_IDS].sort())
 		expect(section(html, 'noscript').match(/<img\b/g)).toHaveLength(2)
+	})
+
+	it('names the page, the source and the drafts a gallery is shown without', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+		drafts.add(PHOTO_IDS[1]!)
+		try {
+			const html = await render({ images: PHOTO_IDS, randomCount: 2, layout: 'square' })
+			expect(imageIds(section(html, 'template'))).toEqual([PHOTO_IDS[0], PHOTO_IDS[2]])
+			expect(warn.mock.calls).toEqual([
+				[`Gallery on ${PAGE}: images is shown without its draft photos: ${PHOTO_IDS[1]}`],
+			])
+		} finally {
+			drafts.clear()
+			warn.mockRestore()
+		}
 	})
 
 	// the demo theme's `--content-gap-large` is 16px: the demo's prose fits two columns, one gap apart,

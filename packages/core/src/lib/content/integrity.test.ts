@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { validateContentSnapshot } from './integrity'
+import { contentNotices, validateContentSnapshot } from './integrity'
 import type { ContentSnapshot } from './model'
 import type { Locale } from './schemas'
 
@@ -46,6 +46,46 @@ function snapshot(): ContentSnapshot {
 		dimensions: {},
 	}
 }
+
+// a published album of four photos whose cover is `cover`
+function withDrafts(...drafts: string[]): ContentSnapshot {
+	const value = snapshot()
+	const [album] = value.albums
+	const [photo] = value.photos
+	const photoIds = ['first', 'cover', 'second', 'third']
+	album!.data = { ...album!.data, status: 'published', coverId: 'cover', photoIds }
+	value.photos = photoIds.map((id) => ({
+		id,
+		data: {
+			...photo!.data,
+			...(drafts.includes(id)
+				? { status: 'draft' as const }
+				: { status: 'published' as const, publishedAt: '2026-01-01' }),
+		},
+	}))
+	return value
+}
+
+describe('contentNotices', () => {
+	it('gives one notice per published album with its drafts in the order of the album', () => {
+		const value = withDrafts('third', 'first')
+		value.albums.push({
+			id: 'draft-album',
+			data: { ...value.albums[0]!.data, status: 'draft' },
+		})
+		expect(contentNotices(value)).toEqual([
+			{
+				albumId: 'album',
+				draftPhotoIds: ['first', 'third'],
+				message: 'published album "album" is built without its draft photos: first, third',
+			},
+		])
+	})
+
+	it('says nothing of an album whose photos are all published', () => {
+		expect(contentNotices(withDrafts())).toEqual([])
+	})
+})
 
 describe('content integrity', () => {
 	it('accepts a valid draft snapshot', () => {
@@ -535,7 +575,7 @@ describe('content integrity', () => {
 			},
 		],
 		[
-			'published-reference',
+			'draft-cover',
 			(value: ContentSnapshot) => {
 				value.albums[0]!.data.status = 'published'
 			},
@@ -552,6 +592,28 @@ describe('content integrity', () => {
 		const result = validate(value)
 		expect(result.success).toBe(false)
 		if (!result.success) expect(result.errors.some((error) => error.code === code)).toBe(true)
+	})
+
+	it('names the album, the photo and its file when the cover of a published album is a draft', () => {
+		const value = withDrafts('cover')
+		expect(validate(value)).toEqual({
+			success: false,
+			errors: [
+				{
+					code: 'draft-cover',
+					entityId: 'album',
+					path: 'albums.album.coverId',
+					message:
+						'published album "album" has the draft photo "cover" as its cover (src/content/photos/cover.yaml); publish the photo or choose another cover',
+				},
+			],
+			totalErrorCount: 1,
+		})
+		expect(contentNotices(value)).toEqual([])
+	})
+
+	it('accepts a published album with draft photos behind a ready cover', () => {
+		expect(validate(withDrafts('second', 'first'))).toEqual({ success: true, errors: [] })
 	})
 
 	it('caps diagnostics while preserving the total error count', () => {

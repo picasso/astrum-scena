@@ -345,6 +345,16 @@ describe('featured resolver', () => {
 		).toThrow(/"field-notes" \(en\) has no excerpt/)
 	})
 
+	it('rejects a draft photo of a published album', () => {
+		const data = snapshot()
+		data.photos.find((entry) => entry.id === 'still-symmetry')!.data.status = 'draft'
+		const config = albumSlide('northland')
+		config.slides[0]!.mediaSource = { photoSlug: 'still-symmetry' }
+		expect(() => resolveFeaturedSlides(data, config, 'en', labelProvider, options)).toThrow(
+			'Featured photo "still-symmetry" is not published',
+		)
+	})
+
 	it('rejects a draft target', () => {
 		const data = snapshot()
 		data.pages.find((entry) => entry.id === 'about-light-en')!.data.status = 'draft'

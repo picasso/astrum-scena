@@ -13,8 +13,8 @@ import { resolveSurfaceMedia } from '../../lib/portfolio/surface.ts'
 import PhotoItem from './photo-item.astro'
 
 // the album page grid for every `album.layout` mode, so routes never branch on it: photo order is
-// album.photoIds (an unknown or draft photo fails the build) and stays the DOM, keyboard and viewer
-// order. Geometry is CSS only; PhotoSwipe mounts on the shared `.album-grid` class in every mode
+// album.photoIds (a draft is left out, an unknown photo fails the build) and stays the DOM, keyboard
+// and viewer order. Geometry is CSS only; PhotoSwipe mounts on the shared `.album-grid` class in every mode
 type Props = {
 	catalog: ImageCatalog
 	album: AlbumEntry

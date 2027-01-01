@@ -2,8 +2,9 @@ import type { ContentEntry } from '../content/model.ts'
 import type { AlbumData, PhotoData } from '../content/schemas.ts'
 
 // album.photoIds is the only stored membership; the reverse index is computed here rather than kept
-// as `albumIds` in photo YAML. Missing or draft references throw instead of being dropped silently:
-// integrity checks catch them at build time, this guards static paths at runtime
+// as `albumIds` in photo YAML. A published album is shown without its draft photos, which
+// `contentNotices` names; an unknown photo and a draft cover throw: integrity checks catch them at
+// build time, this guards static paths at runtime
 
 export type PhotoEntry = ContentEntry<PhotoData>
 export type AlbumEntry = ContentEntry<AlbumData>
@@ -39,8 +40,8 @@ export function findPublishedAlbum(
 }
 
 // reverse membership: photoId → ids of the published albums that contain it. Only published albums,
-// fail-closed through resolveAlbumPhotos (a missing/draft reference throws instead of being silently
-// indexed). Computed at build time, not stored.
+// through resolveAlbumPhotos, so a draft photo is in no album and an unknown one throws. Computed at
+// build time, not stored.
 export function buildPublishedMembershipIndex(
 	albums: readonly AlbumEntry[],
 	photosById: ReadonlyMap<string, PhotoEntry>,
@@ -56,23 +57,31 @@ export function buildPublishedMembershipIndex(
 	return index
 }
 
-// a published album must never reference a draft photo
-export function resolveAlbumPhotos(
+// every photo the album lists, drafts included, in its order
+export function resolveAlbumMembers(
 	album: AlbumEntry,
 	photosById: ReadonlyMap<string, PhotoEntry>,
 ): PhotoEntry[] {
-	const requirePublished = album.data.status === 'published'
 	return album.data.photoIds.map((photoId) => {
 		const photo = photosById.get(photoId)
 		if (!photo) {
 			throw new Error(`album "${album.id}" references unknown photo "${photoId}"`)
 		}
-		if (requirePublished && photo.data.status !== 'published') {
-			throw new Error(`published album "${album.id}" references draft photo "${photoId}"`)
-		}
 		return photo
 	})
 }
+
+// the photos the album shows: a published album leaves out its drafts, a draft album keeps them all
+export function resolveAlbumPhotos(
+	album: AlbumEntry,
+	photosById: ReadonlyMap<string, PhotoEntry>,
+): PhotoEntry[] {
+	const members = resolveAlbumMembers(album, photosById)
+	return album.data.status === 'published' ? getPublishedPhotos(members) : members
+}
+
+export const draftCoverMessage = (albumId: string, photoId: string): string =>
+	`published album "${albumId}" has the draft photo "${photoId}" as its cover (src/content/photos/${photoId}.yaml); publish the photo or choose another cover`
 
 export function resolveAlbumCover(
 	album: AlbumEntry,
@@ -83,20 +92,21 @@ export function resolveAlbumCover(
 		throw new Error(`album "${album.id}" cover photo "${album.data.coverId}" is missing`)
 	}
 	if (album.data.status === 'published' && cover.data.status !== 'published') {
-		throw new Error(`published album "${album.id}" has a draft cover "${album.data.coverId}"`)
+		throw new Error(draftCoverMessage(album.id, cover.id))
 	}
 	return cover
 }
 
-// related photos depend on the album in the URL, not on global membership; a non-member current
-// photo means the /album/photo route itself is invalid
+// related photos depend on the album in the URL, not on global membership; a current photo the album
+// does not show means the /album/photo route itself is invalid
 export function resolveRelatedPhotos(
 	album: AlbumEntry,
 	currentPhotoId: string,
 	photosById: ReadonlyMap<string, PhotoEntry>,
 ): PhotoEntry[] {
-	if (!album.data.photoIds.includes(currentPhotoId)) {
+	const photos = resolveAlbumPhotos(album, photosById)
+	if (!photos.some((photo) => photo.id === currentPhotoId)) {
 		throw new Error(`photo "${currentPhotoId}" is not a member of album "${album.id}"`)
 	}
-	return resolveAlbumPhotos(album, photosById).filter((photo) => photo.id !== currentPhotoId)
+	return photos.filter((photo) => photo.id !== currentPhotoId)
 }

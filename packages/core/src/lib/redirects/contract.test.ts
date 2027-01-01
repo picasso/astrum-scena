@@ -252,4 +252,48 @@ describe('Cloudflare Pages redirect contract', () => {
 			)
 		}
 	})
+
+	it('rejects a redirect to the draft photo of a published album, not to the album or its photo', () => {
+		const photo = (status: 'draft' | 'published') =>
+			photoSchemaFor(['en', 'ru']).parse({
+				title: { en: 'Photo', ru: 'Фото' },
+				status,
+				...(status === 'published' ? { publishedAt: '2026-01-01' } : {}),
+			})
+		const album = albumSchemaFor(['en', 'ru'], DEFAULT_TAXONOMY.categories).parse({
+			category: 'series',
+			title: { en: 'Album', ru: 'Альбом' },
+			description: { en: '', ru: '' },
+			status: 'published',
+			coverId: 'ready',
+			photoIds: ['ready', 'waiting'],
+		})
+		const routeSets = buildRedirectRouteSets(
+			{
+				articles: [],
+				pages: [],
+				courses: [],
+				albums: [{ id: 'album', data: album }],
+				photos: [
+					{ id: 'ready', data: photo('published') },
+					{ id: 'waiting', data: photo('draft') },
+				],
+				categories: [],
+				places: [],
+				tags: [],
+				dimensions: {},
+			},
+			{
+				addresses: DEFAULT_ADDRESSES,
+				content: { locales: ['en', 'ru'], referenceLocale: 'ru' },
+			},
+			[],
+		)
+		const redirectTo = (target: string) => validateRedirects(`/old/ ${target} 301`, routeSets)
+		expect(redirectTo('/en/portfolio/album/')).toEqual([])
+		expect(redirectTo('/en/portfolio/album/ready/')).toEqual([])
+		expect(redirectTo('/en/portfolio/album/waiting/')).toEqual([
+			'line 1: target "/en/portfolio/album/waiting/" is not a published route',
+		])
+	})
 })

@@ -18,6 +18,7 @@ function context(overrides: Partial<GallerySourceContext> = {}): GallerySourceCo
 			['al2', ['p2', 'p3']],
 		]),
 		knownPhotoIds: new Set(['p1', 'p2', 'p3', 'p-direct', 'pa', 'pb', 'pX']),
+		draftPhotoIds: new Set(),
 		...overrides,
 	}
 }
@@ -95,10 +96,63 @@ describe('resolveGallerySource', () => {
 		)
 	})
 
-	it('errors on a non-embeddable direct photo in an image set', () => {
-		const ctx = context({ imageSets: { bad: { photoIds: ['draft-photo'] } } })
+	it('errors on an unknown direct photo in an image set', () => {
+		const ctx = context({ imageSets: { bad: { photoIds: ['ghost'] } } })
 		expect(() => resolveGallerySource(parseGalleryProps({ imageSetId: 'bad' }), ctx)).toThrow(
-			/non-embeddable photoId "draft-photo"/,
+			/unknown photoId "ghost"/,
+		)
+	})
+})
+
+describe('resolveGallerySource — drafts', () => {
+	// `p1` and `pa` are drafts
+	const drafts = (overrides: Partial<GallerySourceContext> = {}) =>
+		context({
+			knownPhotoIds: new Set(['p2', 'p3', 'p-direct', 'pb']),
+			draftPhotoIds: new Set(['p1', 'pa']),
+			...overrides,
+		})
+	const resolve = (props: Record<string, unknown>, ctx = drafts()) =>
+		resolveGallerySource(parseGalleryProps(props), ctx)
+
+	it('leaves them out of an image set, its priorities included, and names them', () => {
+		expect(resolve({ imageSetId: 'set-a' })).toMatchObject({
+			poolIds: ['p2', 'p-direct'],
+			draftPhotoIds: ['p1'],
+			priorityPhotoIds: [],
+		})
+	})
+
+	it('leaves them out of an album', () => {
+		expect(resolve({ albumId: 'al1' })).toMatchObject({
+			poolIds: ['p2'],
+			draftPhotoIds: ['p1'],
+		})
+	})
+
+	it('leaves them out of images with randomCount and keeps the ones the text names', () => {
+		const images = ['pb', 'pa', 'p2']
+		expect(resolve({ images, randomCount: 1 })).toMatchObject({
+			poolIds: ['pb', 'p2'],
+			draftPhotoIds: ['pa'],
+		})
+		expect(resolve({ images })).toMatchObject({ poolIds: images, draftPhotoIds: [] })
+	})
+
+	it('accepts a draft in exclude and does not name it', () => {
+		expect(resolve({ imageSetId: 'set-a', exclude: ['p1'] })).toMatchObject({
+			poolIds: ['p2', 'p-direct'],
+			draftPhotoIds: [],
+		})
+	})
+
+	it.each([
+		[{ albumId: 'al1', exclude: ['p2'] }, 'album "al1"', 'p1'],
+		[{ imageSetId: 'set-a', exclude: ['p2', 'p-direct'] }, 'image set "set-a"', 'p1'],
+		[{ images: ['pa', 'p1'], randomCount: 1 }, 'images', 'pa, p1'],
+	])('errors when only drafts are left of %j', (props, source, ids) => {
+		expect(() => resolve(props)).toThrow(
+			`Gallery: ${source} has no published photo to show; drafts: ${ids}`,
 		)
 	})
 })

@@ -59,6 +59,7 @@ import { type BuildInfo, loadBuildInfo } from './lib/build-info.ts'
 import { coreImportsMdastPlugin } from './lib/content/core-imports-mdx.ts'
 import { collectPublishedDocuments } from './lib/content/documents.ts'
 import { loadContentSnapshot, moduleTargetErrors } from './lib/content/files.ts'
+import { contentNotices } from './lib/content/integrity.ts'
 import type { ContentSnapshot } from './lib/content/model.ts'
 import { NOT_FOUND_SEGMENT, siteRoutes } from './lib/content/routes.ts'
 import { headerSources } from './lib/header-sources.ts'
@@ -326,7 +327,14 @@ export default function astrumScena(): AstroIntegration {
 	return {
 		name: INTEGRATION_NAME,
 		hooks: {
-			'astro:config:setup': async ({ addWatchFile, config, injectRoute, updateConfig }) => {
+			'astro:config:setup': async ({
+				addWatchFile,
+				command,
+				config,
+				injectRoute,
+				logger,
+				updateConfig,
+			}) => {
 				const siteRoot = fileURLToPath(config.root)
 				// first, so an attempt that fails on any check still counts the lock it saw as read
 				recordSetupLock(path.resolve(siteRoot, siteLockPath()))
@@ -379,6 +387,8 @@ export default function astrumScena(): AstroIntegration {
 					rootNames(site, siteRoot, config.publicDir),
 				)
 				assertMenuSegments(site, sections, snapshot)
+				if (command === 'build')
+					for (const { message } of contentNotices(snapshot)) logger.warn(message)
 				// unlisted documents, albums and photos are built but kept out of the sitemap (ADR-0010)
 				const { unlisted } = buildRedirectRouteSets(snapshot, site, sections)
 				// the default titles of the directive blocks come from the site's dictionaries

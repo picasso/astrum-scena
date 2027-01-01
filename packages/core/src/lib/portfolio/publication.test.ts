@@ -90,7 +90,13 @@ describe('buildPublishedMembershipIndex', () => {
 		expect(index.get('p3')).toBeUndefined() // only in the draft album
 	})
 
-	it('fails closed when a published album references a missing or draft photo', () => {
+	it('leaves out a draft photo of a published album', () => {
+		const photos = indexById([photo('p1'), photo('d', 'draft')])
+		const index = buildPublishedMembershipIndex([album('a1', 'published', ['p1', 'd'])], photos)
+		expect([...index]).toEqual([['p1', ['a1']]])
+	})
+
+	it('fails closed when a published album references a missing photo', () => {
 		const albums = [album('a1', 'published', ['p1', 'gone'])]
 		const photos = indexById([photo('p1')])
 		expect(() => buildPublishedMembershipIndex(albums, photos)).toThrow(/unknown/)
@@ -111,15 +117,14 @@ describe('resolveAlbumPhotos', () => {
 		)
 	})
 
-	it('fails closed when a published album references a draft photo', () => {
-		expect(() => resolveAlbumPhotos(album('a', 'published', ['p1', 'draft']), photos)).toThrow(
-			/draft/,
-		)
+	it('leaves the drafts out of a published album and keeps the order of the others', () => {
+		const resolved = resolveAlbumPhotos(album('a', 'published', ['p2', 'draft', 'p1']), photos)
+		expect(resolved.map((entry) => entry.id)).toEqual(['p2', 'p1'])
 	})
 
-	it('allows draft photos inside a draft album', () => {
-		const resolved = resolveAlbumPhotos(album('a', 'draft', ['draft']), photos)
-		expect(resolved.map((entry) => entry.id)).toEqual(['draft'])
+	it('keeps every photo of a draft album', () => {
+		const resolved = resolveAlbumPhotos(album('a', 'draft', ['draft', 'p1']), photos)
+		expect(resolved.map((entry) => entry.id)).toEqual(['draft', 'p1'])
 	})
 })
 
@@ -133,11 +138,13 @@ describe('resolveAlbumCover / resolveRelatedPhotos', () => {
 		)
 	})
 
-	it('rejects a draft cover for a published album', () => {
+	it('rejects a draft cover of a published album, naming the album, the photo and its file', () => {
 		const withDraft = indexById([photo('p1'), photo('d', 'draft')])
 		expect(() =>
 			resolveAlbumCover(album('a', 'published', ['p1', 'd'], 'd'), withDraft),
-		).toThrow(/draft cover/)
+		).toThrow(
+			'published album "a" has the draft photo "d" as its cover (src/content/photos/d.yaml); publish the photo or choose another cover',
+		)
 	})
 
 	it('related excludes the current photo and keeps album order', () => {
@@ -153,5 +160,12 @@ describe('resolveAlbumCover / resolveRelatedPhotos', () => {
 		expect(() =>
 			resolveRelatedPhotos(album('a', 'published', ['p1', 'p2']), 'p3', photos),
 		).toThrow(/not a member/)
+	})
+
+	it('treats a draft of a published album as a photo outside it', () => {
+		const withDraft = indexById([photo('p1'), photo('p2'), photo('d', 'draft')])
+		const published = album('a', 'published', ['p1', 'd', 'p2'])
+		expect(() => resolveRelatedPhotos(published, 'd', withDraft)).toThrow(/not a member/)
+		expect(resolveRelatedPhotos(published, 'p1', withDraft).map(({ id }) => id)).toEqual(['p2'])
 	})
 })

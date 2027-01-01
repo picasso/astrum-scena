@@ -16,7 +16,7 @@ import { albumStaticPaths, resolvePublishedAlbum } from '../../../lib/portfolio/
 import { bannerPhotoId, footerPromoContext } from '../../../lib/portfolio/footer-promo-build.ts'
 import { projectAlbumText } from '../../../lib/portfolio/locale.ts'
 import { buildLocaleMeta, unlistedRobots } from '../../../lib/portfolio/page-meta.ts'
-import { resolveAlbumCover } from '../../../lib/portfolio/publication.ts'
+import { resolveAlbumCover, resolveAlbumPhotos } from '../../../lib/portfolio/publication.ts'
 
 // the album description sits in an intro above the grid by the owner's choice, where the legacy
 // theme put it below; an album without a description has no intro
@@ -38,7 +38,7 @@ const meta = buildLocaleMeta(Astro.url.pathname, Astro.site!.href, site.content.
 const footerPromo = footerPromoContext(
 	`album:${album.id}`,
 	bannerPhotoId(banner),
-	album.data.photoIds,
+	resolveAlbumPhotos(album, photosById).map((photo) => photo.id),
 )
 ---
 
