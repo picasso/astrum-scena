@@ -2,7 +2,7 @@
 title: 'Релиз 0.15.0: фото из архива, запасные и временные файлы'
 type: 'feature'
 created: '2026-12-31'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '967b2b4885eede96662a8086182644dc75dcd681'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -145,19 +145,19 @@ context: []
 
 **E. Документы и выпуск**
 
-- [ ] `packages/core/docs/photo-identify.md` -- оба формата, статусы, порядок работы; справочники, `content.md`, `infrastructure.md`,
+- [x] `packages/core/docs/photo-identify.md` -- оба формата, статусы, порядок работы; справочники, `content.md`, `infrastructure.md`,
       `migration.md`, скиллы `add-album`, `process-images`, `import-wp`.
-- [ ] ADR-0010 -- временная публикация и альбом без недостающего фото, строка `capturedAt`; `docs/08-content-model.md`; задетые
+- [x] ADR-0010 -- временная публикация и альбом без недостающего фото, строка `capturedAt`; `docs/08-content-model.md`; задетые
       критерии закрытых историй в `epics.md`.
-- [ ] `deferred-work.md` -- закрыть случайные галереи и `refresh-digest`.
-- [ ] `UPGRADING.md`, `CHANGELOG.md`, версия 0.15.0 -- по `AGENTS.md`.
+- [x] `deferred-work.md` -- закрыть случайные галереи и `refresh-digest`.
+- [x] `UPGRADING.md`, `CHANGELOG.md`, версия 0.15.0 -- по `AGENTS.md`.
 
 **Acceptance Criteria:**
 
-- [ ] Каждая строка матрицы закрыта тестом.
-- [ ] Сайт на 0.14.5 с одним корнем переходит, удалив `IMAGES_ARCHIVE_ROOT` и `images.archive` и обновив lock; реестр, файлы фото и
+- [x] Каждая строка матрицы закрыта тестом.
+- [x] Сайт на 0.14.5 с одним корнем переходит, удалив `IMAGES_ARCHIVE_ROOT` и `images.archive` и обновив lock; реестр, файлы фото и
       дескриптор выпуска не меняются.
-- [ ] Вторая нарезка без изменений не кодирует ни одного файла и даёт тот же манифест.
+- [x] Вторая нарезка без изменений не кодирует ни одного файла и даёт тот же манифест.
 - [x] На вымышленном сайте с решениями всех пяти статусов реестр повторяет файл решений, а нарезаны все фото, у которых есть
       мастер или запасной файл.
 - [x] Файл решений после переноса байт в байт прежний.
@@ -339,6 +339,42 @@ context: []
 | V3 неверный якорь галереи всех папок | medium | `{}` вместо `rules` в `restoreAnchorErrors` не краснеет | patch |
 | V4 замечания в рабочем режиме `import --check` | medium | удаление `printNotices` этой ветки не краснеет | patch |
 
+**Пакет E, 2027-01-01, Codex: B — слепое, E — крайние случаи, V — пробелы проверок (находок нет); P — находка приёмки.** Первый запуск получил пустой
+дифф и не считается; ревью шло повторно, на диффе пакета E без этого файла
+
+| Замечание | Вердикт | Основание | Путь |
+| --- | --- | --- | --- |
+| B1, E1 фаза `colorMode` до повторного импорта | medium | `images colormode` пишет в импортированные файлы фото, а `import --bootstrap` правленый файл не перезаписывает (`import.ts:42`): порядок скилла вёл в отказ | patch |
+| B2, E2 публикация фото в решениях описана не целиком | medium | без `provenance`, с `awaiting-images` или без даты проверки падают (`decisions.ts:122`, `:129`) | patch |
+| B3, E3 пример в `UPGRADING.md` без `reason` | medium | поле обязательно (`decisions.ts:90`), схема пример отвергает | patch |
+| B4, E6 `--fallback` только у `photos:list` | medium | новые строки `open` несут `fallback`, и `photos identify` без корня падает (`request.ts`, `assertFallbackRootGiven`) | patch |
+| B5, E5 строка `later` без копии | medium | `masterSourceOf` такую строку мастером не считает, а текст обещал файл | patch |
+| B6 код 0 у `photos pending` ничего не доказывает | low | команда всегда кончается кодом 0; правка — одна фраза | patch |
+| B7, P1 `docs/08-content-model.md:48` спорит с новым правилом | medium | фраза «только на published photos» осталась | patch |
+| B8, E13 `photos:list` нужен и корпус | low | команда читает корпус и папку копий (`commands/photos.ts`); имелось в виду «импорт не нужен» | patch |
+| B9 фото без копии при миграции | medium | готовую строку повторный запуск не меняет; способ знал только вывод команды | patch |
+| B10, E8 `later`, `skip`, `open` без строки | low | `planTransfer` такую строку не создаёт, таблица её обещала | patch |
+| B11, E9 черновик с изменившимся мастером | medium | `planRelease` оставляет его прежние файлы; абзац спорил с разделом ниже | patch |
+| B12, E12 совет решить `matched` для фото без картинки | medium | такое фото в список не входит (`buildRequest`), совет невыполним | patch |
+| B13, E15 порядок выбора картинки | medium | `findLocalCut`: сначала без водяного знака, затем не AVIF, затем ширина; это договор с инструментом | patch |
+| B14 инструмент испортил файл решений при отказе | low | по договору файл при отказе прежний; текст стал прямой обязанностью инструмента | patch |
+| B15, E23 `--rebuild` «режет всё» | low | без мастера фото сохраняет прежние файлы или выпадает (`planRelease`); так говорит и описание опции | patch |
+| B16, E17 «no photo to cut» | low | нарезка встаёт и тогда, когда все фото — черновики без мастера | patch |
+| B17 `randomCount` и `layout="rect"` | low | считаются только фото не уже 4:3 (`build-data.ts`) | patch |
+| B18 галерея всех папок у готового контракта | medium | без строки `randomGalleries` импорт её только называет; текст обещал возврат | patch |
+| E4 пакеты после правки решений и переводов | medium | обе проверки падают на прежнем пакете (`commands/decisions.ts:140`, `translations.ts:105`) | patch |
+| E7 `package.json` без `name` | low | `init` имя пишет, ошибка называет причину (`packageName`), таблица полей говорит, откуда `project`; нужен сайт, с которого имя сняли | rejected |
+| E10 число нерешённых вместо имён | low | печатается `undecided: <число>`, текст обещал список | patch |
+| E11 леджер публикации не назван среди файлов коммита | medium | `images sync` дописывает его, и без коммита история выпуска теряется; `infrastructure.md` его называет | patch |
+| E14 «у кого есть копия» | medium | `open` с копией не режется | patch |
+| E16 решение о фото, которого нет | low | строка с `legacyId` остаётся целью переноса и без файла фото (`photoTargets`); текст говорит это | patch |
+| E18 черновик опубликован между нарезкой и активацией | low | сборка падает и называет фото: `manifest has no photo "…"` (`media.ts:30`); нужна новая проверка | rejected |
+| E19 корень мастеров читается дважды | low | carried: B12, E18 пакета B — второй проход нужен, пока страница открыта, в архиве появляются файлы | rejected |
+| E20 своё поле `fallback` в старой строке | false | carried: E19 пакета A — ядро такого поля не писало | rejected |
+| E21 `open` не снимает мастер фото без строки | false | так решено в «Пакет B»: «Без строки `skip`, `open` и `later` ничего не меняют» | rejected |
+| E22 обрыв процесса между переименованиями | low | carried: B11, E19 пакета B — файл решений цел, повторный запуск переносит его заново | rejected |
+| E24 две нарезки подряд без активации | low | carried: E20 пакета A — задача называет активный выпуск, теряется только время | rejected |
+
 ## Design Notes
 
 - Указатель по `sha256` строится без кэша: архив веб-мастеров — это сотни JPEG, а не оригиналы.
@@ -346,8 +382,8 @@ context: []
 - Пробел «`check core-version` не сверяет SHA», записанный у первого сайта, закрыт в 0.14.5.
 - Файл решений, созданный до этого релиза в другой папке, сайт переносит в `data/images/` сам.
 
-**Состояние:** пакеты A, B, C и D готовы, проверены и закоммичены: A–C в `02909e5`..`a5ed8c7`, D поверх них, код и документы
-по `c7032aa`. Дальше пакет E, отдельной сессией. Коммитов без просьбы владельца не делать, ветку не менять.
+**Состояние:** пакеты A, B, C и D закоммичены: A–C в `02909e5`..`a5ed8c7`, D в `3b6d442`..`a91ee8b`. Пакет E сделан, проверен и
+прошёл ревью и закоммичен; отправки ветки и pull request ещё не было. Без просьбы владельца их не делать.
 
 **Пакет B: договор с инструментом**
 
@@ -521,6 +557,46 @@ context: []
   `packages/migrate-wp/README.md`, его `docs/reference.md`, `skills/import-wp/SKILL.md`, `packages/core/docs/migration.md`, `skills.md`. Полный порядок работы с
   поиском, `CHANGELOG.md`, `UPGRADING.md`, версии, ADR и `deferred-work.md` — пакет E.
 
+**Пакет E: решения по реализации**
+
+- Код ядра и migrate-wp не меняется, кроме того, что найдёт проверка условий. Расхождение документа с кодом решает код. Ломающие имена берутся из вывода
+  `pnpm check:api-breaking`, а не из памяти.
+- `packages/core/docs/photo-identify.md`, по-английски, в списке `packages/core/docs/README.md`:
+  - зачем команда и что нужно: `IMAGES_MASTERS_ROOT`, `IMAGES_IDENTIFY_ROOT`, при запасных файлах `IMAGES_FALLBACK_ROOT`; скрипт `photos:identify`;
+  - договор с инструментом без его имени: запуск, код выхода, оба JSON с примерами из «Пакет B», какие поля обязательны и какому статусу;
+  - таблица пяти статусов: что решил владелец, что станет со строкой реестра, откуда режется фото; `skip` в реестре — `excluded`;
+  - порядок работы сайта, который живёт, и сайта при миграции (`photos:list` → `photos identify` → `images build` → активация); временные фото, `photos pending`,
+    переход `later` → `matched` без смены адреса; что делать, когда мастер изменился или пропал;
+  - что команда не делает: не публикует, не коммитит, при коде ≠ 0 ничего не меняет.
+- `content.md`: раздел о публикации (альбом собирается без черновиков и называет их; обложка, баннер, фото в тексте и на главной — ошибка; галереи с набором и
+  `randomCount`), раздел о нарезке (мастер по `sha256`, перенос неизменённых фото, `--rebuild`, запасные файлы). `tooling.md`: опции `images build` и
+  `images colormode`, обе команды `photos`, шаг `errata:check` в описании CI. `infrastructure.md`, `migration.md`: ссылки на новый документ и порядок. `skills.md`:
+  раздел `/add-album`. `versions.md`: `archive.ignoreDirs` больше не ключ.
+- Скиллы. `add-album`: мастер ищется по `sha256`, поэтому одинаковые имена и копии — не остановка, архива по годам нет; нужен хотя бы один файл с этими байтами под
+  корнем мастеров; `capturedAt` даёт владелец; готовый альбом можно публиковать с черновиками, кроме обложки. `process-images`: один корень и необязательный
+  запасной, перенос неизменённых фото, `--rebuild`, фото без мастера названо и не держит остальные. `import-wp`: место `photos identify` в порядке работы.
+- ADR-0010: раздел «Дополнение 0.15.0»: временная публикация (`later` публикуется с запасного файла, отметка в реестре) и альбом без недостающего фото, с
+  отвергнутыми вариантами: отметка в файле фото, остановка всего альбома. Строка `capturedAt`: подтверждает владелец, из папок архива и EXIF не выводится. Код
+  её нигде не вычисляет (`packages/core/src`, `packages/migrate-wp/src`). То же исправить в `docs/08-content-model.md` и `docs/07-taxonomy.md`.
+- `docs/08-content-model.md` и ADR-0011: порядок правок корпуса из «Пакет D» (`refresh-digest` → черновик → утверждение владельцем → `translations:review` и
+  `translations:check` → `import --bootstrap` → `import --check`; в рабочем режиме импорта нет; `title` и `excerpt` возвращает в черновик человек);
+  правило о черновике в альбоме.
+- `epics.md`: строки о `masters:match` и `masters:map` и критерий с `archive.ignoreDirs` говорят, чем заменены в 0.15.0. Галочки не трогать. В
+  `ARCHITECTURE-SPINE.md` имя `IMAGES_ARCHIVE_ROOT` заменить.
+- `demo/masters/README.md`: `misty-stone-shore` не стоит в Wrap Around страницы `blocks`; назвать фото, которое там стоит на деле.
+- `deferred-work.md`: записи о случайных галереях и `refresh-digest` получают `closed_by: spec-v0-15-0-photo-identify.md` и переходят в конец истории целиком.
+- `UPGRADING.md`, раздел `0.15.0`, пять частей в каждой записи:
+  - один корень: `images.archive`, `IMAGES_ARCHIVE_ROOT`, `--archive`; отдельно — `--redigest` до перехода у дескриптора старше 0.6.17 с непустым `ignoreDirs`;
+  - реестр мастеров: имя и `sha256` могут быть `null`, строки менять не надо; кто читает файл сам, проверяет `status`;
+  - `photos:identify` в `package.json` сайта, `.env`, перенос старого файла решений в `data/images/`;
+  - фото без `publishedAt` и черновики опубликованных альбомов: что стало замечанием, что осталось ошибкой;
+  - migrate-wp: `masters:match`, `masters:map`, `normalize --reconciliation/--uploads` → `photos:list` и `photos identify`; черновик-обложка и черновик, возвращённый
+    в текст, — ошибки; `refresh-digest` возвращает в черновик; `errata:check` в CI требует установленного пакета, пока миграция открыта.
+- `CHANGELOG.md`: раздел `0.15.0` от 2027-01-01, `**Breaking:**` называет каждое ломающее изменение. Версия 0.15.0 в трёх `package.json`, бейджи — `pnpm badges`.
+- Каждая строка матрицы сверяется с тестом по имени; таблица «строка → тест» идёт в `## Verification`. Строка без теста получает тест с показанной поломкой.
+- Переход с 0.14.5 проверяется по `UPGRADING.md` на копии демо из `967b2b4` вне репо: с `images.archive` в `site.yaml` и `IMAGES_ARCHIVE_ROOT` в `.env`, на ядре из
+  `pnpm pack`. До и после сверяются `sha256` реестра, файлов фото и дескриптора. Там же вторая нарезка после активации: ни одного кодирования, манифест тот же.
+
 ## Verification
 
 Каждая поломка вносится один раз, команда и красный результат записываются сюда.
@@ -669,3 +745,44 @@ context: []
 
 **Commands:** `pnpm check`, `pnpm build`, `pnpm demo:packed`, `pnpm test:e2e:docker`, `pnpm release:check` -- зелёные; эталонные снимки
 не меняются.
+
+### Пакет E
+
+Матрица сверена с тестами по имени, строк без теста нет, новых тестов не понадобилось:
+
+| Строка матрицы | Файл | Тест |
+| --- | --- | --- |
+| Поиск | `photos-identify.test.ts` | carries the five statuses of migrated photos… |
+| Поиск не удался | `photos-identify.test.ts` | photos identify changes nothing › when the tool fails, … they are not JSON, … of another site |
+| Нет папки инструмента | `photos-identify.test.ts` | without the directory of the tool, showing the line of .env |
+| Одинаковые имена | `source-resolver.test.ts` | takes the file with the bytes of the registry among files of one name |
+| Копии | `source-resolver.test.ts` | takes the first by path of byte-identical copies |
+| Мастер изменён или пропал | `images-build-partial.test.ts` | keeps the files of a photo whose master changed or is gone, and cuts the rest |
+| То же, перенести нельзя | `images-build-partial.test.ts` | fails with every photo whose files cannot be kept…; leaves out a draft whose files cannot be kept… |
+| Черновик без мастера | `images-build-partial.test.ts` | leaves out and names the drafts without a master |
+| Опубликовано без картинки | `images-build-partial.test.ts` | fails with every published photo that has no picture at all |
+| `later` | `images-build-partial.test.ts` | cuts a `later` photo from its fallback copy, and it alone again once it is matched |
+| `later` → `matched` | `images-build-partial.test.ts` | тот же тест, вторая нарезка |
+| Альбом с черновиком | `album-page.test.ts`, `content-commands.test.ts`, `index.test.ts` | shows the album without the draft…; names a published album and its draft photo on stderr and passes; names the drafts of a published album in a build… |
+| Обложка — черновик | `integrity.test.ts`, `content-commands.test.ts` | names the album, the photo and its file when the cover of a published album is a draft; fails on a draft cover of a published album… |
+| Случайная галерея, набор | `gallery/source.test.ts`, `gallery/build-data.test.ts` | leaves them out of an image set…; errors when only drafts are left of…; names the drafts left out when fewer than randomCount photos remain |
+| Нет даты | `content-commands.test.ts`, `index.test.ts`, `import-modes.test.ts` | names the file of a published photo without a date; fails on a published photo without a date, naming its file; names every undated photo with its file and the field to fill |
+
+Переход с 0.14.5 по `UPGRADING.md`: копия демо из `967b2b4` вне репо, ядро 0.14.5 и 0.15.0 из `pnpm pack`, 32 фото с `sha256` и
+строками реестра, `images.archive.ignoreDirs: [exports]` в `site.yaml`, `IMAGES_ARCHIVE_ROOT` в `.env`, выпуск нарезан и активирован
+на 0.14.5:
+
+- без правок 0.15.0 останавливается: `site.lock.yaml: site.images.archive: unrecognized key`, `site.yaml: images.archive: unrecognized key`;
+- после удаления ключа и переменной и `config resolve` в lock ушёл только раздел `archive`; `sha256` реестра, 32 файлов фото и
+  дескриптора прежние; `astrum-scena check`, `astro build` и `dist check` проходят;
+- первая нарезка на 0.15.0: `encoded: 0`, `unchanged: 32`; после её активации вторая — то же; манифест всех трёх выпусков байт в
+  байт один, дескриптор прежний;
+- `--redigest`: дескриптор с дайджестом v1 при непустом `ignoreDirs` переводит 0.14.5, результат совпал с обычным дескриптором байт
+  в байт и проходит `check images-policy` на 0.15.0; тот же дескриптор v1 без перевода 0.15.0 отвергает.
+
+Сверка `UPGRADING.md` с кодом 0.14.5: черновик-обложка и нехватка в случайной галерее у `decisions:check` ошибкой были и раньше
+(любой черновик был ошибкой), новая ошибка одна — черновик, возвращённый в текст.
+
+После правок ревью, 2027-01-01, на одном и том же дереве: `pnpm check` (4583 теста), `pnpm build`, `pnpm demo:packed`, `pnpm release:check` и
+`pnpm test:e2e:docker` (в клоне с теми же файлами, снимки экрана прежние) зелёные. `release:check` видел только прежние коммиты: после
+коммитов пакета E его повторяют. Позже менялся только этот файл.
