@@ -389,11 +389,21 @@ export type ContentNotice = {
 	message: string
 }
 
+// what the notices read of the content, so a caller may hold less than a whole snapshot
+export type NoticeContent = {
+	albums: readonly {
+		id: string
+		data: Pick<ContentSnapshot['albums'][number]['data'], 'coverId' | 'photoIds' | 'status'>
+	}[]
+	photos: readonly {
+		id: string
+		data: Pick<ContentSnapshot['photos'][number]['data'], 'status'>
+	}[]
+}
+
 // one notice per published album with draft photos; an album whose cover is a draft has an error
 // instead
-export function contentNotices(
-	snapshot: Pick<ContentSnapshot, 'albums' | 'photos'>,
-): ContentNotice[] {
+export function contentNotices(snapshot: NoticeContent): ContentNotice[] {
 	const drafts = new Set(
 		snapshot.photos.filter((photo) => photo.data.status === 'draft').map((photo) => photo.id),
 	)

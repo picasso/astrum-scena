@@ -142,6 +142,7 @@ async function normalizeZip(workspace: string, root: string, zip: string): Promi
 	const err: string[] = []
 	const code = await runCli(['normalize', '--root', root, '--sql-zip', zip, '--wxr', WXR_PATH], {
 		cwd: workspace,
+		env: {},
 		out: () => {},
 		err: (line) => err.push(line),
 	})

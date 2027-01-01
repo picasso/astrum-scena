@@ -35,7 +35,6 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"sharp": "0.35.5",
 		"yaml": "^2.9.0"
 	},
 	"peerDependencies": {

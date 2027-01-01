@@ -16,18 +16,30 @@ export type ExternalRoots = {
 	fallbackRoot?: string
 }
 
+type RootContext = Pick<CliContext, 'cwd' | 'root' | 'options' | 'env'>
+
+function rootOf(
+	context: RootContext,
+	option: string,
+	variable: string | undefined,
+): string | undefined {
+	const value = stringOption(context, option)
+	if (value !== undefined) return path.resolve(context.cwd, value)
+	return variable === undefined ? undefined : path.resolve(context.root, variable)
+}
+
+export const resolveFallbackRoot = (
+	context: RootContext,
+	env: SiteEnv = siteEnv(context),
+): string | undefined => rootOf(context, FALLBACK_OPTION, env.IMAGES_FALLBACK_ROOT)
+
 // the error names the option and the variable, never their values
 export function resolveExternalRoots(
-	context: Pick<CliContext, 'cwd' | 'root' | 'options' | 'env'>,
+	context: RootContext,
 	env: SiteEnv = siteEnv(context),
 ): ExternalRoots {
-	const rootOf = (option: string, variable: string | undefined) => {
-		const value = stringOption(context, option)
-		if (value !== undefined) return path.resolve(context.cwd, value)
-		return variable === undefined ? undefined : path.resolve(context.root, variable)
-	}
-	const mastersRoot = rootOf(MASTERS_OPTION, env.IMAGES_MASTERS_ROOT)
-	const fallbackRoot = rootOf(FALLBACK_OPTION, env.IMAGES_FALLBACK_ROOT)
+	const mastersRoot = rootOf(context, MASTERS_OPTION, env.IMAGES_MASTERS_ROOT)
+	const fallbackRoot = resolveFallbackRoot(context, env)
 	if (mastersRoot === undefined)
 		throw new Error(
 			`the masters are outside the site; missing: ${MASTERS_OPTION} or IMAGES_MASTERS_ROOT. ` +

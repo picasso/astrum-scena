@@ -39,6 +39,7 @@ async function run(command: string) {
 	const err: string[] = []
 	const code = await runCli([command, '--root', root], {
 		cwd: workspace,
+		env: {},
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})

@@ -3,13 +3,12 @@ import path from 'node:path'
 
 import { loadSiteSection } from '@picasso-ai/astrum-scena/migration'
 import { format as formatPrettier } from 'prettier'
-import sharp from 'sharp'
 
-import { firstText, type SiteLanguages } from '../../language.ts'
+import type { SiteLanguages } from '../../language.ts'
 import { CORPUS_FILE } from '../../legacy-corpus.ts'
-import { sha256File } from '../../masters/files.ts'
 import { folderTaxonomy } from '../../media.ts'
 import { migrationPaths, NORMALIZED_DIR } from '../../paths.ts'
+import { sha256File } from '../../sha256-file.ts'
 import { languageAdapter, loadSourceConfig } from '../../source-config.ts'
 import {
 	type NormalizeConfig,
@@ -19,7 +18,6 @@ import {
 import { parseSqlZip } from '../../wordpress/mysql-dump.ts'
 import {
 	type LegacyContent,
-	type LegacyPhoto,
 	type LegacyTaxonomy,
 	type NormalizedWordPress,
 	normalizeWordPress,
@@ -36,10 +34,8 @@ export const QUALITY_REPORT = 'wordpress-quality-report.md'
 
 type Options = {
 	bootstrap: boolean
-	reconciliation?: string
 	sqlZip: string
 	tablePrefix?: string
-	uploads?: string
 	wxr: string
 }
 
@@ -194,7 +190,6 @@ ${JSON.stringify({ postTypes: wxr.postTypes, statuses: wxr.statuses }, null, 2)}
 
 function qualityMarkdown(
 	normalized: NormalizedWordPress,
-	localPreviewCount: number | null,
 	source: NormalizeConfig,
 	site: SiteLanguages,
 ): string {
@@ -226,7 +221,6 @@ function qualityMarkdown(
 - Дублирующихся attachment file paths: **${q.duplicateAttachmentFiles.length}**.
 - Изображений без \`_wp_attached_file\`: **${q.missingAttachmentFiles.length}**.
 - Изображений без album/gallery или media-folder связи: **${q.orphanPhotoIds.length}**.
-${localPreviewCount === null ? '' : `- Локально найдено источников для превью: **${localPreviewCount}/${normalized.photos.length}**.`}
 
 ## Требуют внимания
 
@@ -285,152 +279,7 @@ ${q.skippedPages.length ? q.skippedPages.map(({ id, slug }) => `- \`${slug}\` (\
 
 ${folders === undefined ? '' : `- Имена и slug терминов \`${folders}\` сохранены дословно, даже когда не совпадают.\n`}
 - Организацию «категория → альбом» задаёт импорт, а не нормализация.
-- Сопоставление чистых мастеров ведётся отдельной SHA-картой и не выводится из WordPress-данных
-  автоматически.
 `
-}
-
-async function localPreviewSource(photo: LegacyPhoto, uploadsRoot: string): Promise<string | null> {
-	for (const relative of [photo.previewFile, photo.file]) {
-		if (!relative) continue
-		const candidate = path.join(uploadsRoot, relative)
-		try {
-			if ((await stat(candidate)).isFile()) return candidate
-		} catch {
-			// candidate absent
-		}
-	}
-	return null
-}
-
-function escapeHtml(value: string): string {
-	return value
-		.replaceAll('&', '&amp;')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
-		.replaceAll('"', '&quot;')
-}
-
-async function generateReconciliation(
-	photos: LegacyPhoto[],
-	output: string,
-	uploadsRoot?: string,
-): Promise<number> {
-	const previewDirectory = path.join(output, 'previews')
-	const sheetDirectory = path.join(output, 'contact-sheets')
-	const mastersDirectory = path.join(output, 'masters-found')
-	await Promise.all([
-		mkdir(previewDirectory, { recursive: true }),
-		mkdir(sheetDirectory, { recursive: true }),
-		mkdir(mastersDirectory, { recursive: true }),
-	])
-	const generated: { photo: LegacyPhoto; preview: string }[] = []
-	for (const photo of photos) {
-		const dropDirectory = path.join(
-			mastersDirectory,
-			`wp-${String(photo.wordpressId).padStart(6, '0')}`,
-		)
-		await mkdir(dropDirectory, { recursive: true })
-		await writeFile(
-			path.join(dropDirectory, 'DROP-MASTER-HERE.txt'),
-			`WordPress ID: ${photo.wordpressId}\nНазвание: ${firstText(photo.title.value) || photo.slug}\n\nПоложите в эту папку найденный мастер с любым исходным именем.\n`,
-			'utf8',
-		)
-		const source = uploadsRoot ? await localPreviewSource(photo, uploadsRoot) : null
-		if (!source) continue
-		const filename = `wp-${String(photo.wordpressId).padStart(6, '0')}.jpg`
-		await sharp(source)
-			.rotate()
-			.resize(320, 240, { fit: 'inside', withoutEnlargement: true })
-			.flatten({ background: '#202020' })
-			.jpeg({ quality: 82 })
-			.toFile(path.join(previewDirectory, filename))
-		generated.push({ photo, preview: filename })
-	}
-
-	for (let offset = 0; offset < generated.length; offset += 20) {
-		const page = generated.slice(offset, offset + 20)
-		const width = 4 * 360
-		const height = Math.ceil(page.length / 4) * 290
-		const composites = await Promise.all(
-			page.map(async ({ photo, preview }, index) => {
-				const image = await sharp(path.join(previewDirectory, preview))
-					.resize(320, 240, { fit: 'contain', background: '#202020' })
-					.extend({ bottom: 36, background: '#151515' })
-					.composite([
-						{
-							input: Buffer.from(
-								`<svg width="320" height="36"><text x="12" y="25" fill="white" font-family="sans-serif" font-size="18">WP ID ${photo.wordpressId}</text></svg>`,
-							),
-							top: 240,
-							left: 0,
-						},
-					])
-					.jpeg({ quality: 85 })
-					.toBuffer()
-				return {
-					input: image,
-					left: (index % 4) * 360 + 20,
-					top: Math.floor(index / 4) * 290,
-				}
-			}),
-		)
-		await sharp({
-			create: { width, height, channels: 3, background: '#0d0d0d' },
-		})
-			.composite(composites)
-			.jpeg({ quality: 88 })
-			.toFile(
-				path.join(sheetDirectory, `page-${String(offset / 20 + 1).padStart(3, '0')}.jpg`),
-			)
-	}
-
-	const cards = photos
-		.map((photo) => {
-			const filename = `wp-${String(photo.wordpressId).padStart(6, '0')}.jpg`
-			const hasPreview = generated.some(
-				(item) => item.photo.wordpressId === photo.wordpressId,
-			)
-			const title = firstText(photo.title.value) || photo.slug
-			const terms = photo.terms.map((term) => term.name).join(', ')
-			return `<article data-search="${escapeHtml(`${photo.wordpressId} ${title} ${photo.file ?? ''} ${terms}`.toLowerCase())}">
-${hasPreview ? `<img src="previews/${filename}" alt="">` : '<div class="missing">Нет превью</div>'}
-<h2>WP ID ${photo.wordpressId}</h2><p>${escapeHtml(title)}</p><small>${escapeHtml(photo.file ?? 'нет пути')}</small>
-</article>`
-		})
-		.join('\n')
-	const html = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Поиск мастеров</title>
-<style>body{background:#111;color:#eee;font:16px system-ui;margin:24px}input{box-sizing:border-box;font:inherit;padding:12px;width:100%}.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-top:24px}article{background:#222;padding:12px}img,.missing{aspect-ratio:4/3;background:#333;display:block;object-fit:contain;width:100%}.missing{align-content:center;text-align:center}h2{font-size:18px;margin:10px 0 4px}p{margin:4px 0}small{overflow-wrap:anywhere}</style>
-<h1>Каталог WordPress-фотографий</h1><p>Поиск по ID, названию, legacy-файлу и терминам.</p>
-<input id="search" type="search" placeholder="ID, название или файл"><main class="grid">${cards}</main>
-<script>const input=document.querySelector('#search');const cards=[...document.querySelectorAll('article')];input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();for(const card of cards)card.hidden=!card.dataset.search.includes(q)})</script></html>`
-	await writeFile(path.join(output, 'catalog.html'), html, 'utf8')
-	await writeJsonLines(path.join(output, 'legacy-photos.jsonl'), photos)
-	const csv = [
-		'legacyId,wordpressId,previewFile,legacyFile,masterPath,masterSha256,status,confidence,notes',
-		...photos.map((photo) =>
-			[
-				photo.legacyId,
-				photo.wordpressId,
-				`previews/wp-${String(photo.wordpressId).padStart(6, '0')}.jpg`,
-				photo.file ?? '',
-				'',
-				'',
-				'pending',
-				'',
-				'',
-			]
-				.map((value) => `"${String(value).replaceAll('"', '""')}"`)
-				.join(','),
-		),
-	].join('\n')
-	await writeFile(path.join(output, 'master-map.csv'), `${csv}\n`, 'utf8')
-	await writeFile(
-		path.join(output, 'README.md'),
-		`# Сопоставление мастеров\n\nОткройте \`catalog.html\` или contact sheets. Найденный мастер положите с любым исходным именем в папку \`masters-found/wp-NNNNNN/\` соответствующего ID. Затем сопоставление мастеров сформирует по этим папкам проверяемую карту путей и SHA-256. Если один файл подходит нескольким ID, допускается положить копию в обе папки: checksum выявит совпадение.\n`,
-		'utf8',
-	)
-	return generated.length
 }
 
 export async function normalize(context: CliContext): Promise<number> {
@@ -438,11 +287,9 @@ export async function normalize(context: CliContext): Promise<number> {
 	const resolve = (name: string): string | undefined => optionPath(cwd, given, name)
 	const options: Options = {
 		bootstrap: given['--bootstrap'] === true,
-		reconciliation: resolve('--reconciliation'),
 		sqlZip: resolve('--sql-zip')!,
 		tablePrefix:
 			typeof given['--table-prefix'] === 'string' ? given['--table-prefix'] : undefined,
-		uploads: resolve('--uploads'),
 		wxr: resolve('--wxr')!,
 	}
 	const paths = migrationPaths(root)
@@ -492,14 +339,6 @@ export async function normalize(context: CliContext): Promise<number> {
 			taxonomyRows(normalized.taxonomies, source.taxonomies.places),
 		),
 	])
-	const localPreviewCount =
-		options.reconciliation === undefined
-			? null
-			: await generateReconciliation(
-					normalized.photos,
-					options.reconciliation,
-					options.uploads,
-				)
 	const tableCounts = Object.fromEntries(
 		Object.entries(tables).map(([table, rows]) => [table, rows.length]),
 	)
@@ -533,10 +372,9 @@ export async function normalize(context: CliContext): Promise<number> {
 		formatArtifact(inventoryMarkdown(normalized, wxr, tableCounts, source), 'markdown').then(
 			(content) => writeFile(path.join(paths.reports, INVENTORY_REPORT), content, 'utf8'),
 		),
-		formatArtifact(
-			qualityMarkdown(normalized, localPreviewCount, source, site),
-			'markdown',
-		).then((content) => writeFile(path.join(paths.reports, QUALITY_REPORT), content, 'utf8')),
+		formatArtifact(qualityMarkdown(normalized, source, site), 'markdown').then((content) =>
+			writeFile(path.join(paths.reports, QUALITY_REPORT), content, 'utf8'),
+		),
 	])
 	context.out(
 		JSON.stringify(
@@ -545,7 +383,6 @@ export async function normalize(context: CliContext): Promise<number> {
 				articles: normalized.articles.length,
 				pages: normalized.pages.length,
 				photos: normalized.photos.length,
-				previewCount: localPreviewCount,
 				translationGaps:
 					contentTranslationGaps(normalized.albums) +
 					contentTranslationGaps(normalized.articles) +

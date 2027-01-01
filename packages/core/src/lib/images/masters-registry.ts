@@ -92,6 +92,7 @@ export type LegacyRegistryRow = z.infer<typeof legacyRegistryRowSchema>
 // whether a registry row is of a migrated master
 export const isLegacyRegistryRow = (row: RegistryRow): row is LegacyRegistryRow => 'legacyId' in row
 
+// the file a row is cut from: a master of the archive or a fallback copy
 export type MasterSource =
 	| { from: 'archive'; masterFilename: string; masterSha256: string }
 	| { from: 'fallback'; fallback: string; masterSha256: string }

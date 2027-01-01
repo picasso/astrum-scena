@@ -18,6 +18,7 @@ async function run(...argv: string[]) {
 	const err: string[] = []
 	const code = await runCli(argv, {
 		cwd: os.tmpdir(),
+		env: {},
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})
@@ -83,11 +84,11 @@ describe('the snapshot of the bin', () => {
 		const normalize = SPECS.find(({ name }) => name === 'normalize')!
 		const lines = cliSurface()
 		expect(lines).toContain(`${BIN} normalize --sql-zip <zip> (required)`)
-		expect(lines).toContain(`${BIN} normalize --uploads <dir>`)
+		expect(lines).toContain(`${BIN} normalize --table-prefix <prefix>`)
 		const stricter = cliSurface([
-			{ ...normalize, required: [...normalize.required, '--uploads'] },
+			{ ...normalize, required: [...normalize.required, '--table-prefix'] },
 		])
-		expect(stricter).toContain(`${BIN} normalize --uploads <dir> (required)`)
-		expect(stricter).not.toContain(`${BIN} normalize --uploads <dir>`)
+		expect(stricter).toContain(`${BIN} normalize --table-prefix <prefix> (required)`)
+		expect(stricter).not.toContain(`${BIN} normalize --table-prefix <prefix>`)
 	})
 })

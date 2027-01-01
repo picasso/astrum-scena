@@ -41,6 +41,7 @@ async function run(...args: string[]) {
 	const err: string[] = []
 	const code = await runCli([...args, '--root', root], {
 		cwd: workspace,
+		env: {},
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})
@@ -347,6 +348,7 @@ describe('About restore', () => {
 describe('import transaction', () => {
 	const context = () => ({
 		cwd: workspace,
+		env: {},
 		options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
 		root,
 		positionals: [],
@@ -495,6 +497,7 @@ describe('import transaction', () => {
 				{
 					root,
 					cwd: workspace,
+					env: {},
 					options: { '--bootstrap': true },
 					out: () => {},
 					err: () => {},
@@ -747,6 +750,7 @@ describe('a closed migration phase', () => {
 				: { state: 'absent' as const }
 		const context = {
 			cwd: workspace,
+			env: {},
 			options: { '--root': root, '--bootstrap': true } as Record<string, string | true>,
 			root,
 			out: () => {},
