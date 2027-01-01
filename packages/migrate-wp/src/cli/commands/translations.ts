@@ -27,7 +27,8 @@ import type { CliContext } from '../run.ts'
 // `<migration.reportsDir>`, a stale source digest marked in it and warned about;
 // `translations:check` fails when the contract does not parse, does not cover the decision
 // translate-set exactly, carries a stale source digest, is approved without owner provenance, or its
-// review no longer matches it; `translations:refresh-digest` is the manual digest sync of ADR-0011.
+// review no longer matches it; `translations:refresh-digest` is the manual digest sync of ADR-0011,
+// after which the owner approves the translation again.
 // None touches `src/content`
 
 type Loaded = {
@@ -75,7 +76,7 @@ export async function translationsReview(context: CliContext): Promise<number> {
 	)
 	if (report.stale.length > 0)
 		context.err(
-			`translations:review WARN: the source of these translations changed, and the review marks them stale. The owner reads each again and corrects or confirms it; only then run ${BIN} translations:refresh-digest --key <key>, which keeps the approval as it is:\n${bulleted(report.stale)}`,
+			`translations:review WARN: the source of these translations changed, and the review marks them stale. The owner reads each again and corrects or confirms it; only then run ${BIN} translations:refresh-digest --key <key>, which returns an approved translation to draft for the owner to approve again:\n${bulleted(report.stale)}`,
 		)
 	return 0
 }
@@ -118,7 +119,7 @@ export async function translationsRefreshDigest(context: CliContext): Promise<nu
 	const key = context.options['--key']
 	if (typeof key !== 'string') throw new Error('translations:refresh-digest needs --key <key>')
 	const { root } = context
-	const { isApproved, previous, next } = await refreshTranslationDigest(
+	const { wasApproved, previous, next } = await refreshTranslationDigest(
 		migrationPaths(root),
 		key,
 		loadSiteLanguages(root),
@@ -129,12 +130,12 @@ export async function translationsRefreshDigest(context: CliContext): Promise<nu
 	}
 	context.out(`translations:refresh-digest OK (${key})`)
 	context.out(`  ${previous} -> ${next}`)
-	if (isApproved)
+	if (wasApproved)
 		context.out(
-			'  the translation stays approved: if the owner has not read it against the changed source, set its review back to draft',
+			'  the translation is a draft again: the import leaves its text out until the owner reads it against the changed source and approves it',
 		)
 	context.out(
-		`  next: ${BIN} translations:review, then ${BIN} translations:check before ${BIN} import`,
+		`  next: ${wasApproved ? 'the approval of the owner, ' : ''}${BIN} translations:review, then ${BIN} translations:check before ${BIN} import`,
 	)
 	return 0
 }

@@ -778,7 +778,8 @@ Objective:
       (`publicOrigin`, `publicPath`, `archive.ignoreDirs`, версия файла); смена домена или каталогов
       архива не объявляет релиз устаревшим; писатель перезаписывает дескриптор без перекодирования, а
       секция `UPGRADING.md` 0.6.17 описывает переход (deferred-work:
-      spec-6-4a-image-config-digest-fields.md).
+      spec-6-4a-image-config-digest-fields.md). С 0.15.0 ключа `archive.ignoreDirs` нет: мастер ищется по
+      `sha256` в одном корне.
 - [x] Гейт `code-comments` ловит номера историй в комментариях («story 6.12», «(6.4, part D)»), а
       найденные сейчас в тестах ядра убраны (deferred-work: epic-6-retro-2026-11-30.md).
 - [x] `vite.build.assetsInlineLimit`, заданный сайтом в `astro.config`, ядро не перезаписывает: он
@@ -1188,7 +1189,7 @@ Objective:
 6 (публичный API ядра для миграции); 8.1b — 1, 2, 4 и синтетический WP-дамп для 5 (каркас пакета и
 разбор WP: `wordpress/*`, normalize, qtranslate, legacy-корпус); 8.1c — 5 (`loadContentInventory`),
 6, 7, 9, 10, 11, 12 (импортёр, decisions, translations, errata, publication-input, `masters:match` и
-`masters:map`); 8.1d — 8 (снапшоты, гейты релиза обоих пакетов, документация). Порядок: a, b, c, d.
+`masters:map`; с 0.15.0 их заменяют `photos:list` и `photos identify` ядра); 8.1d — 8 (снапшоты, гейты релиза обоих пакетов, документация). Порядок: a, b, c, d.
 Знание конкретного сайта в коде (языки ru/en, `wpmf-category`, корни `portfolio`/`articles`,
 страницы курсов) переносится как есть и выносится в адаптеры и конфиг в 8.2; реальные слаги и WP-ID
 в тестах заменяются синтетическими уже в 8.1. CLI — один `bin` с подкомандами по образцу реестра
@@ -1332,7 +1333,8 @@ decisions); 8.4c — 9, 10, 13, 14, 15 (переводы, мастера и erra
 - [x] Все пути опций migrate-wp резолвятся от одной базы, а корень сайта вычисляется один раз для гейта
       и команды (ретро эпика 8, R8).
 - [x] `masters:match --tracked-output` отказывается писать в реестр мастеров, и тест это проверяет
-      (ретро эпика 8, S5).
+      (ретро эпика 8, S5). С 0.15.0 команды нет: строки в реестр добавляет `photos:list`, мастера —
+      `photos identify` ядра.
 - [x] ESLint запрещает литералы локалей в коде migrate-wp там же, где `site-literals.test.ts`, и его
       комментарий это говорит (ретро эпика 8, A4).
 - [x] `import` сверяет decisions: открытые блокирующие пункты и решения без источника останавливают его
@@ -1345,7 +1347,8 @@ decisions); 8.4c — 9, 10, 13, 14, 15 (переводы, мастера и erra
 - [x] `translations:review` рендерит пакет при протухшем `sourceDigest` и показывает метку `stale`,
       а `translations:check` и `import` на нём падают (deferred-work: spec-8-1c-migrate-wp-importer.md).
 - [x] `masters:match` не ставит `auto-matched`, если имя совпало у двух кандидатов
-      (deferred-work: spec-8-1c-migrate-wp-importer.md).
+      (deferred-work: spec-8-1c-migrate-wp-importer.md). С 0.15.0 команды нет: мастер выбирает владелец в
+      `photos identify` ядра, и ищется он по `sha256`.
 
 ### Story 8.5: Semver without stories
 

@@ -57,6 +57,8 @@ import { imagesPublicInit } from './images/commands/images-public-init.ts'
 import { imagesSync } from './images/commands/images-sync.ts'
 import { checkSkills } from './install/commands/check-skills.ts'
 import { install } from './install/commands/install.ts'
+import { photosIdentify } from './photos/commands/photos-identify.ts'
+import { photosPending } from './photos/commands/photos-pending.ts'
 import {
 	commandHelp,
 	COMMANDS,
@@ -143,6 +145,8 @@ const RUNNERS: Record<string, Runner> = {
 	'images sync': imagesSync,
 	'images prune': imagesPrune,
 	'images check-live': imagesCheckLive,
+	'photos identify': photosIdentify,
+	'photos pending': photosPending,
 	'content translation-marker confirm': translationMarkerConfirm,
 	'content translation-marker compute': translationMarkerCompute,
 	'content translation-marker check': translationMarkerCheck,

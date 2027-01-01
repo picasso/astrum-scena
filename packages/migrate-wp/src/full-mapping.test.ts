@@ -10,9 +10,11 @@ import type { ContentDecisions } from './decisions.ts'
 import {
 	buildFullDraftCandidate,
 	buildFullMapping,
+	randomGalleriesByDocument,
 	reconcileFullCandidate,
 } from './full-mapping.ts'
 import { parseTranslations, type Translations } from './translations.ts'
+import type { GalleryRef } from './wordpress/normalize.ts'
 
 let synthetic: SyntheticInputs
 let translations: Translations
@@ -392,4 +394,59 @@ describe('reconcileFullCandidate', () => {
 			'Full reconciliation mismatch for photos: missing [harbor-pier], extra []',
 		)
 	})
+})
+
+describe('randomGalleriesByDocument', () => {
+	// 1106 and 1103 stand in an open folder; 1103 repeats 1101, which a private folder holds
+	function poolOf(gallery: Partial<GalleryRef>) {
+		const { corpus, decisions } = synthetic.inputs
+		const open = corpus.photos.find((photo) => photo.wordpressId === 1103)!.terms
+		const locked = open.map((term) => ({ ...term, id: 399, name: 'X_private' }))
+		const terms = new Map([
+			[1101, locked],
+			[1106, open],
+		])
+		const row = { position: 0, randomCount: 1, placement: { ru: 'Первый' }, reviewItems: [] }
+		const galleries = randomGalleriesByDocument(
+			{
+				...decisions,
+				attachments: decisions.attachments.map((entry) =>
+					entry.legacyId === 'wp:attachment:1103'
+						? { ...entry, duplicateOf: 'wp:attachment:1101' }
+						: entry,
+				),
+				documentMedia: [
+					{
+						legacyId: 'wp:article:1020',
+						disposition: 'defer',
+						reason: 'back into the text',
+						restores: [],
+						randomGalleries: [row],
+						reviewItems: [],
+					},
+				],
+			},
+			{
+				...corpus,
+				photos: corpus.photos.map((photo) => ({
+					...photo,
+					terms: terms.get(photo.wordpressId) ?? photo.terms,
+				})),
+				articles: corpus.articles.map((article) => ({
+					...article,
+					galleries: [
+						{ attachmentIds: [], folderIds: [], tag: null, dynamic: true, ...gallery },
+					],
+				})),
+			},
+			synthetic.source,
+		)
+		return galleries.get('wp:article:1020')?.[0]?.photoIds
+	}
+
+	it('keeps the private main photo of a repeated upload out of a gallery of every folder', () =>
+		expect(poolOf({})).toEqual(['salt-dawn']))
+
+	it('leaves a gallery that names its photos as it is', () =>
+		expect(poolOf({ attachmentIds: [1103, 1106] })).toEqual(['harbor-pier', 'salt-dawn']))
 })

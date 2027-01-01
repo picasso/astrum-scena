@@ -366,5 +366,3 @@ site:
                 position: bottom-right
                 inset: 24
                 opacity: 0.8
-        archive:
-            ignoreDirs: []

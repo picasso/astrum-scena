@@ -108,10 +108,11 @@ R2_IMAGES_SECRET_ACCESS_KEY=<secret access key of the write token>
 R2_IMAGES_BUCKET=example-media
 ```
 
-The same `.env` names the masters and the archive the image commands cut from,
+The same `.env` names the masters and the optional fallback copies the image commands cut from,
 [`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
-[`IMAGES_ARCHIVE_ROOT`](reference/env.md#images-archive-root): directories of the owner's machine,
-outside the site, which CI never reads.
+[`IMAGES_FALLBACK_ROOT`](reference/env.md#images-fallback-root): directories of the owner's machine,
+outside the site, which CI never reads. [`IMAGES_IDENTIFY_ROOT`](reference/env.md#images-identify-root)
+names the photo matching tool [`photos identify`](photo-identify.md) runs there.
 
 The bucket commands, locally and in the `live` job, need `@aws-sdk/client-s3`, an optional peer of
 the core. `astrum-scena init` adds it to the devDependencies of a new site; a site created before
@@ -279,12 +280,14 @@ the site's own jobs skip on the same tree.
 ## Deploying an album
 
 New photos reach the site in this order, the images first and the push last. `/add-album` prepares
-the album and its photos as drafts, and `/process-images` runs the image steps. Every step is a
+the album and its photos as drafts, and `/process-images` runs the image steps. Photos whose masters
+are not found yet go through [`photos identify`](photo-identify.md) first. Every step is a
 command of the [reference](reference/cli.md#images-build), run on the owner's machine with the write
 token in `.env`:
 
 1. `pnpm exec astrum-scena images build --release <id>` cuts the derivatives into
-   `.cache/images/releases/<id>/`;
+   `.cache/images/releases/<id>/`, taking the unchanged photos from the active release, and names the
+   photos without a master;
 2. `pnpm exec astrum-scena images check-derivatives --release <id>` checks them against the manifest,
    rights and privacy metadata; `pnpm exec astrum-scena images preview --release <id>` then shows the
    site with them before anything is uploaded;
@@ -296,7 +299,8 @@ token in `.env`:
 5. `pnpm exec astrum-scena images activate --release <id>` switches
    `src/generated/images-release.json` to the release;
 6. publish the album and its photos: `status: published` on the album and on each photo, and each
-   photo's `publishedAt`;
+   photo's `publishedAt`. A photo that is not ready may stay a draft, unless it is the cover: the album is
+   built without it ([draft photos](content.md#draft-photos-on-a-published-site));
 7. commit the descriptor, the ledger and the content, and push.
 
 On the push, the `live` job of CI checks every object of the active descriptor in the bucket with the
@@ -395,17 +399,18 @@ It is not a job of the CI workflow, and a deploy does not wait for it. What a gr
 
 ## Where each value lives
 
-| Value                                                                 | Kept in                                                                       | Read by                                                     |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN` (Pages: Edit)                                  | GitHub secret                                                                 | the `deploy` and `preview` jobs (Wrangler)                  |
-| `CLOUDFLARE_ACCOUNT_ID`                                               | GitHub secret                                                                 | the `deploy` and `preview` jobs (Wrangler)                  |
-| `R2_IMAGES_ACCOUNT_ID`, `R2_IMAGES_BUCKET`                            | `.env` of the site and GitHub secrets                                         | the bucket commands; the `live` job                         |
-| `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (write)      | `.env` of the site only                                                       | `images sync`, `prune`, `check-live` on the owner's machine |
-| `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (read-only)  | GitHub secrets                                                                | `images check-live` in the `live` job                       |
-| `IMAGES_MASTERS_ROOT`, `IMAGES_ARCHIVE_ROOT`                          | `.env` of the site                                                            | `images build`, `images colormode`                          |
-| `PUBLIC_TURNSTILE_SITE_KEY`                                           | GitHub variable, passed in `public-env`; `.env` for a local build             | the build, inlined into the contact page                    |
-| `TURNSTILE_SECRET_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`      | Pages secrets                                                                 | the contact Function                                        |
-| `TURNSTILE_EXPECTED_ACTION`, `TURNSTILE_EXPECTED_HOSTNAME` (optional) | Pages secrets                                                                 | the contact Function                                        |
-| the Pages project name, the output directory                          | `wrangler.toml`                                                               | `wrangler pages deploy`                                     |
-| the site's domain                                                     | `origin` in `site.yaml`; the project's custom domain; the Turnstile hostnames | the build, Pages, Turnstile                                 |
-| the media domain                                                      | `images.publicOrigin` in `site.yaml`; the bucket's custom domain              | the build (`img-src`, image URLs), `sync`, `check-live`     |
+| Value                                                                 | Kept in                                                                       | Read by                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN` (Pages: Edit)                                  | GitHub secret                                                                 | the `deploy` and `preview` jobs (Wrangler)                              |
+| `CLOUDFLARE_ACCOUNT_ID`                                               | GitHub secret                                                                 | the `deploy` and `preview` jobs (Wrangler)                              |
+| `R2_IMAGES_ACCOUNT_ID`, `R2_IMAGES_BUCKET`                            | `.env` of the site and GitHub secrets                                         | the bucket commands; the `live` job                                     |
+| `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (write)      | `.env` of the site only                                                       | `images sync`, `prune`, `check-live` on the owner's machine             |
+| `R2_IMAGES_ACCESS_KEY_ID`, `R2_IMAGES_SECRET_ACCESS_KEY` (read-only)  | GitHub secrets                                                                | `images check-live` in the `live` job                                   |
+| `IMAGES_MASTERS_ROOT`, `IMAGES_FALLBACK_ROOT` (optional)              | `.env` of the site                                                            | `images build`, `images colormode`, `photos identify`, `photos pending` |
+| `IMAGES_IDENTIFY_ROOT`                                                | `.env` of the site                                                            | `photos identify`                                                       |
+| `PUBLIC_TURNSTILE_SITE_KEY`                                           | GitHub variable, passed in `public-env`; `.env` for a local build             | the build, inlined into the contact page                                |
+| `TURNSTILE_SECRET_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`      | Pages secrets                                                                 | the contact Function                                                    |
+| `TURNSTILE_EXPECTED_ACTION`, `TURNSTILE_EXPECTED_HOSTNAME` (optional) | Pages secrets                                                                 | the contact Function                                                    |
+| the Pages project name, the output directory                          | `wrangler.toml`                                                               | `wrangler pages deploy`                                                 |
+| the site's domain                                                     | `origin` in `site.yaml`; the project's custom domain; the Turnstile hostnames | the build, Pages, Turnstile                                             |
+| the media domain                                                      | `images.publicOrigin` in `site.yaml`; the bucket's custom domain              | the build (`img-src`, image URLs), `sync`, `check-live`                 |

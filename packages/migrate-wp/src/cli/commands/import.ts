@@ -25,6 +25,7 @@ import {
 import { format, resolveConfig } from 'prettier'
 
 import type { ContentDecisions } from '../../decisions.ts'
+import { printNotices } from '../../decisions-gate.ts'
 import type { FullReconciliation } from '../../full-mapping.ts'
 import { checkFullCandidate, type FullCandidateCheck } from '../../import-modes.ts'
 import type { ImportCandidate, ImportedDocument } from '../../importer.ts'
@@ -103,6 +104,7 @@ type Workspace = {
 	ownershipPath: string
 	hooks: ImportHooks
 	out: (line: string) => void
+	err: (line: string) => void
 }
 
 function sha256(value: string | Buffer): string {
@@ -851,10 +853,12 @@ async function runCheck(workspace: Workspace): Promise<number> {
 		workspace.out(
 			`import check: PASS (inputs and candidate; ${summary}). src/content is in working mode (ADR-0012): ${edited.length} owned file(s) edited since the import, such as ${edited[0]}, so the projection is not compared`,
 		)
+		printNotices(workspace.err, 'import', check.notices)
 		return 0
 	}
 	await compareProjection(workspace, artifacts, ownership, before)
 	workspace.out(`import check: PASS (${artifacts.size} artifacts; ${summary})`)
+	printNotices(workspace.err, 'import', check.notices)
 	return 0
 }
 
@@ -903,6 +907,7 @@ async function runWrite(
 			lock.record.token,
 			check.referenceLocale,
 		)
+		printNotices(workspace.err, 'import', check.notices)
 		return 0
 	} finally {
 		await lock.stopHeartbeat()
@@ -922,6 +927,7 @@ function workspaceOf(context: CliContext, hooks: ImportHooks): Workspace {
 		ownershipPath: dataFile(paths, 'ownership'),
 		hooks,
 		out: context.out,
+		err: context.err,
 	}
 }
 

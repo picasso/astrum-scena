@@ -118,4 +118,36 @@ describe('publication input', () => {
 			),
 		).toThrow('photo "salt-crust" description.ru contains a placeholder marker')
 	})
+	it('checks no text of a draft photo in a published album, which is built without it', () => {
+		const snapshot = apply({
+			...input,
+			photos: input.photos.map((photo) =>
+				photo.id === 'salt-crust'
+					? { ...photo, title: { en: 'Соляная корка', ru: 'Соляная корка' } }
+					: photo,
+			),
+		})
+		const album = snapshot.albums.find((entry) => entry.id === 'salt-flats')!
+		const gate =
+			(albumStatus: 'draft' | 'published', photoStatus: 'draft' | 'published') => () =>
+				runPublishGate(
+					{ ...album, data: { ...album.data, status: albumStatus } },
+					snapshot.photos
+						.filter((photo) => album.data.photoIds.includes(photo.id))
+						.map((photo) => ({
+							...photo,
+							data: {
+								...photo.data,
+								status:
+									photo.id === 'salt-crust'
+										? photoStatus
+										: ('published' as const),
+							},
+						})),
+					publishGate(synthetic.site, []),
+				)
+		expect(gate('published', 'draft')).not.toThrow()
+		expect(gate('published', 'published')).toThrow('photo "salt-crust" title.en')
+		expect(gate('draft', 'draft')).toThrow('photo "salt-crust" title.en')
+	})
 })

@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -46,7 +45,7 @@ async function runWith(sqlZip: string, ...args: string[]) {
 	const err: string[] = []
 	const code = await runCli(
 		['normalize', '--root', root, '--sql-zip', sqlZip, '--wxr', WXR_PATH, ...args],
-		{ cwd: workspace, out: (line) => out.push(line), err: (line) => err.push(line) },
+		{ cwd: workspace, env: {}, out: (line) => out.push(line), err: (line) => err.push(line) },
 	)
 	return { code, out: out.join('\n'), err: err.join('\n') }
 }
@@ -165,29 +164,6 @@ describe('normalize', () => {
 
 		expect((await run('--bootstrap')).code).toBe(0)
 		expect(await read(corpus, CORPUS_FILE.pages)).not.toBe(edited)
-	})
-
-	it('cuts previews and contact sheets from the uploads it finds', async () => {
-		await writeSite(root, DEFAULT_MIGRATION)
-		const uploads = path.join(workspace, 'uploads')
-		await mkdir(path.join(uploads, '2020/05'), { recursive: true })
-		await sharp({ create: { width: 48, height: 32, channels: 3, background: '#406080' } })
-			.jpeg()
-			.toFile(path.join(uploads, '2020/05/harbor-01-150x150.jpg'))
-		const reconciliation = path.join(workspace, 'reconciliation')
-
-		const result = await run('--uploads', uploads, '--reconciliation', reconciliation)
-		expect(result.err).toBe('')
-		expect(JSON.parse(result.out)).toMatchObject({ previewCount: 1 })
-		expect(await readdir(path.join(reconciliation, 'previews'))).toEqual(['wp-001101.jpg'])
-		expect(await readdir(path.join(reconciliation, 'contact-sheets'))).toEqual(['page-001.jpg'])
-		const masterMap = nonEmptyLines(
-			await readFile(path.join(reconciliation, 'master-map.csv'), 'utf8'),
-		)
-		expect(masterMap.slice(1).map((line) => line.split(',')[0])).toContain(
-			'"wp:attachment:1105"',
-		)
-		expect(await read(DEFAULT_MIGRATION.reportsDir, QUALITY_REPORT)).toMatch(/\*\*1\/\d+\*\*/)
 	})
 })
 

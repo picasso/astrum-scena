@@ -33,7 +33,8 @@ export type CliContext = {
 	// the child process of a command that hands over to another tool, such as lhci: the bin runs it
 	// with the output inherited, tests record the call
 	spawn?: ProcessRunner
-	// the child process a command works next to, such as `astro dev`: tests pass a fake
+	// the child process a command works next to, such as `astro dev` or the
+	// photo matching tool: tests pass a fake
 	start?: ProcessStarter
 }
 

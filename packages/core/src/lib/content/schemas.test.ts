@@ -317,7 +317,9 @@ describe('content schemas', () => {
 	it('requires publishedAt for a published photo', () => {
 		const input = { title: localized, status: 'published', publishedAt: '2026-07-26' }
 		delete (input as { publishedAt?: string }).publishedAt
-		expect(() => photoSchema.parse(input)).toThrow()
+		expect(issuesOf(photoSchema.safeParse(input))).toEqual([
+			'publishedAt: a published photo needs a date; add publishedAt: YYYY-MM-DD',
+		])
 	})
 
 	it('allows a published photo without colorMode', () => {

@@ -39,6 +39,7 @@ async function run(command: string) {
 	const err: string[] = []
 	const code = await runCli([command, '--root', root], {
 		cwd: workspace,
+		env: {},
 		out: (line) => out.push(line),
 		err: (line) => err.push(line),
 	})
@@ -353,6 +354,130 @@ describe('a site of two locales', () => {
 		expect(bad.code).toBe(1)
 		expect(bad.err).toMatch(
 			/Random gallery .* on wp:article:1020: the en body has no block with the anchor "A third paragraph"/,
+		)
+	})
+
+	type CorpusRow = { legacyId?: string; id?: number; name?: { value: object }; terms?: object[] }
+
+	async function editRows(name: keyof typeof CORPUS_FILE, change: (rows: CorpusRow[]) => void) {
+		const file = path.join(migrationPaths(root).normalized, CORPUS_FILE[name])
+		const rows = (await readFile(file, 'utf8'))
+			.trimEnd()
+			.split('\n')
+			.map((line) => JSON.parse(line) as CorpusRow)
+		change(rows)
+		await writeFile(file, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+	}
+
+	// the article shows a gallery of every folder: both salt photos are in an open folder, the pier is
+	// also in a private one, the lighthouse in none
+	async function addEveryFolderGallery(): Promise<void> {
+		const photo = (rows: CorpusRow[], id: number) =>
+			rows.find((row) => row.legacyId === `wp:attachment:${id}`)!
+		await editRows('taxonomies', (rows) => {
+			const open = rows.find((row) => row.id === 301)!
+			rows.push({
+				...open,
+				id: 399,
+				name: { ...open.name, value: { en: 'X_private', ru: 'X_private' } },
+			})
+		})
+		await editRows('photos', (rows) => {
+			const [folder] = photo(rows, 1103).terms!
+			const locked = { ...folder, id: 399, name: 'X_private', slug: 'x-private' }
+			photo(rows, 1106).terms = [folder!]
+			photo(rows, 1107).terms = [folder!]
+			photo(rows, 1101).terms = [folder!, locked]
+		})
+		await editRows('articles', (rows) => {
+			Object.assign(
+				rows.find((row) => row.legacyId === 'wp:article:1020')!,
+				{
+					galleries: [{ attachmentIds: [], folderIds: [], tag: null, dynamic: true }],
+				},
+			)
+		})
+	}
+
+	it('puts back a gallery of every folder without the photos of a private one', async () => {
+		await addEveryFolderGallery()
+		await editDraft((contract) => {
+			contract.documentMedia = [
+				{
+					legacyId: 'wp:article:1020',
+					disposition: 'defer',
+					reason: 'back into the text',
+					randomGalleries: [
+						{
+							position: 0,
+							randomCount: 2,
+							placement: { ru: RU, en: 'The first paragraph' },
+						},
+					],
+				},
+			]
+		})
+		await succeed('decisions:review')
+		await succeed('decisions:check')
+		await succeed('import')
+		const article = await read('src/content/articles/field-notes.ru.mdx')
+		expect(article).toMatch(/<Gallery[^>]*salt-dawn[^>]*salt-crust[^>]*randomCount=\{2\}/s)
+		expect(article).not.toContain('harbor-pier')
+	})
+
+	// the row of the gallery, and the upload 1103 of the open folder as a repeat of the pier, which the
+	// private folder holds
+	const everyFolderRow = (randomCount: number, en = 'The first paragraph') =>
+		editDraft((contract) => {
+			contract.documentMedia = [
+				{
+					legacyId: 'wp:article:1020',
+					disposition: 'defer',
+					reason: 'back into the text',
+					randomGalleries: [{ position: 0, randomCount, placement: { ru: RU, en } }],
+				},
+			]
+			const repeated = contract.attachments.find(
+				(entry) => entry.legacyId === 'wp:attachment:1103',
+			)!
+			repeated.duplicateOf = 'wp:attachment:1101'
+		})
+
+	it('keeps a private photo out of a gallery of every folder when an open folder repeats it', async () => {
+		await addEveryFolderGallery()
+		await everyFolderRow(3)
+		expect((await run('decisions:check')).err).toContain(
+			'random gallery 0 shows 3 photos, but only 2 of its photos are imported',
+		)
+		await everyFolderRow(2)
+		await succeed('decisions:review')
+		// the pier is a draft, so a pool with it would be named in a notice
+		await succeed('decisions:check')
+		await succeed('import')
+		const article = await read('src/content/articles/field-notes.ru.mdx')
+		expect(article).toContain('salt-crust')
+		expect(article).not.toContain('harbor-pier')
+		expect(await read('src/content/photos/harbor-pier.yaml')).toContain('unlisted: true')
+	})
+
+	it('names the anchor of a gallery of every folder the text lacks', async () => {
+		await addEveryFolderGallery()
+		await everyFolderRow(2, 'A third paragraph')
+		const check = await run('decisions:check')
+		expect(check.code).toBe(1)
+		expect(check.err).toMatch(
+			/Random gallery .* on wp:article:1020: the en body has no block with the anchor "A third paragraph"/,
+		)
+	})
+
+	it('takes a contract without a row for a gallery of every folder, which the report names', async () => {
+		await addEveryFolderGallery()
+		await succeed('decisions:review')
+		await succeed('decisions:check')
+		await succeed('import')
+		expect(await read('src/content/articles/field-notes.ru.md')).not.toContain('<Gallery')
+		expect(await read(DEFAULT_MIGRATION.reportsDir, REPORT_FILE.importReport)).toContain(
+			'dynamic gallery of every media folder, not expanded',
 		)
 	})
 

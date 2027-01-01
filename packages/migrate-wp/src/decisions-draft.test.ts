@@ -173,6 +173,48 @@ describe('the photos of a drafted text', () => {
 		expect(count(frame)).toBe(2)
 	})
 
+	it('proposes a gallery of every folder alone, and imports no photo for it', () => {
+		const gallery = { attachmentIds: [], folderIds: [], tag: null, dynamic: true as const }
+		const texts = { ru: '[gallery randset="true"]\n\nПервый абзац.', en: 'A paragraph.' }
+		const folder = synthetic.corpus.photos.find((photo) => photo.wordpressId === 1103)!.terms
+		// albums show 1103 and 1106; nothing shows 1105, though its folder is open
+		const { media, attachment } = draft({
+			texts,
+			galleries: [gallery],
+			photos: {
+				1103: frame,
+				1105: { ...frame, terms: folder },
+				1106: { ...frame, file: '2021/02/salt.jpg', terms: folder },
+			},
+		})
+		expect(media).toMatchObject({
+			disposition: 'defer',
+			randomGalleries: [{ position: 0, randomCount: 2, placement: { ru: 'Первый абзац.' } }],
+		})
+		expect(media).not.toHaveProperty('galleryAttachmentIds')
+		expect(media).not.toHaveProperty('inProseAttachmentIds')
+		expect(attachment(1106)?.action).toBe('import')
+		expect(attachment(1105)?.action).toBe('exclude')
+	})
+
+	it('counts no repeated upload whose main photo a private folder holds', () => {
+		const gallery = { attachmentIds: [], folderIds: [], tag: null, dynamic: true as const }
+		const texts = { ru: '[gallery randset="true"]\n\nПервый абзац.', en: 'A paragraph.' }
+		const folder = synthetic.corpus.photos.find((photo) => photo.wordpressId === 1103)!.terms
+		const locked = folder.map((term) => ({ ...term, id: 399, name: 'X_private' }))
+		const { media, attachment } = draft({
+			texts,
+			galleries: [gallery],
+			photos: {
+				1101: { ...frame, terms: locked },
+				1103: frame,
+				1106: { ...frame, file: '2021/02/salt.jpg', terms: folder },
+			},
+		})
+		expect(attachment(1103)?.duplicateOf).toBe('wp:attachment:1101')
+		expect(media?.randomGalleries?.[0]?.randomCount).toBe(1)
+	})
+
 	it('drafts no random gallery only a language the site lacks shows', () => {
 		const { media } = draft({
 			texts: {

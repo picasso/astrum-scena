@@ -1,4 +1,10 @@
-import { DERIVED_ALBUM_IDS, kebabIdSchema, type Locale } from '@picasso-ai/astrum-scena/migration'
+import {
+	contentNotices,
+	DERIVED_ALBUM_IDS,
+	kebabIdSchema,
+	type Locale,
+	type NoticeContent,
+} from '@picasso-ai/astrum-scena/migration'
 import { z } from 'astro/zod'
 
 import type { SourceAnchors } from './source-config.ts'
@@ -350,11 +356,16 @@ const documentMediaSchemaFor = (locales: readonly Locale[]) =>
 		})
 		.strict()
 		.superRefine((value, context) => {
-			if (!value.galleryAttachmentIds && !value.inProseAttachmentIds) {
+			// a random gallery of every folder names no attachment
+			if (
+				!value.galleryAttachmentIds &&
+				!value.inProseAttachmentIds &&
+				value.randomGalleries.length === 0
+			) {
 				context.addIssue({
 					code: 'custom',
 					message:
-						'documentMedia requires galleryAttachmentIds and/or inProseAttachmentIds',
+						'documentMedia requires galleryAttachmentIds, inProseAttachmentIds or randomGalleries',
 					path: ['galleryAttachmentIds'],
 				})
 			}
@@ -464,6 +475,16 @@ export function shownPhotoIds(
 	return new Map([...imported, ...repeated])
 }
 
+// the main photo of each repeated upload, both by legacy ID
+export const mainPhotos = (
+	contract: Pick<ContentDecisions, 'attachments'>,
+): ReadonlyMap<string, string> =>
+	new Map(
+		contract.attachments.flatMap(({ duplicateOf, legacyId }) =>
+			duplicateOf === undefined ? [] : [[legacyId, duplicateOf] as const],
+		),
+	)
+
 // --- Reconciliation ---------------------------------------------------------
 //
 // a read-only join of the contract against the real legacy inventory. It collects every structural
@@ -532,6 +553,8 @@ export type DecisionCounts = {
 export type DecisionReport = {
 	errors: string[]
 	blocking: string[]
+	// what the site is built without, which stops nothing
+	notices: string[]
 	counts: DecisionCounts
 }
 
@@ -546,8 +569,10 @@ function reconcileCoverage(
 	errors: string[],
 	// what a missing legacy ID holds, so the error names it
 	holding: (legacyId: string) => string = () => '',
+	// the legacy IDs that may have a disposition and need none
+	optional: readonly string[] = [],
 ): void {
-	const expectedSet = new Set(expected)
+	const expectedSet = new Set([...expected, ...optional])
 	const seen = new Set<string>()
 	for (const decision of decisions) {
 		if (seen.has(decision.legacyId)) {
@@ -638,21 +663,27 @@ function reconcileDuplicates(contract: ContentDecisions, errors: string[]): void
 	}
 }
 
+const publishedPhotoIds = (contract: ContentDecisions): ReadonlySet<string | undefined> =>
+	new Set(
+		contract.attachments
+			.filter((entry) => entry.publicationIntent === 'published')
+			.map((entry) => entry.canonical?.id),
+	)
+
 // the members of each imported album: every attachment its galleries show is imported, repeats an
-// imported one or is listed as missing from the corpus
+// imported one or is listed as missing from the corpus. A published album is built without its draft
+// photos, which the notices name, but never without its cover
 function reconcileAlbumMembers(
 	contract: ContentDecisions,
 	inventory: DecisionInventory,
 	shown: ReadonlyMap<string, string>,
 	errors: string[],
+	notices: string[],
 ): void {
 	const known = new Set(inventory.attachments)
 	const decisions = new Map(contract.attachments.map((entry) => [entry.legacyId, entry]))
-	const publishedPhotos = new Set(
-		contract.attachments
-			.filter((entry) => entry.publicationIntent === 'published')
-			.map((entry) => entry.canonical?.id),
-	)
+	const publishedPhotos = publishedPhotoIds(contract)
+	const publishedAlbums: NoticeContent['albums'][number][] = []
 	for (const album of contract.albums) {
 		if (album.action !== 'import') continue
 		const members = inventory.albumAttachmentIds.get(album.legacyId)
@@ -684,24 +715,40 @@ function reconcileAlbumMembers(
 				`albums "${album.legacyId}" shows attachments the contract does not import: ${left.join(', ')}; import them or name the photo each repeats in duplicateOf`,
 			)
 		if (album.publicationIntent !== 'published') continue
-		const drafts = [...new Set(present.map((id) => shown.get(attachmentLegacyId(id))))].filter(
-			(id) => id !== undefined && !publishedPhotos.has(id),
-		)
-		if (drafts.length > 0)
+		// the members in the order of the import, whose first one is the cover
+		const photoIds = [
+			...new Set(present.flatMap((id) => shown.get(attachmentLegacyId(id)) ?? [])),
+		]
+		const [coverId] = photoIds
+		if (coverId === undefined || !album.canonical) continue
+		if (!publishedPhotos.has(coverId))
 			errors.push(
-				`albums "${album.legacyId}" is published with photos that are not: ${drafts.join(', ')}`,
+				`albums "${album.legacyId}" is published with the draft photo ${coverId} as its cover; publish the photo or leave the album a draft`,
 			)
+		publishedAlbums.push({
+			id: album.canonical.id,
+			data: { status: 'published', coverId, photoIds },
+		})
 	}
+	const photos = [...new Set(shown.values())].map((id) => ({
+		id,
+		data: { status: publishedPhotos.has(id) ? ('published' as const) : ('draft' as const) },
+	}))
+	notices.push(
+		...contentNotices({ albums: publishedAlbums, photos }).map(({ message }) => message),
+	)
 }
 
 // the photos `documentMedia` puts back: each one the document shows, imported, once, into a document
-// that is imported; a published document needs their images, since its page is built
+// that is imported; a published document needs them published with their images, since its page is
+// built
 function reconcileRestores(
 	contract: ContentDecisions,
 	inventory: DecisionInventory,
 	shown: ReadonlyMap<string, string>,
 	errors: string[],
 ): void {
+	const publishedPhotos = publishedPhotoIds(contract)
 	const documents = new Map<string, EntityDecision>([
 		...contract.articles
 			.filter((entry) => !inventory.skippedArticles.has(entry.legacyId))
@@ -748,6 +795,10 @@ function reconcileRestores(
 					)
 			}
 			if (document?.publicationIntent !== 'published') continue
+			if (!publishedPhotos.has(photoId))
+				errors.push(
+					`${at} → ${photoId} into a published document, but the photo is a draft; publish it or leave the document a draft`,
+				)
 			const roles = inventory.activePhotoRoles.get(photoId)
 			const lacking = REQUIRED_ACTIVE_ROLES.filter((role) => !roles?.has(role))
 			if (lacking.length > 0)
@@ -759,25 +810,23 @@ function reconcileRestores(
 }
 
 // the random galleries `documentMedia` puts back: each one of the document, once, with enough imported
-// photos to draw from; the core builds a published document only when the whole pool is published
+// photos to draw from; that of a published document draws from the published ones alone
 function reconcileRandomGalleries(
 	contract: ContentDecisions,
 	inventory: DecisionInventory,
 	shown: ReadonlyMap<string, string>,
 	errors: string[],
+	notices: string[],
 ): void {
 	const published = new Set(
 		[...contract.articles, ...contract.pages]
 			.filter((entry) => entry.publicationIntent === 'published')
 			.map((entry) => entry.legacyId),
 	)
-	const publishedPhotos = new Set(
-		contract.attachments
-			.filter((entry) => entry.publicationIntent === 'published')
-			.map((entry) => entry.canonical?.id),
-	)
-	const photosOf = (ids: readonly number[]): Set<string> =>
-		new Set(ids.flatMap((id) => shown.get(attachmentLegacyId(id)) ?? []))
+	const publishedPhotos = publishedPhotoIds(contract)
+	const photosOf = (ids: readonly number[]): string[] => [
+		...new Set(ids.flatMap((id) => shown.get(attachmentLegacyId(id)) ?? [])),
+	]
 	for (const { legacyId, randomGalleries } of contract.documentMedia) {
 		const seen = new Set<number>()
 		for (const { position, randomCount } of randomGalleries) {
@@ -791,16 +840,23 @@ function reconcileRandomGalleries(
 				errors.push(`${at}: the text has no random gallery with photos at this position`)
 				continue
 			}
-			const wide = photosOf(source.wideIds).size
-			if (wide < randomCount)
+			const wide = photosOf(source.wideIds)
+			if (wide.length < randomCount) {
 				errors.push(
-					`${at} shows ${randomCount} photos, but only ${wide} of its photos are imported and at least 4:3 wide`,
+					`${at} shows ${randomCount} photos, but only ${wide.length} of its photos are imported and at least 4:3 wide`,
 				)
+				continue
+			}
 			if (!published.has(legacyId)) continue
-			const waiting = [...photosOf(source.photoIds)].filter((id) => !publishedPhotos.has(id))
-			if (waiting.length > 0)
+			const drafts = photosOf(source.photoIds).filter((id) => !publishedPhotos.has(id))
+			const ready = wide.filter((id) => publishedPhotos.has(id)).length
+			if (ready < randomCount)
 				errors.push(
-					`${at} is in a published document with photos that are not: ${waiting.join(', ')}`,
+					`${at} of a published document shows ${randomCount} photos, but only ${ready} of its photos are published and at least 4:3 wide; its drafts: ${drafts.join(', ')}`,
+				)
+			else if (drafts.length > 0)
+				notices.push(
+					`${at} of a published document is shown without its draft photos: ${drafts.join(', ')}`,
 				)
 		}
 	}
@@ -875,6 +931,7 @@ export function reconcileDecisions(
 ): DecisionReport {
 	const errors: string[] = []
 	const blocking: string[] = []
+	const notices: string[] = []
 
 	reconcileCoverage('albums', contract.albums, inventory.albums, errors)
 	reconcileCoverage('attachments', contract.attachments, inventory.attachments, errors)
@@ -905,9 +962,9 @@ export function reconcileDecisions(
 	const shown = shownPhotoIds(contract)
 	reconcileActionKeys(contract, errors)
 	reconcileDuplicates(contract, errors)
-	reconcileAlbumMembers(contract, inventory, shown, errors)
+	reconcileAlbumMembers(contract, inventory, shown, errors, notices)
 	reconcileRestores(contract, inventory, shown, errors)
-	reconcileRandomGalleries(contract, inventory, shown, errors)
+	reconcileRandomGalleries(contract, inventory, shown, errors, notices)
 
 	const watermark =
 		watermarkLegacyId === undefined
@@ -1011,6 +1068,7 @@ export function reconcileDecisions(
 	// an About restore must point at a photo that will exist: one the contract imports, and a
 	// `current-active` one in the active descriptor too; otherwise the restore could not be applied
 	const photoImportIds = new Set(shown.values())
+	const publishedPhotos = publishedPhotoIds(contract)
 	const about = contract.aboutMedia ?? { legacyId: undefined, galleries: [], inProse: [] }
 	const aboutRefs = [...about.galleries, ...about.inProse]
 	const aboutPage = contract.pages.find((page) => page.legacyId === about.legacyId)
@@ -1028,6 +1086,14 @@ export function reconcileDecisions(
 					`about restore "${ref.ref}" → ${ref.canonicalPhotoId} (${stage}) has no matching photo import decision`,
 				)
 			}
+			if (
+				aboutPage?.publicationIntent === 'published' &&
+				photoImportIds.has(ref.canonicalPhotoId) &&
+				!publishedPhotos.has(ref.canonicalPhotoId)
+			)
+				errors.push(
+					`about restore "${ref.ref}" → ${ref.canonicalPhotoId} into the published page "${about.legacyId}", but the photo is a draft; publish it or leave the page a draft`,
+				)
 			if (stage === 'awaiting-images' && aboutPage?.publicationIntent === 'published') {
 				const roles = inventory.activePhotoRoles.get(ref.canonicalPhotoId)
 				const lacking = REQUIRED_ACTIVE_ROLES.filter((role) => !roles?.has(role))
@@ -1110,7 +1176,17 @@ export function reconcileDecisions(
 	}
 
 	// documentMedia covers exactly the non-About documents with gallery shortcodes or inline images,
-	// with their real normalized attachment IDs, so no reference vanishes silently
+	// with their real normalized attachment IDs, so no reference vanishes silently. A document whose
+	// only media is a random gallery of every folder names no attachment: it may be there, and a
+	// contract written before such a gallery had photos stays valid without it
+	const randomOnly = [...inventory.randomGalleries]
+		.filter(
+			([id, galleries]) =>
+				galleries.length > 0 &&
+				id !== about.legacyId &&
+				!inventory.documentsWithMedia.includes(id),
+		)
+		.map(([id]) => id)
 	const mediaOf = (legacyId: string): string => {
 		const parts = [
 			['gallery attachments', inventory.documentGalleryIds.get(legacyId)],
@@ -1126,6 +1202,7 @@ export function reconcileDecisions(
 		inventory.documentsWithMedia,
 		errors,
 		mediaOf,
+		randomOnly,
 	)
 	const documentIds = new Set([...inventory.articles, ...inventory.pages])
 	const compareIds = (
@@ -1155,7 +1232,7 @@ export function reconcileDecisions(
 		if (!documentIds.has(media.legacyId)) {
 			errors.push(`documentMedia "${media.legacyId}" is not a known article or page`)
 		}
-		if (!inventory.documentsWithMedia.includes(media.legacyId)) continue
+		if (![...inventory.documentsWithMedia, ...randomOnly].includes(media.legacyId)) continue
 		compareIds(
 			media,
 			'galleryAttachmentIds',
@@ -1188,5 +1265,5 @@ export function reconcileDecisions(
 		translationBatch: translationBatch.length,
 	}
 
-	return { errors, blocking, counts }
+	return { errors, blocking, notices, counts }
 }

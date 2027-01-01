@@ -24,7 +24,8 @@ const scriptsImport = {
 // the CLI is a Node entry point over the core; the integration, routes and components never load it
 const cliImport = {
 	regex: '(^|/)cli(/|$)',
-	message: 'Only src/cli imports src/cli: the integration and its modules never load the CLI.',
+	message:
+		'Only src/cli and the migration entry import src/cli: the integration and its modules never load the CLI.',
 }
 const siteConfigImport = {
 	regex: '(^|/)config/site(\\.(ts|mts|cts|js|mjs|cjs))?$',
@@ -362,6 +363,9 @@ export default defineConfig(
 	},
 	...boundaries([`${CORE}/**`], [scriptsImport, cliImport]),
 	...boundaries([`${CORE}/cli/**`], [scriptsImport]),
+	// the entry of the migration package, another CLI: it opens the master registry commands to it, and
+	// nothing of the integration imports it
+	...boundaries([`${CORE}/migration.ts`], [scriptsImport]),
 	...boundaries(
 		[`${CORE}/lib/**`],
 		[scriptsImport, cliImport, siteConfigImport, configLoaderImport, componentsImport],

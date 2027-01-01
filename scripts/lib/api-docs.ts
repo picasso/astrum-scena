@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
+import { PHOTO_MATCHES_PATH } from '../../packages/core/src/cli/photos/contract.ts'
 import {
 	COMMANDS,
 	CONTRACTS,
@@ -311,9 +312,12 @@ function fieldRow(field: Field, anchorPrefix: string, required: boolean): Row {
 // surfaces
 
 // the files the core writes: their top-level fields need a description, the rest of their tree is
-// the core's to keep. Every other site file is the author's, described at every depth
+// the core's to keep. Every other site file is the author's, or the photo matching tool's, described at
+// every depth
 export const isCoreWritten = (file: string): boolean =>
-	file === SITE_LOCK_PATH || file.startsWith('src/generated/') || file.startsWith('data/')
+	file === SITE_LOCK_PATH ||
+	file.startsWith('src/generated/') ||
+	(file.startsWith('data/') && file !== PHOTO_MATCHES_PATH)
 
 const SITE_YAML = 'site.yaml'
 
@@ -329,7 +333,9 @@ function siteFileSection(file: string, schema: Json, anchorPrefix: string): Sect
 		notes: [
 			coreWritten
 				? 'The core writes this file; only its top-level fields are part of what a site reads.'
-				: 'The site writes this file.',
+				: file === PHOTO_MATCHES_PATH
+					? 'The photo matching tool writes this file; the core only reads it.'
+					: 'The site writes this file.',
 			...(file === SITE_LOCK_PATH
 				? [
 						`\`site\` holds every field of the [\`site.yaml\` reference](site-yaml.md), written out.`,

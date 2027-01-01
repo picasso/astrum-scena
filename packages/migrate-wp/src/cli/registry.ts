@@ -16,7 +16,6 @@ export type CommandSpec = {
 }
 
 const ROOT_OPTION = '--root <dir>'
-const RECONCILIATION_OPTION = '--reconciliation <dir>'
 
 export const COMMANDS = [
 	{
@@ -28,8 +27,6 @@ export const COMMANDS = [
 			'--sql-zip <zip>',
 			'--table-prefix <prefix>',
 			'--wxr <xml>',
-			'--uploads <dir>',
-			RECONCILIATION_OPTION,
 			'--bootstrap',
 		],
 		required: ['--sql-zip', '--wxr'],
@@ -76,7 +73,7 @@ export const COMMANDS = [
 	{
 		name: 'translations:refresh-digest',
 		summary:
-			'set the source digest of one translation to its current reference-locale source (ADR-0011)',
+			'set the source digest of one translation to its current reference-locale source and return an approved one to draft (ADR-0011)',
 		options: [ROOT_OPTION, '--key <key>'],
 		required: ['--key'],
 	},
@@ -87,18 +84,11 @@ export const COMMANDS = [
 		required: [],
 	},
 	{
-		name: 'masters:match',
+		name: 'photos:list',
 		summary:
-			'propose a clean master for each WordPress photo of a reconciliation directory, by name and image',
-		options: [ROOT_OPTION, RECONCILIATION_OPTION, '--masters <dir>', '--tracked-output <file>'],
-		required: ['--reconciliation', '--masters'],
-	},
-	{
-		name: 'masters:map',
-		summary:
-			'map the masters dropped into the masters-found folders of a reconciliation directory',
-		options: [ROOT_OPTION, RECONCILIATION_OPTION],
-		required: ['--reconciliation'],
+			'add an open row to the master registry for each imported photo without one, with the path of its fallback copy',
+		options: [ROOT_OPTION, '--fallback <dir>'],
+		required: [],
 	},
 ] as const satisfies readonly CommandSpec[]
 
@@ -118,10 +108,6 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--table-prefix':
 		'The table prefix of the WordPress install in the SQL dump, `wp_` by default; the command fails when the dump has no rows of `<prefix>posts` and names the `posts` tables it found.',
 	'--wxr': 'The WXR export of the WordPress site, as a path from the current directory.',
-	'--uploads':
-		'The WordPress uploads directory the reconciliation previews are cut from, as a path from the current directory.',
-	'--reconciliation':
-		'The reconciliation directory of the masters, as a path from the current directory: `normalize` writes its catalog, previews and contact sheets there, `masters:match` and `masters:map` read it and write their maps into it.',
 	'--bootstrap':
 		'Re-creates on purpose what the command refuses to overwrite: `normalize` the corpus from the export, `import` the content over an earlier import.',
 	'--check':
@@ -129,10 +115,8 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--expand-ownership':
 		'A comma-separated list of source keys whose new paths join the import ownership; without it every new path joins.',
 	'--key': 'The key of one translation of the import-only translation contract.',
-	'--masters':
-		'The flat directory of the clean masters to score, as a path from the current directory.',
-	'--tracked-output':
-		'A JSONL file to write the proposal to as well, with master file names only, as a path from the current directory; it is replaced whole, and the master registry of the site is refused before anything is written.',
+	'--fallback':
+		"The directory of the fallback copies, laid out as the WordPress uploads, as a path from the current directory; without it `IMAGES_FALLBACK_ROOT` of the environment or of the site's `.env` gives it, and the command fails without both.",
 }
 
 // the marker `--help` and the snapshot put after a required option

@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -9,7 +8,8 @@ import {
 	releaseDirPath,
 	releaseManifestPath,
 } from '../../../lib/images/release.ts'
-import { type CliContext, command, type ProcessStarter } from '../../context.ts'
+import { startInherited } from '../../child-process.ts'
+import { type CliContext, command } from '../../context.ts'
 import { contentPhotoIds } from '../content-photos.ts'
 import { serveRelease } from '../release-server.ts'
 import { releaseOption, runImageCommand } from './image-command.ts'
@@ -59,17 +59,6 @@ function astroBin(root: string): string {
 	return path.join(path.dirname(manifest), bin.astro)
 }
 
-const inherited: ProcessStarter = (file, args, { cwd, env }) => {
-	const child = spawn(file, args, { cwd, env, stdio: 'inherit' })
-	return {
-		exited: new Promise((resolve, reject) => {
-			child.once('error', reject)
-			child.once('exit', (code) => resolve(code ?? 1))
-		}),
-		stop: () => void child.kill('SIGTERM'),
-	}
-}
-
 export function imagesPreview(context: CliContext): Promise<number> {
 	return runImageCommand(context, NAME, async () => {
 		const { root } = context
@@ -98,7 +87,7 @@ export function imagesPreview(context: CliContext): Promise<number> {
 		try {
 			// `--ignore-lock` keeps it in the foreground also when an agent runs the command, and lets it
 			// run next to another dev server of the site
-			const dev = (context.start ?? inherited)(
+			const dev = (context.start ?? startInherited)(
 				process.execPath,
 				[astro, 'dev', '--ignore-lock'],
 				{

@@ -4,15 +4,20 @@ import { loadImageConfig } from '../../../lib/images/build/config.ts'
 import { loadMastersRegistry } from '../../../lib/images/masters-registry.ts'
 import { type CliContext, label } from '../../context.ts'
 import { type ColorMode, detectColorMode } from '../colormode.ts'
-import { contentPhotoIds, readContentPhoto } from '../content-photos.ts'
+import { type ContentPhoto, contentPhotoIds, readContentPhoto } from '../content-photos.ts'
 import { resolveExternalRoots } from '../external-roots.ts'
 import { setPhotoColorMode } from '../photo-yaml.ts'
-import { masterRequestFromSource, resolveMaster } from '../source-resolver.ts'
-import { runImageCommand } from './image-command.ts'
+import {
+	describeError,
+	isNoMasterError,
+	masterRequestFromSource,
+	resolveMaster,
+} from '../source-resolver.ts'
+import { openMasters, runImageCommand } from './image-command.ts'
 
 // detects the colorMode of each photo from its master (ADR-0010) and writes it into the photo's YAML
-// when the photo has none. Every master is detected before any file is written, so a missing master
-// writes nothing
+// when the photo has none. A photo without a master is left out and named; every other one is detected
+// before any file is written, so a broken record writes nothing
 
 const NAME = 'images colormode'
 
@@ -29,12 +34,21 @@ export function imagesColormode(context: CliContext): Promise<number> {
 		const config = loadImageConfig(root)
 		const registry = await loadMastersRegistry(root)
 
-		const photos = contentPhotoIds(root).map((id) => readContentPhoto(root, id))
-		const requests = photos.map((photo) => masterRequestFromSource(photo.id, photo.data))
+		const masters = await openMasters(context, roots)
+		const photos: ContentPhoto[] = []
 		const detected: ColorMode[] = []
-		for (const request of requests) {
-			const master = await resolveMaster(request, { ...roots, registry, config })
-			detected.push(await detectColorMode(await readFile(master.masterPath)))
+		const skipped: string[] = []
+		for (const id of contentPhotoIds(root)) {
+			const photo = readContentPhoto(root, id)
+			try {
+				const request = masterRequestFromSource(id, photo.data)
+				const master = await resolveMaster(request, { masters, registry, config })
+				detected.push(await detectColorMode(await readFile(master.masterPath)))
+				photos.push(photo)
+			} catch (error) {
+				if (!isNoMasterError(error)) throw error
+				skipped.push(`${id}: ${describeError(error)}`)
+			}
 		}
 
 		// every file is checked before the first one is written
@@ -58,6 +72,10 @@ export function imagesColormode(context: CliContext): Promise<number> {
 		context.out(`  photos:    ${photos.length}`)
 		context.out(`  added:     ${added.length > 0 ? added.join(', ') : 'none'}`)
 		context.out(`  unchanged: ${photos.length - added.length}`)
+		if (skipped.length > 0) {
+			context.out('  no master, left out:')
+			for (const line of skipped) context.out(`    ${line}`)
+		}
 		if (diverging.length > 0) {
 			context.out('  warning: colorMode differs from detection (authored override kept):')
 			for (const line of diverging) context.out(`    ${line}`)

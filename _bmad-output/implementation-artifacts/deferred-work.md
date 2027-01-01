@@ -62,13 +62,3 @@ legacy-аудиты, авторский голос, CSS-бюджет и заме
   summary: `check:api-breaking` считает ломающим любое изменение refinement схемы, даже послабление, поэтому снимок не показывает два послабления 0.14.3: publication input с одной датой и `not-needed` без provenance на сайте с одной локалью.
   evidence: Codex-ревью 0.14.3 и отчёт реализации: послабления выбираются при разборе, схема для снимка осталась прежней.
   target: backlog
-- source_spec: `_bmad-output/implementation-artifacts/spec-v0-14-3-import-without-workarounds.md`
-  summary: Случайные галереи страниц. Галерея WordPress, которая при каждом открытии показывает случайные фото из всех папок (`randset="true"`), при импорте не переносится: отчёт только называет её (`dynamic gallery of every media folder, not expanded`).
-  evidence: Пробный импорт сайта №2, 2026-12-29; `packages/migrate-wp/src/wordpress/normalize.ts` (`GalleryRef.dynamic`), `importer.ts` (`reportGalleries`). В ядре уже есть блок `<Gallery>` со случайной выборкой (`randomCount`), импорт его не пишет.
-  target: backlog
-  partial_by: релиз 0.14.5 (CHANGELOG.md) -- импорт возвращает галереи, которые называют папку, метку или фото. Осталось: `[gallery randset="true"]` без них, то есть выборка из всех папок; `randomPoolIds` в `normalize.ts` даёт для неё пустой набор, и черновик её не предлагает (Codex-ревью 0.14.5).
-- source_spec: `_bmad-output/implementation-artifacts/epic-8-retro-2026-12-16.md`
-  summary: Предупреждение `translations:review` о протухших переводах велит поправить текст и вызвать `translations:refresh-digest`, а refresh сохраняет `approved`, так что агент может вернуть перевод в утверждённые без взгляда владельца.
-  evidence: Повтор ретро эпика 8 (N3), `packages/migrate-wp/src/cli/commands/translations.ts:76-79`, `content-translations-io.ts:84`; решение владельца 2026-12-17 — чинить при миграции сайта №2, если всплывёт.
-  target: backlog
-  partial_by: релиз 0.14.5 (CHANGELOG.md) -- команды напоминают, что владелец перечитывает перевод до обновления дайджеста. Осталось: `translations:refresh-digest` сохраняет `approved`, и следующая проверка принимает перевод без нового взгляда владельца (Codex-ревью 0.14.5).

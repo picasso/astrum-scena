@@ -3,6 +3,7 @@ import {
 	type ContentDecisions,
 	type DecisionInventory,
 	type DecisionReport,
+	mainPhotos,
 	reconcileDecisions,
 } from './decisions.ts'
 import { parseAlbumEditorial } from './full-mapping.ts'
@@ -32,6 +33,8 @@ export async function reconcileSiteDecisions(
 	const aboutLegacyId = contract.aboutMedia?.legacyId
 	const inventory = await loadContentInventory(root, paths, {
 		postFormats: source.postFormats,
+		media: source.media,
+		duplicateOf: mainPhotos(contract),
 		...(aboutLegacyId === undefined ? {} : { aboutLegacyId }),
 	})
 	const report = reconcileDecisions(contract, inventory, source.anchors)
@@ -54,6 +57,7 @@ export async function reconcileSiteDecisions(
 			parseTranslations(translations, site),
 			site,
 			inventory.skippedArticles,
+			source,
 		),
 		...notNeededErrors(contract, corpus, site),
 	)
@@ -102,4 +106,13 @@ export function decisionsFailure(report: DecisionReport): string | undefined {
 	if (report.blocking.length > 0)
 		return `${report.blocking.length} unresolved blocking review item(s):\n${bulleted(report.blocking)}`
 	return undefined
+}
+
+// prints what the site is built without on stderr; a command that fails prints its error alone
+export const printNotices = (
+	err: (line: string) => void,
+	command: string,
+	notices: readonly string[],
+): void => {
+	for (const notice of notices) err(`${command} WARN: ${notice}`)
 }

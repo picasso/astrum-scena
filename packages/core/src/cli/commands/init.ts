@@ -83,6 +83,7 @@ export const SITE_SCRIPTS: Readonly<Record<string, string>> = {
 	'check:site': `${BIN} check`,
 	'config:resolve': `${BIN} config resolve`,
 	'layout:tokens': `${BIN} layout-tokens`,
+	'photos:identify': `${BIN} photos identify`,
 	format: 'prettier --write .',
 	'format:check': 'prettier --check .',
 	'lint:md': [

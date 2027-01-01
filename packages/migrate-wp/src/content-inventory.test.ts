@@ -54,24 +54,31 @@ describe('loadContentInventory', () => {
 		expect([...inventory.activePhotoRoles.keys()].sort()).toEqual(['salt-crust', 'salt-dawn'])
 	})
 
-	it('matches only a registry row with both a file and a digest', async () => {
+	it('takes the rule of a row with a master from the core', async () => {
 		await writeMigrationSite(workspace, root)
 		const sha = '1'.repeat(64)
-		const row = (id: number, masterFilename: string | null, masterSha256: string | null) =>
+		const row = (
+			status: string,
+			masterFilename: string | null,
+			masterSha256: string | null,
+			fallback?: string,
+		) =>
 			JSON.stringify({
-				legacyId: `wp:attachment:${id}`,
+				legacyId: 'wp:attachment:1101',
 				masterFilename,
 				masterSha256,
-				status: 'matched',
+				status,
+				...(fallback ? { fallback } : {}),
 			})
 		const registry = path.join(root, 'data/images/masters.jsonl')
 		const load = async (...rows: string[]) => {
 			await writeFile(registry, `${['{"schemaVersion":1}', ...rows].join('\n')}\n`)
 			return (await loadContentInventory(root, migrationPaths(root))).masterMatched.size
 		}
-		expect(await load(row(1101, 'pier.jpg', null))).toBe(0)
-		expect(await load(row(1101, null, sha))).toBe(0)
-		expect(await load(row(1101, 'pier.jpg', sha))).toBe(1)
+		expect(await load(row('matched', 'pier.jpg', sha))).toBe(1)
+		expect(await load(row('later', null, sha, '2020/05/harbor-01.jpg'))).toBe(1)
+		expect(await load(row('open', 'pier.jpg', sha))).toBe(0)
+		expect(await load(row('open', null, null))).toBe(0)
 	})
 
 	it('goes without a registry only when there is none, not when it cannot be read', async () => {

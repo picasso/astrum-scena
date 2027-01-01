@@ -409,7 +409,7 @@ describe('what the import would stop on', () => {
 		])
 	})
 
-	it('names an album without a photo, with one left out and with unpublished ones', async () => {
+	it('names an album without a photo, with one left out and with a draft cover', async () => {
 		const albumOf = (ids: number[]) =>
 			inventory({ albumAttachmentIds: new Map([['wp:album:1012', ids]]) })
 		const decisions = await contract()
@@ -419,9 +419,25 @@ describe('what the import would stop on', () => {
 		expect(reconcileDecisions(decisions, albumOf([1106, 1103])).errors).toEqual([
 			'albums "wp:album:1012" shows attachments the contract does not import: 1103; import them or name the photo each repeats in duplicateOf',
 		])
-		expect(reconcileDecisions(decisions, albumOf([1106, 1101])).errors).toEqual([
-			'albums "wp:album:1012" is published with photos that are not: harbor-pier',
+		const draftCover = reconcileDecisions(decisions, albumOf([1101, 1106]))
+		expect(draftCover.errors).toEqual([
+			'albums "wp:album:1012" is published with the draft photo harbor-pier as its cover; publish the photo or leave the album a draft',
 		])
+		expect(draftCover.notices).toEqual([])
+	})
+
+	it('builds a published album without its draft photos and names them', async () => {
+		const withDraft = inventory({
+			albumAttachmentIds: new Map([['wp:album:1012', [1106, 1102, 1107, 1101]]]),
+		})
+		const report = reconcileDecisions(await contract(), withDraft)
+		expect(report.errors).toEqual([])
+		expect(report.blocking).toEqual([])
+		expect(report.notices).toEqual([
+			'published album "salt-flats" is built without its draft photos: harbor-lighthouse, harbor-pier',
+		])
+		const draftAlbum = await edited('albums', 'wp:album:1012', { publicationIntent: 'draft' })
+		expect(reconcileDecisions(draftAlbum, withDraft).notices).toEqual([])
 	})
 
 	it('takes a duplicate as the imported photo it repeats, and only as that', async () => {
@@ -614,37 +630,55 @@ describe('what the import would stop on', () => {
 			'documentMedia "wp:article:1030" random gallery 1 is there more than once',
 			'documentMedia "wp:article:1030" random gallery 0: the text has no random gallery with photos at this position',
 		])
-		const published = (photos: 'draft' | 'published') => {
+		const published = (drafts: number[], intent: 'draft' | 'published' = 'published') => {
 			const parsed = media([gallery(1, 2)])
-			return reconcileDecisions(
+			const report = reconcileDecisions(
 				{
 					...parsed,
 					articles: parsed.articles.map((entry) => ({
 						...entry,
-						publicationIntent: 'published' as const,
+						publicationIntent: intent,
 					})),
 					attachments: parsed.attachments.map((entry) => ({
 						...entry,
-						publicationIntent:
-							entry.legacyId === 'wp:attachment:1101'
-								? photos
-								: ('published' as const),
+						publicationIntent: drafts.includes(Number(entry.legacyId.split(':')[2]))
+							? ('draft' as const)
+							: ('published' as const),
 					})),
 				},
 				inventory({
 					randomGalleries: new Map([
 						[
 							'wp:article:1030',
-							[{ position: 1, photoIds: [1101, 1106], wideIds: [1101, 1106] }],
+							[
+								{
+									position: 1,
+									photoIds: [1101, 1102, 1106, 1107],
+									wideIds: [1101, 1106, 1107],
+								},
+							],
 						],
 					]),
 				}),
-			).errors.filter((error) => error.includes('random gallery'))
+			)
+			const ofGallery = (lines: string[]) =>
+				lines.filter((line) => line.includes('random gallery'))
+			return { errors: ofGallery(report.errors), notices: ofGallery(report.notices) }
 		}
-		expect(published('published')).toEqual([])
-		expect(published('draft')).toEqual([
-			'documentMedia "wp:article:1030" random gallery 1 is in a published document with photos that are not: harbor-pier',
-		])
+		expect(published([])).toEqual({ errors: [], notices: [] })
+		expect(published([1101, 1102])).toEqual({
+			errors: [],
+			notices: [
+				'documentMedia "wp:article:1030" random gallery 1 of a published document is shown without its draft photos: harbor-pier, harbor-lighthouse',
+			],
+		})
+		expect(published([1101, 1106])).toEqual({
+			errors: [
+				'documentMedia "wp:article:1030" random gallery 1 of a published document shows 2 photos, but only 1 of its photos are published and at least 4:3 wide; its drafts: harbor-pier, salt-dawn',
+			],
+			notices: [],
+		})
+		expect(published([1101, 1106], 'draft')).toEqual({ errors: [], notices: [] })
 		expect(() => media([{ position: 1, randomCount: 2 }])).toThrow(
 			'a random gallery requires at least one per-locale placement anchor',
 		)
@@ -766,7 +800,7 @@ describe('what the import would stop on', () => {
 		])
 	})
 
-	it('restores into a published About page only a photo with active images', async () => {
+	it('restores into a published About page only a published photo with active images', async () => {
 		const base = await contract()
 		const errors = (publicationIntent: 'draft' | 'published') =>
 			reconcileDecisions(
@@ -803,11 +837,16 @@ describe('what the import would stop on', () => {
 			).errors.filter((error) => error.startsWith('about restore'))
 		expect(errors('draft')).toEqual([])
 		expect(errors('published')).toEqual([
+			'about restore "the pier" → harbor-pier into the published page "wp:page:1003", but the photo is a draft; publish it or leave the page a draft',
+			'about restore "the pier" → harbor-pier into the published page without its active images: grid, hero, thumbnail, viewer',
+		])
+		base.attachments[0] = { ...base.attachments[0]!, publicationIntent: 'published' }
+		expect(errors('published')).toEqual([
 			'about restore "the pier" → harbor-pier into the published page without its active images: grid, hero, thumbnail, viewer',
 		])
 	})
 
-	it('restores into a published document only a photo with active images', async () => {
+	it('restores into a published document only a published photo with active images', async () => {
 		const decisions = await edited(
 			'articles',
 			'',
@@ -827,17 +866,22 @@ describe('what the import would stop on', () => {
 				],
 			},
 		)
-		expect(
-			reconcileDecisions(
-				decisions,
-				inventory({
-					documentsWithMedia: ['wp:article:1020'],
-					documentInProseIds: new Map([['wp:article:1020', [1101, 1106]]]),
-				}),
-			).errors,
-		).toEqual([
-			'documentMedia "wp:article:1020" restores attachment 1101 → harbor-pier into a published document without its active images: grid, hero, thumbnail, viewer',
+		const withImages = inventory({
+			documentsWithMedia: ['wp:article:1020'],
+			documentInProseIds: new Map([['wp:article:1020', [1101, 1106]]]),
+		})
+		const noImages =
+			'documentMedia "wp:article:1020" restores attachment 1101 → harbor-pier into a published document without its active images: grid, hero, thumbnail, viewer'
+		expect(reconcileDecisions(decisions, withImages).errors).toEqual([
+			'documentMedia "wp:article:1020" restores attachment 1101 → harbor-pier into a published document, but the photo is a draft; publish it or leave the document a draft',
+			noImages,
 		])
+		decisions.attachments[0] = {
+			...decisions.attachments[0]!,
+			publicationIntent: 'published',
+		}
+		const published = reconcileDecisions(decisions, withImages).errors
+		expect(published.filter((error) => error.startsWith('documentMedia'))).toEqual([noImages])
 	})
 
 	it('keeps the open items of a restore and of the media of a document blocking', async () => {
@@ -918,7 +962,38 @@ describe('documentMedia', () => {
 		const raw = (await readDataFixture('decisions')) as Record<string, unknown>
 		raw.documentMedia = [{ legacyId: 'wp:article:1020', disposition: 'defer', reason: 'later' }]
 		expect(() => parseContentDecisions(raw, LOCALES)).toThrow(
-			'documentMedia requires galleryAttachmentIds and/or inProseAttachmentIds',
+			'documentMedia requires galleryAttachmentIds, inProseAttachmentIds or randomGalleries',
+		)
+	})
+
+	it('may leave out a document whose only media is a gallery of every folder', async () => {
+		const raw = (await readDataFixture('decisions')) as Record<string, unknown>
+		const everyFolder = inventory({
+			randomGalleries: new Map([
+				[
+					'wp:article:1020',
+					[{ position: 0, photoIds: [1106, 1107], wideIds: [1106, 1107] }],
+				],
+			]),
+		})
+		const errors = (rows: unknown[]) =>
+			reconcileDecisions(
+				parseContentDecisions({ ...raw, documentMedia: rows }, LOCALES),
+				everyFolder,
+			).errors
+		const row = {
+			legacyId: 'wp:article:1020',
+			disposition: 'defer',
+			reason: 'back into the text',
+			randomGalleries: [{ position: 0, randomCount: 2, placement: { ru: 'Первый' } }],
+		}
+		expect(errors([])).toEqual([])
+		expect(errors([row])).toEqual([])
+		expect(errors([{ ...row, galleryAttachmentIds: [1106] }])).toEqual([
+			'documentMedia "wp:article:1020" galleryAttachmentIds [1106] disagree with the normalized galleries []',
+		])
+		expect(errors([{ ...row, legacyId: 'wp:article:1030' }])).toContainEqual(
+			expect.stringContaining('unknown legacy ID "wp:article:1030"'),
 		)
 	})
 })

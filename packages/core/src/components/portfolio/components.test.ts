@@ -359,6 +359,23 @@ describe('AlbumGrid', () => {
 		}
 	})
 
+	it('shows a published album without its draft photo', async () => {
+		const [draftId, ...others] = PHOTO_IDS.toReversed()
+		const draft = photoEntry(draftId!)
+		draft.data.status = 'draft'
+		const html = await container.renderToString(AlbumGrid, {
+			props: {
+				catalog,
+				album: withLayout(),
+				photosById: new Map(photosById).set(draftId!, draft),
+				locale: 'en',
+			},
+		})
+		expect(hrefs(html)).toEqual(
+			others.toReversed().map((id) => `/en/portfolio/sunrises/${id}/`),
+		)
+	})
+
 	it('justified keeps the row-height variable and flex-grow cells', async () => {
 		const html = await render('justified')
 		expect(html).toContain('--justified-row-height:')

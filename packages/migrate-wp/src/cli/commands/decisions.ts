@@ -16,7 +16,7 @@ import {
 	unsidedRestores,
 } from '../../decisions.ts'
 import { draftDecisions } from '../../decisions-draft.ts'
-import { decisionsFailure, reconcileSiteDecisions } from '../../decisions-gate.ts'
+import { decisionsFailure, printNotices, reconcileSiteDecisions } from '../../decisions-gate.ts'
 import { loadNormalizedCorpus } from '../../legacy-corpus.ts'
 import {
 	DATA_FILE,
@@ -159,5 +159,6 @@ export async function decisionsCheck(context: CliContext): Promise<number> {
 		context.out(
 			`  side: ${legacyId} showed ${attachmentIds.join(', ')} on the right; add position: right to these restores, or position: left to keep them on the left`,
 		)
+	printNotices(context.err, 'decisions:check', report.notices)
 	return 0
 }

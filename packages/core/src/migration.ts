@@ -1,7 +1,13 @@
 // the entry point of the WordPress migration package: the config loader, the content schemas and the
-// content checks it builds on. Its graph runs in plain Node, so it never reaches the integration or
+// content checks it builds on, and the writer of the master registry. Its graph runs in plain Node, so it never reaches the integration or
 // Astro's virtual modules
 
+export {
+	addOpenRows,
+	type OpenRowPhoto,
+	type OpenRows,
+	type OpenRowsContext,
+} from './cli/photos/open-rows.ts'
 export { isMigrationClosed, loadSiteSection } from './config/loader.ts'
 export { type Locale } from './config/locale-schema.ts'
 export { type LocalizedText, localizedText } from './config/localized-text.ts'
@@ -15,7 +21,13 @@ export {
 	serializeMarkdownDocument,
 	serializeYamlDocument,
 } from './lib/content/files.ts'
-export { DERIVED_ALBUM_IDS, validateContentSnapshot } from './lib/content/integrity.ts'
+export {
+	type ContentNotice,
+	contentNotices,
+	DERIVED_ALBUM_IDS,
+	type NoticeContent,
+	validateContentSnapshot,
+} from './lib/content/integrity.ts'
 export {
 	extractLegacyLinks,
 	type LegacyLinkDiagnostic,
@@ -42,6 +54,8 @@ export {
 	type LegacyRegistryRow,
 	loadMastersRegistry,
 	MASTERS_REGISTRY_PATH,
+	type MasterSource,
+	masterSourceOf,
 	type RegistryRow,
 } from './lib/images/masters-registry.ts'
 export { loadReleaseDescriptor, type ReleaseDescriptor } from './lib/images/release.ts'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { setPhotoColorMode } from './photo-yaml.ts'
+import { setPhotoColorMode, setPhotoMaster } from './photo-yaml.ts'
 
 const LABEL = 'src/content/photos/example.yaml'
 
@@ -82,5 +82,34 @@ tags: []`
 		expect(() => setPhotoColorMode('colorMode: sepia\n', 'color', LABEL)).toThrow(
 			`${LABEL}: invalid colorMode "sepia"`,
 		)
+	})
+})
+
+describe('setPhotoMaster', () => {
+	const identity = { sha256: '1'.repeat(64), master: 'Red Hill: #2.jpg' }
+	const RAW = `title:
+    en: "Red hill"
+# the status is the owner's
+status: draft # not yet
+favorite: false
+tags: []
+`
+
+	it('adds, replaces and takes out the two fields and keeps every other byte', () => {
+		const added = setPhotoMaster(RAW, identity, LABEL)
+		// a number-like sha256 and a name with YAML syntax stay strings
+		expect(added).toBe(`${RAW}sha256: "${identity.sha256}"\nmaster: "Red Hill: #2.jpg"\n`)
+		const commented = added.replace('sha256:', '# before\nsha256:')
+		const other = { sha256: 'a'.repeat(64), master: 'b.jpg' }
+		expect(setPhotoMaster(commented, other, LABEL)).toBe(
+			`${RAW}# before\nsha256: ${other.sha256}\nmaster: b.jpg\n`,
+		)
+		expect(setPhotoMaster(added, identity, LABEL)).toBe(added)
+		expect(setPhotoMaster(added, undefined, LABEL)).toBe(RAW)
+		expect(setPhotoMaster(RAW, undefined, LABEL)).toBe(RAW)
+	})
+
+	it('fails on a YAML form it cannot edit in place', () => {
+		expect(() => setPhotoMaster('{ status: draft }\n', identity, LABEL)).toThrow(LABEL)
 	})
 })

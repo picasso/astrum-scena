@@ -6,7 +6,7 @@ import {
 	justifiedGallerySizes,
 	worstSampleAverageAspect,
 } from '../../portfolio/sizes.ts'
-import { galleryContext } from './__fixtures__/index.ts'
+import { albums, galleryContext } from './__fixtures__/index.ts'
 import { GALLERY_FRAME_PX, resolveGallery } from './build-data.ts'
 import { parseGalleryProps } from './schema.ts'
 
@@ -339,6 +339,68 @@ describe('resolveGallery — actions and lightbox', () => {
 	})
 })
 
+describe('resolveGallery — drafts', () => {
+	// al-a with the draft between its two published photos
+	const withDraft = () =>
+		galleryContext({
+			albums: albums.map((album) =>
+				album.id === 'al-a'
+					? {
+							...album,
+							data: { ...album.data, photoIds: ['p-land', 'p-draft', 'p-square'] },
+						}
+					: album,
+			),
+		})
+
+	it('shows an album without its draft and names it', () => {
+		const vm = resolveGallery(parseGalleryProps({ albumId: 'al-a' }), withDraft())
+		expect(ids(vm.active)).toEqual(['p-land', 'p-square'])
+		expect(vm.draftPhotoIds).toEqual(['p-draft'])
+	})
+
+	it('draws a random gallery of images from the published ones alone', () => {
+		const images = ['p-land', 'p-draft', 'p-square']
+		const vm = resolveGallery(
+			parseGalleryProps({ images, randomCount: 2, layout: 'square' }),
+			galleryContext(),
+		)
+		expect(ids(vm.candidates)).toEqual(['p-land', 'p-square'])
+		expect(vm.draftPhotoIds).toEqual(['p-draft'])
+	})
+
+	it('names the drafts left out when fewer than randomCount photos remain', () => {
+		expect(() =>
+			resolveGallery(
+				parseGalleryProps({ albumId: 'al-a', randomCount: 3, layout: 'square' }),
+				withDraft(),
+			),
+		).toThrow(
+			'pool has 2 images after permanent filters but randomCount=3; drafts left out: p-draft',
+		)
+	})
+
+	it('names the draft when it and the rect filter leave fewer than randomCount photos', () => {
+		expect(() =>
+			resolveGallery(
+				parseGalleryProps({ albumId: 'al-a', randomCount: 2, layout: 'rect' }),
+				withDraft(),
+			),
+		).toThrow(
+			'pool has 1 images after permanent filters but randomCount=2; drafts left out: p-draft',
+		)
+	})
+
+	it('errors on an unknown photo of images with randomCount', () => {
+		expect(() =>
+			resolveGallery(
+				parseGalleryProps({ images: ['p-land', 'p-ghost'], randomCount: 1 }),
+				galleryContext(),
+			),
+		).toThrow(/image "p-ghost" is not a published, embeddable managed photo/)
+	})
+})
+
 describe('resolveGallery — embeddability, animation and tokens', () => {
 	it('errors when an explicit image is a draft (non-embeddable)', () => {
 		expect(() =>
@@ -346,10 +408,10 @@ describe('resolveGallery — embeddability, animation and tokens', () => {
 		).toThrow(/not a published, embeddable managed photo/)
 	})
 
-	it('errors when an image set references a non-embeddable direct photo', () => {
-		const ctx = galleryContext({ imageSets: { bad: { photoIds: ['p-draft'] } } })
+	it('errors when an image set references an unknown direct photo', () => {
+		const ctx = galleryContext({ imageSets: { bad: { photoIds: ['p-ghost'] } } })
 		expect(() => resolveGallery(parseGalleryProps({ imageSetId: 'bad' }), ctx)).toThrow(
-			/non-embeddable photoId "p-draft"/,
+			/unknown photoId "p-ghost"/,
 		)
 	})
 

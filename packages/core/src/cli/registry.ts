@@ -141,7 +141,7 @@ const SITE_OPTIONS = [ROOT_OPTION]
 const DIST_OPTION = '--dist <dir>'
 
 const MASTERS_OPTION = '--masters <dir>'
-const ARCHIVE_OPTION = '--archive <dir>'
+const FALLBACK_OPTION = '--fallback <dir>'
 const RELEASE_OPTION = '--release <id>'
 
 export const IMAGE_COMMANDS: readonly CommandSpec[] = [
@@ -151,9 +151,10 @@ export const IMAGE_COMMANDS: readonly CommandSpec[] = [
 		options: [
 			...SITE_OPTIONS,
 			MASTERS_OPTION,
-			ARCHIVE_OPTION,
+			FALLBACK_OPTION,
 			RELEASE_OPTION,
 			'--photos <ids>',
+			'--rebuild',
 		],
 	},
 	{
@@ -165,7 +166,7 @@ export const IMAGE_COMMANDS: readonly CommandSpec[] = [
 	{
 		name: 'images colormode',
 		summary: 'write the colorMode detected from each master into its photo',
-		options: [...SITE_OPTIONS, MASTERS_OPTION, ARCHIVE_OPTION],
+		options: [...SITE_OPTIONS, MASTERS_OPTION, FALLBACK_OPTION],
 	},
 	{
 		name: 'images ladder-report',
@@ -203,6 +204,21 @@ export const IMAGE_COMMANDS: readonly CommandSpec[] = [
 		summary:
 			'check the bucket and the public origin against the release descriptor or a release',
 		options: [...SITE_OPTIONS, RELEASE_OPTION],
+	},
+]
+
+export const PHOTO_COMMANDS: readonly CommandSpec[] = [
+	{
+		name: 'photos identify',
+		summary:
+			'hand the photos to the matching tool of IMAGES_IDENTIFY_ROOT, then carry its decisions from data/images/photo-matches.json into the master registry',
+		options: [...SITE_OPTIONS, MASTERS_OPTION, FALLBACK_OPTION],
+	},
+	{
+		name: 'photos pending',
+		summary:
+			'list the temporary photos, those whose master changed or is gone and those without a picture; advisory, always exits 0',
+		options: [...SITE_OPTIONS, MASTERS_OPTION, FALLBACK_OPTION],
 	},
 ]
 
@@ -345,6 +361,7 @@ export const COMMANDS: readonly CommandSpec[] = [
 		options: SITE_OPTIONS,
 	})),
 	...IMAGE_COMMANDS,
+	...PHOTO_COMMANDS,
 	...CONTENT_COMMANDS,
 ]
 
@@ -358,17 +375,20 @@ export const OPTION_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	'--help':
 		'Prints the help of the command it follows, with its purpose and each option; after the words of a group, such as `images` or `content factcheck`, the commands of the group with their options; alone, every command. Runs nothing.',
 	'--masters':
-		"The directory of the photo masters; `IMAGES_MASTERS_ROOT` from the environment or the site's `.env` by default.",
-	'--archive':
-		'The year-organized archive searched for a master the masters directory lacks; `IMAGES_ARCHIVE_ROOT` by default.',
+		"The directory of the photo masters, each found in it by its sha256; `IMAGES_MASTERS_ROOT` from the environment or the site's `.env` by default.",
+	'--fallback':
+		'The directory of the fallback copies, needed by the image commands only for the registry rows with the status `fallback` or `later`, and by `photos identify` for every row with a `fallback` path whose status is neither `matched` nor `excluded`; `IMAGES_FALLBACK_ROOT` by default.',
 	'--release':
 		'The id of a release under `.cache/images/releases/`. `images build` writes it (the UTC time by default); `images activate` (unless `--recover` or `--redigest`), `images sync` and `images ladder-report` require it; `images check-derivatives` and `images check-live` read the release of the active descriptor without it, `images preview` takes the release cut last, and `images prune` then counts only the objects the descriptor references.',
 	'--photos': 'A comma-separated list of photo ids to cut; every photo by default.',
+	'--rebuild':
+		'Encodes every photo that has a master again, instead of taking the unchanged ones from the active release.',
 	'--recover': 'Finishes or rolls back an interrupted activation.',
 	'--redigest':
 		"Rewrites the descriptor's `configDigest`, cut under the previous digest version of the same config, to the current one without re-encoding.",
 	'--compare': 'Another release to compare the width ladder with.',
-	'--pixels': 'Replays every derivative from its master and reports the pixel differences.',
+	'--pixels':
+		'Replays every derivative from its master and reports the pixel differences; the photos without a master are named and not replayed.',
 	'--dry-run': 'Stops at the upload plan: nothing is written to the bucket or the ledger.',
 	'--document':
 		'One translation to confirm, as `<collection>/<translation-key>`; may be given more than once.',
@@ -472,6 +492,11 @@ export const usage = (): string =>
 		'',
 		'options of the images commands:',
 		...IMAGE_COMMANDS.map(
+			({ name, options }) => `  ${name.padEnd(COLUMN)} ${ownOptions(options)}`,
+		),
+		'',
+		'options of the photos commands:',
+		...PHOTO_COMMANDS.map(
 			({ name, options }) => `  ${name.padEnd(COLUMN)} ${ownOptions(options)}`,
 		),
 		'',

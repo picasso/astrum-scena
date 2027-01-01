@@ -48,14 +48,31 @@ entry needs is checked by its schema, by `astrum-scena check content` or by the 
 - a **photo** needs `publishedAt` and a title in every locale, and its derivatives in the active
   release (`src/generated/images-release.json`), without which the page that shows it fails to build.
   Its description, caption, alt and `colorMode` are optional and can come any time later;
-- an **album** needs a title and a description in every locale (the description may be empty), a cover
-  among its `photoIds` and every one of its photos published;
+- an **album** needs a title and a description in every locale (the description may be empty) and a
+  published cover among its `photoIds`. Its other photos may be drafts ([below](#draft-photos-on-a-published-site));
 - a **document** needs a file with `status: published` for every locale of `content.locales`; an
   article also needs `publishedAt` and a course `courseStatus`, each on the reference locale.
 
 So the act that lets a batch of photos out is the activation of its images, not the writing of its
 texts ([why](https://github.com/picasso/astrum-scena/blob/main/docs/adr/0010-auto-publish-then-enhance.md));
 the order of the steps is in [deploying an album](infrastructure.md#deploying-an-album).
+
+### Draft photos on a published site
+
+One unfinished photo does not hold up the rest. Where a page can do without it, the site is built without
+it and the photo is named; where the photo was chosen for its place, a draft is an error:
+
+| Where the draft stands                                                                                                                             | What happens                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| among the photos of a published album                                                                                                              | the album is built without it and it gets no page; `astrum-scena check content` and the build name the album and the photo |
+| in the image set or the album of a `<Gallery>`, or in its `images` with `randomCount`                                                              | the gallery draws from the others, and the build names the page, the source and the photo                                  |
+| the same gallery when only drafts are left, or fewer published photos than `randomCount` (with `layout="rect"` only those at least 4:3 wide count) | an error that names the drafts                                                                                             |
+| the cover of a published album                                                                                                                     | an error that names the album, the photo and its file                                                                      |
+| the cover or banner of a document, a slide of the home page, or a photo a text names, `images` without `randomCount` included                      | an error                                                                                                                   |
+
+Publishing the photo later adds it to the album and the galleries with no other edit. A photo whose master
+is not found yet need not stay a draft: with a fallback copy it can be published as a
+[temporary photo](photo-identify.md#temporary-photos).
 
 ### `unlisted`
 
@@ -155,13 +172,26 @@ consistent.
 The image commands ([reference](reference/cli.md#images-build)) cut the derivatives of the photos
 from their masters, check them, activate a release and publish it.
 
-The masters and the year-organized archive live outside the site: an option names them, or
+The masters and the optional fallback copies live outside the site: an option names them, or
 [`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
-[`IMAGES_ARCHIVE_ROOT`](reference/env.md#images-archive-root) in the environment or in the site's
+[`IMAGES_FALLBACK_ROOT`](reference/env.md#images-fallback-root) in the environment or in the site's
 gitignored `.env` (read from the site root, the process environment first). The master registry is
 `data/images/masters.jsonl`, whose first line is `{"schemaVersion":1}`, followed by one row per
 master; the image commands share a lock under `.cache/images/`. `exiftool-vendored`, a dependency of
 the core, writes and reads the XMP and runs on Perl, which macOS and Linux have.
+
+A master is found by the sha256 its registry row holds, anywhere under the masters root: its name and
+folder do not matter, files of one name are told apart by their bytes, and of several copies the first by
+path is taken. A row with the status `fallback` or `later` is cut from its copy under the fallback root
+instead, at the row's `fallback` path and with the row's sha256. The rows come from `/add-album` for new
+photos and from [`photos identify`](photo-identify.md) for the ones whose masters have to be found.
+
+`images build` encodes only what changed. A photo whose master and `images` settings are those of the
+active release takes its files from it, when they are still on this machine and their sha256 is right;
+`--rebuild` encodes every photo that has a master again. A photo without a master holds up only itself: the command names it
+and cuts the others. When the master changed or is gone, the photo keeps its files of the active release. A
+draft without them is left out. The build stops, with the whole list, only for the published photos it has
+no files for ([a master that changed or is gone](photo-identify.md#a-master-that-changed-or-is-gone)).
 
 The widths of the derivatives come from [`images.ladder`](reference/site-yaml.md#images-ladder-widths),
 and no file is ever wider than its master or longer than `images.ladder.native.maxLongSide`: the

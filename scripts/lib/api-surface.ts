@@ -15,6 +15,10 @@ import {
 	PLACE_GPS_BOUNDS_PATH,
 	placeGpsBoundsSchema,
 } from '../../packages/core/src/cli/images/place-gps-bounds.ts'
+import {
+	PHOTO_MATCHES_PATH,
+	photoMatchesFileSchema,
+} from '../../packages/core/src/cli/photos/contract.ts'
 import { BIN, cliSurface } from '../../packages/core/src/cli/registry.ts'
 import { MDX_COMPONENT_PROPS } from '../../packages/core/src/components/content/mdx-component-props.ts'
 import { COLLECTION_SOURCES } from '../../packages/core/src/config/collection-sources.ts'
@@ -203,6 +207,8 @@ export const SITE_FILE_SCHEMAS: Record<string, Schema> = {
 	[PLACE_GPS_BOUNDS_PATH]: placeGpsBoundsSchema,
 	// a first line with the version, then one row per line: `rows` holds the lines after it
 	[MASTERS_REGISTRY_PATH]: mastersRegistryFileSchema,
+	// written by the photo matching tool, read by the photos commands and `images build`
+	[PHOTO_MATCHES_PATH]: photoMatchesFileSchema,
 	[PUBLICATION_LEDGER_PATH]: publicationLedgerFileSchema,
 	// optional, read and written by the fact-check commands and gate
 	[FACTCHECK_RELATIVE_PATH]: factcheckSchema,

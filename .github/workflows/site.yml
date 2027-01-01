@@ -218,6 +218,15 @@ jobs:
                       pnpm exec astrum-scena-migrate-wp import --check
                   fi
 
+            # while the migration is open the log of the corrections to the corpus stays valid
+            - name: Errata log
+              if: needs.reuse.outputs.verified != 'true'
+              run: |
+                  if grep -Eq '^ {4}migration:' site.lock.yaml &&
+                      ! grep -Eq '^ {8}closed: true$' site.lock.yaml; then
+                      pnpm exec astrum-scena-migrate-wp errata:check
+                  fi
+
             # the gate factcheck only warns on gaps; here a document or body URL without an entry in the
             # ledger fails the run, and a site without a ledger passes
             - name: Fact-check ledger

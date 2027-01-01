@@ -20,7 +20,6 @@ import { parseManifest } from './manifest.ts'
 const CONFIG = {
 	publicPath: '/media',
 	formats: ['avif', 'webp'],
-	archive: { ignoreDirs: [] },
 	rights: {
 		copyright: '© The Astrum Scena authors. CC0 1.0.',
 		credit: 'The Astrum Scena authors',
@@ -88,13 +87,12 @@ const effectiveConfig = (input: unknown = CONFIG) => {
 	return { ...config, rights: deriveImageRights(config.rights, 'https://demo.example.com') }
 }
 
-// a site that serves its derivatives from another origin and skips an archive directory: the fields
-// version 1 hashed and version 2 leaves out
+// a site that serves its derivatives from another origin: a field version 1 hashed and version 2
+// leaves out
 const EXTERNAL_CONFIG = {
 	...CONFIG,
 	publicPath: undefined,
 	publicOrigin: 'https://media.example.com',
-	archive: { ignoreDirs: ['_trash'] },
 }
 
 const configDigest = () => computeConfigDigest(effectiveConfig())
@@ -147,7 +145,7 @@ describe('byte contract of hashes and addresses (AD-7)', () => {
 			'80d0daa239c753f896b3e49edacd4623c13dff407478eb9458844b18f65710e7',
 		)
 		expect(computeLegacyV1Digest(effectiveConfig(EXTERNAL_CONFIG))).toBe(
-			'7c4e193155a49adb26168c85d666e81180b726d559e03e9ff776e2c5268a4ab3',
+			'ba51d1d918aacc8ed5bdd8b5b6563a19f3e6e2f52a59f63524d7346070f3ae68',
 		)
 	})
 

@@ -12,6 +12,7 @@ import { resolveGallery } from '../../lib/blocks/gallery/build-data.ts'
 import { GALLERY_FRAME_ASPECT, GALLERY_MIN_TILE_PX } from '../../lib/blocks/gallery/geometry.ts'
 import { loadImageSets } from '../../lib/blocks/gallery/image-sets.ts'
 import { parseGalleryProps } from '../../lib/blocks/gallery/schema.ts'
+import { gallerySourceLabel } from '../../lib/blocks/gallery/source.ts'
 import { loadPlacesConfig } from '../../lib/content/files.ts'
 import type { Locale } from '../../lib/content/schemas.ts'
 import { loadImageCatalog } from '../../lib/images/catalog.ts'
@@ -54,6 +55,12 @@ if (vm.ignoredSources.length > 0) {
 	// several valid sources are a diagnostic, not an error: the top-priority one wins
 	console.warn(
 		`Gallery: multiple sources given; using the top-priority one and ignoring ${vm.ignoredSources.join(', ')}`,
+	)
+}
+
+if (vm.draftPhotoIds.length > 0) {
+	console.warn(
+		`Gallery on ${Astro.url.pathname}: ${gallerySourceLabel(props)} is shown without its draft photos: ${vm.draftPhotoIds.join(', ')}`,
 	)
 }
 

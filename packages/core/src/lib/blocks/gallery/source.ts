@@ -9,21 +9,35 @@ export type GallerySourceKind = 'imageSet' | 'album' | 'images'
 
 export type GallerySourceContext = {
 	imageSets: ImageSetsConfig
-	// published albums only, each in its canonical photo order
+	// published albums only, each with every photo it lists, drafts included, in its canonical order
 	albumPhotoIds: ReadonlyMap<string, readonly string[]>
-	// published, embeddable photos that direct photo IDs and `exclude` are checked against
+	// published, embeddable photos; with the drafts, what direct photo IDs and `exclude` are checked
+	// against
 	knownPhotoIds: ReadonlySet<string>
+	draftPhotoIds: ReadonlySet<string>
 }
 
 export type GallerySourceResult = {
 	kind: GallerySourceKind
-	// expanded, deduplicated and excluded, but not yet ordered, filtered by layout or sampled
+	// expanded, deduplicated, excluded and without the drafts below, but not yet ordered, filtered by
+	// layout or sampled
 	poolIds: string[]
+	// the drafts left out of the pool; one that `exclude` removes is not among them
+	draftPhotoIds: string[]
 	// only image sets carry ordering; albums and explicit images get `source` and no priority
 	order: ImageSetOrder
 	priorityPhotoIds: string[]
 	// lower-priority sources ignored when several valid ones are given (diagnostics, not an error)
 	ignoredSources: GallerySourceKind[]
+}
+
+const isKnown = (id: string, ctx: GallerySourceContext): boolean =>
+	ctx.knownPhotoIds.has(id) || ctx.draftPhotoIds.has(id)
+
+// the source a gallery draws from, as a message names it
+export function gallerySourceLabel(props: GalleryProps): string {
+	if (props.imageSetId !== undefined) return `image set "${props.imageSetId}"`
+	return props.albumId !== undefined ? `album "${props.albumId}"` : 'images'
 }
 
 // albums come first in `albumIds` order, then the set's own `photoIds`; a repeat keeps its first
@@ -47,10 +61,8 @@ function expandImageSet(set: ImageSet, ctx: GallerySourceContext, setId: string)
 		for (const id of ids) add(id)
 	}
 	for (const id of set.photoIds ?? []) {
-		if (!ctx.knownPhotoIds.has(id)) {
-			throw new Error(
-				`Gallery image set "${setId}": unknown or non-embeddable photoId "${id}"`,
-			)
+		if (!isKnown(id, ctx)) {
+			throw new Error(`Gallery image set "${setId}": unknown photoId "${id}"`)
 		}
 		add(id)
 	}
@@ -71,12 +83,12 @@ function expandImageSet(set: ImageSet, ctx: GallerySourceContext, setId: string)
 function applyExclude(
 	poolIds: readonly string[],
 	exclude: readonly string[],
-	knownPhotoIds: ReadonlySet<string>,
+	ctx: GallerySourceContext,
 ): string[] {
 	if (exclude.length === 0) return [...poolIds]
 	const removed = new Set<string>()
 	for (const id of exclude) {
-		if (!knownPhotoIds.has(id)) throw new Error(`Gallery: unknown exclude ID "${id}"`)
+		if (!isKnown(id, ctx)) throw new Error(`Gallery: unknown exclude ID "${id}"`)
 		removed.add(id)
 	}
 	return poolIds.filter((id) => !removed.has(id))
@@ -114,11 +126,24 @@ export function resolveGallerySource(
 		poolIds = props.images!.map((image) => image.imageId)
 	}
 
+	const remaining = applyExclude(poolIds, props.exclude, ctx)
+	// explicit images without `randomCount` are photos the text names, so a draft stays in the pool for
+	// the build resolver to reject
+	const leavesOutDrafts = kind !== 'images' || props.randomCount !== undefined
+	const isLeftOut = (id: string) => leavesOutDrafts && ctx.draftPhotoIds.has(id)
+	const draftPhotoIds = remaining.filter(isLeftOut)
+	if (draftPhotoIds.length > 0 && draftPhotoIds.length === remaining.length) {
+		throw new Error(
+			`Gallery: ${gallerySourceLabel(props)} has no published photo to show; drafts: ${draftPhotoIds.join(', ')}`,
+		)
+	}
+
 	return {
 		kind,
-		poolIds: applyExclude(poolIds, props.exclude, ctx.knownPhotoIds),
+		poolIds: remaining.filter((id) => !isLeftOut(id)),
+		draftPhotoIds,
 		order,
-		priorityPhotoIds,
+		priorityPhotoIds: priorityPhotoIds.filter((id) => !ctx.draftPhotoIds.has(id)),
 		ignoredSources,
 	}
 }

@@ -1130,6 +1130,80 @@ export function assertDraftSchemaRebuild(
 	}
 }
 
+// a photo of the demo that no text, cover or slide names, and an article whose gallery draws it from
+// an image set; the check below makes the photo a draft
+export const DRAFT_PHOTO_PROBE = {
+	album: 'coastal-light',
+	photo: 'misty-stone-shore',
+	article: 'after-the-shoot',
+	imageSet: 'every-photo',
+} as const
+const PUBLISHED_STATUS = /^status: published$/m
+
+// a published album with a draft photo builds without the photo: no locale has a page of it, the
+// album's page shows the other photos and never mentions it, nor does the article, and the output
+// names what the album and the article's gallery are shown without. The photo's file is restored
+// whatever happens
+export function assertBuildLeavesOutDraftPhoto(
+	site: string,
+	locales: readonly string[],
+	build: () => BuildResult,
+	outDir: string,
+): void {
+	const { album, photo, article, imageSet } = DRAFT_PHOTO_PROBE
+	const albumFile = join('src', 'content', 'albums', `${album}.yaml`)
+	const photoFile = join('src', 'content', 'photos', `${photo}.yaml`)
+	const { coverId, photoIds, status } = parseYaml(
+		readFileSync(join(site, albumFile), 'utf8'),
+	) as { coverId: string; photoIds: string[]; status: string }
+	if (status !== 'published') throw new Error(`${albumFile}: the album is not published`)
+	if (!photoIds.includes(photo)) throw new Error(`${albumFile}: no photo "${photo}"`)
+	if (coverId === photo) throw new Error(`${albumFile}: "${photo}" is the cover`)
+	const original = readFileSync(join(site, photoFile), 'utf8')
+	if (!PUBLISHED_STATUS.test(original))
+		throw new Error(`${photoFile}: the photo is not published already`)
+	let result: BuildResult
+	try {
+		writeFileSync(join(site, photoFile), original.replace(PUBLISHED_STATUS, 'status: draft'))
+		result = build()
+	} finally {
+		writeFileSync(join(site, photoFile), original)
+	}
+	expectBuilt(result, `the packed demo with the draft photo "${photo}"`)
+	const problems = htmlFiles(outDir)
+		.filter((file) => file.split(sep).includes(photo))
+		.map((file) => `dist has ${file}`)
+	const albumsSegment = DEFAULT_ADDRESSES.albumsSegment
+	// the page's HTML, empty when the build lacks the page
+	const pageWithoutPhoto = (address: string): string => {
+		const page = pageFileOf(address)
+		if (!existsSync(join(outDir, page))) {
+			problems.push(`dist lacks ${page}`)
+			return ''
+		}
+		const html = readFileSync(join(outDir, page), 'utf8')
+		if (html.includes(photo)) problems.push(`${page} mentions ${photo}`)
+		return html
+	}
+	const outputLines = result.output.split('\n')
+	for (const locale of locales) {
+		const albumAddress = `/${locale}/${albumsSegment}/${album}/`
+		const html = pageWithoutPhoto(albumAddress)
+		for (const id of photoIds)
+			if (id !== photo && !html.includes(`${albumAddress}${id}/`))
+				problems.push(`${pageFileOf(albumAddress)} lacks ${id}`)
+		const articleAddress = `/${locale}/articles/${article}/`
+		pageWithoutPhoto(articleAddress)
+		const warning = `Gallery on ${articleAddress}: image set "${imageSet}" is shown without its draft photos: ${photo}`
+		if (!outputLines.includes(warning)) problems.push(`the output lacks the line "${warning}"`)
+	}
+	// the whole notice: a gallery that draws from the album names both too
+	const notice = `published album "${album}" is built without its draft photos: ${photo}`
+	if (!result.output.includes(notice)) problems.push(`the output lacks "${notice}"`)
+	if (problems.length > 0)
+		throw new Error(`the packed demo with a draft photo:\n  ${problems.join('\n  ')}`)
+}
+
 const MEDIA_URL = /\/media\/[^\s"'&,)]+/g
 const PICTURE_SOURCES = ['avif', 'webp'].map(
 	(format) => `<source type="image/${format}" srcset="/media/`,
@@ -3181,6 +3255,15 @@ export async function buildPackedDemo({
 			'the packed demo without the courses module',
 		)
 		assertNoCourses(outDir, loadSiteSection(site, 'content').locales)
+	})
+	scratch(site, 'draft-photo-dist', (build, outDir) => {
+		console.log(`building the packed demo with the draft photo ${DRAFT_PHOTO_PROBE.photo}`)
+		assertBuildLeavesOutDraftPhoto(
+			site,
+			loadSiteSection(site, 'content').locales,
+			build,
+			outDir,
+		)
 	})
 	scratch(site, 'draft-schema-dist', (build, outDir) => {
 		console.log("rebuilding the packed demo after an edit of its draft's schema alone")

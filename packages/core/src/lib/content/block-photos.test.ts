@@ -10,6 +10,7 @@ const ctx: GallerySourceContext = {
 		['al2', ['p3', 'p4']],
 	]),
 	knownPhotoIds: new Set(['p1', 'p2', 'p3', 'p4', 'p-direct', 'pa', 'pb']),
+	draftPhotoIds: new Set(),
 }
 
 describe('extractBlockPhotoIds', () => {
@@ -38,6 +39,16 @@ describe('extractBlockPhotoIds', () => {
 		expect(extractBlockPhotoIds(album, ctx)).toEqual(['p3'])
 		const images = `<Gallery images={['pa', { imageId: 'pb', alt: '' }]} />`
 		expect(extractBlockPhotoIds(images, ctx)).toEqual(['pa', 'pb'])
+	})
+
+	it('leaves the drafts of a Gallery pool out, as the block does', () => {
+		const body = '<Gallery imageSetId="intro" layout="rect" randomCount={1} />'
+		const withDraft = {
+			...ctx,
+			knownPhotoIds: new Set([...ctx.knownPhotoIds].filter((id) => id !== 'p2')),
+			draftPhotoIds: new Set(['p2']),
+		}
+		expect(extractBlockPhotoIds(body, withDraft)).toEqual(['p1', 'p-direct'])
 	})
 
 	it('finds blocks nested in other content and deduplicates ids', () => {

@@ -8,8 +8,8 @@ import {
 	importContent,
 	rollbackImport,
 } from './commands/import.ts'
-import { mastersMap, mastersMatch } from './commands/masters.ts'
 import { normalize } from './commands/normalize.ts'
+import { photosList } from './commands/photos.ts'
 import {
 	translationsCheck,
 	translationsRefreshDigest,
@@ -32,6 +32,8 @@ import {
 
 export type CliEnv = {
 	cwd: string
+	// the process environment, which only the bin gives
+	env: Readonly<Record<string, string | undefined>>
 	out: (line: string) => void
 	err: (line: string) => void
 }
@@ -55,8 +57,7 @@ const RUNNERS: Record<CommandName, Runner> = {
 	'translations:check': translationsCheck,
 	'translations:refresh-digest': translationsRefreshDigest,
 	'errata:check': errataCheck,
-	'masters:match': mastersMatch,
-	'masters:map': mastersMap,
+	'photos:list': photosList,
 }
 
 export const COMMANDS: readonly CommandSpec[] = SPECS.map((spec) => ({

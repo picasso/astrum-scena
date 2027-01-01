@@ -33,9 +33,12 @@ export function galleryPhotoIds(gallery: GalleryRef): number[] {
 }
 
 // the photos a random gallery draws from: those of its folders, whatever attachments it names beside
-// them; none for a gallery of every folder, which names no photo of its own
-export function randomPoolIds(gallery: GalleryRef): number[] {
+// them, or `everyFolder` when it names no folder, attachment or tag
+export function randomPoolIds(gallery: GalleryRef, everyFolder: readonly number[]): number[] {
 	if (!gallery.dynamic) return []
+	const { attachmentIds, folderIds, tag } = gallery
+	if (attachmentIds.length === 0 && folderIds.length === 0 && tag === null)
+		return [...everyFolder]
 	const folders = gallery.folderAttachmentIds ?? []
 	return folders.length > 0 ? folders : galleryPhotoIds(gallery)
 }

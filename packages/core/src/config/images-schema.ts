@@ -174,40 +174,6 @@ const watermarkAssetSchema = z
 	})
 	.strict()
 
-// reading the external year-organized archive, where a folder gives a master its year
-const archiveSchema = z
-	.object({
-		// directory names matched at any depth under the archive root: a copy inside one never
-		// decides the year, which keeps non-authoritative export and cache folders out. Each entry
-		// is a single name with no separators or surrounding spaces, or it would never match
-		ignoreDirs: z
-			.array(
-				z
-					.string()
-					.min(1)
-					.refine(
-						(name) =>
-							name === name.trim() &&
-							!name.includes('/') &&
-							!name.includes('\\') &&
-							name !== '.' &&
-							name !== '..',
-						{
-							message:
-								'archive.ignoreDirs entries must be a single directory name (no path separators, no surrounding whitespace, not "." or "..")',
-						},
-					),
-			)
-			.default([])
-			.meta({
-				description:
-					'Directory names, matched at any depth under the archive, whose copies never decide the year of a master, such as export and cache folders.',
-			}),
-	})
-	.strict()
-	.default({ ignoreDirs: [] })
-	.meta({ description: 'How the image commands read the year-organized archive of masters.' })
-
 const ladderQualitySchema = z
 	.object({
 		upTo: z.number().int().positive().optional().meta({
@@ -343,7 +309,6 @@ export const imageConfigSchema = z
 			})
 			.strict()
 			.meta({ description: 'The watermark of the larger derivatives.' }),
-		archive: archiveSchema,
 	})
 	.strict()
 	.transform(withDefaultLocation)

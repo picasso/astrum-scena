@@ -1,9 +1,11 @@
 import { KEBAB_CASE_PATTERN } from '../../config/kebab-case.ts'
 import type { CourseData } from '../../modules/courses/schema.ts'
+import { draftCoverMessage } from '../portfolio/publication.ts'
 import type { ContentEntry, ContentSnapshot } from './model.ts'
 import type { ArticleData, Locale, PageData } from './schemas.ts'
 
 export type IntegrityErrorCode =
+	| 'draft-cover'
 	| 'duplicate-id'
 	| 'duplicate-reference'
 	| 'dynamic-album'
@@ -15,7 +17,6 @@ export type IntegrityErrorCode =
 	| 'missing-published-at'
 	| 'nonreference-field'
 	| 'place-cycle'
-	| 'published-reference'
 	| 'reference-marker'
 	| 'route-collision'
 	| 'unknown-reference'
@@ -307,22 +308,25 @@ export function validateContentSnapshot(
 				})
 			}
 			seenPhotoIds.add(photoId)
-			const photo = photos.get(photoId)
-			if (!photo) {
+			if (!photos.has(photoId)) {
 				addError(errors, {
 					code: 'unknown-reference',
 					entityId: album.id,
 					path: `albums.${album.id}.photoIds`,
 					message: `Unknown photo "${photoId}"`,
 				})
-			} else if (album.data.status === 'published' && photo.data.status !== 'published') {
-				addError(errors, {
-					code: 'published-reference',
-					entityId: album.id,
-					path: `albums.${album.id}.photoIds`,
-					message: `Published album cannot reference draft photo "${photoId}"`,
-				})
 			}
+		}
+		if (
+			album.data.status === 'published' &&
+			photos.get(album.data.coverId)?.data.status === 'draft'
+		) {
+			addError(errors, {
+				code: 'draft-cover',
+				entityId: album.id,
+				path: `albums.${album.id}.coverId`,
+				message: draftCoverMessage(album.id, album.data.coverId),
+			})
 		}
 	}
 
@@ -375,4 +379,44 @@ export function validateContentSnapshot(
 	return errors.length
 		? { success: false, errors: errors.slice(0, MAX_ERRORS), totalErrorCount: errors.length }
 		: { success: true, errors: [] }
+}
+
+// what the site is built without, which fails nothing
+export type ContentNotice = {
+	albumId: string
+	// the album's draft photos, in its order
+	draftPhotoIds: string[]
+	message: string
+}
+
+// what the notices read of the content, so a caller may hold less than a whole snapshot
+export type NoticeContent = {
+	albums: readonly {
+		id: string
+		data: Pick<ContentSnapshot['albums'][number]['data'], 'coverId' | 'photoIds' | 'status'>
+	}[]
+	photos: readonly {
+		id: string
+		data: Pick<ContentSnapshot['photos'][number]['data'], 'status'>
+	}[]
+}
+
+// one notice per published album with draft photos; an album whose cover is a draft has an error
+// instead
+export function contentNotices(snapshot: NoticeContent): ContentNotice[] {
+	const drafts = new Set(
+		snapshot.photos.filter((photo) => photo.data.status === 'draft').map((photo) => photo.id),
+	)
+	return snapshot.albums.flatMap(({ id, data }) => {
+		if (data.status !== 'published' || drafts.has(data.coverId)) return []
+		const draftPhotoIds = data.photoIds.filter((photoId) => drafts.has(photoId))
+		if (draftPhotoIds.length === 0) return []
+		return [
+			{
+				albumId: id,
+				draftPhotoIds,
+				message: `published album "${id}" is built without its draft photos: ${draftPhotoIds.join(', ')}`,
+			},
+		]
+	})
 }

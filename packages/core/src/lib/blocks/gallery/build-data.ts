@@ -9,7 +9,7 @@ import {
 	getPublishedAlbums,
 	getPublishedPhotos,
 	type PhotoEntry,
-	resolveAlbumPhotos,
+	resolveAlbumMembers,
 } from '../../portfolio/publication.ts'
 import {
 	gallerySizes,
@@ -103,6 +103,8 @@ export type GalleryViewModel = {
 	candidates: GalleryCandidate[]
 	// lower-priority sources ignored when several valid ones are given (diagnostics, not an error)
 	ignoredSources: GallerySourceKind[]
+	// the draft photos of the source the gallery is shown without (diagnostics, not an error)
+	draftPhotoIds: string[]
 }
 
 export type GalleryBuildContext = {
@@ -129,11 +131,14 @@ export function buildSourceContext(
 	for (const album of getPublishedAlbums(ctx.albums)) {
 		albumPhotoIds.set(
 			album.id,
-			resolveAlbumPhotos(album, ctx.photosById).map((photo) => photo.id),
+			resolveAlbumMembers(album, ctx.photosById).map((photo) => photo.id),
 		)
 	}
 	const knownPhotoIds = new Set(getPublishedPhotos(ctx.photos).map((photo) => photo.id))
-	return { imageSets: ctx.imageSets, albumPhotoIds, knownPhotoIds }
+	const draftPhotoIds = new Set(
+		ctx.photos.filter((photo) => photo.data.status === 'draft').map((photo) => photo.id),
+	)
+	return { imageSets: ctx.imageSets, albumPhotoIds, knownPhotoIds, draftPhotoIds }
 }
 
 function pickAction(override: ImageAction | undefined, block: ImageAction): ImageAction {
@@ -320,8 +325,12 @@ export function resolveGallery(props: GalleryProps, ctx: GalleryBuildContext): G
 	}
 
 	if (dynamic && poolIds.length < props.randomCount!) {
+		const drafts =
+			source.draftPhotoIds.length > 0
+				? `; drafts left out: ${source.draftPhotoIds.join(', ')}`
+				: ''
 		throw new Error(
-			`Gallery: pool has ${poolIds.length} images after permanent filters but randomCount=${props.randomCount}`,
+			`Gallery: pool has ${poolIds.length} images after permanent filters but randomCount=${props.randomCount}${drafts}`,
 		)
 	}
 
@@ -406,5 +415,6 @@ export function resolveGallery(props: GalleryProps, ctx: GalleryBuildContext): G
 		active,
 		candidates: dynamic ? candidates : [],
 		ignoredSources: source.ignoredSources,
+		draftPhotoIds: source.draftPhotoIds,
 	}
 }

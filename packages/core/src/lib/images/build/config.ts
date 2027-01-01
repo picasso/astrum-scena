@@ -17,8 +17,7 @@ export function loadImageConfig(siteRoot: string): ImageConfig {
 // field or adding one outside the projection keeps every derivative. Changing the projection's
 // fields or layout changes every digest: it needs a new IMAGE_DIGEST_VERSION, a breaking release
 // and an entry in UPGRADING.md. Version 2 projects only the fields encoding reads, so a field that
-// changes no byte of a derivative (where the derivatives are served, which archive directories the
-// source resolver skips) never makes a release stale.
+// changes no byte of a derivative (where the derivatives are served) never makes a release stale.
 export const IMAGE_DIGEST_VERSION = 2
 
 // a leaf is `true` for the config value of the same key or a number written as is; an array holds
@@ -63,7 +62,6 @@ export const IMAGE_DIGEST_PROJECTION = {
 export const IMAGE_DIGEST_EXCLUDED_FIELDS: readonly string[] = [
 	'publicOrigin',
 	'publicPath',
-	'archive.ignoreDirs',
 ]
 
 // frozen: the projection of version 1, the bytes of the whole parsed `config/images.yaml` with its
@@ -103,8 +101,10 @@ const LEGACY_V1 = {
 			opacity: true,
 		},
 	},
-	archive: { ignoreDirs: true },
 } as const satisfies DigestProjection
+
+// version 1 also hashed a section the config no longer has; its default stands in for it
+const LEGACY_V1_ARCHIVE = { ignoreDirs: [] }
 
 function project(source: Record<string, unknown>, projection: DigestProjection) {
 	const result: Record<string, unknown> = {}
@@ -138,5 +138,5 @@ export function computeConfigDigest(config: ImageConfig): string {
 // the version 1 digest of the same config; never a current digest, only the proof `--redigest`
 // needs that a descriptor was cut from this config before the projection changed
 export function computeLegacyV1Digest(config: ImageConfig): string {
-	return digestOf(project(config, LEGACY_V1))
+	return digestOf({ ...project(config, LEGACY_V1), archive: LEGACY_V1_ARCHIVE })
 }

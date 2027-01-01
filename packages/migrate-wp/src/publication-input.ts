@@ -276,7 +276,8 @@ function checkLocalizedIfPresent(
 
 // working-mode gate (ADR-0010, ADR-0012): publishing needs no prose, only a localized album title,
 // since a series page without a name is meaningless; present text is still checked for placeholders
-// and untranslated reference text. alt and caption stay out of it (ADR-0009), `publishedAt` is enforced by the
+// and untranslated reference text. A published album is built without its draft photos, so their texts
+// are not checked; those of a draft album are. alt and caption stay out of it (ADR-0009), `publishedAt` is enforced by the
 // schema, `colorMode` is auto-detected, and image coverage is `assertPublishedMediaCovered`
 export function runPublishGate(
 	album: ContentEntry<AlbumData>,
@@ -286,7 +287,9 @@ export function runPublishGate(
 	const issues: string[] = []
 	checkLocalized(issues, `album "${album.id}" title`, album.data.title, gate)
 	checkLocalizedIfPresent(issues, `album "${album.id}" description`, album.data.description, gate)
-	for (const photo of memberPhotos) collectPhotoPublishIssues(issues, photo, gate)
+	const isBuilt = (photo: ContentEntry<PhotoData>) =>
+		album.data.status !== 'published' || photo.data.status === 'published'
+	for (const photo of memberPhotos.filter(isBuilt)) collectPhotoPublishIssues(issues, photo, gate)
 	if (issues.length > 0) throw new PublicationGateError(issues)
 }
 

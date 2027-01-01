@@ -11,6 +11,8 @@ under `node_modules/@picasso-ai/astrum-scena/docs/`, which matches the core it i
   the site's own pages, in the order to try them.
 - [Content](content.md): collections, taxonomy, MDX components and directives, translations, the
   fact-check and the image pipeline.
+- [Finding the masters of photos](photo-identify.md): `photos identify`, the five decisions, temporary
+  photos and the contract with the matching tool.
 - [Content skills](skills.md): the agent workflows the core installs into a site, when to run each
   and where it stops for the owner.
 - [Modules](modules.md): optional features a site enables in `site.yaml`, and the courses module.

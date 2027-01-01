@@ -1,9 +1,9 @@
 import {
 	isLegacyRegistryRow,
-	type LegacyRegistryRow,
 	loadMastersRegistry,
 	loadReleaseDescriptor,
 	loadSiteSection,
+	masterSourceOf,
 	RECT_MIN_ASPECT,
 } from '@picasso-ai/astrum-scena/migration'
 
@@ -12,6 +12,7 @@ import { articleFormats } from './full-mapping.ts'
 import { buildActivePhotoRoles } from './image-coverage.ts'
 import { albumPhotoIds, imageSide, inProseAttachmentIds } from './importer.ts'
 import { loadNormalizedCorpus } from './legacy-corpus.ts'
+import { everyFolderPhotoIds } from './media.ts'
 import type { MigrationPaths } from './paths.ts'
 import type { SourceConfig } from './source-config.ts'
 import {
@@ -31,6 +32,10 @@ export type InventoryOptions = {
 	aboutLegacyId?: string
 	// what each post format becomes, by the migration source config
 	postFormats?: SourceConfig['postFormats']
+	// the media library, whose folders fill a random gallery that names none
+	media?: SourceConfig['media']
+	// the main photo of each repeated upload of the contract, by legacy ID
+	duplicateOf?: ReadonlyMap<string, string>
 }
 
 function uniqueSorted(ids: number[]): number[] {
@@ -48,13 +53,17 @@ const isWide = ({ width, height }: LegacyPhoto): boolean =>
 export const widePhotoIds = (photos: readonly LegacyPhoto[]): Set<number> =>
 	new Set(photos.filter(isWide).map((photo) => photo.wordpressId))
 
+// what the random galleries draw from: the photos wide enough, and those of every folder for a gallery
+// that names none
+export type RandomPools = { wide: ReadonlySet<number>; everyFolder: readonly number[] }
+
 // the random galleries of a text that have photos to draw from
 export const randomGallerySources = (
 	source: LegacyContent,
-	wide: ReadonlySet<number>,
+	{ wide, everyFolder }: RandomPools,
 ): RandomGallerySource[] =>
 	source.galleries.flatMap((gallery, position) => {
-		const photoIds = randomPoolIds(gallery)
+		const photoIds = randomPoolIds(gallery, everyFolder)
 		if (photoIds.length === 0) return []
 		return [{ position, photoIds, wideIds: photoIds.filter((id) => wide.has(id)) }]
 	})
@@ -112,8 +121,7 @@ function buildMediaIndex(
 	}
 }
 
-// the attachments with a master: rows that name its file and its digest. A site imported as drafts
-// before its masters are found has no registry yet
+// a site imported as drafts before its masters are found has no registry yet
 async function readRegistry(root: string): ReturnType<typeof loadMastersRegistry> {
 	try {
 		return await loadMastersRegistry(root)
@@ -124,13 +132,12 @@ async function readRegistry(root: string): ReturnType<typeof loadMastersRegistry
 	}
 }
 
+// the attachments with a master, by the rule the image commands cut by
 async function matchedMasters(root: string): Promise<Set<string>> {
-	const isMatched = (row: LegacyRegistryRow): boolean =>
-		row.status !== 'excluded' && row.masterFilename !== null && row.masterSha256 !== null
 	return new Set(
 		(await readRegistry(root))
 			.filter(isLegacyRegistryRow)
-			.filter(isMatched)
+			.filter((row) => masterSourceOf(row) !== undefined)
 			.map((row) => row.legacyId),
 	)
 }
@@ -138,7 +145,12 @@ async function matchedMasters(root: string): Promise<Set<string>> {
 export async function loadContentInventory(
 	root: string,
 	paths: MigrationPaths,
-	{ aboutLegacyId, postFormats = {} }: InventoryOptions = {},
+	{
+		aboutLegacyId,
+		postFormats = {},
+		media: library,
+		duplicateOf = new Map(),
+	}: InventoryOptions = {},
 ): Promise<DecisionInventory> {
 	const { locales, referenceLocale } = loadSiteSection(root, 'content')
 	const [corpus, masterMatched] = await Promise.all([
@@ -148,7 +160,10 @@ export async function loadContentInventory(
 	const formats = articleFormats(corpus, { postFormats })
 	const documents = [...corpus.articles, ...corpus.pages]
 	const media = buildMediaIndex(documents, aboutLegacyId)
-	const wide = widePhotoIds(corpus.photos)
+	const pools: RandomPools = {
+		wide: widePhotoIds(corpus.photos),
+		everyFolder: everyFolderPhotoIds({ media: library }, corpus, duplicateOf),
+	}
 	const legacyIds = (rows: { legacyId: string }[]) => rows.map((row) => row.legacyId)
 
 	return {
@@ -168,7 +183,7 @@ export async function loadContentInventory(
 		documentGalleryIds: media.documentGalleryIds,
 		documentInProseIds: media.documentInProseIds,
 		randomGalleries: new Map(
-			documents.map((source) => [source.legacyId, randomGallerySources(source, wide)]),
+			documents.map((source) => [source.legacyId, randomGallerySources(source, pools)]),
 		),
 		photoSides: new Map(documents.map((source) => [source.legacyId, photoSides(source)])),
 		aboutGalleries: media.aboutGalleries,

@@ -1,6 +1,6 @@
 {
 	"name": "@picasso-ai/astrum-scena-migrate-wp",
-	"version": "0.14.5",
+	"version": "0.15.0",
 	"description": "Astrum Scena: the WordPress migration of a site",
 	"license": "MIT",
 	"type": "module",
@@ -35,7 +35,6 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"sharp": "0.35.5",
 		"yaml": "^2.9.0"
 	},
 	"peerDependencies": {

@@ -48,12 +48,17 @@ export const CONSUMER_ENV = {
 	IMAGES_MASTERS_ROOT: {
 		scope: 'public',
 		description:
-			"The directory of the photo masters, outside the site, that the image commands read. The command's `--masters` option or the site's gitignored `.env` may give it instead; the process environment wins over `.env`.",
+			"The directory of the photo masters, outside the site, where the image commands find a master by its sha256. The command's `--masters` option or the site's gitignored `.env` may give it instead; the process environment wins over `.env`.",
 	},
-	IMAGES_ARCHIVE_ROOT: {
+	IMAGES_FALLBACK_ROOT: {
 		scope: 'public',
 		description:
-			"The year-organized archive of masters, outside the site, that the image commands search for a master missing from the masters directory. The command's `--archive` option or the site's `.env` may give it instead.",
+			"The directory of the fallback copies, outside the site, from which the image commands cut a photo whose registry row has the status `fallback` or `later`; optional. The command's `--fallback` option or the site's `.env` may give it instead.",
+	},
+	IMAGES_IDENTIFY_ROOT: {
+		scope: 'public',
+		description:
+			"The directory of the photo matching tool, outside the site, where `photos identify` runs `pnpm identify --request <file> --result <file>`; only that command needs it. The process environment or the site's `.env` gives it.",
 	},
 	R2_IMAGES_ACCOUNT_ID: {
 		scope: 'public',

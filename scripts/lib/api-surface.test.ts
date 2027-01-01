@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 // the zod the core's schemas use (`astro/zod`); the workspace root does not depend on astro
 import { z } from '../../packages/core/node_modules/astro/dist/zod.js'
+import { PHOTO_MATCHES_PATH } from '../../packages/core/src/cli/photos/contract.ts'
 import { cliSurface } from '../../packages/core/src/cli/registry.ts'
 import { MDX_COMPONENT_PROPS } from '../../packages/core/src/components/content/mdx-component-props.ts'
 import { COLLECTION_SOURCES } from '../../packages/core/src/config/collection-sources.ts'
@@ -242,8 +243,8 @@ describe('extraction from the core sources', () => {
 	})
 
 	// each site file the core reads declares the shape it is written in; the content collections do
-	// not, their version is the one of the config lock
-	it('requires a schemaVersion constant in every site file but the content collections', () => {
+	// not, their version is the one of the config lock, and the photo matching tool writes `version`
+	it('requires a version constant in every site file but the content collections', () => {
 		type FileSchema = { properties?: Record<string, unknown>; required?: string[] }
 		const collections = [
 			...Object.values(COLLECTION_SOURCES),
@@ -260,8 +261,9 @@ describe('extraction from the core sources', () => {
 			expect.arrayContaining([IMAGES_PUBLIC_RELATIVE_PATH, RELEASE_DESCRIPTOR_RELATIVE_PATH]),
 		)
 		for (const [file, schema] of versioned) {
-			expect(schema.required, file).toContain('schemaVersion')
-			expect(schema.properties?.schemaVersion, file).toEqual({
+			const key = file === PHOTO_MATCHES_PATH ? 'version' : 'schemaVersion'
+			expect(schema.required, file).toContain(key)
+			expect(schema.properties?.[key], file).toEqual({
 				const: expect.any(Number),
 				type: 'number',
 				description: expect.any(String),

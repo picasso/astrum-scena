@@ -146,10 +146,12 @@ sources from the installed package:
   `/factcheck-apply` still has to do in each locale: the accepted fixes in place still to apply or to
   mirror into a translation, and the end notes to add, replace or drop, including those of a document
   with no accepted end note left; it fails only on a broken ledger or document and an unknown key;
-- `astrum-scena images build [--masters <dir>] [--archive <dir>] [--release <id>] [--photos <ids>]`
-  cuts the derivatives of the photos (every photo without `--photos`) from their masters into the
-  ignored `.cache/images/releases/<id>/` (the UTC time without `--release`), with the rights in their
-  XMP, and warns when the GPS of a master proposes another place than the photo's `placeId`;
+- `astrum-scena images build [--masters <dir>] [--fallback <dir>] [--release <id>] [--photos <ids>]
+[--rebuild]` cuts the derivatives of the photos (every photo without `--photos`) from their masters into
+  the ignored `.cache/images/releases/<id>/` (the UTC time without `--release`), with the rights in their
+  XMP, and warns when the GPS of a master proposes another place than the photo's `placeId`. It takes
+  the unchanged photos from the active release, unless `--rebuild` encodes every photo that has a master
+  again, and names the photos without a master, which keep their files or are left out ([content](content.md#photos-and-the-image-pipeline));
 - `astrum-scena images check-derivatives [--release <id>]` checks the files of a release against its
   manifest, their rights and privacy metadata included (without `--release`, the release the active
   descriptor was taken from);
@@ -163,11 +165,11 @@ sources from the installed package:
   checked release, `--recover` finishes or rolls back an interrupted activation, and `--redigest`
   rewrites the descriptor's `configDigest` cut under the previous digest version of the same config
   to the current one without re-encoding; it writes only the descriptor;
-- `astrum-scena images colormode [--masters <dir>] [--archive <dir>]` writes the `colorMode`
-  detected from each master into a photo that has none;
+- `astrum-scena images colormode [--masters <dir>] [--fallback <dir>]` writes the `colorMode`
+  detected from each master into a photo that has none, and names the photos without a master;
 - `astrum-scena images ladder-report --release <id> [--compare <id>] [--pixels]` reports the width
   ladder of a release, compares it with another and, with `--pixels`, replays every derivative from
-  its master;
+  its master, naming the photos without one;
 - `astrum-scena images public-init` writes `src/generated/images-public.json`;
 - `astrum-scena images sync --release <id> [--dry-run]` uploads the derivatives of a checked release
   that the bucket lacks, verifies every object and appends the release to
@@ -178,6 +180,11 @@ sources from the installed package:
 - `astrum-scena images check-live [--release <id>]` checks every object of the active release
   descriptor (or of a release before its activation) in the bucket and through `publicOrigin`, with
   immutable caching; an inactive descriptor with an empty manifest passes without reading a secret;
+- `astrum-scena photos identify [--masters <dir>] [--fallback <dir>]` hands the photos to the matching
+  tool of `IMAGES_IDENTIFY_ROOT` and carries its decisions from `data/images/photo-matches.json` into the
+  master registry ([finding the masters](photo-identify.md)); when the tool fails, nothing changes;
+- `astrum-scena photos pending [--masters <dir>] [--fallback <dir>]` lists the temporary photos, those
+  whose master changed or is gone and those without a picture; it always exits with 0;
 - `astrum-scena --help` lists them with their options.
 
 Every command, its options and the gates are also in the [command reference](reference/cli.md); the
@@ -263,12 +270,13 @@ since GitHub checks the permissions of every job of the called workflow.
   the fact-check packet, as `init` writes them), `pnpm exec astrum-scena check` with `CI=true` (so a core linked by `pnpm link` fails),
   `astrum-scena content factcheck extract --check` (a document or body URL without an entry in the
   fact-check ledger fails the job; a site without a ledger passes), `astrum-scena-migrate-wp import
---check` on a site with [`migration.strictImport`](migration.md#keep-the-import-untouched), `astro build` and
+--check` on a site with [`migration.strictImport`](migration.md#keep-the-import-untouched),
+  `astrum-scena-migrate-wp errata:check` while the [migration](migration.md) of the site is open, `astro build` and
   `astrum-scena dist check` on what it built, the page budget included and, with `deploy: true`, the key
   of the contact form required, and keeps `dist` as an
   artifact. It needs no secret.
   When `reuse` verified the push, the lint, typecheck, format, Markdown, `astrum-scena check`, the
-  ledger check and the strict import check are
+  ledger check, the strict import check and the errata check are
   skipped; the build, `dist check` and the `dist` artifact always run, and a pull request run ends
   by recording its tree.
 - `commits` runs on a pull request and checks every commit of `base..head` with

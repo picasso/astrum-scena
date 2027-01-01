@@ -54,6 +54,7 @@ import {
 	asReferenceDocument,
 	assertBudgetOverrunFails,
 	assertBuildIgnoredByFormatter,
+	assertBuildLeavesOutDraftPhoto,
 	assertBuildRejectsAstroConfigFields,
 	assertBuildRejectsBadTheme,
 	assertBuildRejectsDisabledModuleContent,
@@ -113,6 +114,7 @@ import {
 	type DevServerStarter,
 	DISABLED_MODULE_CONTENT_ERROR,
 	docsFiles,
+	DRAFT_PHOTO_PROBE,
 	DRAFT_SCHEMA_PROBE,
 	errataLog,
 	ESLINT_PROBE,
@@ -329,6 +331,150 @@ describe('assertDraftSchemaRebuild', () => {
 				),
 			true,
 		)
+	})
+})
+
+describe('assertBuildLeavesOutDraftPhoto', () => {
+	const { album, photo, article, imageSet } = DRAFT_PHOTO_PROBE
+	const NOTICE = `published album "${album}" is built without its draft photos: ${photo}`
+	const PHOTO = 'title: Shore\nstatus: published\npublishedAt: 2026-01-01\n'
+	const page = (locale: string, ...segments: string[]) =>
+		join(locale, 'portfolio', album, ...segments, 'index.html')
+	const articlePage = (locale: string) => join(locale, 'articles', article, 'index.html')
+	const warning = (locale: string, source = `image set "${imageSet}"`) =>
+		`Gallery on /${locale}/articles/${article}/: ${source} is shown without its draft photos: ${photo}`
+	const output = (...lines: string[]): BuildResult => ({
+		status: 0,
+		output: `${lines.join('\n')}\n`,
+	})
+
+	// a site with the album and its photo; the build writes an album page per locale with a link per
+	// photo it shows, by default the published ones, and the article's page
+	const run = ({
+		albumFields = {},
+		photoText = PHOTO,
+		shown = ['dawn'],
+		extraPages = {},
+		articles = ['en', 'ru'],
+		result = output(`12:00:00 [WARN] ${NOTICE}`, warning('en'), warning('ru')),
+	}: {
+		albumFields?: Record<string, unknown>
+		photoText?: string
+		shown?: string[]
+		extraPages?: Record<string, string>
+		articles?: string[]
+		result?: BuildResult
+	} = {}) => {
+		const site = mkdtempSync(join(tmpdir(), 'demo-draft-photo-'))
+		const photoFile = join(site, 'src', 'content', 'photos', `${photo}.yaml`)
+		const write = (file: string, text: string) => {
+			mkdirSync(dirname(file), { recursive: true })
+			writeFileSync(file, text)
+		}
+		let built: string | undefined
+		try {
+			write(photoFile, photoText)
+			write(
+				join(site, 'src', 'content', 'albums', `${album}.yaml`),
+				JSON.stringify({
+					status: 'published',
+					coverId: 'dawn',
+					photoIds: ['dawn', photo],
+					...albumFields,
+				}),
+			)
+			const out = join(site, 'out')
+			const build = () => {
+				built = readFileSync(photoFile, 'utf8')
+				const links = (locale: string) =>
+					shown.map((id) => `<a href="/${locale}/portfolio/${album}/${id}/">`).join('')
+				for (const locale of ['en', 'ru']) write(join(out, page(locale)), links(locale))
+				for (const locale of articles) write(join(out, articlePage(locale)), '<article>')
+				for (const [file, text] of Object.entries(extraPages)) write(join(out, file), text)
+				return result
+			}
+			let error: string | undefined
+			try {
+				assertBuildLeavesOutDraftPhoto(site, ['en', 'ru'], build, out)
+			} catch (thrown) {
+				error = (thrown as Error).message
+			}
+			expect(readFileSync(photoFile, 'utf8')).toBe(photoText)
+			return { built, error }
+		} finally {
+			rmSync(site, { recursive: true, force: true })
+		}
+	}
+
+	it('builds with the photo as a draft and passes when only the other photos are shown', () => {
+		expect(run()).toEqual({
+			built: PHOTO.replace('published\n', 'draft\n'),
+			error: undefined,
+		})
+	})
+
+	it('names a page of the photo and an album page that mentions it', () => {
+		const { error } = run({
+			shown: ['dawn', photo],
+			extraPages: { [page('ru', photo)]: '' },
+		})
+		expect(error).toContain(`dist has ${page('ru', photo)}`)
+		expect(error).toContain(`${page('en')} mentions ${photo}`)
+	})
+
+	it('names an album page without another photo of the album', () => {
+		expect(run({ shown: [] }).error).toContain(`${page('en')} lacks dawn`)
+	})
+
+	it('fails when the output lacks the notice, even if a gallery names the album and the photo', () => {
+		const gallery = `Gallery on /en/blocks/: album "${album}" is shown without its draft photos: ${photo}`
+		const result = output(gallery, warning('en'), warning('ru'))
+		expect(run({ result }).error).toContain(`the output lacks "${NOTICE}"`)
+	})
+
+	it('names an album page that links a photo in another locale alone', () => {
+		const { error } = run({
+			extraPages: { [page('ru')]: `<a href="/en/portfolio/${album}/dawn/">` },
+		})
+		expect(error).toContain(`${page('ru')} lacks dawn`)
+		expect(error).not.toContain(`${page('en')} lacks dawn`)
+	})
+
+	it.each([
+		['misses', []],
+		['mislabels the source of', [warning('ru', `album "${imageSet}"`)]],
+		['continues', [`${warning('ru')}, dawn`]],
+	])("fails when the output %s the warning of a locale's article gallery", (_case, lines) => {
+		const { error } = run({ result: output(NOTICE, warning('en'), ...lines) })
+		expect(error).toBe(
+			`the packed demo with a draft photo:\n  the output lacks the line "${warning('ru')}"`,
+		)
+	})
+
+	it('names an article page that is missing or mentions the photo', () => {
+		const { error } = run({ articles: ['en'], extraPages: { [articlePage('en')]: photo } })
+		expect(error).toContain(`${articlePage('en')} mentions ${photo}`)
+		expect(error).toContain(`dist lacks ${articlePage('ru')}`)
+	})
+
+	it('fails when the build fails', () => {
+		expect(run({ result: { status: 1, output: 'no photo' } }).error).toContain(
+			`the packed demo with the draft photo "${photo}" failed to build:\nno photo`,
+		)
+	})
+
+	it.each([
+		['is no longer in the album', { albumFields: { photoIds: ['dawn'] } }, 'no photo'],
+		['is the cover', { albumFields: { coverId: photo } }, 'is the cover'],
+		[
+			'is a draft already',
+			{ photoText: 'title: Shore\nstatus: draft\n' },
+			'the photo is not published already',
+		],
+	])('fails before the build when the photo %s', (_case, options, message) => {
+		const { built, error } = run(options)
+		expect(built).toBeUndefined()
+		expect(error).toContain(message)
 	})
 })
 

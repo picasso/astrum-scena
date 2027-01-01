@@ -45,7 +45,8 @@ invariant. Slug не участвует в построении physical entry I
 | `photoIds`        | ordered unique photo IDs                           | единственный persisted источник membership                |
 | `source.legacyId` | string, optional                                   | provenance, не публичная taxonomy                         |
 
-Published album может ссылаться только на published photos, включая cover.
+У published album обязан быть published только cover; остальные photos могут быть черновиками, и альбом
+собирается без них.
 
 ### Photo
 
@@ -74,14 +75,12 @@ Published album может ссылаться только на published photos
 отклоняется. Это отдельный контракт от общей `isoDateSchema`: `publishedAt` (photo и article)
 по-прежнему требует полную дату/datetime и частичные значения не принимает.
 
-Источник истины по году — подтверждённая годовая папка канонического архива
-(`<archive-root>/<YYYY>/...`), а не EXIF: реальная проверка нашла ошибочные EXIF-годы. Месяц берётся
-из EXIF `DateTimeOriginal` только когда EXIF-год совпадает с folder-year; при отсутствии EXIF или
-расхождении годов сохраняется только folder-year. Год фото — первые 4 символа `capturedAt`, одинаково
-для `YYYY`, `YYYY-MM` и legacy `YYYY-MM-DD`.
+Дату подтверждает владелец: ядро и импортёр не выводят её ни из папок архива, ни из EXIF
+([ADR-0010](adr/0010-auto-publish-then-enhance.md)). Год фото — первые 4 символа `capturedAt`, одинаково
+для `YYYY` и `YYYY-MM`.
 
-Подтверждённое значение живёт только в `migration/data/s8-content-map.yaml` (`photos[].capturedAt`)
-и применяется импортёром до `photoSchema.parse`. Координат оно не несёт.
+При миграции подтверждённое значение живёт в `<migration.dataDir>/photo-editorial.yaml`, импортёр
+применяет его до проверки схемой. После импорта источник — файл фото. Координат оно не несёт.
 
 ### Article и Page
 
@@ -159,8 +158,13 @@ snapshot. Featured test fixture проверяется отдельно и не 
 ## Derived API
 
 - `buildPublishedMembershipIndex()` (`src/lib/portfolio/publication.ts`) строит photo ID → IDs
-  published-альбомов, fail-closed на missing/draft-ссылках;
-- `validateContentSnapshot()` (`src/lib/content/integrity.ts`) агрегирует domain diagnostics с entity и field path.
+  published-альбомов: черновик не входит ни в один, неизвестное фото — ошибка;
+- `validateContentSnapshot()` (`src/lib/content/integrity.ts`) агрегирует domain diagnostics с entity и field path;
+- `contentNotices()` там же называет опубликованные альбомы, которые собираются без своих черновиков.
+
+Черновик в опубликованном альбоме — замечание, а не ошибка: альбом собирается без него, и `check content` и
+сборка называют альбом и фото. Ошибкой остаётся черновик-обложка, а также черновик, названный в тексте, в
+обложке документа или на главной ([ADR-0010](adr/0010-auto-publish-then-enhance.md)).
 
 `Recent Works` и `Favorites` не существуют как persisted albums.
 
@@ -303,11 +307,15 @@ end-note вносятся через errata-петлю ([ADR-0011](adr/0011-lega
    в EN) или ошибке только в оригинале перевод не трогается. Оговорка: digest — sha256 RU-тела, без
    `title` и `excerpt`, поэтому их правку гейт не ловит — EN-заголовок и EN-excerpt синхронизируются
    по факту правки поля.
-5. Исправленный EN проходит `translations:review`: владелец читает его в пакете, подтверждает и сам
-   ставит утверждение. Только после этого `translations:refresh-digest --key <key>` синхронизирует
-   digest, затем `translations:review`, `translations:check` и `import --check`; в ре-bootstrap
-   `import --bootstrap` регенерирует `src/content/**` и sidecar.
-6. `pnpm check` зелёный → коммит.
+   Тогда запись с исправленным `title` или `excerpt` в черновик возвращает человек (`status: draft`,
+   `reviewedByOwner: false`).
+5. `translations:refresh-digest --key <key>` синхронизирует digest и возвращает перевод в черновик: до
+   нового утверждения его текст в импорт не попадает.
+6. Владелец читает перевод в пакете `translations:review` и сам ставит утверждение. Затем снова
+   `translations:review` и `translations:check`.
+7. `import --bootstrap` регенерирует `src/content/**` и sidecar, затем `import --check`: до импорта он
+   падает, потому что исправления в `src/content` ещё нет. В рабочем режиме импорта нет.
+8. `pnpm check` зелёный → коммит.
 
 Скиллы ядра `/translate`, `/fixcontent` и `/factcheck` (ledger `data/factcheck/ledger.yaml`) работают
 с `src/content` живого сайта и в эту петлю не входят.

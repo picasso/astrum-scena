@@ -52,12 +52,60 @@ describe('applyPublicationIntent', () => {
 	})
 })
 
+describe('applyPublicationIntent without an activation date', () => {
+	// publishes the corpus with the dates given by photo id, the other photos undated
+	const applyWith = (dates: Record<string, string>, activationDate?: string) => {
+		const draft = buildFullDraftCandidate(
+			synthetic.inputs,
+			synthetic.siteTaxonomy,
+			synthetic.site,
+			synthetic.source,
+		)
+		const photos = draft.snapshot.photos.map((photo) => ({
+			...photo,
+			data: { ...photo.data, publishedAt: dates[photo.id] },
+		}))
+		return applyPublicationIntent(
+			{ ...draft.snapshot, photos },
+			synthetic.decisions,
+			activationDate,
+			synthetic.site,
+		)
+	}
+	const publishedIds = () => {
+		const ids = applyWith({}, '2026-02-01')
+			.photos.filter((photo) => photo.data.status === 'published')
+			.map((photo) => photo.id)
+		expect(ids.length).toBeGreaterThan(1)
+		return ids
+	}
+	const undatedError = (ids: string[]) =>
+		new Error(
+			[
+				'Published photos without a date; set activationDate (YYYY-MM-DD) in publication-input.yaml:',
+				...ids.map((id) => `  - ${id} (src/content/photos/${id}.yaml)`),
+			].join('\n'),
+		)
+
+	it('names every undated photo with its file and the field to fill', () => {
+		expect(() => applyWith({})).toThrow(undatedError(publishedIds()))
+	})
+
+	it('names only the undated photos and passes when every one has a date', () => {
+		const [dated, ...undated] = publishedIds()
+		expect(() => applyWith({ [dated!]: '2025-03-04' })).toThrow(undatedError(undated))
+		const dates = Object.fromEntries([dated!, ...undated].map((id) => [id, '2025-03-04']))
+		expect(() => applyWith(dates)).not.toThrow()
+	})
+})
+
 describe('checkFullCandidate', () => {
 	it('builds and reconciles the whole candidate without writing', async () => {
 		const check = await checkFullCandidate(synthetic.root, synthetic.paths)
 		expect(Object.keys(check).sort()).toEqual([
 			'candidate',
 			'decisions',
+			'notices',
 			'reconciliation',
 			'referenceLocale',
 			'translationCounts',

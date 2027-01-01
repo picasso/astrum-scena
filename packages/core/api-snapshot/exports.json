@@ -173,6 +173,10 @@
 			"declaration": "<T>{ id: string; data: T; }",
 			"kind": "type"
 		},
+		"ContentNotice": {
+			"declaration": "{ albumId: string; draftPhotoIds: string[]; message: string; }",
+			"kind": "type"
+		},
 		"ContentSnapshot": {
 			"declaration": "{ albums: ContentEntry<AlbumData>[]; photos: ContentEntry<PhotoData>[]; articles: ContentEntry<ArticleData>[]; pages: ContentEntry<PageData>[]; courses: ContentEntry<CourseData>[]; categories: Category[]; places: Place[]; tags: Tag[]; dimensions: Record<string, DimensionValue[]>; }",
 			"kind": "type"
@@ -221,6 +225,26 @@
 			"declaration": "\"data/images/masters.jsonl\"",
 			"kind": "value"
 		},
+		"MasterSource": {
+			"declaration": "{ from: 'archive'; masterFilename: string; masterSha256: string; } | { from: 'fallback'; fallback: string; masterSha256: string; }",
+			"kind": "type"
+		},
+		"NoticeContent": {
+			"declaration": "{ albums: readonly { id: string; data: Pick<ContentSnapshot['albums'][number]['data'], 'coverId' | 'photoIds' | 'status'>; }[]; photos: readonly { id: string; data: Pick<ContentSnapshot['photos'][number]['data'], 'status'>; }[]; }",
+			"kind": "type"
+		},
+		"OpenRowPhoto": {
+			"declaration": "{ legacyId: string; file: string | null; }",
+			"kind": "type"
+		},
+		"OpenRows": {
+			"declaration": "{ added: number; kept: number; withoutFallback: { legacyId: string; reason: string; }[]; }",
+			"kind": "type"
+		},
+		"OpenRowsContext": {
+			"declaration": "Pick<CliContext, 'cwd' | 'root' | 'options' | 'env'>",
+			"kind": "type"
+		},
 		"ProtectedLegacyLinks": {
 			"declaration": "LegacyLinkExtraction & { value: string; emittedLinkOccurrences: number; restore: (value: string) => string; }",
 			"kind": "type"
@@ -245,6 +269,10 @@
 			"declaration": "\"site.yaml\"",
 			"kind": "value"
 		},
+		"addOpenRows": {
+			"declaration": "(context: import(\"./cli/photos/open-rows.ts\").OpenRowsContext, photos: readonly import(\"./cli/photos/open-rows.ts\").OpenRowPhoto[]) => Promise<import(\"./cli/photos/open-rows.ts\").OpenRows>",
+			"kind": "value"
+		},
 		"albumSchemaFor": {
 			"declaration": "(locales: readonly import(\"./config/locale-schema.ts\").Locale[], categories: readonly string[]) => import(\"astro/zod\").ZodObject<{ legacyId: import(\"astro/zod\").ZodOptional<import(\"astro/zod\").ZodString>; sha256: import(\"astro/zod\").ZodOptional<import(\"astro/zod\").ZodString>; master: import(\"astro/zod\").ZodOptional<import(\"astro/zod\").ZodString>; category: import(\"astro/zod\").ZodEnum<{ [x: string]: string; }>; title: import(\"astro/zod\").ZodRecord<import(\"astro/zod\").ZodString & import(\".pnpm/zod@4.6.7/node_modules/zod/v4/core\").$partial, import(\"astro/zod\").ZodString>; description: import(\"astro/zod\").ZodRecord<import(\"astro/zod\").ZodString & import(\".pnpm/zod@4.6.7/node_modules/zod/v4/core\").$partial, import(\"astro/zod\").ZodString>; excerpt: import(\"astro/zod\").ZodOptional<import(\"astro/zod\").ZodRecord<import(\"astro/zod\").ZodString & import(\".pnpm/zod@4.6.7/node_modules/zod/v4/core\").$partial, import(\"astro/zod\").ZodString>>; layout: import(\"astro/zod\").ZodOptional<import(\"astro/zod\").ZodEnum<{ masonry: \"masonry\"; square: \"square\"; justified: \"justified\"; rect: \"rect\"; }>>; status: import(\"astro/zod\").ZodEnum<{ draft: \"draft\"; published: \"published\"; }>; coverId: import(\"astro/zod\").ZodString; photoIds: import(\"astro/zod\").ZodArray<import(\"astro/zod\").ZodString>; unlisted: import(\"astro/zod\").ZodOptional<import(\"astro/zod\").ZodBoolean>; }, import(\".pnpm/zod@4.6.7/node_modules/zod/v4/core\").$strict>",
 			"kind": "value"
@@ -255,6 +283,10 @@
 		},
 		"assertValidRepositoryContent": {
 			"declaration": "(root: string, referenceLocale: import(\"./config/locale-schema.ts\").Locale, locales?: readonly import(\"./config/locale-schema.ts\").Locale[], modules?: readonly import(\"./modules/manifest.ts\").ModuleManifest[], taxonomy?: import(\"./config/taxonomy.ts\").TaxonomyConfig) => Promise<import(\"./lib/content/model.ts\").ContentSnapshot>",
+			"kind": "value"
+		},
+		"contentNotices": {
+			"declaration": "(snapshot: import(\"./lib/content/integrity.ts\").NoticeContent) => import(\"./lib/content/integrity.ts\").ContentNotice[]",
 			"kind": "value"
 		},
 		"extractLegacyLinks": {
@@ -299,6 +331,10 @@
 		},
 		"localizedText": {
 			"declaration": "(locales: readonly import(\"./config/locale-schema.ts\").Locale[], { required }?: { required?: boolean | undefined; }) => import(\"astro/zod\").ZodRecord<import(\"astro/zod\").ZodString & import(\".pnpm/zod@4.6.7/node_modules/zod/v4/core\").$partial, import(\"astro/zod\").ZodString>",
+			"kind": "value"
+		},
+		"masterSourceOf": {
+			"declaration": "(row: import(\"./lib/images/masters-registry.ts\").RegistryRow) => import(\"./lib/images/masters-registry.ts\").MasterSource | undefined",
 			"kind": "value"
 		},
 		"pageSchema": {

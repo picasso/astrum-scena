@@ -43,9 +43,6 @@ export const referenceFirst = ({ locales, referenceLocale }: SiteLanguages): Loc
 export const translatedLocales = ({ locales, referenceLocale }: SiteLanguages): Locale[] =>
 	locales.filter((locale) => locale !== referenceLocale)
 
-export const firstText = (value: LocalizedValue): string =>
-	Object.values(value).find((text) => text !== '') ?? ''
-
 // the scripts of the languages whose script tells untranslated text apart from a translation into a
 // language of another script; this is common knowledge of languages, not of a site. Russian counts its
 // modern alphabet only (yo included), so Old Church Slavonic or Ukrainian letters never count as Russian.

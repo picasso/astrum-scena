@@ -16,6 +16,7 @@ import {
 	resolvePhotoAlt,
 	resolvePhotoDisplayName,
 } from './locale.ts'
+import { resolveAlbumPhotos } from './publication.ts'
 import { SURFACE_SIZES } from './sizes.ts'
 import { resolveSurfaceMedia } from './surface.ts'
 import {
@@ -90,7 +91,7 @@ export async function buildPhotoPageModel(
 	photoHrefFor: (photoId: string) => string,
 	config: Pick<SiteConfig, 'viewer' | 'content'>,
 ): Promise<PhotoPageModel> {
-	const { album, photo, related } = await resolvePublishedPhoto(albumId, photoId)
+	const { album, photo, related, photosById } = await resolvePublishedPhoto(albumId, photoId)
 	const catalog = loadImageCatalog(siteRoot)
 	const taxonomy = await loadTaxonomyConfig(
 		siteRoot,
@@ -168,7 +169,7 @@ export async function buildPhotoPageModel(
 		albumTitle: albumText.title,
 		albumHref,
 		related: relatedCards,
-		albumPhotoIds: album.data.photoIds,
+		albumPhotoIds: resolveAlbumPhotos(album, photosById).map((entry) => entry.id),
 		copyright: catalog.copyright,
 		viewerOptions: JSON.stringify(config.viewer),
 		unlisted: isPhotoPageUnlisted(album.data, photo.data),

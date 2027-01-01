@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { JSONL_HEADER, parseJsonl, serializeJsonl } from '../../lib/images/jsonl.ts'
 import {
 	loadMastersRegistry,
+	MASTER_STATUSES,
 	MASTERS_REGISTRY_PATH,
 	parseRegistry,
 } from '../../lib/images/masters-registry.ts'
@@ -93,6 +94,33 @@ describe('the master registry', () => {
 		await expect(loadMastersRegistry(site('no-registry'))).rejects.toThrow(
 			`${MASTERS_REGISTRY_PATH}: missing`,
 		)
+	})
+})
+
+describe('the statuses of the master registry', () => {
+	const read = (row: object) => parseRegistry(upgradeJsonl(`${JSON.stringify(row)}\n`))
+	const EMPTY = { masterFilename: null, masterSha256: null }
+
+	it('are read in both kinds of rows, with a fallback path and any other field kept', () => {
+		for (const status of [...MASTER_STATUSES, 'auto'])
+			for (const row of [LEGACY_ROW, NEW_ROW]) {
+				const full = { ...row, status, fallback: '2020/05/a-1.jpg', note: 'x' }
+				expect(read(full)).toEqual([full])
+			}
+	})
+
+	it('allow a new row without a master only where there may be none', () => {
+		for (const status of ['later', 'excluded', 'open'])
+			expect(read({ ...NEW_ROW, ...EMPTY, status })).toHaveLength(1)
+		for (const row of [{ status: 'matched' }, { status: 'fallback' }, {}])
+			expect(() => read({ ...NEW_ROW, ...EMPTY, ...row })).toThrow('invalid registry row')
+	})
+
+	it('reject a fallback path that is absolute or leaves its root', () => {
+		for (const fallback of ['/a.jpg', 'C:/a.jpg', '../a.jpg', 'a/../../b.jpg', 'a\\b.jpg', ''])
+			expect(() => read({ ...LEGACY_ROW, fallback }), fallback).toThrow(
+				'invalid registry row',
+			)
 	})
 })
 

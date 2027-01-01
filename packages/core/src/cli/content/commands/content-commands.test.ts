@@ -108,6 +108,46 @@ describe('check content', () => {
 		)
 	})
 
+	const toDraft = (site: string, photo: string) =>
+		edit(path.join(site, `src/content/photos/${photo}.yaml`), (source) =>
+			source.replace(/^status: published$/m, 'status: draft'),
+		)
+
+	it('names a published album and its draft photo on stderr and passes', async () => {
+		const site = makeSite()
+		toDraft(site, 'misty-stone-shore')
+		const result = await runAstrumScena(site, ['check', 'content'])
+		expect(result.status, result.stderr).toBe(0)
+		expect(result.stderr.trim()).toBe(
+			'check content WARN: published album "coastal-light" is built without its draft photos: misty-stone-shore',
+		)
+		expect(result.stdout).toContain('check content OK')
+	})
+
+	it('fails on a draft cover of a published album and prints the error alone', async () => {
+		const site = makeSite()
+		toDraft(site, 'misty-stone-shore')
+		toDraft(site, 'rock-pool-sunset')
+		const result = await runAstrumScena(site, ['check', 'content'])
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			'[draft-cover] albums.coastal-light.coverId: published album "coastal-light" has the draft photo "rock-pool-sunset" as its cover (src/content/photos/rock-pool-sunset.yaml)',
+		)
+		expect(result.stderr).not.toContain('WARN')
+	})
+
+	it('names the file of a published photo without a date', async () => {
+		const site = makeSite()
+		edit(path.join(site, 'src/content/photos/misty-stone-shore.yaml'), (source) =>
+			source.replace(/^publishedAt: .*\n/m, ''),
+		)
+		const result = await runAstrumScena(site, ['check', 'content'])
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain(
+			'src/content/photos/misty-stone-shore.yaml: publishedAt: a published photo needs a date; add publishedAt: YYYY-MM-DD',
+		)
+	})
+
 	it('names the file of an entry that breaks its schema', async () => {
 		const site = makeSite()
 		edit(path.join(site, 'src/content/albums/coastal-light.yaml'), (source) =>

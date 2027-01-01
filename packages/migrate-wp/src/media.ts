@@ -1,5 +1,5 @@
 import type { MediaConfig, SourceConfig } from './source-config-schema.ts'
-import type { LegacyTaxonomy, LegacyTermRef } from './wordpress/normalize.ts'
+import type { LegacyPhoto, LegacyTaxonomy, LegacyTermRef } from './wordpress/normalize.ts'
 
 // the media library adapters: the folder taxonomy of each plugin, its rule of a private folder and the
 // gallery attributes that name its folders. The plugin taxonomies are named here alone
@@ -98,4 +98,31 @@ export function privateFolderMatcher(
 		term.taxonomy === taxonomy &&
 		(isOwnPrivate(term.id, [term.name]) ||
 			(media.inheritPrivacy === true && hasPrivateAncestor(term.id)))
+}
+
+// the photos a gallery of every folder draws from, by ID: those of the media library folders, without
+// any photo a private folder holds, and without a repeated upload (`duplicateOf`, by legacy ID) whose
+// main photo one holds, since the main photo is what the site shows; none without `media`
+export function everyFolderPhotoIds(
+	config: Pick<SourceConfig, 'media'>,
+	corpus: { photos: readonly LegacyPhoto[]; taxonomies: readonly LegacyTaxonomy[] },
+	duplicateOf: ReadonlyMap<string, string>,
+): number[] {
+	const taxonomy = folderTaxonomy(config)
+	if (taxonomy === undefined) return []
+	const isPrivate = privateFolderMatcher(config, corpus.taxonomies)
+	const held = new Set(
+		corpus.photos
+			.filter(({ terms }) => terms.some((term) => isPrivate?.(term)))
+			.map((photo) => photo.legacyId),
+	)
+	return corpus.photos
+		.filter(
+			({ legacyId, terms }) =>
+				terms.some((term) => term.taxonomy === taxonomy) &&
+				!held.has(legacyId) &&
+				!held.has(duplicateOf.get(legacyId) ?? legacyId),
+		)
+		.map((photo) => photo.wordpressId)
+		.sort((left, right) => left - right)
 }

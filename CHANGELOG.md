@@ -7,6 +7,33 @@ The versions below are those of the npm packages `@picasso-ai/astrum-scena` and 
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
+### Added
+
+- `astrum-scena photos identify` hands the photos of a site to a separate matching tool and carries the owner's decisions from `data/images/photo-matches.json` into the master registry: `matched`, `fallback`, `later`, `skip` or `open`. It checks every decision before the first write and changes nothing when the tool fails. `IMAGES_IDENTIFY_ROOT` names the directory of the tool, `init` writes the script `photos:identify`, and the new guide `photo-identify.md` has the contract of the tool and the order of the work.
+- `astrum-scena photos pending` lists the photos that still wait: the temporary ones, those whose master changed or is gone and those without a picture. `photos identify` and `images build` print the same list.
+- Temporary photos: a photo decided `later` is published from its fallback copy, found under `IMAGES_FALLBACK_ROOT` or `--fallback`. When its master is found, that one photo is cut again, and its address, albums and texts stay.
+- `images build --rebuild` encodes every photo that has a master again; one without keeps its files or is left out.
+- `astrum-scena-migrate-wp photos:list` adds an `open` row to the master registry for each imported photo without one, with the path of its fallback copy.
+- The import returns `[gallery randset="true"]` without a folder, photo or tag to its text, as a gallery that draws from the photos of every folder that is not private, once `documentMedia` has its `randomGalleries` row: `decisions:draft` proposes the row in a new contract, and the owner adds it to an existing one.
+- The CI workflow runs `errata:check` while the migration of a site is open.
+
+### Changed
+
+- **Breaking:** a master is found by its sha256 in one directory, `IMAGES_MASTERS_ROOT`, whatever its name or folder, so files of one name and copies of a master are no longer an error. `images.archive` of `site.yaml` and `site.images.archive` of the lock, `IMAGES_ARCHIVE_ROOT`, `astrum-scena images build --archive <dir>` and `astrum-scena images colormode --archive <dir>` are gone: remove them and run `astrum-scena config resolve`.
+- **Breaking:** the statuses `matched`, `fallback`, `later`, `excluded` and `open` of a row of `data/images/masters.jsonl` say where its master comes from, and a new row may carry a status too. `rows[].masterFilename` and `rows[].masterSha256` may be `null` in a new row, and the checks of `rows[]` changed with them. The existing rows stay valid without an edit.
+- **Breaking:** the check of `src/content/photos/**/*.{yaml,yml}` for a published photo without `publishedAt` says what to write, and the error names the photo and its file; the import names every such photo at once, with `activationDate`. The rule itself is the same.
+- **Breaking:** `astrum-scena-migrate-wp decisions:check` and `import` stop on a draft photo put back into the text of a published document. `documentMedia[]` of `content-decisions.yaml` takes a row of random galleries alone; the rows it had stay valid.
+- **Breaking:** `astrum-scena-migrate-wp translations:refresh-digest` returns an approved translation to draft when its digest changes; the owner approves it again before the import takes its text.
+- `images build` encodes only the photos whose master or settings changed and takes the others from the active release. A photo without a master no longer stops the others: a published one keeps its files of the active release, a draft is left out, and both are named. The build fails, with the whole list, only for published photos it has no files for. `images colormode` and `images ladder-report --pixels` name such photos and go on.
+- A published album is built without its draft photos, and `check content` and the build name the album and the photos. A `<Gallery>` of an image set, of an album or with `randomCount` leaves its drafts out and names them. A draft cover, a draft photo named in a text or on the home page and a gallery left with too few photos stay errors.
+- `decisions:check` and `import` name the draft photos of a published album, and those of a random gallery of a published document, in a warning instead of failing, and no longer check their texts. A draft cover and a gallery with fewer published photos at least 4:3 wide than `randomCount` stay errors.
+
+### Removed
+
+- **Breaking:** the master matching of the migration package: `astrum-scena-migrate-wp masters:match`, `astrum-scena-migrate-wp masters:match --root <dir>`, `astrum-scena-migrate-wp masters:match --masters <dir> (required)`, `astrum-scena-migrate-wp masters:match --reconciliation <dir> (required)`, `astrum-scena-migrate-wp masters:match --tracked-output <file>`, `astrum-scena-migrate-wp masters:map`, `astrum-scena-migrate-wp masters:map --root <dir>`, `astrum-scena-migrate-wp masters:map --reconciliation <dir> (required)`, `astrum-scena-migrate-wp normalize --reconciliation <dir>` and `astrum-scena-migrate-wp normalize --uploads <dir>`. `photos:list` and `photos identify` take their place.
+
 ## [0.14.5] - 2026-12-30
 
 ### Added

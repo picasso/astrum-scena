@@ -66,3 +66,7 @@ export function photoPlaceId(photo: ContentPhoto): string | undefined {
 	const placeId = (data as Record<string, unknown>).placeId
 	return typeof placeId === 'string' ? placeId : undefined
 }
+
+// drafts stay out of the build, so only a published photo cannot do without its picture
+export const isPublishedPhoto = (photo: ContentPhoto): boolean =>
+	(photo.data as { status?: unknown } | null)?.status === 'published'

@@ -57,11 +57,14 @@ WordPress-экспорт — только bootstrap-источник (однор
    которая затем переводится. **Исключения без переперевода** (owner-authorized): если владелец
    подтверждает, что существующий EN уже соответствует исправленному RU — чистое удаление куска
    (тогда тот же кусок вырезается и в EN) либо ошибка, которая была только в оригинале, — перевод не
-   переделывается. В обоих случаях `sourceDigest` синхронизируется ручной командой
-   `translations:refresh-digest --key <key>`, строго ПОСЛЕ приведения EN в соответствие. Оговорка:
+   переделывается. В любом случае `sourceDigest` синхронизируется ручной командой
+   `translations:refresh-digest --key <key>`, строго ПОСЛЕ приведения EN в соответствие. С 0.15.0 она
+   возвращает утверждённый перевод в черновик (`status: draft`, `reviewedByOwner: false`): утверждение
+   относилось к прежнему RU, и до нового текст перевода в импорт не попадает. Владелец читает его в пакете
+   `translations:review` и утверждает заново. Оговорка:
    `sourceDigest` — sha256 RU-тела (`content`); `title` лишь снимает повтор заголовка в начале тела и
    в хэш не входит. Правку `title` и `excerpt` гейт не детектирует: EN-заголовок и EN-excerpt
-   синхронизируются по факту правки поля. Затем `translations:review` и
+   синхронизируются по факту правки поля, и в черновик такую запись возвращает человек. После утверждения `translations:review` и
    `translations:check` — сверка контракта переводов зелёная.
    **Инвариант переочереди ресёрча:** factcheck-digest больше не связан с legacy JSONL — это sha256
    RU `title` + тела документа опорной локали в `articles`, `pages` и коллекциях включённых модулей
@@ -72,14 +75,17 @@ WordPress-экспорт — только bootstrap-источник (однор
    CLI ядра (`astrum-scena content factcheck {extract,merge,researched,decide}`); `/factcheck`
    вызывает эти команды и не правит YAML руками.
 4. `import --bootstrap` — регенерирует `src/content/**` и sidecar `import-ownership.json`;
-   `import --check` снова зелёный.
+   `import --check` снова зелёный, а до импорта он падает. В рабочем режиме
+   ([ADR-0012](0012-working-mode-single-source.md)) импорта нет: владелец правит `src/content` напрямую.
 5. `pnpm check` зелёный → коммит.
 
 Петлю ведёт скилл **`import-wp`** пакета миграции (фаза 4): владелец называет материал и правку,
 скилл правит RU в корпусе с его согласия, показывает изменённый кусок на утверждение, пишет запись
 в `errata.yaml` и запускает `errata:check`, называет протухшие ключи и строит пакет
 `translations:review`. EN в `import-translations.yaml` переделывает владелец; после этого скилл
-запускает `translations:refresh-digest --key <key>`, `translations:check` и `import --check`. Скиллы
+запускает `translations:refresh-digest --key <key>`, владелец утверждает перевод заново, и скилл запускает
+`translations:review`, `translations:check`, а с согласия владельца — `import --bootstrap` и
+`import --check`. Скиллы
 ядра `/translate` и `/fixcontent` в петлю не входят: они правят `src/content` живого сайта и не знают
 ни корпуса, ни `errata.yaml`, ни `import-translations.yaml`.
 

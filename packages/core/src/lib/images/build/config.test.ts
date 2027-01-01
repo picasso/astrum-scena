@@ -150,10 +150,11 @@ describe('the upgrade from config/images.yaml', () => {
 	)
 
 	it('gives the old file the digest of the section it became, so no derivative is re-encoded', () => {
-		const { schemaVersion, ...section } = parseYaml(readFileSync(legacy, 'utf8')) as RawConfig
+		const { schemaVersion, archive, ...section } = parseYaml(readFileSync(legacy, 'utf8')) as RawConfig
 		const { configDigest } = loadReleaseDescriptor(siteRoot).descriptor
 
 		expect(schemaVersion).toBe(2)
+		expect(archive).toEqual({ ignoreDirs: [] })
 		expect(digestOf(section)).toBe(configDigest)
 		expect(computeConfigDigest(loadImageConfig(siteRoot))).toBe(configDigest)
 	})
@@ -217,16 +218,14 @@ describe('computeConfigDigest', () => {
 		expect(computeConfigDigest(extended)).toBe(computeConfigDigest(config))
 	})
 
-	// where the derivatives are served and which archive directories the resolver skips change no
-	// byte of a derivative
-	it('keeps the digest when the media domain or the archive directories change', () => {
+	// where the derivatives are served changes no byte of a derivative
+	it('keeps the digest when the media domain changes', () => {
 		const origin = mutate((config) => {
 			delete config.publicPath
 			config.publicOrigin = 'https://media.example.com'
 		})
 		const mediaPath = mutate((config) => (config.publicPath = '/photos'))
-		const archive = mutate((config) => (config.archive = { ignoreDirs: ['_trash'] }))
-		for (const input of [origin, mediaPath, archive]) expect(digestOf(input)).toBe(digestOf(raw()))
+		for (const input of [origin, mediaPath]) expect(digestOf(input)).toBe(digestOf(raw()))
 	})
 
 	it('changes when a field encoding reads changes', () => {
@@ -268,7 +267,6 @@ describe('computeConfigDigest', () => {
 
 	it('assigns every field of the schema to the projection or the exclusions', () => {
 		expect([...IMAGE_DIGEST_EXCLUDED_FIELDS].sort()).toEqual([
-			'archive.ignoreDirs',
 			'publicOrigin',
 			'publicPath',
 		])
@@ -291,13 +289,11 @@ describe('computeConfigDigest', () => {
 // the frozen version 1 projection, which only `images activate --redigest` reads, still covers the
 // fields version 2 leaves out
 describe('computeLegacyV1Digest', () => {
-	it('differs from the current digest and follows the media domain and the archive directories', () => {
+	it('differs from the current digest and follows the media domain', () => {
 		const base = effective(raw())
 		expect(computeLegacyV1Digest(base)).not.toBe(computeConfigDigest(base))
 		const moved = effective(mutate((config) => (config.publicPath = '/photos')))
-		const archive = effective(mutate((config) => (config.archive = { ignoreDirs: ['_trash'] })))
 		expect(computeLegacyV1Digest(moved)).not.toBe(computeLegacyV1Digest(base))
-		expect(computeLegacyV1Digest(archive)).not.toBe(computeLegacyV1Digest(base))
 	})
 })
 
