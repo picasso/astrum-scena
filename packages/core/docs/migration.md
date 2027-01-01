@@ -140,7 +140,8 @@ corpus, or from the source before `normalize --bootstrap`.
    [`import-translations.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#import-translationsyaml), each with the digest of its reference
    source; `translations:review` and `translations:check` keep them and their packet current. The
    `import-wp` skill runs the errata loop: a correction to the corpus, made with the owner's consent,
-   is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#erratayaml) (`errata:check`); `translations:review` still renders
+   is logged in [`errata.yaml`](https://github.com/picasso/astrum-scena/blob/main/packages/migrate-wp/docs/reference.md#erratayaml) (`errata:check`, which the shared CI
+   workflow runs while the migration is open); `translations:review` still renders
    a translation whose digest went stale, marked `stale`, and the owner corrects it in
    `import-translations.yaml`; `translations:refresh-digest --key <key>` then returns it to draft, the owner
    approves it again, and `translations:review` and `translations:check` run. The digest covers the body alone, so an
@@ -156,10 +157,13 @@ corpus, or from the source before `normalize --bootstrap`.
    writes nothing.
 5. **Find the masters.** `photos:list` adds an `open` row to the master registry
    `data/images/masters.jsonl` for each imported photo without one, with the path of its copy in the directory of
-   the fallback copies (`--fallback <dir>` or `IMAGES_FALLBACK_ROOT`); it needs the decisions alone, so it may run before step 4.
-   `astrum-scena photos identify` then finds the masters and writes them into the registry, and the owner cuts the
-   derivatives with `astrum-scena images build` and activates them; a photo is published only with a master and
-   an active release, so the import runs again with `--bootstrap` after that.
+   the fallback copies (`--fallback <dir>` or `IMAGES_FALLBACK_ROOT`); it needs the decisions, the corpus and that directory but not the import, so it may run before step 4.
+   `astrum-scena photos identify` then finds the masters and writes them into the registry
+   ([finding the masters](photo-identify.md#during-a-migration)). After the import the owner cuts the
+   derivatives with `astrum-scena images build` and activates them. A photo is published only with its images
+   in the active release, so the import runs again with `--bootstrap` after that. `astrum-scena images colormode`, a phase of `/process-images`, waits until no import follows, after the last `import --bootstrap` and `import --check`: it writes `colorMode` into the imported photo files, and the import refuses to run over an edited file. A photo whose master is still to be
+   made can be decided `later` and published from its fallback copy, and one without either stays a draft: a
+   published album is imported and built without it, and only its cover has to be published.
 
 ## The working mode
 

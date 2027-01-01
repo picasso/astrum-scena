@@ -112,7 +112,7 @@ The same `.env` names the masters and the optional fallback copies the image com
 [`IMAGES_MASTERS_ROOT`](reference/env.md#images-masters-root) and
 [`IMAGES_FALLBACK_ROOT`](reference/env.md#images-fallback-root): directories of the owner's machine,
 outside the site, which CI never reads. [`IMAGES_IDENTIFY_ROOT`](reference/env.md#images-identify-root)
-names the photo matching tool `photos identify` runs there.
+names the photo matching tool [`photos identify`](photo-identify.md) runs there.
 
 The bucket commands, locally and in the `live` job, need `@aws-sdk/client-s3`, an optional peer of
 the core. `astrum-scena init` adds it to the devDependencies of a new site; a site created before
@@ -280,12 +280,14 @@ the site's own jobs skip on the same tree.
 ## Deploying an album
 
 New photos reach the site in this order, the images first and the push last. `/add-album` prepares
-the album and its photos as drafts, and `/process-images` runs the image steps. Every step is a
+the album and its photos as drafts, and `/process-images` runs the image steps. Photos whose masters
+are not found yet go through [`photos identify`](photo-identify.md) first. Every step is a
 command of the [reference](reference/cli.md#images-build), run on the owner's machine with the write
 token in `.env`:
 
 1. `pnpm exec astrum-scena images build --release <id>` cuts the derivatives into
-   `.cache/images/releases/<id>/`;
+   `.cache/images/releases/<id>/`, taking the unchanged photos from the active release, and names the
+   photos without a master;
 2. `pnpm exec astrum-scena images check-derivatives --release <id>` checks them against the manifest,
    rights and privacy metadata; `pnpm exec astrum-scena images preview --release <id>` then shows the
    site with them before anything is uploaded;
@@ -297,7 +299,8 @@ token in `.env`:
 5. `pnpm exec astrum-scena images activate --release <id>` switches
    `src/generated/images-release.json` to the release;
 6. publish the album and its photos: `status: published` on the album and on each photo, and each
-   photo's `publishedAt`;
+   photo's `publishedAt`. A photo that is not ready may stay a draft, unless it is the cover: the album is
+   built without it ([draft photos](content.md#draft-photos-on-a-published-site));
 7. commit the descriptor, the ledger and the content, and push.
 
 On the push, the `live` job of CI checks every object of the active descriptor in the bucket with the

@@ -44,8 +44,8 @@ decisions:
 4. **Import** the corpus into the site's content; `import --check` compares without writing.
 5. **Find the masters.** `photos:list` adds the imported photos to the master registry, with the paths of
    their fallback copies; the core's `astrum-scena photos identify` then finds their masters, so the photos
-   can be published from the site's own images. `photos:list` needs only the decisions, so it may run
-   before the import.
+   can be published from the site's own images. `photos:list` needs the decisions, the corpus and
+   the directory of the copies but not the import, so it may run before it.
 
 Once the owner edits a file the import wrote, the site is in its working mode and the phase can be
 closed: set `migration.closed: true`, run `astrum-scena config resolve`, then remove the package and

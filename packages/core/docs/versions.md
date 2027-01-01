@@ -55,8 +55,9 @@ reused only while they do; `src/lib/images/byte-contract.test.ts` pins them:
   written or omitted and a field the schema gains later outside the projection leave the digest
   unchanged, and changing the projection means a new digest version and a breaking release. Version
   2 holds only the fields encoding reads (`formats`, `ladder`, `rights`, `privacy`, `watermark`), so
-  `publicOrigin`, `publicPath` and `archive.ignoreDirs` never make a release stale; version 1, which
-  also held them and the constant `version: 2` of the former `config/images.yaml`, is read only by
+  `publicOrigin` and `publicPath` never make a release stale; version 1, which
+  also held them, the key `archive.ignoreDirs` removed in 0.15.0 (always as its empty default) and the
+  constant `version: 2` of the former `config/images.yaml`, is read only by
   `images activate --redigest`;
 - the object key of a derivative, `<photoId>/<width>w-<sha256 of its bytes>.<format>`, which is its
   URL path under the site's media origin and which the manifest validates;

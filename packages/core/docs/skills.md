@@ -265,13 +265,14 @@ values, the derivatives through `/process-images`, and the album record. Every a
 (titles, descriptions, category, cover, order) is the owner's, and everything stays `draft`.
 
 **When to run.** For a new album: `/add-album winter-coast`. The masters live outside the site, under
-`IMAGES_MASTERS_ROOT` and `IMAGES_ARCHIVE_ROOT` ([image pipeline](content.md#photos-and-the-image-pipeline)).
+`IMAGES_MASTERS_ROOT` ([image pipeline](content.md#photos-and-the-image-pipeline)). Photos the site has
+already and whose masters are not known go through [`photos identify`](photo-identify.md) instead.
 
 **Where it stops for the owner.** Every write is a checkpoint of its own: the registry rows, the photo
-records, each new place or tag, the album record. It stops on two masters with one file name, on bytes
-already registered, on a file name that is not exactly one file under the masters root, on a master
-without a byte-identical copy in the archive or with copies under more than one archive year, and on
-a photo id no suffix frees. The image pipeline brings its own checkpoints.
+records, each new place or tag, the album record. It stops on bytes already registered, on a master
+with no file of the same bytes under the masters root, and on a photo id no suffix frees. Files of one
+name and several copies of a master are no obstacle: a master is found by its sha256. The image pipeline
+brings its own checkpoints.
 
 **Commands.**
 
@@ -286,7 +287,8 @@ it. The default run stops at the local build and the offline checks.
 
 **When to run.** When the photo records exist and their masters are registered, for example after
 `/add-album` or a changed master: `/process-images`, or `/process-images snow-oak,aspen-light` for a
-trial build of a few photos. A release meant for activation covers every photo. An existing
+trial build of a few photos. A release meant for activation is built for every photo; the unchanged
+ones are taken from the active release, and a photo without a master is named and holds up no other. An existing
 `colorMode` is kept as authored, so after a master changed the owner deletes the field for it to be
 detected again.
 
@@ -310,6 +312,7 @@ of a finished activation, and the descriptor is never restored by hand.
 - `astrum-scena images colormode`
 - `astrum-scena images ladder-report`
 - `astrum-scena images sync`
+- `astrum-scena photos identify`
 
 ## /front-audit
 
@@ -362,6 +365,7 @@ an edited `src/content` and never deletes the migration data.
 - `astrum-scena check`
 - `astrum-scena config resolve`
 - `astrum-scena photos identify`
+- `astrum-scena photos pending`
 - `astrum-scena-migrate-wp decisions:check`
 - `astrum-scena-migrate-wp decisions:draft`
 - `astrum-scena-migrate-wp decisions:review`
